@@ -26,15 +26,22 @@ const PLUGIN = join('plugins', 'sdkwork-deepseekbot')
 /** Runtime packages packed as-is. */
 const RUNTIME_PACKAGES = ['core', 'client'] as const
 /**
- * Fork-carried plugin packages whose pinned versions no registry serves.
+ * Plugin packages whose pinned versions no registry serves.
  *
  * `sdkwork-mcp-connector` is the in-tree fork of `dsh-mcp-connector`: the Web
  * bundle declares it as a `workspace:*` dependency, so its tarball has to exist
  * in the release input set for the packed manifest to resolve. Its own
  * `@sdkwork/mcp-app-sdk` dependency is a registry package and must be published
  * at the version the packed manifest names before the bundle is released.
+ *
+ * `dsh-im` is a third-party submodule, not a fork: the Web bundle pins it with
+ * `workspace:*` too, so a submodule commit ahead of the published line leaves
+ * the packed manifest asking the registry for a version that does not exist yet
+ * (`5.11.0` while npm serves `5.10.0`) and the install fails with `ETARGET`.
+ * Packing it beside the rest keeps that edge inside the input set instead of
+ * tying this release rehearsal to a publication it does not control.
  */
-const FORK_PLUGINS = ['plugins/dsh-ui-usage-billing', 'plugins/sdkwork-mcp-connector'] as const
+const FORK_PLUGINS = ['plugins/dsh-ui-usage-billing', 'plugins/sdkwork-mcp-connector', 'plugins/dsh-im'] as const
 /** Files the `sdkwork-deepseekbot` tarball carries (its manifest `files`). */
 const DEEPSEEKBOT_FILES = ['dist', 'cordis.patch.yml', 'desktop-theme', 'desktop-theme-0.2.2-rc.1'] as const
 
