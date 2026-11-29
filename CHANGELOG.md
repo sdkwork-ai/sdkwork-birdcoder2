@@ -66,7 +66,7 @@
 ### 发布与打包修复
 
 * **版本族对齐**：上游把 dsh 一方包推进到 `0.2.3-alpha.3`，fork 自有 92 个包仍停在 `alpha.2`，会让 `verifyReleaseVersions` 拒绝单一 tag 发布；已全部对齐到 `0.2.3-alpha.3`（505 个非 private 成员同版本，0 偏差）。
-* **submodule 前移**：`plugins/dsh-im`（v5.10.0 → v5.11.0，8 提交）与 `plugins/dsh-better-sidebar`（→ v0.34.0-alpha.1，69 提交，含「适配 DSH 0.2.3-alpha.3 的 `/client` 入口」）更新到各自远端分支最新；其余三个已最新不动。
+* **submodule 前移**：`plugins/dsh-im`（v5.10.0 → v5.11.0，8 提交）与 `plugins/dsh-better-sidebar`（→ v0.34.0-alpha.1，69 提交，含「适配 DSH 0.2.3-alpha.3 的 `/client` 入口」；发布前又前移到 v0.34.0-alpha.2，见下）更新到各自远端分支最新；其余三个已最新不动。
 * **依赖规范**：本地保持 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout（40 个 pin 双记录 0 偏差），遵循 sdkwork-specs。本地 sibling 比 pin 新造成的 `verify-sdkwork-dependencies` 提示不在打包 lane 路径上，未前移未验证的 pin。
 
 ### 发布前收口修复
@@ -77,5 +77,8 @@
 * **客户端测试运行时补齐 bundle 形态**：`packages/test-support/client-runtime` 此前无法为 bundle 形式的一方可卸载插件（`@botharness/ui`）解析 `/client`，导致所有 `createClientTest({roster: webApp})` 的 spec 在 `start()` 前挂死。补依赖声明与 lockfile importer 行、让模块表同时接受裸名与 `<pkg>/client` 两种拼写、`require` 改为「种子优先 → 已注册 roster 行 → 按需惰性物化」，并为助理/专家插件补 boot 期 RPC 默认响应（`botharness/followRoster`、`botharness/gitStatus`、`agencyAgents/getTeams`）。
 * **市场登录门**：`ui-sdkwork-markets` 的技能目录与专家目录页签出统一登录门，未登录时渲染共享 `LoginPanel` 入口而不请求云端目录，登录态经 `marketsAuth` 会话传递；相应测试与读屏文案同步。
 * **依赖清单完整性**：`sdkwork-id`（cargo-only 兄弟仓）补入 `scripts/sdkwork-sources.manifest.json` 的 `rustRepositories` 与 `agent.workflow.json` 的 `dependencies`，两份 pin 指向同一提交；`check-dependency-list-completeness`、`verify-sdkwork-dependencies` 均通过，release 的 Dependency layout 不再报未登记依赖。
+* **会话部署登录面补齐**：`ui-sdkwork-deploy` 的会话部署流程在会话被拒时调用 `host.startSignIn?.()`，但 `DeployHost` 类上没有该方法，实际永远是 `undefined` ——被拒后不会弹出登录面。`DeployHost` 现委托 IAM 控制器实现 `startSignIn()`（宿主没有登录面时是空操作），`deploy-conversation` 的测试桩随之通过类型门禁。
+* **Office 版本钉子测试收窄**：`apps/desktop/tests/office-kit-version.spec.ts` 用 `host[0].version` 读唯一一条 pin，`noUncheckedIndexedAccess` 下这是可选索引读（TS2532），会让客户端测试类型面整面红；改为先收窄到局部常量并显式判空。
+* **侧栏插件再前移**：`plugins/dsh-better-sidebar` 从 `v0.34.0-alpha.1` 前移到 `v0.34.0-alpha.2`（`6e2d7f6d`，13 个提交：侧边对话接入官方引擎、Clues 的 Windows CI 修复），其新增的 `@deepseek-ai/dsh-util-file-drag` 在本仓 `pnpm-lock.yaml` 里落为 workspace 链接（`packages/util/file-drag`）。其余子模块（`dsh-im`、`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-deepseekbot`）已是最新。
 
 本文件只保留当前版本一节；往期条目随各自版本的提交留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 就是本节内容。

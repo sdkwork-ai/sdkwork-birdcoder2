@@ -388,6 +388,15 @@ export class DeployHost {
   }
 
   /**
+   * Raise the shared sign-in surface for a rejected session.
+   * The IAM controller owns the surface, so an adapter without one is a no-op
+   * rather than a second login entry.
+   */
+  startSignIn(): void {
+    this.options.iam.startSignIn?.()
+  }
+
+  /**
    * List one app root's packaging files through the host scaffold bridge.
    * Degrades to undefined without the bridge or on any failure; the caller
    * falls back to a browser-picked archive instead of publishing a guess.

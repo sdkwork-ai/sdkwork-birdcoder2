@@ -74,8 +74,12 @@ describe('Office kit pin', () => {
   it('keeps the desktop host on the same version as the packages it ships beside', () => {
     const host = kitPins().filter(pin => pin.manifest === 'apps/desktop-host/package.json')
     expect(host).toHaveLength(1)
+    // Narrow the indexed read into a local: `noUncheckedIndexedAccess` keeps
+    // `host[0]` optional even after the length assertion above.
+    const hostPin = host[0]
+    if (hostPin === undefined) throw new Error('apps/desktop-host declares no Office kit pin')
     const others = [...new Set(kitPins().filter(pin => pin.manifest !== 'apps/desktop-host/package.json')
       .map(pin => pin.version))]
-    expect(others).toEqual([host[0].version])
+    expect(others).toEqual([hostPin.version])
   })
 })
