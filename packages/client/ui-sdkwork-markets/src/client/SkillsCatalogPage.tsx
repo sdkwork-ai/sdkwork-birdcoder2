@@ -9,6 +9,7 @@ import type {
   SkillRecord,
 } from '@sdkwork/skills-app-sdk'
 import type { MarketsKey } from './locales.ts'
+import { isAuthRequiredFailure } from './marketsAuth.ts'
 import type { SkillhubDetail, SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon } from './icons.tsx'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
@@ -106,6 +107,12 @@ export interface SkillsCatalogPageProps {
   onClearSearch?: () => void
   onAdded: (name: string) => void
   onAddFailed: () => void
+  /**
+   * The catalog was rejected for lack of a usable sign-in. The surface answers
+   * by swapping this page for its sign-in face, so the reader never sees the
+   * gateway's credential message.
+   */
+  onAuthRequired?: () => void
 }
 
 const SORT_TABS: readonly { id: SkillsSort; label: MarketsKey }[] = [
@@ -306,6 +313,7 @@ export function SkillsCatalogPage({
   onClearSearch,
   onAdded,
   onAddFailed,
+  onAuthRequired,
 }: SkillsCatalogPageProps) {
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery.trim())
   const [categoryCode, setCategoryCode] = useState('')
@@ -388,6 +396,12 @@ export function SkillsCatalogPage({
       reportInstalledCount.current(countInstalled(skills, installations, installedRef.current))
     }).catch((cause: unknown) => {
       if (!active) return
+      // A rejected credential is a sign-in prompt, not a catalog failure.
+      if (onAuthRequired !== undefined && isAuthRequiredFailure(cause)) {
+        onAuthRequired()
+        setLoading(false)
+        return
+      }
       const detail = errorDetail(cause)
       setError(detail === '' ? null : detail)
       setLoading(false)

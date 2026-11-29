@@ -10,11 +10,11 @@ Status: implemented
 
 ## Decision
 
-`apps/web/public/` 承载四个安装图标：192px 与 512px 的 `any` 位图、512px 的 `maskable` 位图，以及 180px 的 `apple-touch-icon`。[`render-app-icons.ts`](../../../../apps/web/scripts/render-app-icons.ts) 从 `apps/desktop/resources/icon.svg` 的官方应用底板渲染这四个文件，`pnpm --filter @deepseek-ai/dsh-web-frontend run render:app-icons` 重新生成已提交的文件。每个变体都保留鲸鱼的几何路径、渐变、透明度和滤镜。渲染先生成不小于源图 1024px、且边长至少为输出尺寸四倍的位图，再以 Lanczos3 下采样。分开的栅格化步骤在平滑小图标曲线的同时保留原有明暗细节。每个变体都会裁掉底板的桌面投影。两个 `any` 变体采用透明圆角，圆角半径为底板边长的 `230/1024`，与 `apps/desktop/resources/icon-macos.svg` 一致，鲸鱼保持原尺寸。Apple touch 和 maskable 变体保留不透明的方形背景，供平台裁切。maskable 变体围绕底板中心按 `MASKABLE_ARTWORK_SCALE` 缩放鲸鱼，而底板渐变保持自身范围，因此可能被蒙层裁掉的那圈边框仍是真实底板，而不是与其相接的纯色。
+`apps/web/public/favicon.png` 是 fork 的规范 BirdCoder 栅格图，也是 Web manifest 唯一的安装图标：一条 `any` 记录，尺寸即栅格自身的 1312x1199。上游的四变体渲染器（`render-app-icons.ts`）及其 `maskable` 与 `apple-touch-icon` 文件已删除，因此启动器遮罩的就是这一张栅格图，而不是按用途定制的变体；桌面应用图标由 `apps/desktop/scripts/generate-icons.mjs` 从同一文件派生（`AGENTS.md`，"BirdCoder brand assets"）。
 
-[`pwa-manifest.e2e.ts`](../../../../apps/web/tests/pwa-manifest.e2e.ts) 使用浏览器图像解码器测量已提交 maskable 图标的鲸鱼墨迹半径，拒绝越出平台安全区或小于预期比例的图案。未缩放图块超出该安全区，用作反向对照。
+[`pwa-manifest.e2e.ts`](../../../../apps/web/tests/pwa-manifest.e2e.ts) 读取构建产物的安装元数据，并拒绝回退到上游产品名或 SVG 标记：manifest 使用 BirdCoder 名称，保留使每次挂载各自拥有身份的空白 `id`，且只列出一张栅格图。
 
-manifest 请求 `display: "standalone"`，把 `theme_color` 与 `background_color` 定为 `#ffffff`，并列出三个位图。`apps/web/index.html` 增加 `apple-touch-icon` 链接、`mobile-web-app-capable` 与 `apple-mobile-web-app-title`。它不添加 `theme-color`：该节点由 `ThemePresenter` 独占并跟随解析后的应用内主题，这是静态媒体查询做不到的。标签页 favicon 保持不变。
+manifest 请求 `display: "standalone"`，把 `theme_color` 与 `background_color` 定为 `#ffffff`，并只列出一张位图。`apps/web/index.html` 增加 `apple-touch-icon` 链接、`mobile-web-app-capable` 与 `apple-mobile-web-app-title`。它不添加 `theme-color`：该节点由 `ThemePresenter` 独占并跟随解析后的应用内主题，这是静态媒体查询做不到的。标签页 favicon 保持不变。
 
 本决策取代[已归档的 Web 安装 manifest 记录](../../archived/feature/2026-08-06-web-install-manifest.md)中的图标条目与显示模式；其指向 manifest 的链接、产品名、简称与根路径身份仍然有效。
 

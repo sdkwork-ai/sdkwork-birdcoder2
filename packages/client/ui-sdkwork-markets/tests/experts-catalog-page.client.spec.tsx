@@ -254,6 +254,23 @@ describe('ExpertsCatalogPage', () => {
     expect(onUseTeam).toHaveBeenCalledTimes(2)
   })
 
+  it('asks for a sign-in when the catalog is rejected for lack of a credential', async () => {
+    const onAuthRequired = vi.fn()
+    const rejected = {
+      listDivisions: vi.fn(async () => { throw new Error('app-api and backend-api requests require Authorization: Bearer <auth_token>') }),
+      listExperts: vi.fn(async () => pages([])),
+      listTeams: vi.fn(async () => pages([])),
+      listCollections: vi.fn(async () => pages([])),
+    } as unknown as ExpertsCatalogActions
+    const view = render(
+      <ExpertsCatalogPage actions={rejected} locale="zh-CN" t={t} onAuthRequired={onAuthRequired} />,
+    )
+    await waitFor(() => { expect(onAuthRequired).toHaveBeenCalledTimes(1) })
+    // The gateway's credential sentence never reaches the reader as a failure.
+    expect(view.queryByText(/require Authorization: Bearer/)).toBeNull()
+    expect(view.queryByRole('alert')).toBeNull()
+  })
+
   it('reports a failed load and retries it', async () => {
     const failing = {
       listDivisions: vi.fn(async () => { throw new Error('gateway down') }),

@@ -551,6 +551,20 @@ describe('SkillsCatalogPage', () => {
     expect(mocks.marketplace).toHaveBeenCalledTimes(2)
   })
 
+  it('asks for a sign-in when the catalog is rejected for lack of a credential', async () => {
+    const mocks = catalogClient()
+    const onAuthRequired = vi.fn()
+    mocks.marketplace.mockRejectedValue(new Error(
+      'app-api and backend-api requests require Authorization: Bearer <auth_token>',
+    ))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onAuthRequired })} />)
+
+    await waitFor(() => { expect(onAuthRequired).toHaveBeenCalledTimes(1) })
+    // The credential sentence is answered by the surface's sign-in face, never
+    // rendered as the catalog's own failure copy.
+    expect(view.queryByText(/require Authorization: Bearer/)).toBeNull()
+  })
+
   it('opens skill details with description, version, and tags', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([

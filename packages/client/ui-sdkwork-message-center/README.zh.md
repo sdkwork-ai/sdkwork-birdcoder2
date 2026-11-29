@@ -66,6 +66,7 @@ Web 组合以 `ui-sdkwork-message-center` 挂载本插件。它只贡献两个�
 
 无；本插件既不组装也不发送模型请求。
 
+<a id="known-limitations-and-deferred-work"></a>
 ## 已知限制与后续工作
 
 - **未读标记只统计已加载的页面** — 该 API 不提供未读数，因此第一页 `pageSize` 之外的通知在用户加载它们之前不会提升标记。服务端计数操作可以消除这一近似。

@@ -3,6 +3,7 @@ import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarketsKey } from './locales.ts'
 import { ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
+import { isAuthRequiredFailure } from './marketsAuth.ts'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import css from './ExpertsCatalogPage.module.css'
 
@@ -154,6 +155,12 @@ export interface ExpertsCatalogPageProps {
   searchQuery?: string
   /** Hand a cleared query back to the page header. */
   onClearSearch?: () => void
+  /**
+   * The catalog was rejected for lack of a usable sign-in. The surface answers
+   * by swapping this page for its sign-in face, so the reader never sees the
+   * gateway's credential message.
+   */
+  onAuthRequired?: () => void
   /**
    * Start a conversation with one expert. The owning surface enables the expert
    * in the built-in expert plugin first, so the mention resolves.
@@ -386,7 +393,7 @@ function CatalogSkeleton({ label }: { label: string }): ReactElement {
  * @param props - the catalog reads, locale, translator and the use callbacks.
  */
 export function ExpertsCatalogPage({
-  actions, locale, t, searchQuery, onClearSearch, onUseExpert, onUseTeam,
+  actions, locale, t, searchQuery, onClearSearch, onAuthRequired, onUseExpert, onUseTeam,
 }: ExpertsCatalogPageProps): ReactElement {
   const [debouncedQuery, setDebouncedQuery] = useState((searchQuery ?? '').trim())
   const [view, setView] = useState<ExpertsCatalogView>('experts')
@@ -436,6 +443,12 @@ export function ExpertsCatalogPage({
       setLoading(false)
     }).catch((cause: unknown) => {
       if (!active) return
+      // A rejected credential is a sign-in prompt, not a catalog failure.
+      if (onAuthRequired !== undefined && isAuthRequiredFailure(cause)) {
+        onAuthRequired()
+        setLoading(false)
+        return
+      }
       setError(cause instanceof Error ? cause.message : '')
       setLoading(false)
     })
@@ -443,7 +456,7 @@ export function ExpertsCatalogPage({
       active = false
       controller.abort()
     }
-  }, [actions, locale, reloadNonce])
+  }, [actions, locale, reloadNonce, onAuthRequired])
 
   const query = debouncedQuery.toLowerCase()
   const divisions = catalog?.divisions ?? []

@@ -18,6 +18,7 @@ import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slo
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
 import { MarketsAuthSurface } from './MarketsAuthSurface.tsx'
 import { MarketsEmptySurface } from './MarketsEmptySurface.tsx'
+import { hasUserBearer } from './marketsAuth.ts'
 import '../../../../../../sdkwork-appstore/apps/sdkwork-appstore-pc/src/index.css'
 import {
   AppstoreMarketsSurface,
@@ -79,14 +80,19 @@ export interface MarketsHostIam {
 }
 
 /**
- * This application's sign-in entry, as the market catalogs' gate needs it: one
- * call that raises the product login surface the settings menu uses, modal or
- * full page per its presentation setting, so no market surface grows a second
- * login form.
+ * This application's sign-in entry, as the market catalogs' gate needs it.
+ *
+ * `openSignInOverlay` is the modal entry: it raises the login surface over the
+ * market page, so a gated catalog returns to the tab the reader opened, and it
+ * does not short-circuit on a session that exists but carries no usable user
+ * token. `openSignIn` is the older entry the settings menu uses, which honours
+ * the page/modal presentation setting.
  */
 export interface MarketsHostSignIn {
   /** Open this application's own sign-in surface. */
   openSignIn(): void
+  /** Open the modal sign-in overlay regardless of the presentation setting. */
+  openSignInOverlay?(): void
 }
 
 /** The complete IAM face the market host adapter reads. */
@@ -191,11 +197,12 @@ export interface MarketsHostRenderSnapshot {
   colorScheme: 'light' | 'dark'
   session: MarketsHostSessionSnapshot | null
   /**
-   * Whether the embedded surface holds credentials to call app-api: an IAM
-   * session or the environment's static access token. False means the
-   * generated app SDK has no application credential to dispatch an app-api
-   * call with, so the surface renders its sign-in face instead of a catalog
-   * that cannot load.
+   * Whether the host holds a user session the gateway accepts: an IAM auth
+   * token or access token. The environment's static application token alone is
+   * not enough — the gateway requires `Authorization: Bearer <auth_token>` on
+   * app-api and backend-api calls — so a deployment that only carries that
+   * token shows the sign-in face instead of a catalog whose every request would
+   * be rejected.
    */
   authenticated: boolean
 }
@@ -615,7 +622,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
       locale,
       colorScheme,
       session,
-      authenticated: session !== null,
+      authenticated: hasUserBearer(iamSession),
     }
     return this.cachedSnapshot
   }
@@ -793,7 +800,12 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
    * mode) and the methods it offers, so the market never re-implements either.
    */
   requestSignIn(): void {
-    this.options.iam.openSignIn()
+    // Prefer the modal entry: a gated catalog stays on screen behind the
+    // overlay, and a stale session that only holds a refresh token must not
+    // short-circuit the gesture.
+    const overlay = this.options.iam.openSignInOverlay
+    if (typeof overlay === 'function') overlay.call(this.options.iam)
+    else this.options.iam.openSignIn()
   }
 
   /** Dispose subscriptions and prevent later adapter notifications. */
@@ -982,8 +994,13 @@ export function SkillsCatalogSurface({
   onInstalledCountChange,
   t,
 }: SkillsCatalogSurfaceProps): ReactNode {
+  // A request can still be rejected after the gate passed — an expired or
+  // revoked token — and that failure is a sign-in prompt too, not a catalog.
+  const [authRequired, setAuthRequired] = useState(false)
   if (snapshot.apiBaseUrl === '') return createElement(MarketsEmptySurface, { t })
-  if (!snapshot.authenticated) return createElement(MarketsAuthSurface, { t, onSignIn: requestSignIn })
+  if (!snapshot.authenticated || authRequired) {
+    return createElement(MarketsAuthSurface, { t, onSignIn: requestSignIn })
+  }
   return createElement(SkillsCatalogPage, {
     key: `${snapshot.environmentRevision}:${snapshot.identityKey}`,
     actions,
@@ -996,6 +1013,7 @@ export function SkillsCatalogSurface({
     onInstalledCountChange,
     onAdded,
     onAddFailed,
+    onAuthRequired: () => { setAuthRequired(true) },
   })
 }
 
@@ -1030,8 +1048,13 @@ export function ExpertsCatalogSurface({
   searchQuery,
   t,
 }: ExpertsCatalogSurfaceProps): ReactNode {
+  // Same promotion as the Skills catalog: a request rejected after the gate
+  // passed (expired or revoked token) asks for a sign-in, not a failure line.
+  const [authRequired, setAuthRequired] = useState(false)
   if (snapshot.apiBaseUrl === '') return createElement(MarketsEmptySurface, { t })
-  if (!snapshot.authenticated) return createElement(MarketsAuthSurface, { t, onSignIn: requestSignIn })
+  if (!snapshot.authenticated || authRequired) {
+    return createElement(MarketsAuthSurface, { t, onSignIn: requestSignIn })
+  }
   return createElement(ExpertsCatalogPage, {
     key: `${snapshot.environmentRevision}:${snapshot.identityKey}`,
     actions,
@@ -1041,6 +1064,7 @@ export function ExpertsCatalogSurface({
     ...(onClearSearch === undefined ? {} : { onClearSearch }),
     onUseExpert,
     onUseTeam,
+    onAuthRequired: () => { setAuthRequired(true) },
   })
 }
 

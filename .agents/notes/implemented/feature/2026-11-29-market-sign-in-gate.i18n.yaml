@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-29-market-sign-in-gate.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-29-market-sign-in-gate.md
+/agent-note-sign-in-to-browse-the-market-catalogs:
+  en: 04d80917ddc71a84
+  zh: 3d0c0ddf7240bb4f
+/agent-note-sign-in-to-browse-the-market-catalogs/problem:
+  en: e41c604945ff7a98
+  zh: 6f2d5ff2c0cddc48
+/agent-note-sign-in-to-browse-the-market-catalogs/decision:
+  en: 01eb61693bc1a5f1
+  zh: 8ea2a4ecab724ec8
+/agent-note-sign-in-to-browse-the-market-catalogs/alternatives-considered:
+  en: 587e6316305f2537
+  zh: 41e545ca0b91ed67
+/agent-note-sign-in-to-browse-the-market-catalogs/consequences:
+  en: 40061273782ca3f3
+  zh: 4b53efaa901e92c3

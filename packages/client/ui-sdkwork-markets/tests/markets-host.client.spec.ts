@@ -63,6 +63,7 @@ import {
   pinMarketplaceGitSpec,
   MarketsApp,
   SkillsCatalogSurface,
+  SdkworkPluginsMarketplace,
   pluginsInstallSpec,
   toMarketsSession,
   type MarketsHostEnvironment,
@@ -115,6 +116,7 @@ function harness(initial: {
     },
   }
   const openSignIn = vi.fn()
+  const openSignInOverlay = vi.fn()
   const iam: MarketsHostIamFace = {
     controller: {
       getState: () => ({ session: initial.session ?? null }),
@@ -124,6 +126,7 @@ function harness(initial: {
       },
     },
     openSignIn,
+    openSignInOverlay,
   }
   const locale: MarketsHostLocale = {
     getSnapshot: () => ({ active: initial.language ?? 'zh' }),
@@ -140,7 +143,7 @@ function harness(initial: {
     },
   }
   return {
-    env, iam, locale, theme, openSignIn,
+    env, iam, locale, theme, openSignIn, openSignInOverlay,
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
@@ -311,7 +314,59 @@ describe('MarketsHostRuntime', () => {
     // With no IAM session the static token rides the session snapshot
     // (toMarketsSession(null, 'static') → { accessToken: 'static' }).
     expect(snapshot.session).toEqual({ accessToken: 'static' })
+    // …but it is an application credential, not a user bearer: the gateway
+    // rejects app-api without `Authorization: Bearer <auth_token>`, so the
+    // catalogs show their sign-in face instead of firing requests that cannot
+    // succeed.
+    expect(snapshot.authenticated).toBe(false)
     runtime.dispose()
+  })
+
+  it('treats an IAM bearer as the catalog credential', () => {
+    const withAuth = harness({ baseUrl: 'https://gw.example', session: { authToken: 'auth' } })
+    const authRuntime = createMarketsHostRuntime(withAuth)
+    authRuntime.start()
+    expect(authRuntime.getHostSnapshot().authenticated).toBe(true)
+    authRuntime.dispose()
+
+    const withAccess = harness({ baseUrl: 'https://gw.example', session: { accessToken: 'access' } })
+    const accessRuntime = createMarketsHostRuntime(withAccess)
+    accessRuntime.start()
+    expect(accessRuntime.getHostSnapshot().authenticated).toBe(true)
+    accessRuntime.dispose()
+
+    const refreshOnly = harness({ baseUrl: 'https://gw.example', session: { refreshToken: 'refresh' } })
+    const refreshRuntime = createMarketsHostRuntime(refreshOnly)
+    refreshRuntime.start()
+    expect(refreshRuntime.getHostSnapshot().authenticated).toBe(false)
+    refreshRuntime.dispose()
+  })
+
+  it('offers the sign-in overlay from a gated catalog', () => {
+    const h = harness({ baseUrl: 'https://gw.example', accessToken: 'static' })
+    const adapter = createMarketsHostRuntime(h)
+    adapter.start()
+    try {
+      const view = render(createElement(SkillsCatalogSurface, {
+        t,
+        snapshot: adapter.getHostSnapshot(),
+        actions: adapter.skillsCatalog,
+        requestSignIn: () => { adapter.requestSignIn() },
+        installedOnly: false,
+        onInstalledOnlyChange: vi.fn(),
+        onInstalledCountChange: vi.fn(),
+        onAdded: vi.fn(),
+        onAddFailed: vi.fn(),
+      }))
+      expect(view.getByText('surface.auth.title')).toBeTruthy()
+      fireEvent.click(view.getByRole('button', { name: 'surface.auth.action' }))
+      // The modal entry keeps the market on screen behind the overlay, and it
+      // does not short-circuit on a session that only carries a refresh token.
+      expect(h.openSignInOverlay).toHaveBeenCalledTimes(1)
+      expect(h.openSignIn).not.toHaveBeenCalled()
+    } finally {
+      adapter.dispose()
+    }
   })
 
   it('caches the snapshot until an input changes', () => {
@@ -363,7 +418,7 @@ describe('MarketsHostRuntime', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
-  it('reports whether the surface holds credentials to call app-api', () => {
+  it('reports whether the surface holds a user bearer for app-api', () => {
     const anonymous = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example' }))
     expect(anonymous.getHostSnapshot().authenticated).toBe(false)
     const session = createMarketsHostRuntime(harness({
@@ -371,20 +426,34 @@ describe('MarketsHostRuntime', () => {
       session: { accessToken: 'iam-token' },
     }))
     expect(session.getHostSnapshot().authenticated).toBe(true)
-    // The static environment token authenticates the surface without an IAM
-    // session: those deployments keep their catalog and never see the gate.
+    // The static environment token is the application credential, not a user
+    // bearer: app-api still requires `Authorization: Bearer <auth_token>`, so a
+    // deployment that only carries it sees the sign-in face rather than a
+    // catalog whose every request is rejected.
     const statically = createMarketsHostRuntime(harness({
       baseUrl: 'https://gw.example',
       accessToken: 'static-token',
     }))
-    expect(statically.getHostSnapshot().authenticated).toBe(true)
+    expect(statically.getHostSnapshot().authenticated).toBe(false)
   })
 
-  it('hands the sign-in gesture to the application login entry', () => {
+  it('hands the sign-in gesture to the modal login entry', () => {
     const h = harness({ baseUrl: 'https://gw.example' })
     const runtime = createMarketsHostRuntime(h)
     runtime.requestSignIn()
+    expect(h.openSignInOverlay).toHaveBeenCalledOnce()
+    expect(h.openSignIn).not.toHaveBeenCalled()
+  })
+
+  it('falls back to the settings sign-in entry when the face has no overlay', () => {
+    const h = harness({ baseUrl: 'https://gw.example' })
+    const withoutOverlay = createMarketsHostRuntime({
+      ...h,
+      iam: { controller: h.iam.controller, openSignIn: h.iam.openSignIn },
+    })
+    withoutOverlay.requestSignIn()
     expect(h.openSignIn).toHaveBeenCalledOnce()
+    expect(h.openSignInOverlay).not.toHaveBeenCalled()
   })
 
   it('keys the catalog by the signed-in identity so an account switch remounts it', () => {
@@ -833,14 +902,51 @@ describe('MarketsApp', () => {
     expect(view.getByText('surface.auth.title')).not.toBeNull()
     expect(view.getByText('surface.auth.detail')).not.toBeNull()
     fireEvent.click(view.getByRole('button', { name: 'surface.auth.action' }))
-    expect(h.openSignIn).toHaveBeenCalledOnce()
+    expect(h.openSignInOverlay).toHaveBeenCalledOnce()
     // The catalog never mounts for a request that app-api would refuse.
     expect(view.container.querySelector('[data-sdk-surface]')).toBeNull()
     adapter.dispose()
   })
 
-  it('mounts the catalog once the host holds a session', () => {
-    const h = harness({ baseUrl: 'https://gw.example', session: { accessToken: 'iam-token' } })
+  it('gates every cloud tab on the same user bearer', () => {
+    // Connectors render the embedded App Store page, plugins render the
+    // marketplace, experts and skills render their catalogs: one gate, one
+    // sign-in face, whichever tab is open.
+    for (const page of ['experts', 'mcp'] as const) {
+      const h = harness({ baseUrl: 'https://gw.example', accessToken: 'static-token' })
+      const adapter = configureMarketsHost(h)
+      const view = render(createElement(MarketsApp, { page, t }))
+      expect(view.container.querySelector('[data-markets-auth-required="true"]')).not.toBeNull()
+      expect(view.getByText('surface.auth.title')).not.toBeNull()
+      fireEvent.click(view.getByRole('button', { name: 'surface.auth.action' }))
+      expect(h.openSignInOverlay).toHaveBeenCalledOnce()
+      adapter.dispose()
+      cleanup()
+    }
+  })
+
+  it('gates the plugins marketplace on the same user bearer', () => {
+    const h = harness({ baseUrl: 'https://gw.example', accessToken: 'static-token' })
+    const adapter = configureMarketsHost(h)
+    const view = render(createElement(SdkworkPluginsMarketplace, {
+      t,
+      store: settledStore() as never,
+      managementAvailable: true,
+      installBusy: false,
+      installationOf: () => undefined,
+      searchQuery: '',
+      onSearchChange: vi.fn(),
+      onManage: vi.fn(),
+      onAdd: vi.fn(),
+      onSectionChange: vi.fn(),
+    }))
+    expect(view.getByText('surface.auth.title')).not.toBeNull()
+    fireEvent.click(view.getByRole('button', { name: 'surface.auth.action' }))
+    expect(h.openSignInOverlay).toHaveBeenCalledOnce()
+    adapter.dispose()
+  })
+
+  it('mounts the catalog once the host holds a session', () => {    const h = harness({ baseUrl: 'https://gw.example', session: { accessToken: 'iam-token' } })
     const adapter = configureMarketsHost(h)
     const view = render(createElement(MarketsApp, { page: 'experts', t }))
     expect(view.container.querySelector('[data-markets-auth-required]')).toBeNull()
