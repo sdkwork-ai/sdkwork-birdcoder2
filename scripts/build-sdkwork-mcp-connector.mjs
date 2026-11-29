@@ -36,6 +36,7 @@ import {
 import { createRequire } from 'node:module'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import yaml from 'js-yaml'
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const PLUGIN = join(ROOT, 'plugins', 'sdkwork-mcp-connector')
@@ -145,6 +146,12 @@ function packageDirectoryOf(entry, name) {
 
 /**
  * Resolve one package's real directory from a list of importer directories.
+ *
+ * Module resolution comes first because that is what the bundler follows: a
+ * registry copy the sibling itself installed is the code that ends up inlined.
+ * The workspace member directory is the fallback — a checkout whose install
+ * predates the sibling clone (or pruned its links) still has the member on
+ * disk, and pnpm would have linked exactly that directory.
  * @param name - package name.
  * @param searchDirectories - directories whose `node_modules` are tried in order.
  * @returns the resolved directory, or undefined when it does not resolve.
@@ -159,23 +166,90 @@ function resolvedPackageDirectory(name, searchDirectories = [PLUGIN]) {
       // Try the next importer.
     }
   }
-  return undefined
+  return workspaceMemberDirectory(name)
+}
+
+/** Lazily built `name -> directory` map of every workspace member on disk. */
+let workspaceMembers
+
+/**
+ * Directories the workspace patterns match, one level of `*` per segment.
+ * @param base - directory the remaining segments are resolved against.
+ * @param segments - pattern segments still to match.
+ * @returns matching directories.
+ */
+function patternDirectories(base, segments) {
+  if (segments.length === 0) return [base]
+  const [head, ...rest] = segments
+  if (head === '*') {
+    if (!existsSync(base)) return []
+    return readdirSync(base, { withFileTypes: true })
+      .filter(entry => entry.isDirectory())
+      .flatMap(entry => patternDirectories(join(base, entry.name), rest))
+  }
+  const next = join(base, head)
+  return existsSync(next) ? patternDirectories(next, rest) : []
+}
+
+/**
+ * Map every workspace member name to its directory.
+ *
+ * The siblings live outside the repository, so a member is only present when
+ * its checkout is; patterns that match nothing contribute no entries.
+ * @returns package name to absolute directory.
+ */
+function workspaceMemberDirectories() {
+  if (workspaceMembers !== undefined) return workspaceMembers
+  workspaceMembers = new Map()
+  const workspacePath = join(ROOT, 'pnpm-workspace.yaml')
+  if (!existsSync(workspacePath)) return workspaceMembers
+  const workspace = yaml.load(readFileSync(workspacePath, 'utf8'))
+  const patterns = Array.isArray(workspace?.packages) ? workspace.packages : []
+  for (const pattern of patterns) {
+    if (typeof pattern !== 'string' || pattern.startsWith('!')) continue
+    for (const directory of patternDirectories(ROOT, pattern.split('/').filter(Boolean))) {
+      const manifestPath = join(directory, 'package.json')
+      if (!existsSync(manifestPath)) continue
+      try {
+        const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+        if (typeof manifest.name === 'string' && !workspaceMembers.has(manifest.name)) {
+          workspaceMembers.set(manifest.name, directory)
+        }
+      } catch {
+        // A member with an unreadable manifest is not a resolution candidate.
+      }
+    }
+  }
+  return workspaceMembers
+}
+
+/**
+ * Resolve a package to its workspace member directory.
+ * @param name - package name.
+ * @returns the member directory, or undefined when the workspace has no such member.
+ */
+function workspaceMemberDirectory(name) {
+  return workspaceMemberDirectories().get(name)
 }
 
 /**
  * Resolve every SDKWork package the bundled module reaches, each one through
  * the packages resolved before it.
- * @returns package name to resolved directory, or undefined when one is missing.
+ * @returns resolved directories plus the packages that did not resolve.
  */
 function resolveSdkClosure() {
   const closure = new Map()
+  const missing = []
   for (const [name, predecessors] of SDK_PACKAGES) {
     const directories = [PLUGIN, ...predecessors.map(packageName => closure.get(packageName)).filter(Boolean)]
     const directory = resolvedPackageDirectory(name, directories)
-    if (directory === undefined) return undefined
+    if (directory === undefined) {
+      missing.push({ name, directories })
+      continue
+    }
     closure.set(name, directory)
   }
-  return closure
+  return { closure: missing.length === 0 ? closure : undefined, missing }
 }
 
 /**
@@ -214,12 +288,11 @@ function runtimeDependencyVersions() {
 
 /**
  * Hash every build input into one digest.
- * @returns digest of the sorted input paths and their contents, or undefined
- *   when the SDKWork closure does not resolve.
+ * @returns the digest, or the SDKWork packages that did not resolve.
  */
 function inputDigest() {
-  const closure = resolveSdkClosure()
-  if (closure === undefined) return undefined
+  const { closure, missing } = resolveSdkClosure()
+  if (closure === undefined) return { missing }
   const files = [
     ...SOURCE_DIRECTORIES.filter(path => existsSync(path)).flatMap(directoryFiles),
     ...SOURCE_FILES.filter(path => existsSync(path)),
@@ -228,7 +301,7 @@ function inputDigest() {
   for (const path of files) digest.update(`${relativePath(path)}\0${fileDigest(path)}\n`)
   digest.update(`sdk\0${sdkClosureDigest(closure)}\n`)
   digest.update(`runtime\0${runtimeDependencyVersions().join('\n')}\n`)
-  return digest.digest('hex')
+  return { digest: digest.digest('hex'), missing: [] }
 }
 
 /**
@@ -321,21 +394,24 @@ if (!existsSync(join(PLUGIN, 'package.json'))) {
 }
 
 const inputs = inputDigest()
-if (inputs === undefined) {
+if (inputs.digest === undefined) {
   // The SDKWork closure is a workspace sibling. A lane that installs only this
   // repository's own closure never materializes it, and such a lane never ships
   // the plugin either, so `--optional` (postinstall) skips instead of failing.
   const optional = process.argv.includes('--optional')
   const message = 'the @sdkwork closure does not resolve from this checkout; '
     + 'run `pnpm install` with the sibling workspaces present'
+  const detail = inputs.missing
+    .map(({ name, directories }) => `${name} (searched ${directories.map(relativePath).join(', ')})`)
+    .join('; ')
   if (optional) {
-    console.log(`build-sdkwork-mcp-connector: skipped — ${message}`)
+    console.log(`build-sdkwork-mcp-connector: skipped — ${message} [${detail}]`)
     process.exit(0)
   }
-  throw new Error(`build-sdkwork-mcp-connector: ${message}`)
+  throw new Error(`build-sdkwork-mcp-connector: ${message} [${detail}]`)
 }
 
-if (isCurrent(readStamp(), inputs)) {
+if (isCurrent(readStamp(), inputs.digest)) {
   console.log('build-sdkwork-mcp-connector: artifacts are current')
 } else {
   const runner = join(ROOT, 'node_modules', 'tsdown', 'dist', 'run.mjs')
@@ -360,5 +436,5 @@ if (isCurrent(readStamp(), inputs)) {
   }
   const artifacts = artifactDigests()
   if (artifacts === undefined) throw new Error('build-sdkwork-mcp-connector: the build did not produce every expected artifact')
-  writeStamp(inputs, artifacts)
+  writeStamp(inputs.digest, artifacts)
 }
