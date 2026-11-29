@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/interaction/tool-sdkwork-deploy/README.md
 /:
-  en: c2ce345913a1b523
-  zh: bdd80a2bb7b489cb
+  en: 2bd8b1dde5baa673
+  zh: f3a2c41736bb592d
 /deepseek-ai-dsh-tool-sdkwork-deploy:
   en: 07003f8b266326a2
   zh: b0cc4924165fef84
 /deepseek-ai-dsh-tool-sdkwork-deploy/summary:
-  en: e33977d69c2151be
-  zh: 04b7fb209dafee24
+  en: 20a5db599c486886
+  zh: b802215514f1d611
 /deepseek-ai-dsh-tool-sdkwork-deploy/table-of-contents:
   en: 76368b6b1da79c80
   zh: ba855365f31d3a78
 /deepseek-ai-dsh-tool-sdkwork-deploy/use-this-package:
-  en: c5749ca9ca390179
-  zh: f45cce5dad5a6a50
+  en: 2bf00cd49e55b224
+  zh: cf4714eefe485447
 /deepseek-ai-dsh-tool-sdkwork-deploy/understand-the-implementation:
-  en: 585134115883a849
-  zh: b3d6e28dd01b4512
+  en: 5c4ca2c35fdb46a0
+  zh: deb0793600f3d6fe
 /deepseek-ai-dsh-tool-sdkwork-deploy/model-experience:
   en: 215e7ba838619b7b
   zh: a311da3843709f90
@@ -27,17 +27,17 @@
   en: 563985020d8ba927
   zh: 563985020d8ba927
 /deepseek-ai-dsh-tool-sdkwork-deploy/model-experience/sdkwork-deploy-app/what-the-model-sees:
-  en: 8fe01377eace4e5e
-  zh: b6084202d33a2d5c
+  en: 439bfe9c18f7aed0
+  zh: 02f3914549720457
 /deepseek-ai-dsh-tool-sdkwork-deploy/model-experience/sdkwork-deploy-app/token-effect:
-  en: 73c4069fe3ef4159
-  zh: aa1bc60489629fa6
+  en: 7f8a3b47d005bb6b
+  zh: e5c55d74ba416679
 /deepseek-ai-dsh-tool-sdkwork-deploy/model-experience/sdkwork-deploy-app/kv-cache-effect:
-  en: f019e738f5818d53
-  zh: 576a3e901ba877a1
+  en: df17a8f7f258ded7
+  zh: 6c7ce18e645cea4f
 /deepseek-ai-dsh-tool-sdkwork-deploy/known-limitations-and-deferred-work:
-  en: da9f03f212e990cd
-  zh: 1a64c852f42505d8
+  en: 59f712da0a0ac1a1
+  zh: 34e035b109a406cd
 /deepseek-ai-dsh-tool-sdkwork-deploy/known-limitations-and-deferred-work/dev-note:
-  en: b6b2bef15feb6033
-  zh: b083dc57b770ef38
+  en: 7ac98fbe110b5658
+  zh: 66a2347eb1437832

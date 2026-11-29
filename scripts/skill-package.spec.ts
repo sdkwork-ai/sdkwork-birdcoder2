@@ -78,6 +78,14 @@ describe('skill package verification', () => {
     expect(codeOf(() => verifySkillPackage(missing))).toBe('FILE_MISSING')
   })
 
+  it('accepts repository-only script declarations and packs without them', () => {
+    const directory = skill()
+    write(directory, 'scripts/run.d.mts', 'export declare function run(): void\n')
+    expect(verifySkillPackage(directory).name).toBe('demo')
+    const packed = packSkill({ directory, outDir: temporary('skill-package-out-') })
+    expect(packed.files).toBe(3)
+  })
+
   it('rejects a manifest that omits SKILL.md or a required file', () => {
     const noEntry = skill()
     write(noEntry, 'skill.manifest.json', JSON.stringify({

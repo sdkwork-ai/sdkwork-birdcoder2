@@ -31,7 +31,7 @@
 | `@deepseek-ai/dsh-tool-bash` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@deepseek-ai/dsh-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。 |
 | `@deepseek-ai/dsh-tool-document` | `document_convert`、`document_recalculate`、`document_render` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.agents`、`ctx.officeKit`、`ctx.attachments and ctx.llm for document_render` | `tool/call`、`tool/result with rendered image attachments`、`temporary converted files in the Office kit output store` | - | Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；上一次请求头已声明 Office 工具时继续保留。未安装 LibreOffice Kit 时，已声明工具的调用以 Office 服务的 unavailable 错误失败。 |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
-| `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | 发布在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的站点事实。 |
+| `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | 生命周期在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的应用或站点事实。 |
 | `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_write` | `ctx.tools`、`ctx.fs`、`ctx.workingDirectory`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | 文章写入与媒体发布在 BirdCoder 客户端内执行，它持有 IAM 会话与生成的知识库应用客户端；Host 读取本地封面图并格式化返回的文章或平台回执。 |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@deepseek-ai/dsh-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@deepseek-ai/dsh-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时检查工具。省略 query 获取 provider 目录；传入 query 查询已声明的方法。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
@@ -1132,23 +1132,31 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
 
 ### `sdkwork_deploy_app`
 
-发布一个 SDKWork 应用并返回其线上站点。在项目已带 `agent.app.config.json` 且构建产物存在之后使用。已登录的 BirdCoder 客户端解析或创建该应用、打包构建产物、上传不可变产物、把它登记为应用源码、创建发布并创建部署；结果给出公开 URL、部署标识、上一个部署（回滚参照）以及发布所用的账号。缺省值取自 manifest；artifactForm、deploymentKind、deploymentTarget 与 platformTarget 用于覆盖 manifest 未描述的部署形态。失败时会报告停在哪个阶段，因此下一次调用只改一处，而不是盲目重试。
+运行一个 SDKWork 应用生命周期操作并返回其实时事实。在项目已带符合规范的 `agent.app.config.json` 之后使用。`action: "create"` 只登记应用而不发布：登记应用记录、其平台目标、已激活的目标环境与项目关联，使应用在任何构建之前就存在。`action: "publish"`（默认）解析或创建应用、打包构建产物、上传不可变产物、把它登记为应用源码、创建发布并创建部署。操作由已登录的 BirdCoder 客户端执行；结果给出应用、存在时的公开 URL、发布与部署标识、上一个部署（回滚参照）以及执行操作的账号。缺省值取自 manifest；artifactForm、deploymentKind、deploymentTarget、platformTarget 以及 rolloutStrategy/rolloutPercentage 用于覆盖 manifest 未描述的部署形态、按百分比灰度或需审批的上线。失败时会报告停在哪个阶段，因此下一次调用只改一处，而不是盲目重试。
 
 ```json
 {
   "type": "object",
   "properties": {
+    "action": {
+      "type": "string",
+      "description": "Lifecycle operation: `create` registers the application, its platform target, its active environment and its project linkage without building or publishing; `publish` uploads the build output and deploys it. Omit to publish.",
+      "enum": [
+        "create",
+        "publish"
+      ]
+    },
     "directory": {
       "type": "string",
       "description": "Project directory holding agent.app.config.json. Relative paths resolve against the Session working directory; omitted uses it."
     },
     "buildOutput": {
       "type": "string",
-      "description": "Build output directory to publish, relative to the project root (for example `dist` or `apps/web/dist`). Omit to resolve the conventional output."
+      "description": "Build output directory to publish, relative to the project root (for example `dist` or `apps/web/dist`). Omit to resolve the conventional output. Ignored by `create`."
     },
     "environment": {
       "type": "string",
-      "description": "Lifecycle tier to deploy to. Omit for the tier the manifest and Host profile select.",
+      "description": "Lifecycle tier to deploy to, or the default environment `create` registers and activates. Omit for the tier the manifest profile selects; `create` then falls back to development rather than the platform production default.",
       "enum": [
         "development",
         "test",
@@ -1205,6 +1213,19 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
         "HARMONYOS_STORE"
       ]
     },
+    "rolloutStrategy": {
+      "type": "string",
+      "description": "Rollout strategy: `IMMEDIATE` (default), `PERCENTAGE` for a canary share, or `MANUAL_APPROVAL` to hold the deployment for approval.",
+      "enum": [
+        "IMMEDIATE",
+        "PERCENTAGE",
+        "MANUAL_APPROVAL"
+      ]
+    },
+    "rolloutPercentage": {
+      "type": "number",
+      "description": "Traffic share (1..100) for `PERCENTAGE`; omit for every other strategy."
+    },
     "platformTarget": {
       "type": "string",
       "description": "Platform target key (for example `pc-web`, `h5`, `android`). Omit to match the application's target for its type."
@@ -1219,7 +1240,7 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
 
 来源： [`packages/interaction/tool-sdkwork-deploy/src/index.ts`](../packages/interaction/tool-sdkwork-deploy/src/index.ts)
 
-发布在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的站点事实。
+生命周期在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的应用或站点事实。
 
 <a id="deepseek-aidsh-tool-sdkwork-knowledge"></a>
 

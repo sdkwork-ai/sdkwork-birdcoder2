@@ -46,7 +46,9 @@ export function declaredReferences(directory = SKILL_DIR) {
   } catch {
     return []
   }
-  return [...text.matchAll(/\]\(((?:references|scripts|assets)\/[^)\s]+)\)/gu)].map(match => match[1])
+  return [...text.matchAll(/\]\(((?:references|scripts|assets)\/[^)\s]+)\)/gu)]
+    .map(match => (match[1] ?? '').split('#')[0]?.split('?')[0] ?? '')
+    .filter(target => target !== '')
 }
 
 /**

@@ -109,12 +109,28 @@ const BUNDLED: StandardsResolution = { source: 'bundled', bundledDir: join(SKILL
 describe('birdcoder-app-deploy references', () => {
   it('names every reference and script file it ships', () => {
     const body = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8')
-    const references = [...body.matchAll(/\]\(((?:references|scripts|assets)\/[^)\s]+)\)/gu)].map(match => match[1]!)
+    const references = [...body.matchAll(/\]\(((?:references|scripts|assets)\/[^)\s]+)\)/gu)]
+      .map(match => (match[1] ?? '').split('#')[0] ?? '')
+      .filter(reference => reference !== '')
     expect(references.length).toBeGreaterThanOrEqual(8)
     for (const reference of references) {
       expect(existsSync(join(SKILL_DIR, reference)), reference).toBe(true)
     }
     expect(existsSync(join(SKILL_DIR, 'references', 'standards', 'APP_MANIFEST_SPEC.md'))).toBe(true)
+  })
+
+  it('meets the SKILL.md technical standard', () => {
+    const body = readFileSync(join(SKILL_DIR, 'SKILL.md'), 'utf8')
+    expect(body.split('\n').length).toBeLessThanOrEqual(500)
+    expect(Buffer.byteLength(body, 'utf8')).toBeLessThanOrEqual(32 * 1024)
+    const frontmatter = body.split('---')[1] ?? ''
+    expect(frontmatter).toMatch(/^name: birdcoder-app-deploy$/mu)
+    const description = frontmatter.match(/^description: (.+)$/mu)?.[1]
+    expect(description).toBeTruthy()
+    expect(description).toMatch(/^Use when /u)
+    expect(description!.length).toBeLessThanOrEqual(1024)
+    const sections = [...body.matchAll(/^## (.+)$/gmu)].map(match => match[1])
+    expect(sections).toEqual(['When to use', 'Inputs', 'Workflow', 'Rules', 'Verification', 'Output'])
   })
 
   it('is complete as installed, and reports a single-file installation as incomplete', () => {

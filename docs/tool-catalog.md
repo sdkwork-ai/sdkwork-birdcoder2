@@ -27,7 +27,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-bash` | `bash` | `ctx.workingDirectory`, `ctx.tools`, `ctx.shell`, `ctx.systemPrompt`, `ctx.shellEnv`, `ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`, `tool/result` | - | The bash tool is the model-facing consumer of the bash executor seam. With a job registry composed every call registers with the generic `ctx.jobs` runtime as it starts, collected/stopped through the `job_*` tools from `@deepseek-ai/dsh-tool-jobs`; without one, or with `enableRunInBackground: false`, the tool registers a foreground-only schema without the `run_in_background` parameter. |
 | `@deepseek-ai/dsh-tool-document` | `document_convert`, `document_recalculate`, `document_render` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents`, `ctx.officeKit`, `ctx.attachments and ctx.llm for document_render` | `tool/call`, `tool/result with rendered image attachments`, `temporary converted files in the Office kit output store` | - | Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service's unavailable error when LibreOffice Kit is not installed. |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented after a successful final result`, `tool/result` | - | Deliveries belong to the calling Session; Web ui-deliverables supplies source-file opening and cards. |
-| `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | Publishing runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned site facts. |
+| `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | The lifecycle runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned app or site facts. |
 | `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_write` | `ctx.tools`, `ctx.fs`, `ctx.workingDirectory`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | Article writing and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article or platform receipt. |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`, `ctx.tools`, `ctx.shell`, `ctx.systemPrompt`, `ctx.shellEnv`, `ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`, `tool/result` | - | The pwsh tool is the PowerShell-dialect consumer of the bash executor seam for Windows compositions (a PowerShell executor such as `@deepseek-ai/dsh-pwsh-local` backs `ctx.shell`); it mirrors the bash tool call-for-call minus sandbox controls — `run_in_background` runs register with the generic `ctx.jobs` runtime and are collected/stopped through the `job_*` tools, and the managed `DSH_*` environment comes from `@deepseek-ai/dsh-shell-env`. Each call runs in a fresh process (no persistent PTY session), with native `C:\...` paths and `$env:NAME` variables. |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | The Desktop Standard and Creator modes and the SDK profile provide one read-only runtime inspection tool. Omit query for the provider directory; pass query to inspect a declared method. The Cordis host runner supplies the inspection registry; Client queries require a connected page. Author persistent changes as bundles and install them with plugin_manager. |
@@ -1128,23 +1128,31 @@ Deliveries belong to the calling Session; Web ui-deliverables supplies source-fi
 
 ### `sdkwork_deploy_app`
 
-Publish one SDKWork application and return its live site. Use it after the project carries `agent.app.config.json` and its build output exists. The signed-in BirdCoder client resolves or creates the application, packs the build output, uploads the immutable artifact, records it as the application source, creates the release and creates the deployment; the result names the public URL, the deployment identity, the previous deployment (rollback reference) and the account that published. Defaults fit the manifest; artifactForm, deploymentKind, deploymentTarget and platformTarget override them for a deployment form the manifest does not describe. A failure reports the stage that stopped, so the next call changes one thing rather than retrying blindly.
+Run one SDKWork application lifecycle operation and return its live facts. Use it after the project carries a spec-conformant `agent.app.config.json`. `action: "create"` registers the application without publishing: the record, its platform target, its active environment and the project linkage, so the app exists before any build does. `action: "publish"` (the default) resolves or creates the application, packs the build output, uploads the immutable artifact, records it as the application source, creates the release and creates the deployment. The signed-in BirdCoder client performs the operation; the result names the application, the public URL when one exists, the release and deployment identities, the previous deployment (rollback reference) and the account that ran it. Defaults fit the manifest; artifactForm, deploymentKind, deploymentTarget and platformTarget override them for a deployment form the manifest does not describe, and rolloutStrategy/rolloutPercentage stage a percentage canary or an approval-gated launch. A failure reports the stage that stopped, so the next call changes one thing rather than retrying blindly.
 
 ```json
 {
   "type": "object",
   "properties": {
+    "action": {
+      "type": "string",
+      "description": "Lifecycle operation: `create` registers the application, its platform target, its active environment and its project linkage without building or publishing; `publish` uploads the build output and deploys it. Omit to publish.",
+      "enum": [
+        "create",
+        "publish"
+      ]
+    },
     "directory": {
       "type": "string",
       "description": "Project directory holding agent.app.config.json. Relative paths resolve against the Session working directory; omitted uses it."
     },
     "buildOutput": {
       "type": "string",
-      "description": "Build output directory to publish, relative to the project root (for example `dist` or `apps/web/dist`). Omit to resolve the conventional output."
+      "description": "Build output directory to publish, relative to the project root (for example `dist` or `apps/web/dist`). Omit to resolve the conventional output. Ignored by `create`."
     },
     "environment": {
       "type": "string",
-      "description": "Lifecycle tier to deploy to. Omit for the tier the manifest and Host profile select.",
+      "description": "Lifecycle tier to deploy to, or the default environment `create` registers and activates. Omit for the tier the manifest profile selects; `create` then falls back to development rather than the platform production default.",
       "enum": [
         "development",
         "test",
@@ -1201,6 +1209,19 @@ Publish one SDKWork application and return its live site. Use it after the proje
         "HARMONYOS_STORE"
       ]
     },
+    "rolloutStrategy": {
+      "type": "string",
+      "description": "Rollout strategy: `IMMEDIATE` (default), `PERCENTAGE` for a canary share, or `MANUAL_APPROVAL` to hold the deployment for approval.",
+      "enum": [
+        "IMMEDIATE",
+        "PERCENTAGE",
+        "MANUAL_APPROVAL"
+      ]
+    },
+    "rolloutPercentage": {
+      "type": "number",
+      "description": "Traffic share (1..100) for `PERCENTAGE`; omit for every other strategy."
+    },
     "platformTarget": {
       "type": "string",
       "description": "Platform target key (for example `pc-web`, `h5`, `android`). Omit to match the application's target for its type."
@@ -1215,7 +1236,7 @@ Publish one SDKWork application and return its live site. Use it after the proje
 
 Source: [`packages/interaction/tool-sdkwork-deploy/src/index.ts`](../packages/interaction/tool-sdkwork-deploy/src/index.ts)
 
-Publishing runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned site facts.
+The lifecycle runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned app or site facts.
 
 <a id="deepseek-aidsh-tool-sdkwork-knowledge"></a>
 

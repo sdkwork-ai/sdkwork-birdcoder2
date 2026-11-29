@@ -396,7 +396,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       await ctx.plugin(ToolSdkworkDeploy)
     },
-    note: 'Publishing runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned site facts.',
+    note: 'The lifecycle runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned app or site facts.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-sdkwork-knowledge',

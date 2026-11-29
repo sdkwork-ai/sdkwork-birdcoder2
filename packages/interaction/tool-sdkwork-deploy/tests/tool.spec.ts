@@ -1,11 +1,12 @@
 /**
- * `sdkwork_deploy_app` publishes one SDKWork application from the conversation.
+ * `sdkwork_deploy_app` runs one SDKWork application lifecycle operation from
+ * the conversation: register the application, or publish a new release.
  *
  * The Host validates the request and relays a scoped `sdkwork-deploy/request`
  * waterfall to the connected client, which owns the IAM session, the project
- * files and the generated deploy/drive clients. The client packs the build
- * output, uploads the immutable artifact, creates the release and the
- * deployment, and answers with the site facts the tool returns.
+ * files and the generated deploy/drive clients. The client registers the app,
+ * or packs the build output, uploads the immutable artifact, creates the
+ * release and the deployment, and answers with the facts the tool returns.
  */
 import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
@@ -18,7 +19,7 @@ import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import type { ToolCallId } from '@deepseek-ai/dsh-llm'
 import * as DeployTool from '../src/index.ts'
-import type { SdkworkDeployRequestEvent, SdkworkDeployResult, SdkworkDeploySite } from '../src/types.ts'
+import type { SdkworkDeployApp, SdkworkDeployRequestEvent, SdkworkDeployResult, SdkworkDeploySite } from '../src/types.ts'
 
 /** One published site the fixture client answers with. */
 const SITE: SdkworkDeployResult & { site: SdkworkDeploySite } = {
@@ -30,13 +31,38 @@ const SITE: SdkworkDeployResult & { site: SdkworkDeploySite } = {
     appKind: 'PC_WEB',
     siteUrl: 'https://skyline.example.com/',
     domain: 'skyline.example.com',
+    domainKind: 'DEFAULT',
+    domainBindingStatus: 'ACTIVE',
+    domainVerificationStatus: 'NOT_REQUIRED',
     environment: 'production',
     version: '1.2.0',
     releaseId: 'release-1',
     deploymentId: 'deployment-1',
     deploymentStatus: 'SUCCEEDED',
+    deploymentStrategy: 'PERCENTAGE',
+    deploymentPercentage: 10,
     publishedAt: '2026-11-24T10:00:00.000Z',
     packageType: 1,
+  },
+}
+
+/** One registered application the fixture client answers with. */
+const APP: SdkworkDeployResult & { app: SdkworkDeployApp } = {
+  ok: true,
+  status: 'created',
+  app: {
+    appId: 'app-1',
+    appName: 'Skyline Analytics',
+    appKind: 'PC_WEB',
+    appStatus: 'ACTIVE',
+    environment: 'development',
+    platformTargetKey: 'pc-web',
+    linkageRecorded: true,
+    environmentActive: true,
+    readinessStatus: 'PENDING',
+    readinessBlockingStep: 'IDENTITY',
+    created: true,
+    createdBy: 'Alice',
   },
 }
 
@@ -92,6 +118,8 @@ describe('sdkwork_deploy_app', () => {
       artifactForm: 'server-bundle',
       deploymentKind: 'ARTIFACT_RELEASE',
       deploymentTarget: 'CONTAINER',
+      rolloutStrategy: 'PERCENTAGE',
+      rolloutPercentage: 10,
       platformTarget: 'api-service',
       recordSource: false,
     })
@@ -105,6 +133,8 @@ describe('sdkwork_deploy_app', () => {
       packageType: 4,
       deploymentKind: 'ARTIFACT_RELEASE',
       deploymentTarget: 'CONTAINER',
+      rolloutStrategy: 'PERCENTAGE',
+      rolloutPercentage: 10,
       platformTarget: 'api-service',
       recordSource: false,
     })
@@ -116,11 +146,86 @@ describe('sdkwork_deploy_app', () => {
     })
   })
 
+  it('rejects an invalid percentage rollout', async () => {
+    const { execute } = await bench(() => SITE)
+    expect((await execute({ rolloutPercentage: 10 })).isError).toBe(true)
+    expect((await execute({ rolloutStrategy: 'PERCENTAGE' })).isError).toBe(true)
+    expect((await execute({ rolloutStrategy: 'PERCENTAGE', rolloutPercentage: 101 })).isError).toBe(true)
+    expect((await execute({ rolloutStrategy: 'MANUAL_APPROVAL', rolloutPercentage: 10 })).isError).toBe(true)
+  })
+
+  it('renders the rollout strategy and share for the model', () => {
+    const text = DeployTool.describeResult({
+      ok: true,
+      status: 'published',
+      site: { ...SITE.site, deploymentStrategy: 'PERCENTAGE', deploymentPercentage: 10 },
+    })
+    expect(text).toContain('Rollout: PERCENTAGE 10%')
+  })
+
+  it('relays a create request and returns the registered application', async () => {
+    const { requests, execute } = await bench(() => APP)
+    const result = await execute({ action: 'create', directory: 'D:/work/store', environment: 'development' })
+    expect(result.isError).toBe(false)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({ action: 'create', directory: 'D:/work/store', environment: 'development' })
+    if (result.isError) throw new Error('create failed')
+    expect(result.value).toMatchObject({
+      ok: true,
+      status: 'created',
+      app: { appId: 'app-1', appName: 'Skyline Analytics', created: true, linkageRecorded: true },
+    })
+    expect(result.value).not.toHaveProperty('site')
+  })
+
+  it('renders the registered application and the next lifecycle step for the model', () => {
+    const text = DeployTool.describeResult({ ok: true, status: 'created', app: APP.app })
+    expect(text).toContain('Created Skyline Analytics (app-1) in development')
+    expect(text).toContain('Platform target: pc-web')
+    expect(text).toContain('Project linkage: recorded in agent.app.config.json')
+    expect(text).toContain('Environment row: active')
+    expect(text).toContain('Readiness: PENDING (blocked at IDENTITY)')
+    expect(text).toContain('Next: build the project, then call sdkwork_deploy_app with action "publish"')
+    expect(text).toContain('opens the app panel on the right')
+  })
+
+  it('renders an application the project already registered without claiming creation', () => {
+    const text = DeployTool.describeResult({
+      ok: true,
+      status: 'created',
+      app: { ...APP.app, created: false, siteUrl: 'https://skyline.example.com/' },
+    })
+    expect(text).toContain('is already registered in development')
+    expect(text).toContain('URL: https://skyline.example.com/')
+  })
+
   it('renders the published site for the model', () => {
     const text = DeployTool.describeResult({ ok: true, status: 'published', site: SITE.site })
     expect(text).toContain('Published Skyline Analytics (app-1) to production')
     expect(text).toContain('https://skyline.example.com/')
+    expect(text).toContain('Domain: skyline.example.com (DEFAULT · ACTIVE · NOT_REQUIRED)')
     expect(text).toContain('Deployment: deployment-1 — SUCCEEDED')
+  })
+
+  it('renders the pending DNS records of an unverified custom domain', () => {
+    const text = DeployTool.describeResult({
+      ok: true,
+      status: 'published',
+      site: {
+        ...SITE.site,
+        domain: 'store.example.com',
+        siteUrl: 'https://store.example.com/',
+        domainKind: 'CUSTOM',
+        domainBindingStatus: 'PENDING',
+        domainVerificationStatus: 'PENDING',
+        domainDnsRecordName: '_sdkwork.store.example.com',
+        domainDnsRecordValue: 'verify-token',
+        domainCnameTarget: 'edge.sdkwork.com',
+      },
+    })
+    expect(text).toContain('Domain: store.example.com (CUSTOM · PENDING · PENDING)')
+    expect(text).toContain('DNS TXT: _sdkwork.store.example.com = verify-token')
+    expect(text).toContain('CNAME target: edge.sdkwork.com')
   })
 
   it('renders the deployment form, rollback reference and publishing account', () => {
@@ -165,7 +270,7 @@ describe('sdkwork_deploy_app', () => {
   it('renders a failure as the stopping stage', () => {
     expect(DeployTool.describeResult({
       ok: false, status: 'failed', stage: 'uploadArchive', code: 'STAGE_FAILED', message: 'upload rejected',
-    })).toBe('Publish failed at uploadArchive (STAGE_FAILED): upload rejected')
+    })).toBe('App operation failed at uploadArchive (STAGE_FAILED): upload rejected')
   })
 
   it('fails with NO_CLIENT when no browser client answers', async () => {

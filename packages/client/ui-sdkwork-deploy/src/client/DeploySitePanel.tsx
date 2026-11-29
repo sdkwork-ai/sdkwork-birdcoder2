@@ -7,7 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { SegmentedTabs, StateDot, Tag, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
-import { formatSiteTime, type DeploySiteDashboard, type DeploySiteTabParams, type SiteDeployment, type SiteRelease } from './deploySite.ts'
+import { formatSiteTime, type DeploySiteDashboard, type DeploySiteTabParams, type SiteDeployment, type SiteDomain, type SiteRelease } from './deploySite.ts'
 import type { NS } from './locales.ts'
 import css from './DeploySitePanel.module.css'
 
@@ -171,11 +171,17 @@ function ManageView({ dashboard, t }: { dashboard: DeploySiteDashboard; t: Deplo
     <Section title={t('site.section.domains')}>
       {dashboard.domains.length === 0
         ? <p className={css.empty}>{t('site.empty.domains')}</p>
-        : dashboard.domains.map(row => <div className={css.row} key={row.hostname}>
-          <Tag tone={row.bindingStatus === 'ACTIVE' ? 'success' : row.bindingStatus === 'FAILED' ? 'danger' : 'neutral'}>{row.bindingStatus}</Tag>
-          <span className={css.rowMain}>{row.hostname}</span>
-          <span className={css.rowMeta}>{row.kind} · {row.environment}</span>
-        </div>)}
+        : dashboard.domains.map((row) => {
+          const hint = domainDnsHint(row)
+          return <div key={row.hostname}>
+            <div className={css.row} title={hint}>
+              <Tag tone={row.bindingStatus === 'ACTIVE' ? 'success' : row.bindingStatus === 'FAILED' ? 'danger' : 'neutral'}>{row.bindingStatus}</Tag>
+              <span className={css.rowMain}>{row.hostname}</span>
+              <span className={css.rowMeta}>{row.kind} · {row.environment} · {row.verificationStatus}</span>
+            </div>
+            {hint === undefined ? null : <div className={css.domainHint}>{hint}</div>}
+          </div>
+        })}
     </Section>
     <Section title={t('site.section.targets')}>
       {dashboard.targets.length === 0
@@ -186,6 +192,16 @@ function ManageView({ dashboard, t }: { dashboard: DeploySiteDashboard; t: Deplo
         </div>)}
     </Section>
   </>
+}
+
+/** DNS records a custom hostname still needs; absent for a verified or platform hostname. */
+function domainDnsHint(row: SiteDomain): string | undefined {
+  if (row.kind !== 'CUSTOM' || row.verificationStatus === 'VERIFIED' || row.verificationStatus === 'NOT_REQUIRED') return undefined
+  const records = [
+    ...(row.dnsRecordName === undefined || row.dnsRecordValue === undefined ? [] : [`TXT ${row.dnsRecordName} = ${row.dnsRecordValue}`]),
+    ...(row.cnameTarget === undefined ? [] : [`CNAME ${row.cnameTarget}`]),
+  ]
+  return records.length === 0 ? undefined : records.join(' · ')
 }
 
 /** Every deployment and release the app recorded. */
@@ -291,7 +307,10 @@ function statusLabel(status: string | undefined, t: DeploySitePanelProps['t']): 
   const key = status === 'ACTIVE' ? 'site.status.running'
     : status === 'PAUSED' ? 'site.status.paused'
       : status === 'ARCHIVED' ? 'site.status.archived'
-        : undefined
+        : status === 'DRAFT' ? 'deployments.status.draft'
+          : status === 'READY' ? 'deployments.status.ready'
+            : status === 'FAILED' ? 'deployments.status.failed'
+              : undefined
   return key === undefined ? t('site.status.unknown') : t(key)
 }
 

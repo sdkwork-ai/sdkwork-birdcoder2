@@ -14,7 +14,7 @@ import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import { resetSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { apply, inject, sessionCwdOf } from '../src/client/index.ts'
-import { DEPLOY_SITE_ID } from '../src/client/deploySite.ts'
+import { DEPLOY_SITE_ID, DEPLOY_SITE_KIND } from '../src/client/deploySite.ts'
 import type { DeployedAppsDialogInjected } from '../src/client/DeployedAppsDialog.tsx'
 import { apply as applyNode } from '../src/index.ts'
 import { DeployHost } from '../src/client/deployHost.ts'
@@ -90,6 +90,7 @@ async function bench(options: {
   env: ReturnType<typeof stubEnv>
   iam: ReturnType<typeof stubIam>
   onEvent: ReturnType<typeof vi.fn>
+  openContent: ReturnType<typeof vi.fn>
 }> {
   const env = options.env ?? stubEnv()
   const iam = options.iam ?? stubIam()
@@ -138,7 +139,8 @@ async function bench(options: {
   ctx.provide('remote.sdkworkScaffoldInstall', stubScaffoldInstall as never)
   ctx.provide('configForms', { get: () => stubConfigForm().scope } as never)
   ctx.provide('sidebarRightTabs', { register: () => () => {} } as never)
-  ctx.provide('sidebarRight', { openContent: () => {} } as never)
+  const openContent = vi.fn()
+  ctx.provide('sidebarRight', { openContent } as never)
   ctx.provide('env', env)
   ctx.provide('iam', iam)
   ctx.provide('theme', { getTheme: () => ({ active: { colorScheme: 'dark' } }) } as never)
@@ -146,7 +148,7 @@ async function bench(options: {
   ctx.locale.setLocale('zh')
   const fiber = ctx.plugin({ inject: [...inject], apply })
   await fiber.await()
-  return { ctx, fiber, env, iam, onEvent }
+  return { ctx, fiber, env, iam, onEvent, openContent }
 }
 
 describe('ui-sdkwork-deploy browser half', () => {
@@ -162,6 +164,23 @@ describe('ui-sdkwork-deploy browser half', () => {
     await fiber.dispose()
     expect(ctx.slots.entries('tool.call.toolview')).toHaveLength(0)
     expect(ctx.slots.entries('sidebar.right.pane.tab')).toHaveLength(0)
+  })
+
+  it('opens the app details tab on the application a create card carries', async () => {
+    const { ctx, openContent } = await bench()
+    const entry = ctx.slots
+      .entries('tool.call.toolview')
+      .find(row => row.options.key === 'sdkwork_deploy_app')
+    expect(entry).toBeDefined()
+    const injected = (entry?.inject as () => {
+      openApp(app: { appId: string; appName: string; environment: string; created: boolean }): void
+    })()
+    injected.openApp({ appId: 'app-1', appName: 'Skyline Store', environment: 'development', created: true })
+    expect(openContent).toHaveBeenCalledWith(
+      DEPLOY_SITE_KIND,
+      { site: expect.objectContaining({ appId: 'app-1', appName: 'Skyline Store', environment: 'development' }) },
+      { key: 'app-1' },
+    )
   })
 
   it('registers the publish header action, and fiber teardown removes it (HMR safety)', async () => {

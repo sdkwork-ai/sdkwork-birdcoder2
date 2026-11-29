@@ -814,13 +814,14 @@ Source: [`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index
 
 #### `sdkwork-deploy/request` — waterfall
 
-Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.
+Run one SDKWork application lifecycle operation from its project directory, through the connected Client that owns the IAM session and the deploy clients.
 
 ```ts cordis-catalog
 /**
- * Publish one SDKWork application from its project directory, through the
- * connected Client that owns the IAM session and the deploy clients.
- * @param request - project directory, build output, tier and version.
+ * Run one SDKWork application lifecycle operation from its project
+ * directory, through the connected Client that owns the IAM session and the
+ * deploy clients.
+ * @param request - action, project directory, build output, tier and version.
  * @param next - delegate to the Host fallback when no Client answers.
  * @mode waterfall
  */

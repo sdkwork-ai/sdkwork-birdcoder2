@@ -4,9 +4,12 @@
   "scope": "product",
   "standardsLock": "references/standards.lock.json",
   "requires": [
+    "references/app-creation.md",
     "references/app-standards.md",
+    "references/authentication-and-hosts.md",
     "references/deployment-targets.md",
     "references/lifecycle.md",
+    "references/release-readiness.md",
     "references/standards/APPLICATION_DEPLOY_LAYOUT_SPEC.md",
     "references/standards/APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md",
     "references/standards/APP_MANIFEST_SPEC.md",
@@ -21,11 +24,19 @@
   "files": [
     {
       "path": "SKILL.md",
-      "sha256": "212e72b884353341253060b457cdb4201633e78d6e7747badacb67bbe47d7620"
+      "sha256": "4f549dad60bb0b73e068eb68fb1b5b77313d97f54586ca1e7c6b904d71412c21"
+    },
+    {
+      "path": "references/app-creation.md",
+      "sha256": "fd720eaaceedc516e56e2a1468f5e2403bc7113462469af5c1184a82ca02f7a2"
     },
     {
       "path": "references/app-standards.md",
       "sha256": "3fc9e42055c6e4e0bf2bd72d69a89ed0e60a9c73baf3b140d4bcf36d75b06a85"
+    },
+    {
+      "path": "references/authentication-and-hosts.md",
+      "sha256": "244093a4d6e170954a37d2889639446b72cbde483c0a3a9d2bb974b2216eea2b"
     },
     {
       "path": "references/deployment-targets.md",
@@ -33,7 +44,11 @@
     },
     {
       "path": "references/lifecycle.md",
-      "sha256": "347d2b79342ed4ae3249cf2b0d7ec37e44ac2a5c75ee313b98b7e18795215e6c"
+      "sha256": "5f888e28223db8d69566da426c2bab10cc6294d33542ef1531ea076a3321a3f4"
+    },
+    {
+      "path": "references/release-readiness.md",
+      "sha256": "5c0bd6e3da89575f298412865f328b4d2fc055901aaaec1fae7f34900720ffbc"
     },
     {
       "path": "references/standards/APPLICATION_DEPLOY_LAYOUT_SPEC.md",
@@ -61,7 +76,7 @@
     },
     {
       "path": "references/troubleshooting.md",
-      "sha256": "072097ee019782bed4f50479fc641aaa4482d48ec95014a677d1963e700c6c5c"
+      "sha256": "4b135d5e87387f080a44eddd95ab8039530a26d80a38e6900479e130fc5a6b47"
     },
     {
       "path": "scripts/preflight.mjs",
@@ -69,7 +84,7 @@
     },
     {
       "path": "scripts/selfcheck.mjs",
-      "sha256": "8c1bfd11882c968449d001c2d4968c4f6cd7fd080c935bf949a3a176062dde8c"
+      "sha256": "f02d811e16762d113fc0c1eb60607191c257c9905cf554fb94cf033a14884bbb"
     },
     {
       "path": "scripts/standards.mjs",

@@ -33,6 +33,7 @@ import { resolveProjectApp } from './deployAppFlow.ts'
 import { deploymentsLocale, type DeployLocaleFace, type DeployPublishThemePort } from './deployPorts.ts'
 import type { DeployHost, DeployHostClients } from './deployHost.ts'
 import type { DeployKey } from './locales.ts'
+import { ensureAppEnvironment, environmentOfProfile } from './deployEnvironment.ts'
 import { createProjectApp } from './projectAppCreate.ts'
 import {
   projectAppCardId,
@@ -275,6 +276,7 @@ export function DeployProjectAppFlow({
       // the project since the flow opened, and creation must refuse rather
       // than duplicate the app.
       const fresh = await host.readProjectApp(directory ?? undefined)
+      const environment = environmentOfProfile(fresh.profileId) ?? 'development'
       const outcome = await createProjectApp({
         createRecord: async (input) => {
           const appKind = input.cardId === undefined ? undefined : appKindOfCard(input.cardId)
@@ -291,11 +293,15 @@ export function DeployProjectAppFlow({
             appKind,
             ownerType: 'USER',
             ...(input.description === undefined ? {} : { description: input.description }),
+            ...(input.environment === undefined ? {} : { defaultEnvironment: input.environment }),
           })
         },
         createTarget: async (appId, cardId) => {
           await publishingService.createPlatformTargetForCard(appId, cardId)
         },
+        ...(clients === undefined ? {} : {
+          ensureEnvironment: (appId, tier) => ensureAppEnvironment(clients, appId, tier),
+        }),
         writeLink: (patch, app) => host.writeDeployLink(patch, current.state.directory, {
           name: app.name,
           displayName: current.draft.name,
@@ -308,6 +314,7 @@ export function DeployProjectAppFlow({
       }, {
         state: fresh,
         draft: current.draft,
+        environment,
         ...(current.replaceLinkedAppId === undefined ? {} : { replaceLinkedAppId: current.replaceLinkedAppId }),
       })
       if (outcome.status === 'already-linked') {

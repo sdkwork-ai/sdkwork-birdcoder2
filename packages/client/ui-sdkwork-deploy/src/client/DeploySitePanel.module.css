@@ -203,6 +203,13 @@
   overflow-wrap: anywhere;
 }
 
+.domainHint {
+  margin: -2px 0 6px 2px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .empty {
   margin: 0;
   color: var(--dsw-alias-label-tertiary);

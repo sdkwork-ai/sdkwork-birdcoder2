@@ -1,7 +1,7 @@
 /**
  * Project app creation (`projectAppCreate`): the duplicate guard, the order of
- * the three persisted facts, and the recoverable failures (linkage write and
- * platform-target registration).
+ * the persisted facts (record, linkage, platform target, environment), and the
+ * recoverable failures (linkage write, platform target, environment).
  */
 import { describe, expect, it, vi } from 'vitest'
 
@@ -127,6 +127,41 @@ describe('createProjectApp', () => {
     const sideEffects = ports({ createTarget: vi.fn(async () => { throw new Error('409 conflict') }) })
     const outcome = await createProjectApp(sideEffects, { state: STATE, draft: DRAFT })
     expect(outcome).toMatchObject({ status: 'created', linked: true, targetCreated: false })
+  })
+
+  it('registers and activates the target environment after the platform target', async () => {
+    const ensureEnvironment = vi.fn<NonNullable<CreateProjectAppPorts['ensureEnvironment']>>(async () => true)
+    const sideEffects = ports({ ensureEnvironment })
+    const outcome = await createProjectApp(sideEffects, {
+      state: STATE,
+      draft: DRAFT,
+      environment: 'development',
+    })
+    expect(outcome).toMatchObject({ status: 'created', environmentReady: true })
+    expect(sideEffects.createRecord).toHaveBeenCalledWith({
+      name: 'SDKWork Store',
+      cardId: 'pc-web',
+      description: 'Everything store.',
+      environment: 'development',
+    })
+    expect(ensureEnvironment).toHaveBeenCalledWith('app-uuid-1', 'development')
+  })
+
+  it('reports a failed environment activation without failing the creation', async () => {
+    const sideEffects = ports({ ensureEnvironment: vi.fn(async () => false) })
+    const outcome = await createProjectApp(sideEffects, {
+      state: STATE,
+      draft: DRAFT,
+      environment: 'production',
+    })
+    expect(outcome).toMatchObject({ status: 'created', linked: true, targetCreated: true, environmentReady: false })
+  })
+
+  it('skips the environment stage when no tier was requested', async () => {
+    const ensureEnvironment = vi.fn<NonNullable<CreateProjectAppPorts['ensureEnvironment']>>(async () => true)
+    const outcome = await createProjectApp(ports({ ensureEnvironment }), { state: STATE, draft: DRAFT })
+    expect(ensureEnvironment).not.toHaveBeenCalled()
+    expect(outcome).not.toHaveProperty('environmentReady')
   })
 
   it('propagates a record failure without touching the manifest', async () => {

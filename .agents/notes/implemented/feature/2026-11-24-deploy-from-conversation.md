@@ -15,42 +15,59 @@ also impossible: nothing recorded the site facts anywhere the transcript could r
 
 ## Decision
 
-The conversation publish is a Host tool that relays to the client, plus a client executor, a result
-card and a right-Sidebar site panel.
+The conversation lifecycle is a Host tool that relays to the client, plus a client executor with a
+create path and a publish path, result cards and a right-Sidebar app panel.
 
-- `@deepseek-ai/dsh-tool-sdkwork-deploy` registers the model-facing `sdkwork_deploy_app` tool. It
-  validates the arguments, dispatches the scoped `sdkwork-deploy/request` waterfall, and returns the
-  site facts or the stopping stage and code. It owns no credentials and no layout.
+- `@deepseek-ai/dsh-tool-sdkwork-deploy` registers the model-facing `sdkwork_deploy_app` tool. Its
+  `action` selects the operation: `create` registers the application, its platform target and the
+  project linkage without building or publishing; `publish` (the default) runs the artifact-to-
+  deployment path. The tool validates the arguments, dispatches the scoped
+  `sdkwork-deploy/request` waterfall, and returns the app or site facts or the stopping stage and
+  code. It owns no credentials and no layout.
 - `sdkwork-deploy/request` is a forwarded waterfall in `@deepseek-ai/dsh-api-remotes`, so the Host
   event reaches the connected Browser Client that carries the same Agent. The client answers it with
-  `ui-sdkwork-deploy`'s executor: sign-in gate, project read, application creation and linkage,
-  build-output resolution, packaging, next version, platform target, the four-stage
+  `ui-sdkwork-deploy`'s executor. The `create` path reads the manifest's draft, creates the
+  application record with the requested default environment (`development` when unspecified),
+  registers the platform target for the type card, writes the project linkage, declares and
+  activates the environment row, and reads the application and its derived readiness back. A stable
+  idempotency key per app key and tier makes a retry replay the existing application; an application
+  the manifest already records is read back and has its target and environment ensured, never
+  duplicated. The `publish` path runs sign-in gate, project read, application resolution or
+  creation, build-output resolution, packaging, next version, platform target, the four-stage
   `createDeployApplicationPublisher` call, source recording, a deployment read-back and the site
-  read. The request may override the artifact form, platform target and deployment kind/target, so a
+  read; it ensures the deployment's environment is active before creating the deployment. The
+  request may override the artifact form, platform target and deployment kind/target, so a
   publishing form the manifest does not describe (a store submission, an OTA drop, a container
   rollout) is expressible without a second flow. The result reports the previous deployment id as
-  the rollback reference and the signed-in account that published. A headless Session answers
-  `NO_CLIENT`; a signed-out client answers `signedOut`.
+  the rollback reference and the signed-in account that ran the operation. A headless Session
+  answers `NO_CLIENT`; a signed-out client answers `signedOut` and opens the app's sign-in surface. Authentication has two carriers for the same IAM account: the BirdCoder browser session used here (the skill stores no credentials), and the portable sdkwork-app-deployments CLI session under `~/.sdkwork/agent-skills/` for Codex, Claude Code, WorkBuddy, terminal and CI hosts. The CLI refreshes its saved session within 60 seconds of expiry and never retries a 401 as a transport error.
 - The tool records the structured result as presentation metadata, and the client registers a
-  `tool.call.toolview` card under the tool's name: a running row, the published site with its cover
-  image (manifest preview, else screenshot, else icon), copy control and panel affordance, or the
-  reported failure. The card shows the canonical hostname, or the platform's default
-  `<label>.app.<suffix>` (marked `domainDefault`) before a binding is read. Selecting the published
-  card calls `ctx.sidebarRight.openContent('sdkwork-deploy-site', { site }, { key: appId })`.
-- The `sdkwork-deploy-site` tab type renders the site panel: header, observation metrics and health
+  `tool.call.toolview` card under the tool's name. A `create` result renders one compact row: the
+  application's cover image (manifest preview, else screenshot, else icon), name, type, environment,
+  lifecycle status and a linkage warning when the manifest write failed. A `publish` result renders
+  the published site with its cover image, copy control and panel affordance, or the reported
+  failure; the card shows the canonical hostname, or the platform's default `<label>.app.<suffix>`
+  (marked `domainDefault`) before a binding is read. Selecting either card calls
+  `ctx.sidebarRight.openContent('sdkwork-deploy-site', { site }, { key: appId })`, where a create
+  card synthesizes the site facts from the application it registered.
+- The `sdkwork-deploy-site` tab type renders the app panel: header, observation metrics and health
   checks, application/hostnames/platform targets, deployment and release history, and the latest
   deployment's log facts. The panel re-reads the live dashboard through the same host adapter on
-  open and on refresh.
-- `birdcoder-app-deploy` ships in the builtin skill catalog (mirrored at `.agents/skills/` and named
-  by both scene projections) and teaches the model the workspace workflow: read the manifest,
-  preflight, build, choose the tier and publishing form, call the tool, read the stopping stage, and
-  report the live site. It loads progressively: `SKILL.md` carries the workflow and a table of the
-  references it opens only when the task needs them (`lifecycle.md`, `app-standards.md`,
-  `deployment-targets.md`, `troubleshooting.md`, and the six distilled `standards/` contracts), plus
-  `scripts/preflight.mjs` (offline manifest/build checker), `scripts/standards.mjs` (checkout or
-  bundled resolution) and `scripts/selfcheck.mjs` (package completeness). The package ships
-  `skill.manifest.json` and `references/standards.lock.json`, so it works on a machine without a
-  `sdkwork-specs` checkout and proves its own completeness; see
+  open and on refresh, so it is the application details page before the first deployment exists.
+- One product skill ships in the builtin skill catalog (mirrored at `.agents/skills/` and named by
+  both scene projections). `birdcoder-app-deploy` owns the whole lifecycle: read the existing
+  registration, author or repair the spec-conformant `agent.app.config.json` (progressive detail in
+  `references/app-creation.md`), run the preflight, register the application with
+  `action: "create"`, build, choose the tier and form, publish, verify, update and roll back. A
+  registration-only request stops after the created application; every other request continues into
+  publish. The skill loads progressively: `SKILL.md` carries the workflow and a table of the
+  references it opens only when the task needs them (`app-creation.md`, `lifecycle.md`, `release-readiness.md`,
+  `app-standards.md`, `deployment-targets.md`, `troubleshooting.md`, and the six distilled
+  `standards/` contracts), plus `scripts/preflight.mjs` (offline manifest/build checker),
+  `scripts/standards.mjs` (checkout or bundled resolution) and `scripts/selfcheck.mjs` (package
+  completeness). The package ships `skill.manifest.json` and
+  `references/standards.lock.json`, so it works on a machine without a `sdkwork-specs` checkout and
+  proves its own completeness; see
   [portable skill packages](../architecture/2026-11-24-portable-skill-packages.md).
 
 ## Related
@@ -84,23 +101,26 @@ report `NO_CLIENT`. An installed app build that predates this package still serv
 skill states the degraded path instead of promising a tool that build lacks: use the in-app publish
 entry and never call the deploy API directly. The executor reads the deployment once right after
 creation, so a deployment still rolling out shows its accepted status on the card while the panel's
-refresh reads the live record. The per-card artifact form and deployment plan (web to `WEB_NODE`,
-API services to `CONTAINER`, store cards to their review or store target) are defaults; a form the
-manifest does not describe is expressed through the request overrides, and the deployments console
-still owns targets and transitions the platform rejects. In exchange, the agent can complete a
-create-publish-verify lifecycle end to end on the account already signed in, the transcript keeps a
-durable site card, and the right Sidebar carries the site's live records without a second console.
+refresh reads the live record. A `create` registers an application without an artifact, release or
+deployment: the app card and the app panel show that state honestly, and the first publish fills the
+deployment sections. The per-card artifact form and deployment plan (web to `WEB_NODE`, API services
+to `CONTAINER`, store cards to their review or store target) are defaults; a form the manifest does
+not describe is expressed through the request overrides, and the deployments console still owns
+targets and transitions the platform rejects. In exchange, the agent can complete a
+create-build-publish-verify lifecycle end to end on the account already signed in, the transcript
+keeps a durable app or site card, and the right Sidebar carries the application's live records
+without a second console.
 
 ## Verification
 
 - `pnpm exec vitest run packages/interaction/tool-sdkwork-deploy packages/client/ui-sdkwork-deploy`
-  covers the tool relay and its form overrides, the executor's pre-network failures, the dashboard
-  read, the cover/domain card and the panel.
+  covers the tool relay, its action and form overrides, the executor's create and pre-network
+  failures, the dashboard read, the registered-application and published-site cards, and the panel.
 - `pnpm exec vitest run packages/skill/sdkwork-builtin-skills scripts/verify-skill-portability.spec.ts`
   covers the packaged skill set, the preflight script, the standards resolver, the selfcheck and the
   portability gate.
 - `pnpm run verify-skill-portability` and `pnpm run verify-skill-package` prove every product skill
   is self-contained and the package lock is current.
-- `pnpm run verify-builtin-scene-skills` proves the new skill ships and both projections name it.
+- `pnpm run verify-builtin-scene-skills` proves the shipped skills and both projections agree.
 - `pnpm exec tsc -b packages/interaction/tool-sdkwork-deploy packages/api/remotes/tsconfig.host.json
   packages/api/remotes/tsconfig.client.json` proves the relay type face.

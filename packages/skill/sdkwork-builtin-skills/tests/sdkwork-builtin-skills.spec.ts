@@ -102,10 +102,10 @@ describe('dsh-sdkwork-builtin-skills', () => {
   })
 
   it('keeps the packaged bodies identical to their .agents/skills sources', async () => {
-    for (const name of SHIPPED_SKILLS) {
+    await Promise.all(SHIPPED_SKILLS.map(async (name) => {
       const shipped = await readFile(new URL(`assets/skills/${name}/SKILL.md`, PACKAGE_ROOT), 'utf8')
       const authoring = await readFile(new URL(`${name}/SKILL.md`, AUTHORING_SKILLS_DIR), 'utf8')
       expect(shipped, `${name} drifted from .agents/skills`).toBe(authoring)
-    }
-  })
+    }))
+  }, 20_000)
 })

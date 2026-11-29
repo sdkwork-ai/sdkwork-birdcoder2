@@ -6763,9 +6763,9 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'sdkwork-deploy/request',
     mode: 'waterfall',
     signature: '\'sdkwork-deploy/request\'( this: Scoped<Agent>, request: SdkworkDeployRequestEvent, next: () => Promise<SdkworkDeployResult>, ): Promise<SdkworkDeployResult>',
-    summary: 'Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
-    description: 'Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
-    parameters: [{ name: 'request', description: 'project directory, build output, tier and version.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
+    summary: 'Run one SDKWork application lifecycle operation from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    description: 'Run one SDKWork application lifecycle operation from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    parameters: [{ name: 'request', description: 'action, project directory, build output, tier and version.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
   },
   {
     name: 'sdkwork-knowledge/request',
@@ -10932,6 +10932,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
+    name: 'SdkworkAppAction',
+    declaration: 'export type SdkworkAppAction = typeof SDKWORK_APP_ACTIONS[number];',
+  },
+  {
     name: 'SdkworkAppBuildCancelRequest',
     declaration: 'export interface SdkworkAppBuildCancelRequest {\n    readonly buildId: string;\n}',
   },
@@ -10944,6 +10948,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SdkworkAppBuildStatus {\n    buildId: string;\n    command: string;\n    cwd: string;\n    state: SdkworkAppBuildState;\n    outcome: SdkworkAppBuildOutcome | null;\n    exitCode: number | null;\n    signal: string | null;\n    durationMs: number | null;\n    lines: readonly SdkworkAppBuildOutputFrame[];\n}',
   },
   {
+    name: 'SdkworkDeployApp',
+    declaration: 'export interface SdkworkDeployApp {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appSlug?: string;\n    readonly appKind?: string;\n    readonly appStatus?: string;\n    readonly environment: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly domainKind?: \'DEFAULT\' | \'CUSTOM\';\n    readonly domainBindingStatus?: string;\n    readonly domainVerificationStatus?: string;\n    readonly domainDnsRecordName?: string;\n    readonly domainDnsRecordValue?: string;\n    readonly domainCnameTarget?: string;\n    readonly coverUrl?: string;\n    readonly description?: string;\n    readonly created: boolean;\n    readonly platformTargetKey?: string;\n    readonly linkageRecorded?: boolean;\n    readonly environmentActive?: boolean;\n    readonly readinessStatus?: string;\n    readonly readinessBlockingStep?: string;\n    readonly createdBy?: string;\n    readonly createdAt?: string;\n    readonly updatedAt?: string;\n}',
+  },
+  {
     name: 'SdkworkDeployArtifactForm',
     declaration: 'export type SdkworkDeployArtifactForm = typeof SDKWORK_DEPLOY_ARTIFACT_FORMS[number];',
   },
@@ -10953,7 +10961,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SdkworkDeployFailureStage',
-    declaration: 'export type SdkworkDeployFailureStage = \'resolveProject\' | \'resolveApp\' | \'createApp\' | \'resolveBuildOutput\' | \'pack\' | \'uploadArchive\' | \'registerArtifact\' | \'createRelease\' | \'createDeployment\' | \'readSite\' | \'signedOut\' | \'unavailable\';',
+    declaration: 'export type SdkworkDeployFailureStage = \'resolveProject\' | \'resolveApp\' | \'createApp\' | \'readApp\' | \'resolveBuildOutput\' | \'pack\' | \'uploadArchive\' | \'registerArtifact\' | \'createRelease\' | \'createDeployment\' | \'readSite\' | \'signedOut\' | \'unavailable\';',
   },
   {
     name: 'SdkworkDeployKind',
@@ -10961,15 +10969,15 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SdkworkDeployRequestEvent',
-    declaration: 'export interface SdkworkDeployRequestEvent {\n    directory?: string;\n    buildOutput?: string;\n    environment?: SdkworkDeployEnvironment;\n    version?: string;\n    releaseNotes?: string;\n    artifactForm?: SdkworkDeployArtifactForm;\n    packageType?: number;\n    deploymentKind?: SdkworkDeployKind;\n    deploymentTarget?: SdkworkDeployTarget;\n    platformTarget?: string;\n    recordSource?: boolean;\n    agent?: Agent;\n    signal?: AbortSignal;\n}',
+    declaration: 'export interface SdkworkDeployRequestEvent {\n    action?: SdkworkAppAction;\n    directory?: string;\n    buildOutput?: string;\n    environment?: SdkworkDeployEnvironment;\n    version?: string;\n    releaseNotes?: string;\n    artifactForm?: SdkworkDeployArtifactForm;\n    packageType?: number;\n    deploymentKind?: SdkworkDeployKind;\n    deploymentTarget?: SdkworkDeployTarget;\n    rolloutStrategy?: SdkworkRolloutStrategy;\n    rolloutPercentage?: number;\n    platformTarget?: string;\n    recordSource?: boolean;\n    agent?: Agent;\n    signal?: AbortSignal;\n}',
   },
   {
     name: 'SdkworkDeployResult',
-    declaration: 'export interface SdkworkDeployResult {\n    readonly ok: boolean;\n    readonly status: \'published\' | \'failed\';\n    readonly site?: SdkworkDeploySite;\n    readonly stage?: SdkworkDeployFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+    declaration: 'export interface SdkworkDeployResult {\n    readonly ok: boolean;\n    readonly status: \'created\' | \'published\' | \'failed\';\n    readonly app?: SdkworkDeployApp;\n    readonly site?: SdkworkDeploySite;\n    readonly stage?: SdkworkDeployFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
   },
   {
     name: 'SdkworkDeploySite',
-    declaration: 'export interface SdkworkDeploySite {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appKind?: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly coverUrl?: string;\n    readonly environment: string;\n    readonly version?: string;\n    readonly releaseId?: string;\n    readonly deploymentId?: string;\n    readonly deploymentStatus?: string;\n    readonly appStatus?: string;\n    readonly publishedAt?: string;\n    readonly packageType?: number;\n    readonly deploymentKind?: string;\n    readonly deploymentTarget?: string;\n    readonly publishedBy?: string;\n    readonly sourceRecorded?: boolean;\n    readonly previousDeploymentId?: string;\n}',
+    declaration: 'export interface SdkworkDeploySite {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appKind?: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly domainKind?: \'DEFAULT\' | \'CUSTOM\';\n    readonly domainBindingStatus?: string;\n    readonly domainVerificationStatus?: string;\n    readonly domainDnsRecordName?: string;\n    readonly domainDnsRecordValue?: string;\n    readonly domainCnameTarget?: string;\n    readonly coverUrl?: string;\n    readonly environment: string;\n    readonly version?: string;\n    readonly releaseId?: string;\n    readonly releaseStatus?: string;\n    readonly deploymentId?: string;\n    readonly deploymentStatus?: string;\n    readonly deploymentStartedAt?: string;\n    readonly deploymentCompletedAt?: string;\n    readonly appStatus?: string;\n    readonly publishedAt?: string;\n    readonly packageType?: number;\n    readonly deploymentKind?: string;\n    readonly deploymentTarget?: string;\n    readonly deploymentStrategy?: string;\n    readonly deploymentPercentage?: number;\n    readonly publishedBy?: string;\n    readonly sourceRecorded?: boolean;\n    readonly previousDeploymentId?: string;\n}',
   },
   {
     name: 'SdkworkDeployTarget',
@@ -11018,6 +11026,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SdkworkPublishMode',
     declaration: 'export type SdkworkPublishMode = \'publish\' | \'draft\';',
+  },
+  {
+    name: 'SdkworkRolloutStrategy',
+    declaration: 'export type SdkworkRolloutStrategy = typeof SDKWORK_ROLLOUT_STRATEGIES[number];',
   },
   {
     name: 'SearchFileMatches',

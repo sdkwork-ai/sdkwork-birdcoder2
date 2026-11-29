@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
+import type { SdkworkDeployApp, SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
 import { DeploySiteCard, readDeployOutput } from '../src/client/DeploySiteCard.tsx'
 import { zh, type DeployKey } from '../src/client/locales.ts'
 
@@ -31,6 +31,17 @@ const SITE: SdkworkDeploySite = {
   coverUrl: 'https://cdn.example.com/cover.png',
 }
 
+const APP: SdkworkDeployApp = {
+  appId: 'app-2',
+  appName: 'Skyline Store',
+  appKind: 'PC_WEB',
+  appStatus: 'ACTIVE',
+  environment: 'development',
+  coverUrl: 'https://cdn.example.com/app.png',
+  created: true,
+  linkageRecorded: true,
+}
+
 const roots: Root[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) act(() => { root.unmount() })
@@ -51,6 +62,78 @@ function render(props: Record<string, unknown>): { container: HTMLElement; root:
 function resultBlock(meta: unknown): Record<string, unknown> {
   return { kind: 'tool-result', content: [{ type: 'text', text: 'published' }], isError: false, meta }
 }
+
+describe('registered-application card', () => {
+  it('renders the created application and opens its details panel when selected', () => {
+    const openApp = vi.fn()
+    const openSite = vi.fn()
+    const { container } = render({
+      phase: 'result',
+      block: resultBlock({ deploy: { ok: true, status: 'created', app: APP } }),
+      t: translate,
+      openSite,
+      openApp,
+    })
+    expect(container.textContent).toContain('Skyline Store')
+    expect(container.textContent).toContain(translate('app.card.created'))
+    expect(container.textContent).toContain(translate('library.type.pcWeb'))
+    expect(container.textContent).toContain('development')
+    const card = container.querySelector<HTMLButtonElement>('button[data-state="created"]')
+    expect(card).not.toBeNull()
+    act(() => { card!.click() })
+    expect(openApp).toHaveBeenCalledWith(APP)
+    expect(openSite).not.toHaveBeenCalled()
+  })
+
+  it('marks an application the project already registered without claiming creation', () => {
+    const { container } = render({
+      phase: 'result',
+      block: resultBlock({ deploy: { ok: true, status: 'created', app: { ...APP, created: false, linkageRecorded: false, environmentActive: false } } }),
+      t: translate,
+      openSite: vi.fn(),
+      openApp: vi.fn(),
+    })
+    expect(container.textContent).toContain(translate('app.card.exists'))
+    expect(container.textContent).toContain(translate('app.card.linkageMissing'))
+    expect(container.textContent).toContain(translate('app.card.environmentPending'))
+  })
+
+  it('renders a draft application status instead of unknown', () => {
+    const { container } = render({
+      phase: 'result',
+      block: resultBlock({ deploy: { ok: true, status: 'created', app: { ...APP, appStatus: 'DRAFT' } } }),
+      t: translate,
+      openSite: vi.fn(),
+      openApp: vi.fn(),
+    })
+    expect(container.textContent).toContain(translate('deployments.status.draft'))
+    expect(container.textContent).not.toContain(translate('site.status.unknown'))
+  })
+
+  it('labels a create failure as an app operation failure', () => {
+    const { container } = render({
+      phase: 'result',
+      block: { ...resultBlock({ deploy: { ok: false, status: 'failed', stage: 'createApp', message: 'app record rejected' } }), args: { text: () => 'create' } },
+      t: translate,
+      openSite: vi.fn(),
+      openApp: vi.fn(),
+    })
+    expect(container.textContent).toContain(translate('app.card.failed'))
+    expect(container.textContent).toContain('createApp')
+    expect(container.textContent).toContain('app record rejected')
+  })
+
+  it('shows the create running row while the call is dispatched', () => {
+    const { container } = render({
+      phase: 'start',
+      block: { args: { text: () => 'create' } },
+      t: translate,
+      openSite: vi.fn(),
+      openApp: vi.fn(),
+    })
+    expect(container.textContent).toContain(translate('app.card.running'))
+  })
+})
 
 describe('published-site card', () => {
   it('falls back to the application initial when the cover fails to load', () => {
@@ -82,6 +165,22 @@ describe('published-site card', () => {
     })
     expect(container.textContent).toContain('https://skyline.app.birdcoder.com/')
     expect(container.textContent).toContain(translate('site.card.defaultDomain'))
+  })
+
+  it('marks a custom domain that is still awaiting DNS verification', () => {
+    const { container } = render({
+      phase: 'result',
+      block: resultBlock({
+        deploy: {
+          ok: true,
+          status: 'published',
+          site: { ...SITE, domain: 'store.example.com', siteUrl: 'https://store.example.com/', domainKind: 'CUSTOM', domainVerificationStatus: 'PENDING' },
+        },
+      }),
+      t: translate,
+      openSite: vi.fn(),
+    })
+    expect(container.textContent).toContain(translate('site.card.domainUnverified'))
   })
 
   it('shows the running row before the call settles', () => {

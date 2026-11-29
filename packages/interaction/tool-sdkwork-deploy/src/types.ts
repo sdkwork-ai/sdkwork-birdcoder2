@@ -1,14 +1,25 @@
 /**
- * Cross-package vocabulary of the deploy-from-conversation bridge.
+ * Cross-package vocabulary of the SDKWork app-lifecycle bridge.
  *
- * The Host tool only validates the request and relays it: publishing needs the
- * signed-in IAM session and the generated deploy/drive clients, which live in
- * the BirdCoder browser client. `sdkwork-deploy/request` is a scoped waterfall
- * forwarded to that client (see `@deepseek-ai/dsh-api-remotes`), so the client
- * performs the authenticated publish and returns these facts.
+ * The Host tool only validates the request and relays it: registering and
+ * publishing need the signed-in IAM session and the generated deploy/drive
+ * clients, which live in the BirdCoder browser client.
+ * `sdkwork-deploy/request` is a scoped waterfall forwarded to that client (see
+ * `@deepseek-ai/dsh-api-remotes`), so the client performs the authenticated
+ * operation and returns these facts.
  */
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { Scoped } from '@deepseek-ai/dsh-scope'
+
+/**
+ * Lifecycle operations one call may run: register the application, or publish
+ * it. Registration is the step before any artifact exists; publishing uploads
+ * the build output, cuts a release and creates a deployment.
+ */
+export const SDKWORK_APP_ACTIONS = ['create', 'publish'] as const
+
+/** One lifecycle operation. */
+export type SdkworkAppAction = typeof SDKWORK_APP_ACTIONS[number]
 
 /** Lifecycle tiers a publish may target. */
 export const SDKWORK_DEPLOY_ENVIRONMENTS = [
@@ -85,8 +96,20 @@ export const SDKWORK_DEPLOY_TARGETS = [
 /** One deployment target. */
 export type SdkworkDeployTarget = typeof SDKWORK_DEPLOY_TARGETS[number]
 
-/** The publish request the Host relays to the connected client. */
+/**
+ * Rollout strategies the platform accepts for a deployment. `PERCENTAGE`
+ * serves a share of traffic; `MANUAL_APPROVAL` holds the deployment until an
+ * approval is granted.
+ */
+export const SDKWORK_ROLLOUT_STRATEGIES = ['IMMEDIATE', 'PERCENTAGE', 'MANUAL_APPROVAL'] as const
+
+/** One rollout strategy. */
+export type SdkworkRolloutStrategy = typeof SDKWORK_ROLLOUT_STRATEGIES[number]
+
+/** The lifecycle request the Host relays to the connected client. */
 export interface SdkworkDeployRequestEvent {
+  /** Operation to run; absent publishes, which registers an unlinked application first. */
+  action?: SdkworkAppAction
   /** Project directory holding `agent.app.config.json`; absent uses the Session cwd. */
   directory?: string
   /** Build output directory relative to the project root; absent resolves the conventional output. */
@@ -105,6 +128,10 @@ export interface SdkworkDeployRequestEvent {
   deploymentKind?: SdkworkDeployKind
   /** Deployment target override; absent derives it from the application type. */
   deploymentTarget?: SdkworkDeployTarget
+  /** Rollout strategy override; absent uses the platform's immediate rollout. */
+  rolloutStrategy?: SdkworkRolloutStrategy
+  /** Share of traffic for `PERCENTAGE` (1..100); absent for the other strategies. */
+  rolloutPercentage?: number
   /** Platform target key override; absent matches the app's target for its type card. */
   platformTarget?: string
   /** Record the uploaded artifact as the application's source; defaults to true. */
@@ -133,6 +160,18 @@ export interface SdkworkDeploySite {
   readonly domain?: string
   /** The domain is the platform's default pattern; no canonical binding was read yet. */
   readonly domainDefault?: boolean
+  /** Hostname kind: platform-provisioned `DEFAULT` or user-registered `CUSTOM`. */
+  readonly domainKind?: 'DEFAULT' | 'CUSTOM'
+  /** `deploy_app_binding.status`: PENDING / VERIFIED / ACTIVE / PAUSED / FAILED / ARCHIVED. */
+  readonly domainBindingStatus?: string
+  /** DNS ownership verification: NOT_REQUIRED / PENDING / VERIFIED / FAILED / EXPIRED. */
+  readonly domainVerificationStatus?: string
+  /** Custom hostname: the TXT record name the operator publishes to prove ownership. */
+  readonly domainDnsRecordName?: string
+  /** Custom hostname: the TXT record value the operator publishes. */
+  readonly domainDnsRecordValue?: string
+  /** Custom hostname: the platform hostname the operator points the domain at. */
+  readonly domainCnameTarget?: string
   /** Product cover image (manifest preview, else screenshot, else icon). */
   readonly coverUrl?: string
   /** Lifecycle tier the deployment targets. */
@@ -141,10 +180,16 @@ export interface SdkworkDeploySite {
   readonly version?: string
   /** Release identity. */
   readonly releaseId?: string
+  /** Platform release status at the moment the publish returned. */
+  readonly releaseStatus?: string
   /** Deployment identity. */
   readonly deploymentId?: string
   /** Platform deployment status at the moment the publish returned. */
   readonly deploymentStatus?: string
+  /** ISO timestamp the platform started the deployment. */
+  readonly deploymentStartedAt?: string
+  /** ISO timestamp the platform completed the deployment. */
+  readonly deploymentCompletedAt?: string
   /** `app_status` at the moment the publish returned. */
   readonly appStatus?: string
   /** ISO timestamp the deployment was created. */
@@ -155,6 +200,10 @@ export interface SdkworkDeploySite {
   readonly deploymentKind?: string
   /** Deployment target this publish used, when it created a deployment. */
   readonly deploymentTarget?: string
+  /** Rollout strategy the deployment used (`IMMEDIATE`, `PERCENTAGE`, `MANUAL_APPROVAL`). */
+  readonly deploymentStrategy?: string
+  /** Share of traffic for a `PERCENTAGE` rollout (1..100). */
+  readonly deploymentPercentage?: number
   /** Display name of the signed-in account that ran the publish. */
   readonly publishedBy?: string
   /** Whether the uploaded artifact was recorded as the application's source. */
@@ -163,11 +212,72 @@ export interface SdkworkDeploySite {
   readonly previousDeploymentId?: string
 }
 
+/**
+ * One registered application, as the create card and the right-sidebar app
+ * panel present it. It carries the application record and the project
+ * linkage — the facts a `create` operation produces — not a deployment.
+ */
+export interface SdkworkDeployApp {
+  /** `deploy_app` identity. */
+  readonly appId: string
+  /** Display name the card shows. */
+  readonly appName: string
+  /** URL-safe application slug the platform assigned. */
+  readonly appSlug?: string
+  /** Console application kind (`PC_WEB`, `H5_WEB`, …). */
+  readonly appKind?: string
+  /** `app_status` read back after the operation. */
+  readonly appStatus?: string
+  /** Lifecycle tier the application is registered under. */
+  readonly environment: string
+  /** Canonical public URL, when the platform already assigned a hostname. */
+  readonly siteUrl?: string
+  /** Canonical hostname behind {@link siteUrl}. */
+  readonly domain?: string
+  /** The domain is the platform's default pattern; no canonical binding was read yet. */
+  readonly domainDefault?: boolean
+  /** Hostname kind: platform-provisioned `DEFAULT` or user-registered `CUSTOM`. */
+  readonly domainKind?: 'DEFAULT' | 'CUSTOM'
+  /** `deploy_app_binding.status` of the chosen hostname. */
+  readonly domainBindingStatus?: string
+  /** DNS ownership verification of the chosen hostname. */
+  readonly domainVerificationStatus?: string
+  /** Custom hostname: the TXT record name the operator publishes to prove ownership. */
+  readonly domainDnsRecordName?: string
+  /** Custom hostname: the TXT record value the operator publishes. */
+  readonly domainDnsRecordValue?: string
+  /** Custom hostname: the platform hostname the operator points the domain at. */
+  readonly domainCnameTarget?: string
+  /** Product cover image (manifest preview, else screenshot, else icon). */
+  readonly coverUrl?: string
+  /** Product description from the manifest. */
+  readonly description?: string
+  /** True when this call created the application record. */
+  readonly created: boolean
+  /** Platform target registered for the application's type card, when known. */
+  readonly platformTargetKey?: string
+  /** Whether the project manifest now records the application linkage. */
+  readonly linkageRecorded?: boolean
+  /** Whether the application's target environment row is declared and ACTIVE. */
+  readonly environmentActive?: boolean
+  /** Derived factory readiness (`READY`, `PENDING`, `BLOCKED`), read back after the operation. */
+  readonly readinessStatus?: string
+  /** First stage keeping readiness from `READY`. */
+  readonly readinessBlockingStep?: string
+  /** Display name of the signed-in account that registered the application. */
+  readonly createdBy?: string
+  /** ISO timestamp the application record was created. */
+  readonly createdAt?: string
+  /** ISO timestamp the application record was last updated. */
+  readonly updatedAt?: string
+}
+
 /** Stage that failed, mirroring the publisher's stage names. */
 export type SdkworkDeployFailureStage =
   | 'resolveProject'
   | 'resolveApp'
   | 'createApp'
+  | 'readApp'
   | 'resolveBuildOutput'
   | 'pack'
   | 'uploadArchive'
@@ -179,15 +289,17 @@ export type SdkworkDeployFailureStage =
   | 'unavailable'
 
 /**
- * The client's answer to one publish request. `ok: false` is a reported
- * publish failure, not a transport failure: the Host still returns it so the
- * card and the model both see which stage stopped.
+ * The client's answer to one lifecycle request. `ok: false` is a reported
+ * failure, not a transport failure: the Host still returns it so the card and
+ * the model both see which stage stopped.
  */
 export interface SdkworkDeployResult {
   readonly ok: boolean
-  /** `published` only after the deployment response was read back. */
-  readonly status: 'published' | 'failed'
-  /** Published site facts; present when `ok`. */
+  /** `created` or `published` after the platform facts were read back. */
+  readonly status: 'created' | 'published' | 'failed'
+  /** Registered application facts; present for a `create` result. */
+  readonly app?: SdkworkDeployApp
+  /** Published site facts; present when `ok` and the operation published. */
   readonly site?: SdkworkDeploySite
   /** Failed stage; present when not `ok`. */
   readonly stage?: SdkworkDeployFailureStage
@@ -200,9 +312,10 @@ export interface SdkworkDeployResult {
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
-     * Publish one SDKWork application from its project directory, through the
-     * connected Client that owns the IAM session and the deploy clients.
-     * @param request - project directory, build output, tier and version.
+     * Run one SDKWork application lifecycle operation from its project
+     * directory, through the connected Client that owns the IAM session and the
+     * deploy clients.
+     * @param request - action, project directory, build output, tier and version.
      * @param next - delegate to the Host fallback when no Client answers.
      * @mode waterfall
      */

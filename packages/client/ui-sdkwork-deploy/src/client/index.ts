@@ -35,11 +35,12 @@ import { DeployedAppsDialog, type DeployedAppsDialogInjected } from './DeployedA
    components render the delivery-ledger class vocabulary unstyled and expect
    the host to style it. */
 import './deployDialogHost.css'
+import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
 import type { DeployLocaleFace, DeployPublishThemePort } from './deployPorts.ts'
 import { DeployPublishEntry, type DeployPublishEntryProps } from './DeployPublishEntry.tsx'
 import { DeploySiteCard, type DeploySiteCardInjected } from './DeploySiteCard.tsx'
 import { DeploySitePanel, type DeploySiteInjected } from './DeploySitePanel.tsx'
-import { publishFromConversation } from './deployConversation.ts'
+import { createAppFromConversation, publishFromConversation } from './deployConversation.ts'
 import { DEPLOY_SITE_ID, DEPLOY_SITE_KIND, deploySiteDefinition, loadDeploySiteDashboard } from './deploySite.ts'
 import { PublishScaffoldFlow, type PublishScaffoldFlowProps } from './PublishScaffoldFlow.tsx'
 import { InstallScaffoldFlow, type InstallScaffoldFlowProps } from './InstallScaffoldFlow.tsx'
@@ -518,13 +519,18 @@ export function apply(ctx: ClientContext): void {
   // deploy clients live in this browser client; the tool only formats the
   // answer. The listener lives exactly as long as this plugin.
   const boundT = ctx.locale.bind(NS)
-  ctx.effect(() => ctx.remote.$on('sdkwork-deploy/request', request => publishFromConversation({
-    host,
-    isSignedIn: () => {
-      const session = iam.controller.getState().session
-      return session !== null && session !== undefined
-    },
-  }, request)), 'ui-sdkwork-deploy: conversation publish bridge')
+  ctx.effect(() => ctx.remote.$on('sdkwork-deploy/request', (request) => {
+    const ports = {
+      host,
+      isSignedIn: () => {
+        const session = iam.controller.getState().session
+        return session !== null && session !== undefined
+      },
+    }
+    return request.action === 'create'
+      ? createAppFromConversation(ports, request)
+      : publishFromConversation(ports, request)
+  }), 'ui-sdkwork-deploy: conversation lifecycle bridge')
 
   // The `sdkwork-deploy-site` right-Sidebar type and its body. The card opens
   // it with the published site facts; the body re-reads the live dashboard
@@ -539,14 +545,31 @@ export function apply(ctx: ClientContext): void {
     }),
   }, DeploySitePanel))
 
-  // The published-site card: the tool result renders as the site row, and
-  // selecting it opens the tab above in the right Sidebar.
+  // The lifecycle result card: a publish renders as the site row, a create as
+  // the registered-application row; selecting either opens the tab above in
+  // the right Sidebar. A `create` result opens the same tab on the
+  // application's own facts, so the panel's live dashboard is the app details
+  // page before any deployment exists.
   ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
     name: 'tool.call.toolview',
     key: 'sdkwork_deploy_app',
     locale: NS,
     inject: (): DeploySiteCardInjected => ({
       openSite: (site) => { ctx.sidebarRight.openContent(DEPLOY_SITE_KIND, { site }, { key: site.appId }) },
+      openApp: (app) => {
+        const site: SdkworkDeploySite = {
+          appId: app.appId,
+          appName: app.appName,
+          environment: app.environment,
+          ...(app.appKind === undefined ? {} : { appKind: app.appKind }),
+          ...(app.appStatus === undefined ? {} : { appStatus: app.appStatus }),
+          ...(app.siteUrl === undefined ? {} : { siteUrl: app.siteUrl }),
+          ...(app.domain === undefined ? {} : { domain: app.domain }),
+          ...(app.domainDefault === undefined ? {} : { domainDefault: app.domainDefault }),
+          ...(app.coverUrl === undefined ? {} : { coverUrl: app.coverUrl }),
+        }
+        ctx.sidebarRight.openContent(DEPLOY_SITE_KIND, { site }, { key: app.appId })
+      },
     }),
   }, DeploySiteCard))
 }

@@ -20,6 +20,18 @@ const FIXED_MTIME = 315532800000
 /** Files a package carries besides the manifest-listed ones. */
 const UNLISTED_ALLOWED = new Set(['skill.manifest.json', 'references/standards.lock.json'])
 
+/**
+ * Declaration files sit beside the `.mjs` scripts for this repository's
+ * typecheck only; the installed skill runs the JavaScript through Node and
+ * ships none of them. They stay unlisted but must not fail verification.
+ */
+const UNLISTED_DECLARATION = /^scripts\/[^/]+\.d\.(?:mts|ts)$/u
+
+/** Whether one unlisted file is sanctioned by the package contract. */
+function isAllowedUnlisted(file: string): boolean {
+  return UNLISTED_ALLOWED.has(file) || UNLISTED_DECLARATION.test(file)
+}
+
 /** One manifest file entry. */
 export interface SkillPackageFile {
   readonly path: string
@@ -115,7 +127,7 @@ export function verifySkillPackage(directory: string): SkillManifest {
     if (!existsSync(join(directory, required))) throw new SkillPackageError(`missing required file: ${required}`, 'FILE_MISSING')
   }
   for (const file of listFiles(directory)) {
-    if (!listed.has(file) && !UNLISTED_ALLOWED.has(file)) {
+    if (!listed.has(file) && !isAllowedUnlisted(file)) {
       throw new SkillPackageError(`unlisted file: ${file}`, 'UNLISTED_FILE')
     }
   }

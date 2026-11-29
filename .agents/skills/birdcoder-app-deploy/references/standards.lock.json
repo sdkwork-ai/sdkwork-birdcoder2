@@ -1,9 +1,9 @@
 {
   "sdkworkSpecs": {
     "source": "checkout",
-    "revision": "a5a7da6dfcb6ae4ae82afa91ab203013d13fdfac"
+    "revision": "40b8ac132254eedf0020429dad54780a620e6b2a"
   },
-  "reviewedAt": "2026-11-24",
+  "reviewedAt": "2026-11-29",
   "specs": {
     "APP_MANIFEST_SPEC.md": "ce0a97c6761d1773d7189c15234e308ead75b358df0b3d8f5820062f2c5bcb44",
     "APP_CLIENT_ARCHITECTURE_ALIGNMENT_SPEC.md": "1ed1d6d02376f154520080e3d0b0d906f346f8abf9d8a0f8e4d4d09708bbe9bc",

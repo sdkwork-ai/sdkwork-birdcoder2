@@ -10,17 +10,18 @@ the tool once more; do not retry the same inputs.
 | `NO_CLIENT` | no connected browser client can answer the publish (headless Session) | open the Session in the BirdCoder app and retry |
 | `SIGNED_OUT` (`signedOut`) | this app has no IAM session | sign in with the app's own sign-in surface, then retry |
 | `NO_PROJECT` | no directory given and the Session has no working directory | pass `directory` |
-| `NO_MANIFEST` | no `agent.app.config.json` under the directory | publish only an SDKWork app project, or create the manifest first |
+| `NO_MANIFEST` | no `agent.app.config.json` under the directory | author the manifest and register the app through `references/app-creation.md` first |
 | `APP_TYPE_AMBIGUOUS` | the manifest does not resolve to one type | name the app type in `app`/`runtime` per the manifest spec |
+| `APP_SLUG_CONFLICT` | the display name derives a slug another application in the tenant already uses | change `app.key` and the display name, then create again; retrying the same create cannot succeed |
 | `BUILD_OUTPUT_MISSING` | no conventional output and no `buildOutput` | run the project's build, or pass `buildOutput` |
 | `INVALID_VERSION` | the requested version is not semantic | use `major.minor.patch` or omit it |
 | `CANCELLED` | the caller cancelled the turn | re-run when the work is ready |
 
 ## Platform-stage failures
 
-Stage names mirror the publisher: `resolveApp`, `createApp`, `pack`,
-`uploadArchive`, `registerArtifact`, `createRelease`, `createDeployment`,
-`readSite`.
+Stage names mirror the publisher: `resolveProject`, `resolveApp`, `createApp`,
+`readApp`, `resolveBuildOutput`, `pack`, `uploadArchive`, `registerArtifact`,
+`createRelease`, `createDeployment`, `readSite`.
 
 - **`pack`** — the Host could not read the output, the archive was empty, or it
   exceeded the package-type ceiling. Check the output directory and its size;
@@ -36,6 +37,9 @@ Stage names mirror the publisher: `resolveApp`, `createApp`, `pack`,
   choose the pair from `deployment-targets.md`.
 - **`readSite`** — the publish landed but the read-back failed. Do not republish
   to "fix" it: report the release id and re-read from the site panel.
+- **`readApp`** — a `create` landed but the application read-back failed. Retry
+  the same `create`; the project linkage then reads back instead of creating a
+  duplicate.
 - **`LINKAGE_WRITE_FAILED`** — the app exists but the project manifest could not
   be updated. Retry the same publish; creation is refused a second time.
 

@@ -1,10 +1,12 @@
 /**
- * The `sdkwork-deploy-site` right-Sidebar page: the deployed site's dashboard.
+ * The `sdkwork-deploy-site` right-Sidebar page: one application's dashboard.
  *
- * The conversation card opens this tab with the site facts a publish returned;
- * the body reads them from the tab's navigation parameters and re-reads the
- * live dashboard through the injected loader (application, hostnames, platform
- * targets, releases, deployments, health checks).
+ * The conversation card opens this tab with the facts its lifecycle result
+ * returned — a published site, or a registered application the create path
+ * synthesized site facts for — and the body reads them from the tab's
+ * navigation parameters and re-reads the live dashboard through the injected
+ * loader (application, hostnames, platform targets, releases, deployments,
+ * health checks).
  */
 import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
 import type { SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
@@ -38,6 +40,11 @@ export interface SiteDomain {
   readonly bindingStatus: string
   readonly verificationStatus: string
   readonly isCanonical: boolean
+  /** Custom hostname: TXT record proving DNS ownership while unverified. */
+  readonly dnsRecordName?: string
+  readonly dnsRecordValue?: string
+  /** Custom hostname: platform hostname the operator's CNAME points at. */
+  readonly cnameTarget?: string
 }
 
 /** One platform target the application publishes through. */
@@ -151,6 +158,9 @@ export async function loadDeploySiteDashboard(
       bindingStatus: row.bindingStatus,
       verificationStatus: row.verificationStatus,
       isCanonical: row.isCanonical === true,
+      ...(row.dnsRecordName === undefined ? {} : { dnsRecordName: row.dnsRecordName }),
+      ...(row.dnsRecordValue === undefined ? {} : { dnsRecordValue: row.dnsRecordValue }),
+      ...(row.cnameTarget === undefined ? {} : { cnameTarget: row.cnameTarget }),
     })),
     targets: targets.items.map(row => ({
       id: row.id,
