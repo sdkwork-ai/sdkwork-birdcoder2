@@ -124,8 +124,10 @@ export interface IWorkspaces {
   openPath(path: string): Promise<void>
   /**
    * Open a new system terminal window whose initial working directory is the
-   * given path (Windows PowerShell, else `cmd /k` where no PowerShell resolves;
-   * macOS Terminal.app; Linux xdg-terminal-exec).
+   * given path (Windows PowerShell, else Windows Terminal, else the classic
+   * console; macOS Terminal.app; Linux `xdg-terminal-exec`, `$TERMINAL`, or the
+   * desktop's own emulator). The Host answers once the window has been
+   * launched, not when the user closes it.
    * Privileged the same way as {@link openPath} (loopback-gated).
    * @param path - absolute or Host-resolvable directory path.
    */

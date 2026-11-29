@@ -402,7 +402,8 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     setDirectoryBusy: shortcutControls.directoryBusy,
     // FORK DIVERGENCE: the fork's plugin row-menu seam draws Pin, Fork and
     // Archive itself, so the browser share also carries the rowMenus flag.
-    hooks: { workspaceActionRequest, contextMenuTarget: ctx.contextMenus.active,
+    hooks: { workspaceActionRequest, contextMenuOpener: ctx.contextMenus.opener,
+      contextMenuTarget: ctx.contextMenus.active,
       directoryFlow: browserFlowSource, hostInfo, rowMenus: rowMenusSource,
       workspaceShortcuts: shortcutControls.state, shortcuts: ctx.shortcuts.catalog },
   })

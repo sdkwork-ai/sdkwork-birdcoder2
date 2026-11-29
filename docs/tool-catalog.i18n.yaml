@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: 33ed054fe77b85bf
-  zh: 0f5b6c52ea523466
+  en: 84be0780f26a64f4
+  zh: 6d93143cf2039a95
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -129,8 +129,23 @@
   en: f656575e6df094f6
   zh: f656575e6df094f6
 /tool-schema-catalog/deepseek-ai-dsh-tool-present/present:
-  en: c3ab3e71f3c5fd20
-  zh: d6afeb62bac77a24
+  en: c16a80dbb8b6600e
+  zh: 68225437f87cc031
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-deploy:
+  en: aad4867451f62de4
+  zh: aad4867451f62de4
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-deploy/sdkwork-deploy-app:
+  en: 788314f8f528fd47
+  zh: bb3b7df5f32f559c
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge:
+  en: 33d48fe6db1ee376
+  zh: 33d48fe6db1ee376
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge/sdkwork-content-publish:
+  en: cf6795d361153ee2
+  zh: 6d6a0678b484a035
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge/sdkwork-knowledge-write:
+  en: 245978494a577f77
+  zh: dab732dfd2ab58db
 /tool-schema-catalog/deepseek-ai-dsh-tool-pwsh:
   en: b222fc05f3f8ee4a
   zh: b222fc05f3f8ee4a

@@ -105,9 +105,7 @@ it('adds the card switch to General settings while the Host serves action-cards,
   const fiber = await ctx.plugin({ inject, apply })
   expect(configForms.get).toHaveBeenCalledWith('action-cards')
   expect(configForms.whileServed).toHaveBeenCalledWith(['action-cards'], expect.any(Function))
-  const entry = slots.entries('settings.general.item')[0]
-  expect(entry.options).toMatchObject({ id: 'action-cards', order: 40 })
-  const entry = slots.entries('settings.general.group.display.item')[0]!
+  const entry = slots.entries('settings.general.group.display.item')[0]
   expect(entry.options).toMatchObject({ id: 'action-cards', order: 13 })
   const resolve = entry.inject as (() => SettingsRowInjected) & NonNullable<typeof entry.inject>
   const injected = resolve()

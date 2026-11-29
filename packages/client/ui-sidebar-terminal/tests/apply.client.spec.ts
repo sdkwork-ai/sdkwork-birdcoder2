@@ -128,16 +128,7 @@ it('registers terminal views and the agent terminal opener without recovery or c
     expect(h.terminals.launchShells).toHaveBeenCalledWith(sessionId, signal)
     launcher.selectShell('/bin/bash')
     expect(h.terminals.selectShell).toHaveBeenCalledWith('/bin/bash')
-    const face = h.entries[1].inject(sessionId) as TerminalBodyInjected
-    expect(face.hooks.theme.getSnapshot()).toBe(h.theme)
-    const changed = vi.fn()
-    const unsubscribe = face.hooks.theme.subscribe(changed)
-    h.emitTheme()
-    expect(changed).toHaveBeenCalledOnce()
-    unsubscribe()
-    h.emitTheme()
-    expect(changed).toHaveBeenCalledOnce()
-    const face = h.entries[1]!.inject(sessionId) as TerminalInjected
+    const face = h.entries[1].inject(sessionId) as TerminalInjected
     // The body reads the application theme through the global `useTheme` standard prop, not an injected source.
     expect(face).not.toHaveProperty('hooks')
     expect(face.view('tab')).toBe(h.model)

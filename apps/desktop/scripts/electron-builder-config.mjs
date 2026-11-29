@@ -205,10 +205,9 @@ export function createElectronBuilderConfig(
   // The native system platform package is consumed by absolute path: its
   // `bin/landlock-run` launcher has no extension to match the native-binary
   // pattern below, and an executable inside the archive cannot be spawned.
-  const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
-    '**/node_modules/@deepseek-ai/node-addon-system-*/bin/**/*',
   const receiverBase = `lib/native/${resolvedPlatform}-${resolvedArch}/frame-forwarding`
   const unpack = [`${receiverBase}.json`, '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
+    '**/node_modules/@deepseek-ai/node-addon-system-*/bin/**/*',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // LaunchServices opens the Computer Use helper as an application, so every file of its bundles stays on disk.
     // Both architectures ship: they form one notarized payload whose manifest staging verifies as a whole.
@@ -324,7 +323,6 @@ export function createElectronBuilderConfig(
       // product name has to travel here as well as in `productName` below.
       productName: brand.desktop.productName,
       dshDesktopAppId: appId,
-      dshDesktopUpdateChannel: update?.channel ?? 'nightly',
       // Deployments distribution: the update configuration endpoint and the
       // feed hosts this build may follow. Absent values keep the packaged
       // `app-update.yml` as the only update source.

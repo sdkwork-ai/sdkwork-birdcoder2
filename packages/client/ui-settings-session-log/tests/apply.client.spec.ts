@@ -34,13 +34,10 @@ it('adds the last General row only while served and removes all contributions on
       ns: 'session-log-deepseek', schema: {}, value: { enabled: true }, applies: 'live', secrets: [], revision: 1,
     }] } })
     remote.emit('settings/document-updated', ['session-log-deepseek', 1])
-    await vi.waitFor(() => { expect(slots.entries('settings.general.item')).toHaveLength(1) })
-    expect(slots.entries('settings.general.item')[0].options).toMatchObject({ id: 'session-log-deepseek', order: 90 })
     await vi.waitFor(() => { expect(slots.entries('settings.general.group.data.item')).toHaveLength(1) })
-    expect(slots.entries('settings.general.group.data.item')[0]!.options).toMatchObject({ id: 'session-log-deepseek', order: 90 })
+    expect(slots.entries('settings.general.group.data.item')[0].options).toMatchObject({ id: 'session-log-deepseek', order: 90 })
     expect(slots.entries('shell.overlay')).toHaveLength(1)
-    const row = slots.entries('settings.general.item')[0]
-    const row = slots.entries('settings.general.group.data.item')[0]!
+    const row = slots.entries('settings.general.group.data.item')[0]
     const face = row.inject!() as UploadInjected & Record<string, unknown>
     const form = ctx.configForms.get('session-log-deepseek')
     const set = vi.spyOn(form, 'set').mockResolvedValue(false)

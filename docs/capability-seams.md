@@ -128,13 +128,8 @@ flowchart LR
   svc_tokenMeter["ctx.tokenMeter<br/>Replay token measurement"]
   pkg_compaction_tool_result_pruner["compaction-tool-result-pruner"]
   svc_toolResultPruner["ctx.toolResultPruner<br/>Model-free tool-result pruning"]
-  pkg_session["session"]
-  svc_sessions["ctx.sessions<br/>In-memory session store"]
-  pkg_agent["agent"]
-  pkg_session_persistence["session-persistence"]
-  pkg_session_query["session-query"]
-  pkg_session_query_sqlite["session-query-sqlite"]
-  pkg_message_feedback["message-feedback"]
+  pkg_host_apiproxy["host-apiproxy"]
+  svc_apiProxy["ctx.apiProxy<br/>Transport-agnostic gateway face"]
   pkg_experimental_api_speech_to_text["experimental-api-speech-to-text"]
   svc_speechController["ctx.speechController<br/>Experimental transcription Remote"]
   pkg_read_aloud["read-aloud"]
@@ -161,10 +156,14 @@ flowchart LR
   svc_typertGateway["ctx.typertGateway<br/>Typert Host invocation gateway"]
   pkg_api_remote_access["api-remote-access"]
   svc_remoteAccess["ctx.remoteAccess<br/>Remote method access control"]
+  pkg_session_persistence["session-persistence"]
   svc_sessionPersistence["ctx.sessionPersistence<br/>Durable session persistence seam"]
   pkg_session_persistence_jsonl["session-persistence-jsonl"]
   pkg_hooks_claude_code["hooks-claude-code"]
   pkg_hooks_codex["hooks-codex"]
+  pkg_session_query["session-query"]
+  pkg_session_query_sqlite["session-query-sqlite"]
+  pkg_message_feedback["message-feedback"]
   pkg_config_editor["config-editor"]
   svc_configEditor["ctx.configEditor<br/>Profile configuration edits"]
   pkg_settings["settings"]
@@ -244,6 +243,7 @@ flowchart LR
   pkg_skill_office["skill-office"]
   pkg_upstream_skills["upstream-skills"]
   svc_upstreamSkills["ctx.upstreamSkills<br/>Upstream skills of CLI app plugins"]
+  pkg_agent["agent"]
   svc_agents["ctx.agents<br/>Agent service"]
   pkg_acp["acp"]
   svc_agentDefaultModel["ctx.agentDefaultModel<br/>Default Agent model selection"]
@@ -359,6 +359,20 @@ flowchart LR
   svc_cordisInspect["ctx.cordisInspect<br/>Dynamic Cordis inspect registry"]
   pkg_experimental_liveshare["experimental-liveshare"]
   svc_liveshareShares["ctx.liveshareShares<br/>Owner share management Remote"]
+  pkg_sdkwork_oem["sdkwork-oem"]
+  svc_oem["ctx.oem<br/>Resolved OEM profile"]
+  pkg_sdkwork_app_build["sdkwork-app-build"]
+  svc_sdkworkAppBuild["ctx.sdkworkAppBuild<br/>SDKWork app build runner"]
+  pkg_api_sdkwork_app_build_controller["api-sdkwork-app-build-controller"]
+  svc_sdkworkAppBuildController["ctx.sdkworkAppBuildController<br/>App build Remote namespace"]
+  pkg_sdkwork_git["sdkwork-git"]
+  svc_sdkworkGit["ctx.sdkworkGit<br/>SDKWork local git capability"]
+  pkg_api_sdkwork_git_controller["api-sdkwork-git-controller"]
+  svc_sdkworkGitController["ctx.sdkworkGitController<br/>Git Remote namespace"]
+  pkg_sdkwork_scaffold_install["sdkwork-scaffold-install"]
+  svc_sdkworkScaffoldInstall["ctx.sdkworkScaffoldInstall<br/>SDKWork scaffold file transfer"]
+  pkg_api_sdkwork_scaffold_install_controller["api-sdkwork-scaffold-install-controller"]
+  svc_sdkworkScaffoldInstallController["ctx.sdkworkScaffoldInstallController<br/>Scaffold install Remote namespace"]
   pkg_action_cards --> svc_actionCards
   pkg_agent --> svc_agents
   pkg_agent_default_model --> svc_agentDefaultModel
@@ -368,6 +382,9 @@ flowchart LR
   pkg_api_gateway --> svc_typertGateway
   pkg_api_job_controller --> svc_jobController
   pkg_api_remote_access --> svc_remoteAccess
+  pkg_api_sdkwork_app_build_controller --> svc_sdkworkAppBuildController
+  pkg_api_sdkwork_git_controller --> svc_sdkworkGitController
+  pkg_api_sdkwork_scaffold_install_controller --> svc_sdkworkScaffoldInstallController
   pkg_api_session_controller --> svc_sessionController
   pkg_api_session_controller --> svc_sessionFileReferences
   pkg_api_session_controller --> svc_sessionSkillCatalog
@@ -445,6 +462,7 @@ flowchart LR
   pkg_goal --> svc_goals
   pkg_headless --> svc_headlessStartup
   pkg_hmr --> svc_hmr
+  pkg_host_apiproxy --> svc_apiProxy
   pkg_host_authentication_desktop --> svc_connection_authentication
   pkg_host_authentication_token --> svc_connection_authentication
   pkg_host_directory_picker --> svc_directoryPicker
@@ -487,7 +505,10 @@ flowchart LR
   pkg_sandbox_ssh --> svc_sandbox
   pkg_sandbox_windows_acl --> svc_skills
   pkg_schedule --> svc_schedule
-  pkg_session --> svc_sessions
+  pkg_sdkwork_app_build --> svc_sdkworkAppBuild
+  pkg_sdkwork_git --> svc_sdkworkGit
+  pkg_sdkwork_oem --> svc_oem
+  pkg_sdkwork_scaffold_install --> svc_sdkworkScaffoldInstall
   pkg_session_log_deepseek --> svc_deepseekLlmApiExtensions
   pkg_session_log_deepseek --> svc_sessionLogDeepSeek
   pkg_session_persistence --> svc_sessionPersistence
@@ -653,13 +674,6 @@ flowchart LR
   svc_sessionQuery --> pkg_session_reference
   svc_sessionQuery --> pkg_tool_session_query
   svc_sessionStatus --> pkg_client_ui_session_status
-  svc_sessions --> pkg_agent
-  svc_sessions --> pkg_agent_loop
-  svc_sessions --> pkg_message_feedback
-  svc_sessions --> pkg_session_persistence
-  svc_sessions --> pkg_session_query
-  svc_sessions --> pkg_session_query_sqlite
-  svc_sessions --> pkg_subagent
   svc_settings --> pkg_api_settings_controller
   svc_sharedTexture --> pkg_frame_forwarding
   svc_shell --> pkg_hooks_claude_code
@@ -778,7 +792,7 @@ flowchart LR
 | `ctx.piAiProviders` | `core` | [`llm-pi-ai`](../packages/llm/llm-pi-ai) | - | - | - | Each provider row of the package registers one route; the adapter serves those routes beside its own dict, and for each route the declaration that comes last in the composed entry list. |
 | `ctx.tokenMeter` | `core` | [`token-meter`](../packages/llm/token-meter) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Owns isolated per-session replay folds; pressure consumers share immutable revisioned measurements. |
 | `ctx.toolResultPruner` | `core` | [`compaction-tool-result-pruner`](../packages/compaction/compaction-tool-result-pruner) | - | [`compaction-basic`](../packages/compaction/compaction-basic) | - | Rewrites oversized current tool results through replayable single-node surface replacements before summary compaction. |
-| `ctx.sessions` | `core` | [`session`](../packages/core/session) | - | [`agent-loop`](../packages/core/agent-loop), [`agent`](../packages/core/agent), [`session-persistence`](../packages/session/session-persistence), [`session-query`](../packages/session-query/session-query), [`session-query-sqlite`](../packages/session-query/session-query-sqlite), [`subagent`](../packages/subagent/subagent), [`message-feedback`](../packages/feedback/message-feedback) | - | Owns append-only Session instances and emits the durable session event feed. |
+| `ctx.apiProxy` | `core` | [`host-apiproxy`](../packages/host/apiproxy) | - | - | - | The host-side ApiProxy implementation: every client Remote call and Gateway stream enters the host through this face, whichever transport carried it. |
 | `ctx.speechController` | `core` | [`experimental-api-speech-to-text`](../packages/experimental/api-speech-to-text) | - | - | - | Validates bounded browser audio before provider dispatch. |
 | `ctx.readAloud` | `core` | [`read-aloud`](../packages/experimental/read-aloud) | - | - | - | Plans a stored reply as segments and synthesizes one segment per call, so the browser paces what is submitted. |
 | `ctx.sessionStatus` | `core` | [`client-ui-session-status`](../packages/client/ui-session-status) | - | [`client-ui-session-status`](../packages/client/ui-session-status) | - | Stores owner reading acknowledgements and manual unread marks outside Session history; its Client half follows committed changes over Remote, acknowledges loaded completions, and serves the Session status table. |
@@ -867,5 +881,12 @@ flowchart LR
 | `ctx.dynamicCordisRunner` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Owns the in-memory definition registry, the vm sandbox for host halves, and the request-run round trip; browser pages reach the same service over the wire through its remote namespace. |
 | `ctx.cordisInspect` | `core` | [`cordis-host-runner`](../packages/extensions/cordis-host-runner) | - | [`tool-cordis`](../packages/extensions/tool-cordis) | - | Registers host inspect providers, mirrors the client provider manifest, and routes client queries through the dynamic Cordis transport. |
 | `ctx.liveshareShares` | `service` | [`experimental-liveshare`](../packages/experimental/liveshare) | - | - | - | Publishes the owner share-management operations as one Typert Remote namespace that the owner client face calls; every method delegates to the same operations the same-origin routes used. |
+| `ctx.oem` | `service` | [`sdkwork-oem`](../packages/host/sdkwork-oem) | - | - | - | Resolves the deployment profile once — DeepSeek origins and the display brand — so every SDKWork surface reads one source instead of re-deriving it from environment variables. |
+| `ctx.sdkworkAppBuild` | `service` | [`sdkwork-app-build`](../packages/host/sdkwork-app-build) | - | - | - | Runs package-manager builds with a small concurrency ceiling, retains buffered output frames for late followers, and evicts finished records oldest-first. |
+| `ctx.sdkworkAppBuildController` | `service` | [`api-sdkwork-app-build-controller`](../packages/api/sdkwork-app-build-controller) | - | - | - | Owns the app-build Remote namespace and maps each seam failure code onto its wire code before the client sees it. |
+| `ctx.sdkworkGit` | `service` | [`sdkwork-git`](../packages/host/sdkwork-git) | - | - | - | Answers local repository reads and branch checkout, bounding every git subprocess by wall clock and every graph-log request by a row limit. |
+| `ctx.sdkworkGitController` | `service` | [`api-sdkwork-git-controller`](../packages/api/sdkwork-git-controller) | - | - | - | Owns the git Remote namespace and maps each seam failure code onto its wire code before the client sees it. |
+| `ctx.sdkworkScaffoldInstall` | `service` | [`sdkwork-scaffold-install`](../packages/host/sdkwork-scaffold-install) | - | - | - | Performs bounded packaging reads and project-file writes under per-file, per-batch, and per-batch-file-count ceilings. |
+| `ctx.sdkworkScaffoldInstallController` | `service` | [`api-sdkwork-scaffold-install-controller`](../packages/api/sdkwork-scaffold-install-controller) | - | - | - | Owns the scaffold-install Remote namespace and maps each seam failure code onto its wire code before the client sees it. |
 
 Maintenance mode: hybrid: services are discovered from Cordis declarations; interface/implementation/consumer roles are classified in `scripts/gen-doc-graphs.ts` with a completeness guard.

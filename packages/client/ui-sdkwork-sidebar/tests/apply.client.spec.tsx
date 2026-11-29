@@ -39,7 +39,7 @@ beforeEach(() => { localStorage.clear() })
 
 /** Root stand-in: the composition's frame declaring the seats under test. */
 function TestFrame({ renderSlot }: PropsRenderSlots<'sidebar'>): ReactNode {
-  return renderSlot('sidebar', { collapsed: false, width: 300, drawer: false })
+  return renderSlot('sidebar', { collapsed: false, width: 300, drawer: false, animating: false })
 }
 
 async function bench() {

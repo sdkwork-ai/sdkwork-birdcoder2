@@ -12,7 +12,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   isInsideRect, placeSubmenu, submenuCorridor, SUBMENU_GAP, SUBMENU_VIEWPORT_MARGIN,
-} from '../src/index.ts'
+} from '../src/client/index.ts'
 
 /** The row / card / viewport used by the browser measurement this module fixes. */
 const VIEWPORT = { width: 1418, height: 802 }

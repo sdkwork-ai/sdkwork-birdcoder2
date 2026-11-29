@@ -1258,7 +1258,6 @@ describe('conversation Definitions', () => {
     })).toBeNull()
     expect(codeMode.buildViewNode!({ ...contextOf(codeMode, folded) })).toBeNull()
     // The node still merges even when the dispatch lost its own start.
-    const lostStart = { ...folded, calls: { 'sub-2': { ...folded.calls!['sub-2'], ms: null, startedAt: null } } }
     const lostStart = {
       ...folded,
       calls: new Map([['sub-2', { ...folded.calls.get('sub-2')!, ms: null, startedAt: null }]]),

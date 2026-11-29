@@ -84,17 +84,22 @@ function unnamed(model: DeepSeekModelDraft): boolean {
  * @param onChange - replaces only that card's draft array.
  * @param disabled - prevents reordering while the card cannot be edited.
  * @param check - the card's refused-save count and the parts that currently fail.
+ * @param initiallyExpanded - whether every row starts unfolded, for a list whose
+ *   fields are the only way to read them (a read-only inherited catalog).
  * @returns row state and local editing and ordering actions.
  */
 export function useModelRows(
   models: readonly DeepSeekModelDraft[], onChange: (models: DeepSeekModelDraft[]) => void, disabled: boolean,
-  check: ModelRowsCheck,
+  check: ModelRowsCheck, initiallyExpanded = false,
 ): ModelRows {
   const nextKey = useRef(0)
-  const [stored, setRows] = useState(() => models.map(() => createRow(nextKey.current++)))
+  const [stored, setRows] = useState(() => models.map(() => createRow(nextKey.current++, initiallyExpanded)))
   const [dragged, setDragged] = useState<number>()
   const [target, setTarget] = useState<{ key: number; half: 'before' | 'after' }>()
-  const entries = models.map((model, index) => ({ model, state: stored[index] ?? createRow(nextKey.current++, unnamed(model)) }))
+  const entries = models.map((model, index) => ({
+    model,
+    state: stored[index] ?? createRow(nextKey.current++, initiallyExpanded || unnamed(model)),
+  }))
   const rows = entries.map(entry => entry.state)
   const [listOpen, setListOpen] = useState(true)
   const [attempt, setAttempt] = useState(check.attempt)
@@ -157,6 +162,6 @@ export function useModelRows(
       setRows(rows.filter((_row, index) => !removed.has(index)))
       endDrag()
     },
-    reset: (): void => { setRows(models.map(() => createRow(nextKey.current++))); endDrag() },
+    reset: (): void => { setRows(models.map(() => createRow(nextKey.current++, initiallyExpanded))); endDrag() },
   }
 }

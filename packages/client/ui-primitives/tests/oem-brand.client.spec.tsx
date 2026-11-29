@@ -2,12 +2,12 @@
 /** The OEM page projection drives the fork wordmark; malformed values fall back to the shipped brand. */
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
-import { BirdWordmark } from '../src/BirdWordmark.tsx'
+import { BirdWordmark } from '../src/client/BirdWordmark.tsx'
 import {
   DEFAULT_BRAND_NAME, DEFAULT_COMPANY_NAME, DEFAULT_IAM_CLIENT_ID, DEFAULT_IAM_REDIRECT_URI, OEM_BOOT_GLOBAL,
   readOemBrandName, readOemCompanyName, readOemEnvironment, readOemIamAuthorizeBaseUrl, readOemIamBaseUrl,
   readOemIamClientId, readOemIamRedirectUri, readOemShowApiKeyEntry,
-} from '../src/oem-brand.ts'
+} from '../src/client/oem-brand.ts'
 
 const BOOT = { brand: { name: 'Acme Coder', companyName: 'Acme' } }
 

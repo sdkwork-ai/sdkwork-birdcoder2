@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
 // so the literal is the value under assertion rather than a binding this build resolves
-import { contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { Profiler } from 'react'
@@ -125,6 +125,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
   const props: WorkspaceBrowserProps = {
     useWorkspaceActionRequest: bindSnapshotSelector(request),
     settleWorkspaceAction: () => { request.set(null) },
+    useContextMenuOpener: selector => selector(null),
     requestWorkspaceAction: () => { request.set(null) },
     useContextMenuTarget: selector => selector(null),
     useShortcuts: select => select([]),
@@ -143,7 +144,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     useContextMenu: contextMenuHook(),
     useResource,
     useWorkspaces: hook(workspaceState([])),
-    ...allowAllAccess,
+    ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
     startSession: vi.fn(),

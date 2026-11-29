@@ -18,7 +18,7 @@ import { act, fireEvent, render } from '@testing-library/react'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { EMPTY_CONVERSATION_SNAPSHOT } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import { allowAllAccess, contextMenuHook, sessionSnapshot } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, contextMenuHook, responsiveHooks, sessionSnapshot, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore as createRuntimeSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
@@ -52,7 +52,7 @@ function emptyKit(sessionOverrides: Partial<SessionSnapshot> = {}) {
     items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
   }))
   return {
-    ...allowAllAccess,
+    ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
     useContextMenu: contextMenuHook(),
     sessionId: 's1' as never,
     useSession: bindSnapshotSelector(createSnapshotStore(session)),
@@ -238,6 +238,8 @@ function mountColdStart(
   const view = render(
     <HeroSceneSkillTags
       {...allowAllAccess}
+      {...responsiveHooks()}
+      {...themeHooks()}
       useContextMenu={contextMenuHook()}
       useSessions={useSessions}
       useWorkspaces={useWorkspaces}

@@ -26,7 +26,7 @@ type FrameProps = PropsRenderSlots<'sidebar' | 'shell.leading'>
 
 /** Test-owned frame: the layout frame's only job here is to render the column. */
 function Frame({ renderSlot }: FrameProps) {
-  return renderSlot('sidebar', { collapsed: false, width: 300, drawer: false })
+  return renderSlot('sidebar', { collapsed: false, width: 300, drawer: false, animating: false })
 }
 
 /** Assemble the shell and the browser over the real registry and renderer. */

@@ -225,8 +225,8 @@ describe('official home pixel whale', () => {
     const s = scene()
     s.click(); s.load(); s.step(100)
     const draws = s.contexts[0].arc.mock.calls.length
-    s.theme()
-    s.theme()
+    s.redraw()
+    s.redraw()
     expect(s.contexts[0].arc.mock.calls.length).toBe(draws)
     s.step(150)
     expect(s.contexts[0].arc.mock.calls.length).toBeGreaterThan(draws)

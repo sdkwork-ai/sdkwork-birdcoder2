@@ -12,9 +12,9 @@
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { POINTER_GRACE_MS } from '../src/pointer-grace.ts'
-import { SubmenuMenu } from '../src/index.ts'
-import type { MenuEntry } from '../src/index.ts'
+import { POINTER_GRACE_MS } from '../src/client/pointer-grace.ts'
+import { SubmenuMenu } from '../src/client/index.ts'
+import type { MenuEntry } from '../src/client/index.ts'
 
 /** The viewport the browser measurement used; jsdom installs 1024x768. */
 const VIEWPORT = { width: 1418, height: 802 }

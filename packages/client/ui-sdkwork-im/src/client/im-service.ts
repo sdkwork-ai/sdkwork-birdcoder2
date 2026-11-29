@@ -332,14 +332,14 @@ export class ImService {
   }
 
   /** @returns the current IM snapshot (stable between changes). */
-  getSnapshot = (): ImSnapshot => this.snapshot
+  readonly getSnapshot: () => ImSnapshot = () => this.snapshot
 
   /**
    * Observe snapshot changes.
    * @param listener - called after each published change.
    * @returns the unsubscribe function.
    */
-  subscribe = (listener: Listener): (() => void) => {
+  readonly subscribe: (listener: Listener) => () => void = (listener) => {
     this.listeners.add(listener)
     return () => { this.listeners.delete(listener) }
   }

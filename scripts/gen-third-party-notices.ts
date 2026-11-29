@@ -56,6 +56,16 @@ const FIRST_PARTY = new Set([
   '@deepseek-ai/node-addon-system-darwin-x64',
   '@deepseek-ai/node-addon-system-linux-arm64',
   '@deepseek-ai/node-addon-system-linux-x64',
+  // FORK DIVERGENCE: the SDKWork BotHarness plugin is a nested workspace
+  // (`plugins/sdkwork-deepseekbot` owns its own `pnpm-workspace.yaml`), so its
+  // packages are reached as `link:` dependencies of the browser bundle without
+  // being members of this repo's workspace. They are first-party fork code, not
+  // third-party distributions, so their manifests are never disclosed here.
+  '@botharness/browser',
+  '@botharness/client',
+  '@botharness/computer',
+  '@botharness/core',
+  '@botharness/ui',
 ])
 
 /** Official SDK identity covered by the project's narrow owner authorization. */
@@ -80,6 +90,16 @@ const LIBREOFFICE_PACKAGES = new Set([
   '@deepseek-ai/libreoffice-kit-linux-arm64-glibc',
   '@deepseek-ai/libreoffice-kit-linux-x64-glibc',
 ])
+
+/**
+ * FORK DIVERGENCE: the BotHarness plugin (`plugins/sdkwork-deepseekbot`)
+ * rasterizes its avatar and banner artwork with `@resvg/resvg-js`, the only
+ * non-permissive runtime dependency the fork adds. MPL-2.0 is file-level
+ * copyleft: the package ships exactly as published, its notices entry is
+ * disclosed here, and no file of it is modified or re-licensed, so the
+ * distribution terms are met without touching this project's own licensing.
+ */
+const FORK_MPL2_RUNTIME = new Set(['@resvg/resvg-js'])
 
 /**
  * Whether a non-permissive runtime declaration has an identity-scoped owner
@@ -831,7 +851,8 @@ export function isPermissive(license: string): boolean {
 export function assertRuntimeLicenses(dependencies: readonly { name: string; license: string }[]): void {
   const rejected = dependencies.filter(dep => !isPermissive(dep.license)
     && !isOwnerAuthorizedRuntime(dep.name)
-    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0'))
+    && !(LIBREOFFICE_PACKAGES.has(dep.name) && dep.license === 'MPL-2.0')
+    && !(FORK_MPL2_RUNTIME.has(dep.name) && dep.license === 'MPL-2.0'))
   if (rejected.length > 0) {
     throw new Error(`gen-third-party-notices: runtime ${rejected.map(dep => `${dep.name} (${dep.license})`).join(', ')} is not a permissive license; review the distribution terms and record the decision before regenerating.`)
   }

@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { WideModal } from '../src/WideModal.tsx'
+import { WideModal } from '../src/client/WideModal.tsx'
 
 afterEach(cleanup)
 

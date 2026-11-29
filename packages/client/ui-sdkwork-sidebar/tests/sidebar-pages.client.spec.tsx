@@ -8,7 +8,7 @@ import type { ReactNode } from 'react'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { allowAllAccess, contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, contextMenuHook, makeTranslate, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import { en } from '../src/client/locales.ts'
 import type { SidebarPage } from '../src/client/service.ts'
 import type { SidebarItem, SidebarLayoutSnapshot } from '../src/client/layout.ts'
@@ -102,7 +102,7 @@ function mountShell({
   const layout: SidebarLayoutSnapshot = { items, hidden }
   const root = () => (
     <SidebarRoot
-      drawer={false} collapsed={collapsed} width={300}
+      drawer={false} collapsed={collapsed} width={300} animating={false}
       useSessions={neverHook} useSessionStatus={neverHook} useSessionRetainInfo={neverHook}
       usePanelInfo={usePanelInfo} selectPanel={() => {}}
       usePanels={selector => selector(panels)}
@@ -112,6 +112,8 @@ function mountShell({
       useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook} useContextMenu={contextMenuHook()}
       {...allowAllAccess}
+      {...responsiveHooks()}
+      {...themeHooks()}
       startSession={vi.fn()} toggleSidebar={vi.fn()} trackEntryClick={vi.fn()} t={t}
       renderSlot={renderSlot} renderFactorySlot={() => null}
     />

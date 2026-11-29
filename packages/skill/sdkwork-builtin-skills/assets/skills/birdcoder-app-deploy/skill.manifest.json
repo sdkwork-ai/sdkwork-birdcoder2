@@ -61,7 +61,7 @@
     },
     {
       "path": "references/troubleshooting.md",
-      "sha256": "072097ee019782bed4f50479fc641aaa4482d48ec95014a677d1963e700c6c5c"
+      "sha256": "3e4c39a421c75805c54ac66196467c24442379471e4bea01255ea28525ef0b89"
     },
     {
       "path": "scripts/preflight.mjs",

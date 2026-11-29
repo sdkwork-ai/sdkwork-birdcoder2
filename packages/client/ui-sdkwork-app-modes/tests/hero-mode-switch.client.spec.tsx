@@ -14,7 +14,7 @@ import { act, fireEvent, render } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore as createRuntimeSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
-import { allowAllAccess, contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { HeroModeSwitch, type HeroModeSwitchProps } from '../src/client/HeroModeSwitch.tsx'
@@ -48,6 +48,8 @@ function mount(value: boolean | undefined = true) {
   const view = render(
     <HeroModeSwitch
       {...allowAllAccess}
+      {...responsiveHooks()}
+      {...themeHooks()}
       useContextMenu={contextMenuHook()}
       useSessions={emptySessions()}
       useWorkspaces={emptyWorkspaces()}

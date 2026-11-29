@@ -31,6 +31,8 @@
 | `@deepseek-ai/dsh-tool-bash` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | bash 工具是 bash 执行器 seam 面向模型的消费方。组合中有 job 注册表时，每次调用一启动就注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具（来自 `@deepseek-ai/dsh-tool-jobs`）收集／停止；没有注册表或 `enableRunInBackground: false` 时，工具注册不带 `run_in_background` 参数的纯前台 schema。 |
 | `@deepseek-ai/dsh-tool-document` | `document_convert`、`document_recalculate`、`document_render` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.agents`、`ctx.officeKit`、`ctx.attachments and ctx.llm for document_render` | `tool/call`、`tool/result with rendered image attachments`、`temporary converted files in the Office kit output store` | - | Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；上一次请求头已声明 Office 工具时继续保留。未安装 LibreOffice Kit 时，已声明工具的调用以 Office 服务的 unavailable 错误失败。 |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
+| `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | 发布在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的站点事实。 |
+| `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_write` | `ctx.tools`、`ctx.fs`、`ctx.workingDirectory`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | 文章写入与媒体发布在 BirdCoder 客户端内执行，它持有 IAM 会话与生成的知识库应用客户端；Host 读取本地封面图并格式化返回的文章或平台回执。 |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@deepseek-ai/dsh-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@deepseek-ai/dsh-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时检查工具。省略 query 获取 provider 目录；传入 query 查询已声明的方法。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
 | `@deepseek-ai/dsh-tool-bash-persistent` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 bash 工具；部署组合提供 PTY 后端，并可覆盖面向模型的环境描述。 |
@@ -1123,6 +1125,277 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
 来源： [`packages/deliverables/tool-present/src/index.ts`](../packages/deliverables/tool-present/src/index.ts)
 
 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。
+
+<a id="deepseek-aidsh-tool-sdkwork-deploy"></a>
+
+## `@deepseek-ai/dsh-tool-sdkwork-deploy`
+
+### `sdkwork_deploy_app`
+
+发布一个 SDKWork 应用并返回其线上站点。在项目已带 `agent.app.config.json` 且构建产物存在之后使用。已登录的 BirdCoder 客户端解析或创建该应用、打包构建产物、上传不可变产物、把它登记为应用源码、创建发布并创建部署；结果给出公开 URL、部署标识、上一个部署（回滚参照）以及发布所用的账号。缺省值取自 manifest；artifactForm、deploymentKind、deploymentTarget 与 platformTarget 用于覆盖 manifest 未描述的部署形态。失败时会报告停在哪个阶段，因此下一次调用只改一处，而不是盲目重试。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "directory": {
+      "type": "string",
+      "description": "Project directory holding agent.app.config.json. Relative paths resolve against the Session working directory; omitted uses it."
+    },
+    "buildOutput": {
+      "type": "string",
+      "description": "Build output directory to publish, relative to the project root (for example `dist` or `apps/web/dist`). Omit to resolve the conventional output."
+    },
+    "environment": {
+      "type": "string",
+      "description": "Lifecycle tier to deploy to. Omit for the tier the manifest and Host profile select.",
+      "enum": [
+        "development",
+        "test",
+        "staging",
+        "demo",
+        "production"
+      ]
+    },
+    "version": {
+      "type": "string",
+      "description": "Semantic version for the release. Omit to derive the next patch over the application's existing releases."
+    },
+    "releaseNotes": {
+      "type": "string",
+      "description": "Short release note recorded with the release."
+    },
+    "artifactForm": {
+      "type": "string",
+      "description": "Artifact form registered on the platform. Omit to derive it from the application type.",
+      "enum": [
+        "static",
+        "native",
+        "mini-program",
+        "server-bundle",
+        "generic"
+      ]
+    },
+    "deploymentKind": {
+      "type": "string",
+      "description": "Deployment kind. Omit to derive it from the application type.",
+      "enum": [
+        "ARTIFACT_RELEASE",
+        "SITE_CONFIG",
+        "TLS_CONFIG",
+        "MINIPROGRAM_REVIEW",
+        "STORE_SUBMISSION",
+        "OTA_DISTRIBUTION",
+        "ENTERPRISE_DISTRIBUTION",
+        "CONTAINER_ROLLOUT"
+      ]
+    },
+    "deploymentTarget": {
+      "type": "string",
+      "description": "Where the deployment lands. Omit to derive it from the application type.",
+      "enum": [
+        "WEB_NODE",
+        "CONTAINER",
+        "WECHAT_REVIEW",
+        "DOUYIN_REVIEW",
+        "APP_STORE_CONNECT",
+        "TESTFLIGHT",
+        "OTA",
+        "ENTERPRISE",
+        "HARMONYOS_STORE"
+      ]
+    },
+    "platformTarget": {
+      "type": "string",
+      "description": "Platform target key (for example `pc-web`, `h5`, `android`). Omit to match the application's target for its type."
+    },
+    "recordSource": {
+      "type": "boolean",
+      "description": "Record the uploaded artifact as the application source. Defaults to true; pass false for an artifact-only upload."
+    }
+  }
+}
+```
+
+来源： [`packages/interaction/tool-sdkwork-deploy/src/index.ts`](../packages/interaction/tool-sdkwork-deploy/src/index.ts)
+
+发布在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的站点事实。
+
+<a id="deepseek-aidsh-tool-sdkwork-knowledge"></a>
+
+## `@deepseek-ai/dsh-tool-sdkwork-knowledge`
+
+### `sdkwork_content_publish`
+
+把内容或文章发布到媒体账号。先用 `action: capabilities` 查看本部署能发布到哪些媒体、各自接受什么，再用 `action: accounts` 查看某个平台已配置的账号。发布必须显式选定账号：用户尚未选择时，列出账号并询问用哪一个。`wechat-official-account` 通过已登录的知识库客户端发布，接受 HTML 文章加封面；`facebook`、`twitter` 与 `douyin` 通过本 Host 进程调用平台官方 API 发布，接受 `text`，以及 `link`、`imagePaths` 或 `videoPath`。`toutiao` 与 `xiaohongshu` 在此没有公开的创作者发布 API，会被报告为不可用。Host 侧的平台账号来自媒体账号文件，账号以环境变量引用各自的 token；切勿在参数里传 token。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "Media operation to run.",
+      "enum": [
+        "capabilities",
+        "accounts",
+        "publish",
+        "preview"
+      ]
+    },
+    "platform": {
+      "type": "string",
+      "description": "Media platform. Defaults to `wechat-official-account`, the only platform with a live adapter in this deployment.",
+      "enum": [
+        "wechat-official-account",
+        "toutiao",
+        "douyin",
+        "xiaohongshu",
+        "facebook",
+        "twitter"
+      ]
+    },
+    "accountIds": {
+      "type": "array",
+      "description": "Accounts the publish targets. Required for publish; for preview the first id is the sending account.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "wechatIds": {
+      "type": "array",
+      "description": "WeChat recipient open ids for preview, 1 to 20 values.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "text": {
+      "type": "string",
+      "description": "Post, caption or note text for facebook, twitter and douyin."
+    },
+    "link": {
+      "type": "string",
+      "description": "Link a Facebook feed post attaches."
+    },
+    "imagePaths": {
+      "type": "array",
+      "description": "Local image paths. Facebook uploads the first one as a Page photo.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "videoPath": {
+      "type": "string",
+      "description": "Local video path. Required for douyin; Facebook uploads it as a Page video."
+    },
+    "title": {
+      "type": "string",
+      "description": "Article title, at most 64 characters."
+    },
+    "author": {
+      "type": "string",
+      "description": "Author line the platform renders. Required for a WeChat article."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Short digest, at most 120 characters."
+    },
+    "contentHtml": {
+      "type": "string",
+      "description": "Article body as platform HTML. At most 20,000 characters and 2 MiB for WeChat."
+    },
+    "coverPath": {
+      "type": "string",
+      "description": "Local cover image path (png, jpeg, gif or bmp, at most 5 MiB). Resolved against the Session working directory."
+    },
+    "coverDataUri": {
+      "type": "string",
+      "description": "Cover image already encoded as a `data:image/...;base64,...` URI. Alternative to coverPath."
+    },
+    "coverMediaId": {
+      "type": "string",
+      "description": "Already-uploaded platform cover media id. Alternative to coverPath and coverDataUri."
+    },
+    "mode": {
+      "type": "string",
+      "description": "`publish` sends the article to followers; `draft` saves it to the platform draft box. Defaults to publish.",
+      "enum": [
+        "publish",
+        "draft"
+      ]
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+来源： [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
+
+### `sdkwork_knowledge_write`
+
+通过已登录的 BirdCoder 客户端在 SDKWork 知识库里写入或读取文章。用 `action: list_spaces` 查看当前登录用户可写入的知识库，`action: list_articles` 读取某个空间，`action: read_article` 加载单个文档的 Markdown，`action: create_article` 把 Markdown 文章摄取为新文档，`action: upsert_concept` 创建或更新 wiki 概念页。写入需要空间 id：用户尚未选择时，先列出空间并询问用哪一个。本工具复用应用已登录的账号，从不索要凭据。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "action": {
+      "type": "string",
+      "description": "Article operation to run.",
+      "enum": [
+        "list_spaces",
+        "list_articles",
+        "read_article",
+        "create_article",
+        "upsert_concept"
+      ]
+    },
+    "spaceId": {
+      "type": "string",
+      "description": "Knowledge space id. Required for list_articles, create_article and upsert_concept; omit for list_spaces."
+    },
+    "documentId": {
+      "type": "string",
+      "description": "Document id to read. Required for read_article."
+    },
+    "title": {
+      "type": "string",
+      "description": "Article title, at most 64 characters. Required for create_article and upsert_concept."
+    },
+    "markdown": {
+      "type": "string",
+      "description": "Full article body in Markdown. Required for create_article and upsert_concept."
+    },
+    "conceptId": {
+      "type": "string",
+      "description": "Existing wiki concept id to update. Omit to create a new concept from the title."
+    },
+    "publishConcept": {
+      "type": "boolean",
+      "description": "Publish the wiki concept to its space after upserting it. Defaults to false, which leaves it unpublished."
+    },
+    "visibility": {
+      "type": "string",
+      "description": "Visibility of a created document. Omit for the space default.",
+      "enum": [
+        "private",
+        "space",
+        "organization",
+        "public"
+      ]
+    }
+  },
+  "required": [
+    "action"
+  ]
+}
+```
+
+来源： [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
+
+文章写入与媒体发布在 BirdCoder 客户端内执行，它持有 IAM 会话与生成的知识库应用客户端；Host 负责读取本地封面图，并格式化返回的文章或平台回执。
 
 <a id="deepseek-aidsh-tool-pwsh"></a>
 

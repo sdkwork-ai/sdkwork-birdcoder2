@@ -95,6 +95,18 @@ export class ModelDirectory {
   }
 
   /**
+   * Re-read the Host-generation catalog after a state change the client cannot
+   * observe itself — a finished sign-in whose credential the Host mirrors
+   * asynchronously — and republish the shared directory.
+   * @returns the fresh directory value.
+   */
+  async refresh(): Promise<ModelDirectoryState> {
+    this.assertAvailable()
+    this.catalog.refresh()
+    return this.load()
+  }
+
+  /**
    * Select the complete provider/model/reasoning selection. Projection updates
    * carry the saved choice; failures surface on the store
    * and return with the operation so each entry can present its own failure.

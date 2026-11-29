@@ -233,7 +233,7 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
         )
         : undefined}
     >
-      <AnimatedRows className={styles['modelList'] as string} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
+      <AnimatedRows className={styles['modelList']} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
         {props.models.length === 0 ? <p className={styles['modelEmpty']}>{props.t('modelsEmpty')}</p> : null}
         {rowState.rows.map(({ model, key, expanded, order, marked }, index) => (
           <ModelRow
@@ -244,7 +244,7 @@ export function DeepSeekModelsEditor(props: DeepSeekModelsEditorProps): ReactNod
             position={index + 1}
             inputField="inputModalities"
             expanded={expanded}
-            failures={shownFailures(marked, failures[index] as ModelRowFailures)}
+            failures={shownFailures(marked, failures[index])}
             disabled={props.disabled}
             t={props.t}
             contextWindow={capacityInput(model, index, 'contextWindow', props.defaultContextWindow)}

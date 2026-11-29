@@ -17,6 +17,15 @@ export const WEB_SOURCE_ALIASES = [
   { find: /^@deepseek-ai\/dsh-client-ui-renderer\/client$/, replacement: src('../../packages/client/ui-renderer/src/client/index.ts') },
   { find: /^@deepseek-ai\/dsh-client-ui-slots$/, replacement: src('../../packages/client/ui-slots/src/client/index.ts') },
   { find: /^@deepseek-ai\/dsh-client-ui-primitives$/, replacement: src('../../packages/client/ui-primitives/src/client/index.ts') },
+  // The seed table imports these three through their package `/client` subpath
+  // (the Client build face), while the bare-name entries above only shadow the
+  // package root. Both point at the same source file, so the source plane stays
+  // one module; without the subpath rows Vite resolves the bare specifier with a
+  // `/client` suffix and fails outright (no node_modules link backs it: the seed
+  // imports are not package dependencies).
+  { find: /^@deepseek-ai\/dsh-client-ui-slots\/client$/, replacement: src('../../packages/client/ui-slots/src/client/index.ts') },
+  { find: /^@deepseek-ai\/dsh-client-ui-primitives\/client$/, replacement: src('../../packages/client/ui-primitives/src/client/index.ts') },
+  { find: /^@deepseek-ai\/dsh-client-ui-dockkit\/client$/, replacement: src('../../packages/client/ui-dockkit/src/client/index.ts') },
   // NOTE: no alias for '@deepseek-ai/dsh-client-ui-attachment' — its bare name
   // equals the plugin's loader name, and the loader's import() resolves the
   // static seed first. Seeding/aliasing the bare name would shadow the dynamic

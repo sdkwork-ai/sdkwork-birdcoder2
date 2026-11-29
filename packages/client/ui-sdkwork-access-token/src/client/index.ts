@@ -63,7 +63,10 @@ export interface AccessTokenInitializerOpenOptions {
  * menu row hidden instead of failing the menu.
  */
 export interface AccessTokenInitializerService {
-  /** Open the initializer dialog for one project directory. */
+  /**
+   * Open the initializer dialog for one project directory.
+   * @param options - the directory to initialize and the surface that asked.
+   */
   open(options: AccessTokenInitializerOpenOptions): void
 }
 

@@ -151,6 +151,7 @@
       ]
     },
     {
+      "files": [
         "packages/*/*/src/**/*.{ts,tsx}",
         "apps/*/src/**/*.{ts,tsx}",
         "examples/**/*.{ts,tsx}",
@@ -189,8 +190,10 @@
       "files": [
         "examples/**/*.ts"
       ],
+      "rules": {
         "typescript/require-await": "off" // Demo callbacks conform to async interfaces without awaiting.
       },
+      "plugins": [
         "typescript"
       ]
     },
@@ -221,6 +224,22 @@
         "typescript/only-throw-error": "off", // Tests deliberately exercise non-Error throws.
         "typescript/require-await": "off", // Mock execute() implementations must retain async signatures.
         "typescript/restrict-template-expressions": "off"
+      },
+      "plugins": [
+        "typescript"
+      ]
+    },
+    {
+      "files": [
+        "packages/client/**/tests/**/*.{ts,tsx}",
+        "apps/web/tests/**/*.{ts,tsx}"
+      ],
+      "rules": {
+        // The Client test programs relax noUncheckedIndexedAccess and
+        // exactOptionalPropertyTypes for the federated ../sdkwork-* sources
+        // (tsconfig.base.client.json), so an assertion upstream needs reads as
+        // unnecessary here. Host tests keep the rule.
+        "typescript/no-unnecessary-type-assertion": "off"
       },
       "plugins": [
         "typescript"
@@ -299,6 +318,7 @@
               "delimiter": "none"
             },
             "singleline": {
+              "delimiter": "semi",
               "requireLast": false
             }
           }
@@ -333,6 +353,7 @@
         "packages/typert/generator/tests/fixtures/type-model/packages/host/src/models.ts"
       ],
       "rules": {
+        "@stylistic/quotes": "off"
       }
     },
     {
@@ -343,6 +364,7 @@
         "packages/experimental/webworker-runtime/src/transport/synthetic-http.ts"
       ],
       "rules": {
+        "typescript/require-await": "off", // Async faces Node and Cordis define (fs promises, the module seam) reject rather than throw; the VFS beneath them never awaits.
         "typescript/no-extraneous-class": "off" // Node constructs these (`new Script()`, `new Worker()`), so a stub that refuses must still be a class.
       },
       "plugins": [

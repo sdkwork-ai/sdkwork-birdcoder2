@@ -213,6 +213,7 @@ async function mountSection(options: Parameters<typeof scriptedFace>[0] = {}) {
   await controller.load()
   const injected: ModelsSectionProps = {
     controller,
+    focusProvider: undefined,
     useSnapshot: bindSnapshotSelector(controller.store),
     operations: operationsWith(scripted.face),
     schema: settingsSchema,
@@ -1219,6 +1220,7 @@ describe('provider rows', () => {
       ctxWith(scripted.face), settingsSchema, new SettingsDescribeMirror(ctxWith(scripted.face)))
     await controller.load()
     render(<ModelsSection
+      focusProvider={undefined}
       controller={controller}
       useSnapshot={bindSnapshotSelector(controller.store)}
       operations={operationsWith(scripted.face)}

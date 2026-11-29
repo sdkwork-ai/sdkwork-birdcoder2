@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { allowAllAccess, bindSnapshotSelector, contextMenuHook, makeTranslate, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type {
   WorkspaceId, WorkspaceSnapshot, WorkspaceView,
@@ -136,8 +136,9 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
   const session = summary('s1', 1)
   const open = vi.fn()
   const props: WorkspaceBrowserProps = {
-    ...allowAllAccess,
+    ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
     useContextMenu: contextMenuHook(),
+    useContextMenuOpener: selector => selector(null),
     // The merged browser also reads the Workspace action-request channel and the
     // active context-menu target; both are root-provided hooks in production.
     useWorkspaceActionRequest: hook(null as WorkspaceActionRequest | null),

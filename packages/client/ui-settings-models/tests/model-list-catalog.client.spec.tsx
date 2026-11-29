@@ -85,7 +85,7 @@ it('lists the catalog an inherited route serves, and never takes ownership of it
   const onChange = vi.fn()
   render(<ModelListEditor
     models={[]} overridden={false} onChange={onChange} catalogProvider="birdcoder"
-    probe={{ settingsNs: 'llm-pi-ai', provider: 'birdcoder' }} disabled={false} t={key => en[key]} onBusyChange={() => {}}
+    probe={{ settingsNs: 'llm-pi-ai', provider: 'birdcoder' }} disabled={false} attempt={0} t={key => en[key]} onBusyChange={() => {}}
     operations={operations(() => Promise.resolve({
       kind: 'found',
       models: [

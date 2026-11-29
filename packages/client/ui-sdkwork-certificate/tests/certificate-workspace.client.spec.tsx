@@ -36,6 +36,8 @@ function cert(overrides: Partial<CertificateResponse> = {}): CertificateResponse
     certificateSource: 'MANAGED',
     caProfile: 'LETS_ENCRYPT_PRODUCTION',
     certificateScope: 'SINGLE_DOMAIN',
+    presentationMode: 'MANAGED',
+    archiveStatus: 'NONE',
     validationMethod: 'AUTO',
     preferredKeyAlgorithm: 'RSA',
     identifiers: ['www.example.com'],

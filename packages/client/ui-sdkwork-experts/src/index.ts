@@ -224,7 +224,12 @@ export interface Config {
   divisions: string[]
   /** 可选的正整数绝对子代理深度上限；未设置时沿用 provider 的默认行为。 */
   maxDepth?: number
+  /** 专家入口所在的界面位置；未设置时沿用入口注册的默认位置。 */
+  entryLocation?: string
+  /** 是否在侧边栏显示专家入口；未设置时沿用入口注册的默认行为。 */
   sidebarEntry?: boolean
+  /** 是否在输入框上方给出专家推荐；未设置时不给出推荐。 */
+  composerRecommend?: boolean
   /** 单条专家召唤任务的 Unicode 码点上限。默认 3000，超出 200–4000 安全区间时会被自动钳制。 */
   summonTaskMaxChars?: number
 }

@@ -89,7 +89,6 @@ export type {
   ConversationHeaderActionOwnerProps, ConversationHeaderBreadcrumb, ConversationHeaderCornerOwnerProps,
   ConversationHeaderLineageOwnerProps, ConversationHeaderSurfaceOwnerProps,
   ConversationHeaderSurfaceSlotProps,
-  ConversationHeaderActionOwnerProps, ConversationHeaderCornerOwnerProps, ConversationHeaderLineageOwnerProps,
   ConversationContentInputProps, ConversationContentProps,
   ConversationInjected, ConversationSessionHeaderInjected, ConversationSessionHeaderSlotProps, ConversationShellInjected,
   ConversationSessionInjected, ConversationSessionSlotProps, ConversationSlotProps,

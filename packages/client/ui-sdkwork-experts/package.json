@@ -89,12 +89,12 @@
     "react-dom": "^18.2.0"
   },
   "files": [
-    "assets/agency-agents",
-    "assets/agency-agents-zh",
     "lib/index.js",
+    "lib/client.js",
     "lib/remote.js",
     "lib/remote.d.ts",
-    "lib/client.js",
+    "assets/agency-agents",
+    "assets/agency-agents-zh",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

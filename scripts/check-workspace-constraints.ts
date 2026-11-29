@@ -89,8 +89,9 @@ const desktopApplicationDirectory = 'apps/desktop'
 const localArtifactDirs = new Set(['node_modules'])
 const appPackageFiles: Readonly<Record<string, readonly string[]>> = {
   // The fork's CLI ships its example configurations beside the lib, and the
-  // upstream publish flow also ships the emitted lib/types declarations.
-  '@deepseek-ai/dsh': ['lib/*.js', 'config', 'lib/types/*.d.ts'],
+  // upstream publish flow also ships the emitted lib/types declarations plus the
+  // `docs`/`src` pair every other published app carries.
+  '@deepseek-ai/dsh': ['lib/*.js', 'config', 'lib/types/*.d.ts', 'docs', 'src'],
   // FORK DIVERGENCE (SDKWork BirdCoder): the desktop host loads its overlay at
   // runtime — `apps/desktop-host/src/index.ts` resolves
   // `../config/desktop.cordis.patch.yml` from its own module URL — so the packed
@@ -228,6 +229,13 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   '@deepseek-ai/dsh-client-ui-theme': ['lib/styles'],
   // The physical-key protocol is a public entry usable without the browser service.
   '@deepseek-ai/dsh-client-shortcuts': ['lib/protocol.js'],
+  // FORK DIVERGENCE (SDKWork BirdCoder): ui-sdkwork-experts exposes a `./remote`
+  // entry the host loads beside the browser bundle, and reads its curated
+  // agency-agent documents from `assets/` at runtime — neither is derivable from
+  // the bundle exports, so both are declared here and published.
+  '@deepseek-ai/dsh-client-ui-sdkwork-experts': [
+    'lib/remote.js', 'lib/remote.d.ts', 'assets/agency-agents', 'assets/agency-agents-zh',
+  ],
   // The Feishu entry skill travels with the package; the guides it indexes stay in lark-cli.
   '@deepseek-ai/dsh-feishu': ['skills'],
   // The WeCom plugin ships its entry skill; the upstream guides it indexes are downloaded at load.

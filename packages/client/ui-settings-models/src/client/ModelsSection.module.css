@@ -513,6 +513,8 @@
 .rowCard[data-revealed] {
   outline: 2px solid var(--dsw-alias-brand-primary);
   outline-offset: 2px;
+}
+
 /* The three editing surfaces. Each tells the editor's action row how far its
    edges are, and clips what that row paints past the card's end. */
 .rowCardOpen,

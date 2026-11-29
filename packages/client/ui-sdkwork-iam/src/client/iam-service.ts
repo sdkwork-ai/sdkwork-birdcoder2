@@ -977,7 +977,10 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     })
   }
 
-  /** @returns the configured login gesture: the system browser or the in-app form. */
+  /**
+   * Report the configured login gesture without starting a sign-in.
+   * @returns the gesture the entry panel presents: the system browser or the in-app form.
+   */
   signInMethod(): UiIamSignInMethod {
     return this.currentSettings().signInMethod
   }

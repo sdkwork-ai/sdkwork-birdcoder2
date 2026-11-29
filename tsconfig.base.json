@@ -494,6 +494,8 @@
       "@deepseek-ai/dsh-client-ui-sdkwork-feedback/client": ["./packages/client/ui-sdkwork-feedback/src/client"],
       "@deepseek-ai/dsh-client-ui-sdkwork-message-center": ["./packages/client/ui-sdkwork-message-center/src"],
       "@deepseek-ai/dsh-client-ui-sdkwork-message-center/client": ["./packages/client/ui-sdkwork-message-center/src/client"],
+      "@deepseek-ai/dsh-client-ui-sdkwork-mobile-connect": ["./packages/client/ui-sdkwork-mobile-connect/src"],
+      "@deepseek-ai/dsh-client-ui-sdkwork-mobile-connect/client": ["./packages/client/ui-sdkwork-mobile-connect/src/client"],
       "@deepseek-ai/dsh-client-ui-sdkwork-assets": ["./packages/client/ui-sdkwork-assets/src"],
       "@deepseek-ai/dsh-client-ui-sdkwork-assets/client": ["./packages/client/ui-sdkwork-assets/src/client"],
       "@deepseek-ai/dsh-client-ui-sdkwork-deploy": ["./packages/client/ui-sdkwork-deploy/src"],
@@ -892,7 +894,6 @@
       "@deepseek-ai/dsh-ptc-runtime-node/configuration": ["./packages/ptc-runtime/ptc-runtime-node/src/configuration.ts"],
       "@deepseek-ai/dsh-message-feedback/types": ["./packages/feedback/message-feedback/src/types.ts"],
       "@deepseek-ai/dsh-webhook/types": ["./packages/experimental/webhook/src/types.ts"],
-      "@deepseek-ai/dsh-client-ui-sdkwork-model-price-group": ["./packages/client/ui-sdkwork-model-price-group/src"],
       // BEGIN generated package aliases — pnpm run gen-tsconfig-paths
       "@deepseek-ai/dsh-acp": ["./packages/acp/acp/src"],
       "@deepseek-ai/dsh-acp-app": ["./packages/bundle/acp-app/src"],

@@ -75,7 +75,9 @@ const DIRECTORY = [
   { provider: 'ghost', displayName: 'Ghost', settingsNs: '', settingsPath: [], active: true },
 ]
 
-const NAMESPACES = [
+/** Declared as the wire view so each literal's `value` checks against `JsonValue`
+ * instead of contributing an optional-undefined member to the array's element union. */
+const NAMESPACES: SettingsNamespaceView[] = [
   {
     ns: 'llm-deepseek',
     schema: {},

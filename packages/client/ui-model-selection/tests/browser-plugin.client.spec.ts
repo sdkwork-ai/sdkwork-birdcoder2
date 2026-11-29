@@ -237,9 +237,6 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
       selectionFailure = new RemoteError('session/writer-held', 'writer held', { sessionId: sid('owned') })
     },
     setHostCurrent: (selection: ModelSelection) => { defaultSelection = selection },
-    setProjected: (id: SessionId, value: ModelSelectionProjection) => { projections.get(id)?.set(value) },
-    address: (id: SessionId) => { addressed.add(id) },
-    setGroups: (next: ModelProviderGroup[]) => { groups = next },
     setProjected: (id: SessionId, value: ModelSelectionProjection) => {
       projections.get(id)!.apply('modelSelection', value, SessionSeq(++seq))
     },
@@ -247,7 +244,10 @@ async function bench(locale: 'zh' | 'en' = 'zh') {
       addressed.set(id, { parentSessionId: sid('parent'), childSessionId: id, mode })
     },
     lastSelection: () => lastSelection,
-    setGroups: (next: typeof GROUPS) => { groups = next },
+    // Typed as the catalog contract, not `typeof GROUPS`: the fixture is a
+    // literal, so its inferred type demands this fixture's exact description
+    // and reasoning metadata from every replacement group.
+    setGroups: (next: ModelProviderGroup[]) => { groups = next },
     setCatalogFailure: (next: boolean) => { catalogFailure = next },
     setRoutable: (next: boolean) => { routable = next },
     blockOf: (key: string) => blocks.get(sid(key)),

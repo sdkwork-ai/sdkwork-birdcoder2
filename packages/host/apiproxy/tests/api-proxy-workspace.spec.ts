@@ -79,6 +79,7 @@ async function harness(
   picker: DirectoryPickerCapability = { kind: 'native', pick: async () => null },
   extras: {
     openPath?: (path: string, signal: AbortSignal) => Promise<void>
+    openTerminal?: (path: string, signal: AbortSignal) => Promise<void>
     canOpenPath?: () => boolean
     setDefaultPreset?: (session: Session, name: string) => void
   } = {},
@@ -127,6 +128,7 @@ async function harness(
     defaultModelSelection: () => ({ provider: 'test', model: 'test-model' }),
     cwd: root,
     ...extras.openPath === undefined ? {} : { openPath: extras.openPath },
+    ...extras.openTerminal === undefined ? {} : { openTerminal: extras.openTerminal },
     ...extras.canOpenPath === undefined ? {} : { canOpenPath: extras.canOpenPath },
   })
   return { api, ctx, storageDomain, root }
@@ -288,6 +290,29 @@ describe('host.openPath', () => {
     const pending = api.host.openPath(request({ path: '/tmp/a.txt' }), abort.signal)
     abort.abort()
     expect((await pending).result).toMatchObject({ ok: false, error: { code: 'cancelled' } })
+  })
+})
+
+describe('host.openTerminal', () => {
+  it('answers opened once the injected terminal launcher returns', async () => {
+    const launched: string[] = []
+    const { api } = await harness(undefined, undefined, {
+      openTerminal: async (path) => { launched.push(path) },
+    })
+    expect((await api.host.openTerminal(request({ path: '/tmp/project' }), new AbortController().signal)).result)
+      .toEqual({ ok: true, value: { opened: true } })
+    expect(launched).toEqual(['/tmp/project'])
+  })
+
+  it('reports a refused launch as an internal error the menu can surface', async () => {
+    const { api } = await harness(undefined, undefined, {
+      openTerminal: async () => { throw new Error('no terminal emulator is installed on this Linux host') },
+    })
+    expect((await api.host.openTerminal(request({ path: '/tmp/project' }), new AbortController().signal)).result)
+      .toMatchObject({
+        ok: false,
+        error: { code: 'internal', message: 'path open failed: no terminal emulator is installed on this Linux host' },
+      })
   })
 })
 

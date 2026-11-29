@@ -26,14 +26,23 @@ import { AnimatedRows, Button, IconPlusOutlineRegular, Modal } from '@deepseek-a
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { formatCapacity, modelRowFailures, parseCapacity } from './DeepSeekModelsEditor.tsx'
 import type { ModelsOperations } from './operations.ts'
-import type { DeepSeekModelDraft, ModelRowFailures } from './DeepSeekModelsEditor.tsx'
+import type { DeepSeekModelDraft, ModelFailureField } from './DeepSeekModelsEditor.tsx'
 import { FoldSection } from './FoldSection.tsx'
-import type { en } from './locales.ts'
+import type { ModelsKey, en } from './locales.ts'
 import { ModelRow } from './ModelRow.tsx'
 import { validateReasoningEfforts } from './ModelReasoningEfforts.tsx'
 import { shownFailures, useModelRows } from './useModelRows.ts'
-import type { CapacityField, ModelRowField } from './useModelRows.ts'
+import type { CapacityField, ModelRowField, ModelRowsCheck } from './useModelRows.ts'
 import styles from './ModelsSection.module.css'
+
+/**
+ * The inherited catalogue is display only: it has no user-owned array to write,
+ * no save can refuse it, and its rows never move.
+ */
+const INHERITED_FAILURES: ReadonlyMap<ModelFailureField, ModelsKey> = new Map()
+const INHERITED_CHECK: ModelRowsCheck = { attempt: 0, failing: [] }
+const IGNORE_ROWS = (): void => {}
+
 
 /**
  * One configured model row. Fields this card does not edit must survive an
@@ -188,9 +197,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
   // configuration, so it is shown row by row but never written: an edit
   // materializes the user layer, which is what the fetch and add actions do.
   const inheritedDrafts = useMemo(() => (catalog ?? []).map(adopt), [catalog])
-  const inheritedRows = useModelRows(inheritedDrafts, () => {
-    // Read-only: the inherited catalogue has no writable array to change.
-  }, true)
+  const inheritedRows = useModelRows(inheritedDrafts, IGNORE_ROWS, true, INHERITED_CHECK, true)
   const listsInherited = props.overridden === false && models.length === 0 && inheritedDrafts.length > 0
   const [candidates, setCandidates] = useState<readonly LlmDiscoveredModel[] | undefined>(undefined)
   // Candidates whose checkbox the user flipped from its default. The default
@@ -381,7 +388,49 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
       {models.length === 0 && catalogProvider !== undefined
         ? <p className={styles['modelEmpty']}>{t('modelsInherited')}</p>
         : null}
-      <AnimatedRows className={styles['modelList'] as string} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
+      {listsInherited
+        ? (
+          <AnimatedRows
+            className={styles['modelList']}
+            rowKeys={inheritedRows.rows.map(row => `inherited-${String(row.key)}`)}
+            ready
+            resetKey=""
+          >
+            {inheritedRows.rows.map(({ model, key, expanded, order }, index) => (
+              <ModelRow
+                key={key}
+                rowKey={key}
+                order={order}
+                model={model}
+                position={index + 1}
+                inputField="input"
+                inputFallback={inputDefaults.get(textOf(model, 'id')) ?? props.defaultInput}
+                reasoningLevels={props.reasoningLevels}
+                reasoningLevelsOnly={props.reasoningLevelsOnly}
+                expanded={expanded}
+                failures={INHERITED_FAILURES}
+                disabled
+                t={t}
+                contextWindow={{
+                  value: capacitySpelling(numberOf(model, 'contextWindow')),
+                  placeholder: CAPACITY_HINT.contextWindow,
+                  onChange: () => {},
+                }}
+                maxTokens={{
+                  value: capacitySpelling(numberOf(model, 'maxTokens')),
+                  placeholder: CAPACITY_HINT.maxTokens,
+                  onChange: () => {},
+                }}
+                onFieldChange={() => {}}
+                onChange={() => {}}
+                onToggle={() => { inheritedRows.toggle(index) }}
+                onRemove={() => {}}
+              />
+            ))}
+          </AnimatedRows>
+        )
+        : null}
+      <AnimatedRows className={styles['modelList']} rowKeys={rowState.rows.map(row => String(row.key))} ready resetKey="">
         {rowState.rows.map(({ model, key, expanded, order, marked }, index) => (
           <ModelRow
             key={key}
@@ -395,7 +444,7 @@ export function ModelListEditor(props: ModelListEditorProps): ReactNode {
             reasoningLevels={props.reasoningLevels}
             reasoningLevelsOnly={props.reasoningLevelsOnly}
             expanded={expanded}
-            failures={shownFailures(marked, failures[index] as ModelRowFailures)}
+            failures={shownFailures(marked, failures[index])}
             disabled={disabled}
             t={t}
             contextWindow={{

@@ -131,8 +131,6 @@ describe('ToolCallTree', () => {
     expect(owners).toHaveLength(25)
     expect(view.container.querySelector('[data-subcalls-omitted]')).toBeNull()
     owners.length = 0
-    const changed = { ...children[42], isError: true }
-    const next = { ...block, subCalls: children.map((child, index) => index === 42 ? changed : child) }
     const changed = { ...children[21]!, isError: true }
     const next = { ...block, subCalls: children.map((child, index) => index === 21 ? changed : child) }
     view.rerender(<ToolCallTree {...initial} node={{ ...initial.node, data: { root: next } }} />)

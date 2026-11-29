@@ -92,6 +92,10 @@ describe('installed-update application inputs and builder configuration', () => 
         await validateConfiguration(config, { isEnabled: false })
         expect(config.extraMetadata.version).toBe(versions[index])
         expect(config.extraMetadata.main).toBe('qualification-bootstrap.mjs')
+        // The packaged channel marker must agree with the publish target above,
+        // not with the `stable` default the ordinary builder resolves: the
+        // qualification feed is the nightly one.
+        expect((config.extraMetadata as Record<string, unknown>)['dshDesktopUpdateChannel']).toBe('nightly')
         expect(config.directories.output).toBe(join(manifest, '..', versions[index]!, 'installer'))
         const dsh = join(manifest, '..', versions[index]!, 'dsh')
         expect(config.files.at(-2)).toMatchObject({ from: dsh, to: 'dsh' })

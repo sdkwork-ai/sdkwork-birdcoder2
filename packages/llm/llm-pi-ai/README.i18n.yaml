@@ -21,10 +21,8 @@
   en: f3b761c7c7ecb82f
   zh: e10d999aa348ef86
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/configure-provider-routes:
-  en: fe2cab9cd3ae1fb2
-  zh: 1a32d8df43d960e4
-  en: dfbaeaca5a43e3af
-  zh: 9c852c203d0d3b2f
+  en: 8626406609726539
+  zh: 489919f1e85d9654
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/add-a-route-from-another-composition-layer:
   en: 78c8cd4f901dedbc
   zh: ea57ceceb461f934
@@ -41,8 +39,8 @@
   en: 841bbf7d06489b57
   zh: 93e6bfa1dcb694a6
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/discover-models-from-endpoints:
-  en: ac930f29006456cf
-  zh: 8d37c47f02761452
+  en: 5f99be1f95348d9d
+  zh: 948848dd9fcc919b
 /deepseek-ai-dsh-llm-pi-ai/use-this-package/failures-and-recovery:
   en: 3c1edbc63de24a1a
   zh: 01592718c3a2c79f
@@ -56,15 +54,11 @@
   en: 615ca9834bf6544f
   zh: 2d70b548f99000d1
 /deepseek-ai-dsh-llm-pi-ai/understand-the-implementation/source-map:
-  en: 84238fc104db8741
-  zh: 1825399fcd245587
-  en: 0a5dc937ade89818
-  zh: 74d44211d3281e40
+  en: 7c9ccb5ee0f65bf4
+  zh: 4c24624baab7d079
 /deepseek-ai-dsh-llm-pi-ai/understand-the-implementation/registration-and-directory:
-  en: 5941b0e2b202ed6c
-  zh: e2f79618b118f613
-  en: 0ad663b4670808b0
-  zh: 7d3c996ff2dacdb6
+  en: 74671829093ed72e
+  zh: eace7fd58d5d6b3d
 /deepseek-ai-dsh-llm-pi-ai/understand-the-implementation/generated-provider-metadata:
   en: 477d277e9ac35c8f
   zh: 96870ca333fb6510

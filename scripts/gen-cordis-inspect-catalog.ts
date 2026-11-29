@@ -12,14 +12,25 @@ const CLIENT_OUT = 'packages/extensions/cordis-client-runner/src/client/api-cata
 const CLIENT_SERVICES: Readonly<Record<string, readonly string[]>> = {
   layout: ['selectPanel', 'beginNavigation', 'toggleSidebar', 'openRightbar', 'closeRightbar'],
   locale: ['getLocale', 'getSnapshot', 'subscribe', 'setLocale', 'addLanguage', 'register', 'bind'],
-  sessions: ['retain', 'using', 'retainInfo', 'refreshProjections', 'search', 'fork', 'scope', 'binding'],
-  slots: ['register', 'registerFactory', 'inject'],
+  // FORK DIVERGENCE: the fork's browser Session contract (`client/runtime`
+  // `contract/sessions.ts`) replaces upstream's `retain` / `using` /
+  // `retainInfo` / `refreshProjections` retention pair with the list snapshot's
+  // `retainedBy` bookkeeping plus `refresh` / `refreshSubagents`, so the
+  // allowlist names the verbs the client service actually exposes.
+  sessions: ['refresh', 'refreshSubagents', 'search', 'fork', 'scope', 'binding'],
+  // FORK DIVERGENCE: the fork's registry holds `registerFactory` as a
+  // function-valued property (`readonly registerFactory: RegisterFactory`), and
+  // the catalog only enumerates declared methods, so only the methods are named.
+  slots: ['register', 'inject'],
   theme: ['getTheme', 'setTheme', 'setFontSize', 'register', 'overrideTokens'],
   uiWorkspace: [
     'openSession', 'openWorkspace', 'forkSession', 'connectWorkspace', 'startSession', 'archiveSession', 'unarchiveSession',
     'pickDirectory', 'listDirectory', 'createDirectory',
   ],
-  workspaces: ['create', 'rename', 'delete', 'insertSessionBefore', 'archiveSession', 'unarchiveSession'],
+  // FORK DIVERGENCE: the fork's `IWorkspaces` archives through the registry-global
+  // set only (`archiveSession`); restoring is a view-store action, so no
+  // `unarchiveSession` verb exists on the client service.
+  workspaces: ['create', 'rename', 'delete', 'insertSessionBefore', 'archiveSession'],
 }
 
 const CLIENT_EVENTS = new Set([

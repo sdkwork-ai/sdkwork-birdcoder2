@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { LoginPanel, type LoginAction } from '../src/LoginPanel.tsx'
+import { LoginPanel, type LoginAction } from '../src/client/LoginPanel.tsx'
 
 afterEach(cleanup)
 

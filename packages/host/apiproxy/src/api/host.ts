@@ -98,10 +98,11 @@ export interface HostApi {
 
   /**
    * Open a new system terminal window whose initial working directory is the
-   * given path (Windows PowerShell, else `cmd /k` where no PowerShell resolves;
-   * macOS Terminal.app; Linux xdg-terminal-exec). Like every other `/api`
-   * request, the browser carrier's prefix-wide trust fence covers this
-   * privileged method.
+   * given path (Windows PowerShell, else Windows Terminal, else the classic
+   * console; macOS Terminal.app; Linux `xdg-terminal-exec`, `$TERMINAL`, or the
+   * desktop's own emulator). The call answers once the window has been
+   * launched, not when the user closes it. Like every other `/api` request, the
+   * browser carrier's prefix-wide trust fence covers this privileged method.
    */
   openTerminal(
     request: RpcRequest<{ path: string }>,

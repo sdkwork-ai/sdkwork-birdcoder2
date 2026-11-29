@@ -2,10 +2,10 @@
   "$comment": "Upstream sync anchor. Written by scripts/sync-upstream.sh anchor; commit it with the merge so the next incremental sync starts here. The two lists below are curated decisions, not generated output: read them before adjudicating any conflict (a path entry ending in / covers its whole subtree).",
   "upstream": "https://github.com/deepseek-ai/deepseek-harness.git",
   "branch": "master",
-  "lastSyncedSha": "fcc0ad462172522aaf5c93a7b2e01f6b9f0b0159",
-  "lastSyncedTag": "dsh-v0.2.2-rc.1",
-  "lastMergeCommit": "ed49f8b44575e9dc36b052d5929ac160aaada0f9",
-  "recordedAt": "2026-11-04T14:02:37Z",
+  "lastSyncedSha": "841f76d3c51966375ebed9b25512ebce4ac02079",
+  "lastSyncedTag": "dsh-v0.2.3-alpha.3",
+  "lastMergeCommit": "dbc0e79e07b3209d803e9bf52915e7d2fb014e87",
+  "recordedAt": "2026-11-29T06:53:14Z",
   "keptByFork": [
     {
       "path": "packages/host/apiproxy/",
@@ -34,6 +34,114 @@
     {
       "path": "tsconfig.desktop-keyboard-tests.json",
       "reason": "Fork-restored aggregate. Upstream folded the keyboard fixtures into client typecheck (a08472e982), but the fork's tsconfig.client.json is an empty program and cannot host them."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-builder.ts",
+      "reason": "Fork-updater chain, kept through the 0.2.3-alpha.3 sync (841f76d3c5) after upstream replaced its installed-update packaging with the installer/update-dialog surfaces. The chain is a manual qualification lane: apps/desktop/packaging/README.md calls it by path, no package script wires it, and its own helpers import each other."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-cos.ts",
+      "reason": "Part of the same kept fork-updater chain: the COS upload half of the installed-update publication that upstream removed."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-packaging.ts",
+      "reason": "Part of the same kept fork-updater chain; package-installed-update.ts imports it."
+    },
+    {
+      "path": "apps/desktop/scripts/package-installed-update.ts",
+      "reason": "Part of the same kept fork-updater chain; the fork's installed-update packaging entry that upstream dropped."
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-installed-update.ts",
+      "reason": "Part of the same kept fork-updater chain; the fork package scripts call it to stage the installed-update payload."
+    },
+    {
+      "path": "apps/desktop/scripts/publish-installed-update.ts",
+      "reason": "Part of the same kept fork-updater chain: the publication step upstream removed."
+    },
+    {
+      "path": "apps/desktop/scripts/verify-installed-update-package.ts",
+      "reason": "Part of the same kept fork-updater chain: the fork's packaged-update verification step."
+    },
+    {
+      "path": "apps/desktop/scripts/build-installed-update-worker.mjs",
+      "reason": "Part of the same kept fork-updater chain: the worker build step of the installed-update publication."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-distribution.ts",
+      "reason": "Part of the same kept fork-updater chain: distribution metadata for the installed-update publication."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-identity.d.mts",
+      "reason": "Part of the same kept fork-updater chain: types of the updater identity helper."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-identity.mjs",
+      "reason": "Part of the same kept fork-updater chain: the updater identity helper."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-network.ps1",
+      "reason": "Part of the same kept fork-updater chain: the Windows network probe the updater packaging runs."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-package-content.ts",
+      "reason": "Part of the same kept fork-updater chain: the packaged-update content manifest."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-publication.ts",
+      "reason": "Part of the same kept fork-updater chain: publication planning for the packaged update."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-qualification.ts",
+      "reason": "Part of the same kept fork-updater chain: artifact qualification before upload."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-signature.d.mts",
+      "reason": "Part of the same kept fork-updater chain: types of the update signature helper."
+    },
+    {
+      "path": "apps/desktop/scripts/installed-update-signature.mjs",
+      "reason": "Part of the same kept fork-updater chain: the update signature helper."
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-installed-update-application.ts",
+      "reason": "Part of the same kept fork-updater chain: stages the installed application for the update payload."
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-installed-update-bootstrap.ts",
+      "reason": "Part of the same kept fork-updater chain: stages the updater bootstrap."
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-installed-update-runtime.ts",
+      "reason": "Part of the same kept fork-updater chain: stages the bundled runtime for the update payload."
+    },
+    {
+      "path": "apps/desktop/tests/installed-update/",
+      "reason": "Specs and fixtures of the same kept fork-updater chain (builder, package content, publication READMEs); they cover code upstream no longer ships."
+    },
+    {
+      "path": "apps/desktop/tests/installed-update-builder.spec.ts",
+      "reason": "Spec of the kept fork updater builder."
+    },
+    {
+      "path": "apps/desktop/tests/installed-update-package-content.spec.ts",
+      "reason": "Spec of the kept fork updater package content."
+    },
+    {
+      "path": "apps/desktop/scripts/prepare-installed-update-network.ts",
+      "reason": "Restored with the kept chain: it prepares the operator-owned firewall fault that the chain's walkthrough step 4 describes, and nothing else produces that plan. Upstream deleted it with the whole chain."
+    },
+    {
+      "path": "apps/desktop/tests/installed-update/network/",
+      "reason": "Operator walkthrough of the same restored network-fault step; the kept installed-update/README.md links it as step 4."
+    },
+    {
+      "path": "apps/desktop-host/src/office-engine.ts",
+      "reason": "Fork Office engine (LibreOffice/backend detection) kept after upstream moved Office rendering to the packaged Python runtime; apps/desktop-host/src/index.ts and cli.ts still install it."
+    },
+    {
+      "path": "apps/desktop-host/tests/office-engine.spec.ts",
+      "reason": "Spec of the kept fork Office engine; it covers apps/desktop-host/src/office-engine.ts."
     }
   ],
   "deletedByFork": [
@@ -132,6 +240,18 @@
     {
       "path": ".github/workflows/ci-windows.yml",
       "reason": "Same upstream CI split; fork-removed for the single ci.yml."
+    },
+    {
+      "path": "apps/desktop/.env.macos.example",
+      "reason": "Replaced by the fork's per-deployment environment files (apps/desktop/renderer/assets/.env.<profile>.<environment>), which keep bootstrap credentials in the user-private bundle (62cbdce890b)."
+    },
+    {
+      "path": "apps/desktop/.env.windows.example",
+      "reason": "Same per-deployment replacement as .env.macos.example."
+    },
+    {
+      "path": "apps/desktop/renderer/assets/welcome-brand.svg",
+      "reason": "Upstream welcome-window wordmark (its glyph paths spell the upstream name). The fork renders the BirdCoder raster lockup welcome-bird.png / welcome-bird-2x.png instead (AGENTS.md, \"BirdCoder brand assets\")."
     }
   ],
   "modifiedByFork": [

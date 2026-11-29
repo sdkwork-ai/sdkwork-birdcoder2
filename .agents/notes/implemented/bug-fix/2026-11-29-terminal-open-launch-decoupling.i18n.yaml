@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-11-29-terminal-open-launch-decoupling.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-29-terminal-open-launch-decoupling.md
+/agent-note-a-terminal-launch-is-not-a-captured-command:
+  en: 3cbc09e105c530d0
+  zh: 35e564b4c09d31e9
+/agent-note-a-terminal-launch-is-not-a-captured-command/problem:
+  en: 23ede5e6da822ad3
+  zh: 344134ffb020b071
+/agent-note-a-terminal-launch-is-not-a-captured-command/decision:
+  en: 42624ffc7daff6a9
+  zh: cd6f438784bccc7e
+/agent-note-a-terminal-launch-is-not-a-captured-command/alternatives-considered:
+  en: 03cf287f3a44ab6d
+  zh: 6c367913d6425c4d
+/agent-note-a-terminal-launch-is-not-a-captured-command/consequences:
+  en: 19662ff72ccb3b0c
+  zh: 1f694a65c8cebadd

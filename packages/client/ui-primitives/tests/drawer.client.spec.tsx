@@ -7,7 +7,7 @@
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { Drawer } from '../src/Drawer.tsx'
+import { Drawer } from '../src/client/Drawer.tsx'
 
 afterEach(cleanup)
 

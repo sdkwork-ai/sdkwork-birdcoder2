@@ -223,7 +223,6 @@
     "@deepseek-ai/dsh-client-ui-dockkit": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-sidebar": "workspace:*",
     "@deepseek-ai/dsh-host-apiproxy": "workspace:*",
-    "@deepseek-ai/dsh-tool-registry-ptc": "workspace:*",
     "@deepseek-ai/dsh-tool-sdkwork-deploy": "workspace:*",
     "@deepseek-ai/dsh-tool-sdkwork-knowledge": "workspace:*",
     "@deepseek-ai/dsh-birdcoder-account": "workspace:*",
@@ -306,8 +305,7 @@
     "@kenz1117/dsh-ui-usage-billing": "workspace:*",
     "@botharness/core": "workspace:*",
     "@botharness/ui": "workspace:*",
-    "deepseekbot": "workspace:*",
-    "@deepseek-ai/dsh-tool-document": "workspace:*"
+    "deepseekbot": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",
@@ -336,7 +334,6 @@
     "@deepseek-ai/dsh-tools": "workspace:*",
     "@deepseek-ai/dsh-typert-registry": "workspace:*",
     "@deepseek-ai/libreoffice-kit": "0.2.4",
-    "@deepseek-ai/dsh-otel": "workspace:*",
-    "@deepseek-ai/dsh-tool-registry-native": "workspace:*"
+    "@deepseek-ai/dsh-otel": "workspace:*"
   }
 }

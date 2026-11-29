@@ -6,9 +6,7 @@
  * durable model-selection projection, and submit through their Session's owning Remote service.
  * A switch made in either entry is what the other shows next. Failures
  * ride each entry's own retry surface (popup shell error/retry; seat menu
- * inline error) without forking the state. Addressed subagent sessions expose
- * neither entry because those Agent-bound RPCs would activate persisted
- * history outside the direct-parent continuation path.
+ * inline error) without forking the state. Continuable subagents use the same entries with their own Session id.
  *
  * FORK DIVERGENCE: the seat's presentation is also registered as the
  * root-scoped `model.select` Component Factory, so another client surface can
@@ -16,7 +14,6 @@
  * (the assistant's chat composer does). The factory is presentation only: it
  * is never bound to the session directory and never submits through
  * `session.selectModel` on its own.
- * inline error) without forking the state. Continuable subagents use the same entries with their own Session id.
  */
 // Type-only: the carrier types, the forwarded Host-event face and the ctx.remote merge.
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller/types'
@@ -36,10 +33,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { ModelDirectory, ModelDirectoryState } from './directory.ts'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { modelSelectable, type ModelDirectoryState } from './directory.ts'
+import { modelSelectable, type ModelDirectory, type ModelDirectoryState } from './directory.ts'
 import { ModelDirectoryResolver } from './service.ts'
 import type { ModelSelectInjected } from './slots.ts'
 import { requiresSignIn, waitForSignedInModel } from './sign-in.ts'

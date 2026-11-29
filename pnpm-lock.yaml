@@ -16627,9 +16627,6 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
-      react:
-        specifier: 19.2.8
-        version: 19.2.8
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -16730,6 +16727,9 @@ importers:
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
+      react:
+        specifier: 19.2.8
+        version: 19.2.8
 
   packages/client/web:
     dependencies:

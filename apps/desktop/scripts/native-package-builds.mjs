@@ -147,11 +147,20 @@ export function nativeBuildEnvironment(arch, environment = process.env) {
 function toolchainEnvironment(arch, environment) {
   if (process.platform !== 'win32' || environment.VSCMD_ARG_TGT_ARCH === arch) return environment
   const component = arch === 'arm64' ? 'Microsoft.VisualStudio.Component.VC.Tools.ARM64' : 'Microsoft.VisualStudio.Component.VC.Tools.x86.x64'
+  // FORK DIVERGENCE: a Build Tools copy installed without the VS Installer
+  // registration leaves `vswhere` empty, so the desktop preflight and the
+  // installer preparation script already accept an explicitly named
+  // installation root (`DSH_DESKTOP_VS_INSTALLATION_PATH`). The native build
+  // resolves the same variable, so the dev lane compiles with the toolchain the
+  // packaging lane would use instead of failing on the empty probe.
+  const configured = environment.DSH_DESKTOP_VS_INSTALLATION_PATH?.trim()
   // Windows names are case-insensitive, but a copied environment object no longer is.
   const programFiles = Object.entries(environment).find(([name]) => name.toLowerCase() === 'programfiles(x86)')?.[1]
   const located = programFiles === undefined ? undefined : spawnSync(join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'),
     ['-latest', '-products', '*', '-requires', component, '-property', 'installationPath'], { encoding: 'utf8', env: environment, windowsHide: true })
-  const installation = located?.status === 0 ? located.stdout.trim() : ''
+  const installation = configured !== undefined && configured !== ''
+    ? configured
+    : located?.status === 0 ? located.stdout.trim() : ''
   if (installation === '') throw new Error(`desktop native build: win32-${arch} needs Visual Studio C++ build tools (${component})`)
   const vcvarsall = join(installation, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat')
   const target = vcvarsallTarget(process.arch, arch)

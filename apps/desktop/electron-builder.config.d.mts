@@ -4,7 +4,6 @@ import type { AfterPackContext, BeforePackContext } from 'app-builder-lib'
 export interface DesktopElectronBuilderConfig {
   readonly appId: string
   readonly copyright: string
-  readonly artifactName: string
   readonly protocols: readonly [{ readonly name: 'BirdCoder'; readonly schemes: readonly ['birdcoder'] }]
   readonly productName: string
   /** Plain executable name; the scoped package name cannot become a safe one. */

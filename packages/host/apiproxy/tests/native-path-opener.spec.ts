@@ -12,27 +12,42 @@ type ExecFileMock = (
   callback: ExecFileCallback,
 ) => void
 
-const { execFileMock } = vi.hoisted(() => ({ execFileMock: vi.fn<ExecFileMock>() }))
+const { execFileMock, spawnMock } = vi.hoisted(() => ({ execFileMock: vi.fn<ExecFileMock>(), spawnMock: vi.fn() }))
 
-vi.mock('node:child_process', () => ({ execFile: execFileMock }))
+vi.mock('node:child_process', () => ({ execFile: execFileMock, spawn: spawnMock }))
 
+import { EventEmitter } from 'node:events'
 import { release as osRelease } from 'node:os'
-import { describe, expect, it, vi } from 'vitest'
-import { canOpenNativePath, openNativePath, openNativeTerminal, openNativeTextFile, type PathOpenerRunner } from '../src/native-path-opener.ts'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  canOpenNativePath, openNativePath, openNativeTerminal, openNativeTextFile,
+  type PathOpenerLauncher, type PathOpenerRunner,
+} from '../src/native-path-opener.ts'
 
 const signal = () => new AbortController().signal
+
+/**
+ * A launched window process: the launcher's promise settles from these events,
+ * exactly as `spawn` reports them.
+ */
+class FakeLaunchedProcess extends EventEmitter {
+  readonly unref = vi.fn()
+}
+
+/** One launch boundary that records its calls and counts as opened. */
+const launchRecorder = (): ReturnType<typeof vi.fn<PathOpenerLauncher>> => vi.fn<PathOpenerLauncher>(async () => {})
 
 describe('native path opener', () => {
   it('opens with macOS open(1)', async () => {
     const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
     await openNativePath('/Users/test/file.txt', signal(), { platform: 'darwin', run })
-    expect(run).toHaveBeenCalledWith('open', ['/Users/test/file.txt'], expect.any(AbortSignal))
+    expect(run).toHaveBeenCalledWith('open', ['/Users/test/file.txt'], expect.any(AbortSignal), 'hidden')
   })
 
   it('bypasses macOS file associations for text documents', async () => {
     const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
     await openNativeTextFile('/Users/test/settings.yaml', signal(), { platform: 'darwin', run })
-    expect(run).toHaveBeenCalledWith('open', ['-t', '/Users/test/settings.yaml'], expect.any(AbortSignal))
+    expect(run).toHaveBeenCalledWith('open', ['-t', '/Users/test/settings.yaml'], expect.any(AbortSignal), 'hidden')
   })
 
   it('uses the Linux desktop association for text documents', async () => {
@@ -40,7 +55,7 @@ describe('native path opener', () => {
     await openNativeTextFile('/tmp/settings.yaml', signal(), {
       platform: 'linux', osRelease: '6.8.0-generic', env: {}, run,
     })
-    expect(run).toHaveBeenCalledWith('xdg-open', ['/tmp/settings.yaml'], expect.any(AbortSignal))
+    expect(run).toHaveBeenCalledWith('xdg-open', ['/tmp/settings.yaml'], expect.any(AbortSignal), 'hidden')
   })
 
   it.each([
@@ -56,7 +71,7 @@ describe('native path opener', () => {
       platform: 'linux', osRelease, env, run,
     })
     expect(run.mock.calls).toEqual([
-      ['wslpath', ['-w', '/home/test user/settings.yaml'], requestSignal],
+      ['wslpath', ['-w', '/home/test user/settings.yaml'], requestSignal, 'hidden'],
       [
         'powershell.exe',
         [
@@ -65,6 +80,7 @@ describe('native path opener', () => {
           "Invoke-Item -LiteralPath '\\\\wsl.localhost\\Ubuntu\\home\\test user\\settings.yaml'",
         ],
         requestSignal,
+        'hidden',
       ],
     ])
   })
@@ -96,6 +112,7 @@ describe('native path opener', () => {
       'powershell.exe',
       ['-NoProfile', '-Command', "Invoke-Item -LiteralPath 'C:\\work\\o''reilly.txt'"],
       expect.any(AbortSignal),
+      'hidden',
     )
   })
 
@@ -106,6 +123,7 @@ describe('native path opener', () => {
       'powershell.exe',
       ['-NoProfile', '-Command', "Invoke-Item -LiteralPath 'C:\\work\\settings.yaml'"],
       expect.any(AbortSignal),
+      'hidden',
     )
   })
 
@@ -115,7 +133,7 @@ describe('native path opener', () => {
       platform: 'linux', osRelease: '6.8.0-generic',
       env: { WSL_DISTRO_NAME: '', WSL_INTEROP: '' }, run,
     })
-    expect(run).toHaveBeenCalledWith('xdg-open', ['/tmp/a.txt'], expect.any(AbortSignal))
+    expect(run).toHaveBeenCalledWith('xdg-open', ['/tmp/a.txt'], expect.any(AbortSignal), 'hidden')
   })
 
   it('rejects unsupported platforms', async () => {
@@ -124,18 +142,19 @@ describe('native path opener', () => {
   })
 
   it('opens a terminal with macOS Terminal.app in the target directory', async () => {
-    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('/Users/test/work', signal(), { platform: 'darwin', run })
-    expect(run).toHaveBeenCalledWith('open', ['-a', 'Terminal', '/Users/test/work'], expect.any(AbortSignal))
+    const launch = launchRecorder()
+    await openNativeTerminal('/Users/test/work', signal(), { platform: 'darwin', launch })
+    expect(launch).toHaveBeenCalledWith('open', ['-a', 'Terminal', '/Users/test/work'], expect.any(AbortSignal))
   })
 
   it('opens a Windows terminal in PowerShell 7 when it is installed', async () => {
     const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run })
-    expect(run.mock.calls).toEqual([
-      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal)],
-      // `start` gives the shell its own console; `/D` hands over the directory
-      // without a command string for cmd to re-parse.
+    const launch = launchRecorder()
+    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run, launch })
+    expect(run.mock.calls).toEqual([['where.exe', ['pwsh.exe'], expect.any(AbortSignal), 'hidden']])
+    // `start` gives the shell its own console; `/D` hands over the directory
+    // without a command string for cmd to re-parse.
+    expect(launch.mock.calls).toEqual([
       ['cmd.exe', ['/c', 'start', '', '/D', 'C:\\work\\alpha', 'pwsh.exe', '-NoExit'], expect.any(AbortSignal)],
     ])
   })
@@ -145,25 +164,65 @@ describe('native path opener', () => {
       if (command === 'where.exe' && args[0] === 'pwsh.exe') throw Object.assign(new Error('not found'), { code: 1 })
       return { stdout: '', stderr: '' }
     })
-    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run })
+    const launch = launchRecorder()
+    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run, launch })
     expect(run.mock.calls).toEqual([
-      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal)],
-      ['where.exe', ['powershell.exe'], expect.any(AbortSignal)],
+      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal), 'hidden'],
+      ['where.exe', ['powershell.exe'], expect.any(AbortSignal), 'hidden'],
+    ])
+    expect(launch.mock.calls).toEqual([
       ['cmd.exe', ['/c', 'start', '', '/D', 'C:\\work\\alpha', 'powershell.exe', '-NoExit'], expect.any(AbortSignal)],
     ])
   })
 
-  it('falls back to the cmd console when no PowerShell resolves', async () => {
-    const run = vi.fn<PathOpenerRunner>(async (command) => {
+  it('opens Windows Terminal when no PowerShell resolves', async () => {
+    const run = vi.fn<PathOpenerRunner>(async (command, args) => {
       if (command !== 'where.exe') return { stdout: '', stderr: '' }
+      if (args[0] === 'wt.exe') return { stdout: 'C:\\WindowsApps\\wt.exe\r\n', stderr: '' }
       throw Object.assign(new Error('not found'), { code: 1 })
     })
-    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run })
+    const launch = launchRecorder()
+    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run, launch })
     expect(run.mock.calls).toEqual([
-      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal)],
-      ['where.exe', ['powershell.exe'], expect.any(AbortSignal)],
-      ['cmd.exe', ['/c', 'start', 'cmd', '/k', 'cd /d', 'C:\\work\\alpha'], expect.any(AbortSignal)],
+      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal), 'hidden'],
+      ['where.exe', ['powershell.exe'], expect.any(AbortSignal), 'hidden'],
+      ['where.exe', ['wt.exe'], expect.any(AbortSignal), 'hidden'],
     ])
+    expect(launch.mock.calls).toEqual([['wt.exe', ['-d', 'C:\\work\\alpha'], expect.any(AbortSignal)]])
+  })
+
+  it('falls back to the classic console when no PowerShell or Windows Terminal resolves', async () => {
+    const run = vi.fn<PathOpenerRunner>(async () => {
+      throw Object.assign(new Error('not found'), { code: 1 })
+    })
+    const launch = launchRecorder()
+    await openNativeTerminal('C:\\work\\alpha', signal(), { platform: 'win32', run, launch })
+    expect(run.mock.calls).toEqual([
+      ['where.exe', ['pwsh.exe'], expect.any(AbortSignal), 'hidden'],
+      ['where.exe', ['powershell.exe'], expect.any(AbortSignal), 'hidden'],
+      ['where.exe', ['wt.exe'], expect.any(AbortSignal), 'hidden'],
+    ])
+    expect(launch.mock.calls).toEqual([
+      ['cmd.exe', ['/c', 'start', '', '/D', 'C:\\work\\alpha', 'cmd.exe'], expect.any(AbortSignal)],
+    ])
+  })
+
+  it('hands a Windows directory cmd would re-parse to Start-Process', async () => {
+    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
+    const launch = launchRecorder()
+    await openNativeTerminal("C:\\work\\R&D o'reilly", signal(), { platform: 'win32', run, launch })
+    // `cmd /c start` would split at `&`; the shell's own Start-Process keeps the
+    // directory one literal value.
+    expect(launch.mock.calls).toEqual([[
+      'pwsh.exe',
+      [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        "Start-Process -FilePath 'pwsh.exe' -ArgumentList '-NoExit' -WorkingDirectory 'C:\\work\\R&D o''reilly'",
+      ],
+      expect.any(AbortSignal),
+    ]])
   })
 
   it('does not open a terminal when the request aborts during the PowerShell probe', async () => {
@@ -172,36 +231,74 @@ describe('native path opener', () => {
       abort.abort(new Error('closed'))
       throw new Error('where.exe refused')
     })
-    await expect(openNativeTerminal('C:\\work\\alpha', abort.signal, { platform: 'win32', run }))
+    const launch = launchRecorder()
+    await expect(openNativeTerminal('C:\\work\\alpha', abort.signal, { platform: 'win32', run, launch }))
       .rejects.toThrow('closed')
     expect(run).toHaveBeenCalledOnce()
+    expect(launch).not.toHaveBeenCalled()
   })
 
-  it('opens a Linux terminal via xdg-terminal-exec with a gnome fallback', async () => {
-    const run = vi.fn<PathOpenerRunner>(async () => ({ stdout: '', stderr: '' }))
-    await openNativeTerminal('/home/u/work', signal(), { platform: 'linux', osRelease: '6.8.0-generic', env: {}, run })
-    expect(run).toHaveBeenCalledWith('xdg-terminal-exec', ['/home/u/work'], expect.any(AbortSignal))
+  it('opens a Linux terminal via xdg-terminal-exec in the target directory', async () => {
+    const launch = launchRecorder()
+    await openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {}, launch,
+    })
+    // xdg-terminal-exec takes a command, never the directory: the launch's own
+    // working directory is what puts the shell there.
+    expect(launch.mock.calls).toEqual([['xdg-terminal-exec', [], expect.any(AbortSignal), '/home/u/work']])
+  })
 
-    run.mockRejectedValueOnce(new Error('xdg-terminal-exec missing'))
-    await openNativeTerminal('/home/u/work', signal(), { platform: 'linux', osRelease: '6.8.0-generic', env: {}, run })
-    expect(run).toHaveBeenLastCalledWith('gnome-terminal', ['--working-directory', '/home/u/work'], expect.any(AbortSignal))
+  it('walks the Linux terminal chain past each missing emulator', async () => {
+    const launch = vi.fn<PathOpenerLauncher>(async (command) => {
+      if (command === 'xdg-terminal-exec' || command === 'kgx' || command === 'gnome-terminal') {
+        throw Object.assign(new Error(`${command}: not found`), { code: 'ENOENT' })
+      }
+    })
+    await openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {}, launch,
+    })
+    expect(launch.mock.calls.map(call => [call[0], call[1]])).toEqual([
+      ['xdg-terminal-exec', []],
+      ['kgx', ['--working-directory=/home/u/work']],
+      ['gnome-terminal', ['--working-directory=/home/u/work']],
+      ['konsole', ['--workdir', '/home/u/work']],
+    ])
+  })
+
+  it('honors $TERMINAL on Linux between the freedesktop resolver and the chain', async () => {
+    const launch = vi.fn<PathOpenerLauncher>(async (command) => {
+      if (command !== 'kitty') throw Object.assign(new Error(`${command}: not found`), { code: 'ENOENT' })
+    })
+    await openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: { TERMINAL: 'kitty' }, launch,
+    })
+    expect(launch.mock.calls.map(call => call[0])).toEqual(['xdg-terminal-exec', 'kitty'])
+    expect(launch.mock.calls[1]).toEqual(['kitty', [], expect.any(AbortSignal), '/home/u/work'])
+  })
+
+  it('reports the last Linux terminal failure when no emulator opens', async () => {
+    const launch = vi.fn<PathOpenerLauncher>(async () => {
+      throw Object.assign(new Error('no display'), { code: 'ENOENT' })
+    })
+    await expect(openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {}, launch,
+    })).rejects.toThrow('no display')
   })
 
   it('hands a WSL terminal open to the Windows desktop through wslpath', async () => {
     const run = vi.fn<PathOpenerRunner>(async command => command === 'wslpath'
       ? { stdout: 'C:\\work\\alpha\r\n', stderr: '' }
       : { stdout: '', stderr: '' })
+    const launch = launchRecorder()
     await openNativeTerminal('/home/u/work', signal(), {
-      platform: 'linux', osRelease: '5.15.153.1-microsoft-standard-WSL2', env: {}, run,
+      platform: 'linux', osRelease: '5.15.153.1-microsoft-standard-WSL2', env: {}, run, launch,
     })
-    expect(run).toHaveBeenCalledWith('wslpath', ['-w', '/home/u/work'], expect.any(AbortSignal))
+    expect(run).toHaveBeenCalledWith('wslpath', ['-w', '/home/u/work'], expect.any(AbortSignal), 'hidden')
     // The Windows desktop takes the translated path through the same
     // PowerShell-first terminal opener a native win32 host uses.
-    expect(run).toHaveBeenLastCalledWith(
-      'cmd.exe',
-      ['/c', 'start', '', '/D', 'C:\\work\\alpha', 'pwsh.exe', '-NoExit'],
-      expect.any(AbortSignal),
-    )
+    expect(launch.mock.calls).toEqual([
+      ['cmd.exe', ['/c', 'start', '', '/D', 'C:\\work\\alpha', 'pwsh.exe', '-NoExit'], expect.any(AbortSignal)],
+    ])
   })
 
   it('rejects terminal open on unsupported platforms', async () => {
@@ -253,6 +350,105 @@ describe('native path opener', () => {
       message: 'open failed', cause: commandError, code: 1,
       stdout: 'partial output', stderr: 'failure details',
     })
+  })
+})
+
+describe('terminal launch', () => {
+  /** Every child the default launcher spawned, in launch order. */
+  const launched: FakeLaunchedProcess[] = []
+
+  beforeEach(() => {
+    launched.length = 0
+    spawnMock.mockReset()
+    spawnMock.mockImplementation(() => {
+      const child = new FakeLaunchedProcess()
+      launched.push(child)
+      return child
+    })
+  })
+
+  it('launches the terminal without capturing the stdio it keeps open', async () => {
+    const opening = openNativeTerminal('/Users/test/work', signal(), { platform: 'darwin' })
+    // The terminal holds these handles for its whole lifetime: piping them
+    // would leave the request pending until the user closed that window.
+    expect(spawnMock).toHaveBeenCalledExactlyOnceWith(
+      'open', ['-a', 'Terminal', '/Users/test/work'],
+      { detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true },
+    )
+    launched[0]!.emit('exit', 0, null)
+    await expect(opening).resolves.toBeUndefined()
+  })
+
+  it('launches in the target directory for a terminal with no switch of its own', async () => {
+    const opening = openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {},
+    })
+    // Default launcher: the first candidate is the freedesktop resolver, which
+    // opens its shell in the launch directory.
+    expect(spawnMock).toHaveBeenCalledExactlyOnceWith('xdg-terminal-exec', [], {
+      cwd: '/home/u/work', detached: process.platform !== 'win32', stdio: 'ignore', windowsHide: true,
+    })
+    launched[0]!.emit('exit', 0, null)
+    await expect(opening).resolves.toBeUndefined()
+  })
+
+  it('counts a terminal that is still running as opened', async () => {
+    vi.useFakeTimers()
+    try {
+      const opening = openNativeTerminal('/home/u/work', signal(), {
+        platform: 'linux', osRelease: '6.8.0-generic', env: {},
+      })
+      await vi.advanceTimersByTimeAsync(600)
+      await expect(opening).resolves.toBeUndefined()
+      // The window outlives the request, so the launch is left unrefed.
+      expect(launched[0]!.unref).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('reports a launcher that cannot spawn', async () => {
+    spawnMock.mockImplementation(() => {
+      const child = new FakeLaunchedProcess()
+      launched.push(child)
+      queueMicrotask(() => { child.emit('error', Object.assign(new Error('spawn xterm ENOENT'), { code: 'ENOENT' })) })
+      return child
+    })
+    // Every candidate refuses to spawn, and the chain still reports why.
+    await expect(openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {},
+    })).rejects.toMatchObject({ code: 'ENOENT' })
+    expect(launched.length).toBeGreaterThan(1)
+  })
+
+  it('reports a launcher that exits with a refusal before opening a window', async () => {
+    spawnMock.mockImplementation(() => {
+      const child = new FakeLaunchedProcess()
+      launched.push(child)
+      queueMicrotask(() => { child.emit('exit', 3, null) })
+      return child
+    })
+    await expect(openNativeTerminal('/home/u/work', signal(), {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {},
+    })).rejects.toThrow('exited with code 3')
+  })
+
+  it('stops waiting when the caller aborts before the window is counted', async () => {
+    const abort = new AbortController()
+    const opening = openNativeTerminal('/home/u/work', abort.signal, {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {},
+    })
+    abort.abort(new Error('closed'))
+    await expect(opening).rejects.toThrow('closed')
+  })
+
+  it('refuses an already aborted request without launching', async () => {
+    const abort = new AbortController()
+    abort.abort(new Error('closed'))
+    await expect(openNativeTerminal('/home/u/work', abort.signal, {
+      platform: 'linux', osRelease: '6.8.0-generic', env: {},
+    })).rejects.toThrow('closed')
+    expect(spawnMock).not.toHaveBeenCalled()
   })
 })
 
