@@ -352,8 +352,8 @@ export function TaskManagerPage(props: TaskManagerPageProps) {
         onClose={closeDetails}
       />}
       <Modal
-        className={css.confirmDialog}
-        contentClassName={css.confirmContent}
+        className={css.confirmDialog as string}
+        contentClassName={css.confirmContent as string}
         open={clearConfirm}
         title={t('clear.title', { count: endedCount })}
         description={t('clear.description')}

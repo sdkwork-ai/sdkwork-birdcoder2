@@ -409,7 +409,7 @@ export function UpdateDialog({ update, title, t, onRun, onClose, onToggleOutput,
       onClose={() => { if (!running) onClose() }}
       title={t('updateTitle', { name: title })}
       closeLabel={t('close')}
-      className={css.updateDialog}
+      className={css.updateDialog as string}
       contentClassName={css.updateContent as string}
       footer={update.phase === 'confirm' ? (
         <>

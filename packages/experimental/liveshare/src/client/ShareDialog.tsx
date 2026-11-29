@@ -218,7 +218,7 @@ export function LiveshareShareDialog({
         headless
         onClose={requestClose}
         title={t('dialog.title')}
-        className={css.modal}
+        className={css.modal as string}
       >
         <div className={css.panel}>
           <header className={css.panelHeader}>
@@ -254,7 +254,7 @@ export function LiveshareShareDialog({
               <span className={css.label}>{t('dialog.relay')}</span>
               <div className={css.linkRow}>
                 <Input
-                  className={css.relayInput}
+                  className={css.relayInput as string}
                   value={relayDraft}
                   disabled={relayBusy}
                   aria-label={t('dialog.relay')}
@@ -280,7 +280,7 @@ export function LiveshareShareDialog({
                 <span className={css.label}>{t('dialog.shareLink')}</span>
                 <div className={css.linkRow}>
                   <Input
-                    className={css.relayInput}
+                    className={css.relayInput as string}
                     value={link}
                     readOnly
                     aria-label={t('dialog.shareLink')}

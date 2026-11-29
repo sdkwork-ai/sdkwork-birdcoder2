@@ -153,7 +153,7 @@ export function ShortcutReference({
     }
   }, [open, resetRevision, modifiedCount])
   return <><Modal open={open} onClose={closeReference} title={t('title')} headless
-    shortcutModal="shortcuts" className={css.dialog}>
+    shortcutModal="shortcuts" className={css.dialog as string}>
     <div className={css.contents} onPointerDownCapture={(event) => {
       // A text target has no `closest`, so it keeps the editor open like a control does.
       if (target === null || busy

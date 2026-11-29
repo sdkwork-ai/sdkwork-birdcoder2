@@ -51,6 +51,7 @@ const PLATFORM_REQUIREMENTS: Readonly<Record<string, object | undefined>> = {
   'react-dom': reactDom,
   'react-dom/client': reactDomClient,
   '@deepseek-ai/cordis': cordis,
+  '@deepseek-ai/dsh-client-ui-primitives': primitives,
   '@deepseek-ai/dsh-client-ui-primitives/client': primitives,
   '@deepseek-ai/dsh-client-store': clientStore,
 }
@@ -85,20 +86,24 @@ function installLoaderFacade(): void {
 }
 
 /**
- * Materialize a captured bundle factory into the module namespace the Loader
- * expects: call the factory with the platform module table as `require`.
- * @param registration - The bundle's captured registration.
- * @returns The bundle's exported plugin module (`apply` / `inject` / …).
+ * The `require` a captured bundle factory receives, resolved the way the
+ * production module system resolves one: seeded platform identities first,
+ * then the registered client packages. A bundle externalizes the bare package
+ * name for a hybrid package and `pkg/client` for a client-only one, so both
+ * spellings reach the same roster row.
+ * @param bundleId - the requiring bundle, named in the failure message.
+ * @param row - lazy access to a roster row's module, materializing on demand.
+ * @returns the synchronous require handed to the factory.
  */
-function materialize(registration: LoaderRegistration): ClientPluginModule {
-  const require = (specifier: string): unknown => {
-    const provided = PLATFORM_REQUIREMENTS[specifier]
-    if (provided === undefined) {
-      throw new Error(`client-test-runtime: bundle "${registration.id}" requires "${specifier}", which the module table does not provide`)
-    }
-    return provided
+function bundleRequire(bundleId: string, row: (name: string) => ClientPluginModule | undefined) {
+  return (specifier: string): unknown => {
+    const seeded = PLATFORM_REQUIREMENTS[specifier]
+    if (seeded !== undefined) return seeded
+    const bare = specifier.endsWith('/client') ? specifier.slice(0, -'/client'.length) : specifier
+    const registered = row(specifier) ?? row(bare)
+    if (registered !== undefined) return registered
+    throw new Error(`client-test-runtime: bundle "${bundleId}" requires "${specifier}", which the module table does not provide`)
   }
-  return registration.factory(require) as ClientPluginModule
 }
 
 /**
@@ -107,28 +112,58 @@ function materialize(registration: LoaderRegistration): ClientPluginModule {
  * path aliases under Vitest, falling back to the bundle registration the same
  * import captured. The bootstrap row is the statically imported
  * `@deepseek-ai/dsh-client-modules/client` namespace.
+ *
+ * Every row imports before the first bundle factory runs, and a factory's
+ * `require` reaches a row on demand, so a bundle may externalize a row that
+ * comes after it in roster order. The production module table registers every
+ * factory before the first one executes, and this mirrors that.
+ *
  * @param plan - validated plan.
  * @returns package name → module, in roster order.
  * @throws {Error} when an import fails (the package name prefixes the original message) or the bootstrap row is provided.
  */
 export async function loadPluginModules(plan: AssemblyPlan): Promise<ReadonlyMap<string, ClientPluginModule>> {
-  const modules = new Map<string, ClientPluginModule>()
   installLoaderFacade()
+  const pending = new Map<string, { namespace?: ClientPluginModule; registration?: LoaderRegistration }>()
   for (const { name } of plan.roster.rows) {
     const provided = plan.provide?.[name]
     if (name === MODULES_PACKAGE) {
       if (provided !== undefined) {
         throw new Error(`client-test-runtime: ${MODULES_PACKAGE} is the bootstrap module and cannot be provided`)
       }
-      modules.set(name, modulesClient)
+      pending.set(name, { namespace: modulesClient })
       continue
     }
-    modules.set(name, provided ?? await importClient(name))
+    pending.set(name, provided === undefined ? await importClient(name) : { namespace: provided })
   }
+
+  const resolved = new Map<string, ClientPluginModule>()
+  const materializing = new Set<string>()
+  const resolveRow = (name: string): ClientPluginModule | undefined => {
+    const done = resolved.get(name)
+    if (done !== undefined) return done
+    const entry = pending.get(name)
+    if (entry === undefined) return undefined
+    if (entry.registration === undefined) {
+      resolved.set(name, entry.namespace as ClientPluginModule)
+      return entry.namespace
+    }
+    if (materializing.has(name)) {
+      throw new Error(`client-test-runtime: bundle "${name}" requires itself while materializing`)
+    }
+    materializing.add(name)
+    const module = entry.registration.factory(bundleRequire(name, resolveRow)) as ClientPluginModule
+    materializing.delete(name)
+    resolved.set(name, module)
+    return module
+  }
+
+  const modules = new Map<string, ClientPluginModule>()
+  for (const { name } of plan.roster.rows) modules.set(name, resolveRow(name) as ClientPluginModule)
   return modules
 }
 
-async function importClient(name: string): Promise<ClientPluginModule> {
+async function importClient(name: string): Promise<{ namespace?: ClientPluginModule; registration?: LoaderRegistration }> {
   let namespace: unknown
   try {
     namespace = await import(/* @vite-ignore */ `${name}/client`)
@@ -140,8 +175,8 @@ async function importClient(name: string): Promise<ClientPluginModule> {
   // package's ES module never registers. The registration wins so a bundle id
   // that happens to collide with a namespace key cannot mask it.
   const registration = registrations.get(name)
-  if (registration !== undefined) return materialize(registration)
-  if (Object.keys(exported).length > 0) return exported
+  if (registration !== undefined) return { registration }
+  if (Object.keys(exported).length > 0) return { namespace: exported }
   throw new Error(`client-test-runtime: ${name}/client exported nothing and registered no window.__ModuleLoader__ factory`)
 }
 

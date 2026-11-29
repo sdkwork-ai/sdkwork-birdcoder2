@@ -29778,6 +29778,9 @@ importers:
       '@deepseek-ai/dsh-web-app':
         specifier: workspace:*
         version: link:../../bundle/web-app
+      '@botharness/ui':
+        specifier: workspace:*
+        version: link:../../../plugins/sdkwork-deepseekbot/packages/client
       '@kenz1117/dsh-ui-usage-billing':
         specifier: workspace:*
         version: link:../../../plugins/dsh-ui-usage-billing

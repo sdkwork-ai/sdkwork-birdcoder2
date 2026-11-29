@@ -88,7 +88,7 @@ export function FeedbackDialog({
         title={t('dialog.title')}
         closeLabel={t('close')}
         onClose={dismiss}
-        className={css.dialog}
+        className={css.dialog as string}
         footer={(
           <Button
             variant="primary"

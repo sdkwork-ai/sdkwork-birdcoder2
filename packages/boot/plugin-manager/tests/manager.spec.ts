@@ -1,4 +1,4 @@
-﻿/** Persistent manager behavior through a real profile Include and Loader. */
+/** Persistent manager behavior through a real profile Include and Loader. */
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { realpath } from 'node:fs/promises'
 import { once } from 'node:events'

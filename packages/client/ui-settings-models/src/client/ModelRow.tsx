@@ -72,7 +72,7 @@ function textOf(model: DeepSeekModelDraft, field: 'id' | 'name'): string {
  */
 export function ModelRow(props: ModelRowProps): ReactNode {
   const { model, position, t, disabled, failures } = props
-  const preview = useRowDragPreview(styles['modelDragPreview'])
+  const preview = useRowDragPreview(styles['modelDragPreview'] as string)
   const rowId = useId()
   /** The invalid state of one field's input, and the reason shown under it. */
   const refusal = (field: ModelFailureField): { input: { 'aria-invalid'?: true; 'aria-describedby'?: string }; reason: ReactNode } => {
