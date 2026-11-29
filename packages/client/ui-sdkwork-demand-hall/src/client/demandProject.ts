@@ -203,20 +203,21 @@ export interface DemandProjectPort {
 
 /**
  * Wrap the bootstrap so a started project dismisses the surface that launched
- * it: opening the new session leaves the demand hall overlay covering the
- * session the user just created.
+ * it: opening the new session leaves the demand hall covering the session the
+ * user just created, whether the hall was opened as a code-surface overlay or
+ * as its own mode page.
  * @param port - the bootstrap capability.
- * @param closeOverlay - closes the code-surface overlay hosting the hall.
+ * @param dismissSurface - leaves the demand hall for the session's own surface.
  * @returns the wrapped capability.
  */
 export function createDemandProjectLauncher(
   port: DemandProjectPort,
-  closeOverlay: () => void,
+  dismissSurface: () => void,
 ): DemandProjectPort {
   return {
     async start(input) {
       const outcome = await port.start(input)
-      if (outcome.kind === 'started') closeOverlay()
+      if (outcome.kind === 'started') dismissSurface()
       return outcome
     },
   }

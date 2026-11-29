@@ -97,9 +97,13 @@ export function apply(ctx: ClientContext): void {
       { workspaces: ctx.workspaces, sessions: ctx.sessions },
       ctx.locale.bind(NS),
     ),
-    // A started project switches the current session; leaving the overlay open
-    // would hide the session the user just created.
-    () => { ctx.layout.closePanel() },
+    // A started project switches the current session; leaving the hall in the
+    // center column would hide the session the user just created. The hall
+    // opens as a sidebar overlay (`mode` stays `code`) or as a mode page from a
+    // search hit, and closing an absent overlay is a no-op — so return the frame
+    // to the Code surface, which both dismisses the overlay and replaces the
+    // mode page.
+    () => { ctx.layout.setMode('code') },
   )
   const adapter = configureDemandHallHost({
     env: ctx.get('env') as EnvService,

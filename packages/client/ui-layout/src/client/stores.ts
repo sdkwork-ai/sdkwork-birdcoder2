@@ -112,10 +112,15 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
     actions: {
       // A main-panel selection owns the center column: the code-surface overlay
       // is content for that same column, so leaving it open would keep the
-      // module page up and make the selection invisible.
+      // module page up and make the selection invisible. The `main` slot renders
+      // only in the code surface, so selecting a panel also returns the rail to
+      // Code — a rail shortcut pressed on a mode page must not leave that page
+      // in the column under a selected cell. Clearing the selection keeps the
+      // current surface.
       selectPanel: (d, panelId: MainPanelId | null) => {
         d.panelInfo.activePanelId = panelId
         d.layoutInfo.panelMode = undefined
+        if (panelId !== null) d.layoutInfo.mode = MODE_DEFAULT
         if (d.layoutInfo.viewportWidth < SIDEBAR_DRAWER_BREAKPOINT) d.layoutInfo.narrowExpanded = false
       },
       retainMainPanels: (d, panelIds: readonly string[]) => {
@@ -174,10 +179,14 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
         d.layoutInfo.panelMode = undefined
         d.panelInfo.activePanelId = null
       },
-      // Open or close the code-surface overlay without touching the rail
-      // selection: the sidebar-launched modules render over the code surface
-      // while `mode` stays `code`, so the code rail entry keeps its selection.
-      setPanelMode: (d, mode: AppModeId | undefined) => { d.layoutInfo.panelMode = mode },
+      // The code-surface overlay is content for the code surface: opening one
+      // keeps the `code` rail entry selected, and opening it from a mode page
+      // returns the rail to Code — the overlay cannot belong to a mode page the
+      // column still shows. Closing leaves the rail where it is.
+      setPanelMode: (d, mode: AppModeId | undefined) => {
+        d.layoutInfo.panelMode = mode
+        if (mode !== undefined) d.layoutInfo.mode = MODE_DEFAULT
+      },
     },
   })
   return handle

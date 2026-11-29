@@ -110,6 +110,31 @@ describe('app-mode rail state', () => {
     expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
   })
 
+  it('returns the rail to Code when a main panel is selected from a mode page', () => {
+    const store = createLayoutStore()
+    const state = store.create()
+    state.actions.setMode('token-plan')
+    state.actions.selectPanel('message-center' as MainPanelId)
+    expect(state.getSnapshot().panelInfo).toEqual({ activePanelId: 'message-center' })
+    expect(state.getSnapshot().layoutInfo.mode).toBe('code')
+  })
+
+  it('keeps the active mode page when no main panel is selected', () => {
+    const store = createLayoutStore()
+    const state = store.create()
+    state.actions.setMode('token-plan')
+    state.actions.selectPanel(null)
+    expect(state.getSnapshot().layoutInfo.mode).toBe('token-plan')
+  })
+
+  it('returns the rail to Code when a code-surface overlay opens from a mode page', () => {
+    const store = createLayoutStore()
+    const state = store.create()
+    state.actions.setMode('appstore')
+    state.actions.setPanelMode('markets')
+    expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: 'markets' })
+  })
+
   it('dismisses an open code-surface overlay whenever a main panel is selected', () => {
     const store = createLayoutStore()
     const state = store.create()

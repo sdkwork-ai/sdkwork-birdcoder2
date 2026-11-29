@@ -398,6 +398,19 @@ describe('AppFrame', () => {
     expect(getByTestId('main-content').getAttribute('data-entry-key')).toBe('conversation')
     expect(document.title).toBe('Session title — DSH Local Build')
   })
+
+  it('renders a selected main panel from a mode page', () => {
+    const { instance, getByTestId, queryByTestId } = mountFrame()
+    act(() => { instance.actions.setMode('token-plan') })
+    expect(getByTestId('mode.page-content').getAttribute('data-entry-key')).toBe('token-plan')
+
+    // A rail shortcut selects a `main` panel, which only the code surface
+    // renders: the selection must put the mode page away.
+    act(() => { instance.actions.selectPanel('message-center' as MainPanelId) })
+    expect(queryByTestId('mode.page-content')).toBeNull()
+    expect(getByTestId('main-content').getAttribute('data-entry-key')).toBe('message-center')
+    expect(instance.getSnapshot().layoutInfo.mode).toBe('code')
+  })
 })
 
 describe('AppFrame normal width concessions', () => {

@@ -33,6 +33,8 @@ export interface ILayout {
   /**
    * Select a global central panel without changing the current Session. Any
    * code-surface overlay closes: the two cannot both occupy the center column.
+   * The rail returns to `code` (the surface that renders the panel), so a panel
+   * selected from a mode page replaces that page instead of hiding behind it.
    * @param panelId - registered main key, or null to show the Conversation.
    * @throws if the selected main key is not registered; preserves the current selection.
    */
@@ -72,6 +74,7 @@ export interface ILayout {
    * Open a sidebar-launched module as an overlay *inside* the code surface.
    * Unlike {@link setMode}, the rail selection stays `code` — the code rail
    * entry keeps its highlight while the center column shows the module page.
+   * Opening one from a mode page therefore selects `code` as well.
    * @param mode - the overlay module page to show (markets, pull-request, automation).
    */
   openPanel(mode: AppModeId): void
