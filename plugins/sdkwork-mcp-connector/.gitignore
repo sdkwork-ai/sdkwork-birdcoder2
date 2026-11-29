@@ -1,3 +1,6 @@
 node_modules/
 *.log
 .DS_Store
+# Built artifacts: `pnpm run bundle` (or the repository's build gate) writes
+# lib/ from src/ — the shipped halves are generated, never edited.
+lib/

@@ -123,6 +123,22 @@ export function buildGates(
       needs: [],
       env,
     })
+    // The in-tree MCP connector vendors its modules under `src/` and ships a
+    // generated `lib/`: the catalog module is bundled with its SDKWork SDK
+    // inlined, because that SDK is a source-only workspace member a packaged
+    // runtime never installs. The build must run before the Desktop pack step
+    // copies `lib/` into the plugin tarball, and its stamp follows the resolved
+    // SDK versions so a dependency bump rebuilds instead of shipping a stale
+    // client.
+    gates.push({
+      id: 'sdkwork-mcp-connector',
+      label: 'MCP connector plugin build',
+      displayCommand: 'node scripts/build-sdkwork-mcp-connector.mjs',
+      command: process.execPath,
+      args: [resolve(root, 'scripts', 'build-sdkwork-mcp-connector.mjs')],
+      needs: [],
+      env,
+    })
     for (const step of libraryBuildSteps(root, 'all')) {
       gates.push(libraryGate(step, step.id === 'host-src' ? ['native', ...step.needs] : step.needs, env))
     }

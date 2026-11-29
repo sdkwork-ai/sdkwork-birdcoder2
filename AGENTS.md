@@ -190,6 +190,18 @@ The vendored plugin mounts as the web-app `better-sidebar` row, so a shipped bui
 
 **Fork-owned exception.** A submodule whose URL points at an SDKWork-owned repository (`sdkwork-ai/*`) and whose `.gitmodules` entry says so is *not* a third-party plugin: that repository is the authority for the plugin's source, the fork edits and builds it there, and the gitlink pins the fork's own release commit. The read-only contract above covers the remaining upstream-owned submodules only; do not mix the two roles in one entry. The exceptions are `plugins/dsh-ui-usage-billing` → `sdkwork-ai/sdkwork-dsh-usage-billing` ([why](.agents/notes/implemented/architecture/2026-11-08-forked-usage-billing-settings-card.md), [workflow](plugins/README.md#dsh-ui-usage-billing--the-usage-and-cost-dashboard)) and `plugins/sdkwork-deepseekbot` → `sdkwork-ai/sdkwork-deepseekbot` ([workflow](plugins/README.md#sdkwork-deepseekbot--the-assistant-助理--assistant)). The expert market is no longer a submodule: it is the first-party `packages/client/ui-sdkwork-experts` package, and its roster, categories and teams are initialized from `sdkwork-specs` and owned by `sdkwork-agents` ([package](packages/client/ui-sdkwork-experts/README.md)).
 
+## In-tree plugins ship generated halves (build-stable contract)
+
+A `plugins/*` directory tracked as a plain tree (not a gitlink — the submodule case is above) is composed here, so its shipped halves are generated. Never hand-edit them:
+
+- Vendored modules live in the plugin's `src/`; `lib/` is generated and gitignored. `scripts/build-<plugin>.mjs` copies the modules the halves need and bundles the rest; `postinstall --optional` and the `build:artifacts` gate both run it, so a fresh checkout, CI and a local packaging run produce the same bytes before tests and before packing.
+- A shipped module reaching a `@sdkwork/*` workspace package must inline it at build time (the plugin's `tsdown.config.ts` sets `deps.alwaysBundle`, matching the repository bundle preset). Those siblings publish TypeScript entries, a packaged runtime installs none of them, and the Desktop package closure rejects a workspace-only runtime dependency (`apps/desktop/scripts/prepare-package-set.ts`): declare it in `devDependencies` only. `packages/bundle/web-app/tests/built-in-mcp-connector.spec.ts` pins both halves of that contract.
+- The build stamp hashes the sources, the inputs and the resolved dependency closure (package bytes plus the sibling directories the link resolves through), so a version bump rebuilds instead of shipping a stale client. Never commit a hand-copied generated SDK; commit the refreshed `pnpm-lock.yaml` with the manifest edit.
+
+Re-verify: `node scripts/build-sdkwork-mcp-connector.mjs`, `pnpm exec vitest run packages/bundle/web-app/tests/built-in-mcp-connector.spec.ts`, `pnpm run package:desktop:win:x64:unsigned --check`.
+
+**Shared payload dependencies keep one exact version.** A second `@deepseek-ai/libreoffice-kit` pin nests a duplicate Office engine under `dsh-desktop-host/node_modules` and overruns the Windows install budget ([why](apps/desktop/scripts/windows-payload-depth.ts)); bump every exact pin with the engine release, refresh `pnpm-lock.yaml`, and prove it with `pnpm exec vitest run apps/desktop/tests/office-kit-version.spec.ts`.
+
 ## Windows installer install mode (merge-stable contract)
 
 The Windows installer installs **for every user of the machine**. `apps/desktop/scripts/electron-builder-config.mjs` resolves `nsis.perMachine` from `DSH_DESKTOP_INSTALL_MODE` (`perMachine` by default; `perUser` only for lanes that must install into a private directory without elevation). The behavior itself lives in two upstream-owned NSIS files, which every upstream merge re-resolves onto upstream's text:

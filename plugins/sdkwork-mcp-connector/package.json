@@ -42,10 +42,15 @@
     "react-dom": "^18.2.0"
   },
   "dependencies": {
-    "@sdkwork/mcp-app-sdk": "workspace:*",
     "cross-spawn": "^7.0.6",
     "undici": "^6.29.1",
     "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@sdkwork/mcp-app-sdk": "workspace:*"
+  },
+  "scripts": {
+    "bundle": "tsdown --config tsdown.config.ts"
   },
   "engines": {
     "node": ">=20"

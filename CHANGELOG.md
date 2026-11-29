@@ -69,4 +69,13 @@
 * **submodule 前移**：`plugins/dsh-im`（v5.10.0 → v5.11.0，8 提交）与 `plugins/dsh-better-sidebar`（→ v0.34.0-alpha.1，69 提交，含「适配 DSH 0.2.3-alpha.3 的 `/client` 入口」）更新到各自远端分支最新；其余三个已最新不动。
 * **依赖规范**：本地保持 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout（40 个 pin 双记录 0 偏差），遵循 sdkwork-specs。本地 sibling 比 pin 新造成的 `verify-sdkwork-dependencies` 提示不在打包 lane 路径上，未前移未验证的 pin。
 
+### 发布前收口修复
+
+打包前按「本地 Windows 打包 → tag 发布」顺序又做了三轮取证，修复项如下（每项均在当前 tag 内有效）：
+
+* **上游断言回补**：新增的 `cosmetic-diff-audit` 发现 fork 历史（`cc2b8fcf6d`）在 **152 个文件**里抹掉了上游的 `as` / `!` / `=== true`——这类差异不删行、只删 token，行级审计看不见。全部按上游原样恢复（643 行）；其中 `=== true` 是真实语义变更（`state.visibleByIndex[i] === true` 被抹成直接赋值后缺项得 `undefined` 而非 `false`，`ui-chat` 的 Turn rail 投影因此少发变更通知）。
+* **客户端测试运行时补齐 bundle 形态**：`packages/test-support/client-runtime` 此前无法为 bundle 形式的一方可卸载插件（`@botharness/ui`）解析 `/client`，导致所有 `createClientTest({roster: webApp})` 的 spec 在 `start()` 前挂死。补依赖声明与 lockfile importer 行、让模块表同时接受裸名与 `<pkg>/client` 两种拼写、`require` 改为「种子优先 → 已注册 roster 行 → 按需惰性物化」，并为助理/专家插件补 boot 期 RPC 默认响应（`botharness/followRoster`、`botharness/gitStatus`、`agencyAgents/getTeams`）。
+* **市场登录门**：`ui-sdkwork-markets` 的技能目录与专家目录页签出统一登录门，未登录时渲染共享 `LoginPanel` 入口而不请求云端目录，登录态经 `marketsAuth` 会话传递；相应测试与读屏文案同步。
+* **依赖清单完整性**：`sdkwork-id`（cargo-only 兄弟仓）补入 `scripts/sdkwork-sources.manifest.json` 的 `rustRepositories` 与 `agent.workflow.json` 的 `dependencies`，两份 pin 指向同一提交；`check-dependency-list-completeness`、`verify-sdkwork-dependencies` 均通过，release 的 Dependency layout 不再报未登记依赖。
+
 本文件只保留当前版本一节；往期条目随各自版本的提交留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 就是本节内容。

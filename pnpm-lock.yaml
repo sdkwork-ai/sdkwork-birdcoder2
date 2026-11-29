@@ -4998,8 +4998,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/workspace/workspace
       '@deepseek-ai/libreoffice-kit':
-        specifier: 0.2.3
-        version: 0.2.3
+        specifier: 0.2.4
+        version: 0.2.4
       '@deepseek-ai/node-addon-system':
         specifier: workspace:~
         version: link:../../native/system/packages/entry
@@ -13636,13 +13636,6 @@ importers:
         version: 4.3.5
 
   packages/client/ui-sdkwork-markets:
-    dependencies:
-      '@sdkwork/featured-contracts':
-        specifier: workspace:*
-        version: link:../../../../sdkwork-appbase/packages/common/intelligence/sdkwork-featured-contracts
-      '@sdkwork/featured-pc-react':
-        specifier: workspace:*
-        version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-featured-pc-react
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -13737,6 +13730,12 @@ importers:
       '@sdkwork/drive-app-sdk':
         specifier: workspace:*
         version: link:../../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
+      '@sdkwork/featured-contracts':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-appbase/packages/common/intelligence/sdkwork-featured-contracts
+      '@sdkwork/featured-pc-react':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-featured-pc-react
       '@sdkwork/i18n-pc-react':
         specifier: workspace:^
         version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-i18n-pc-react
@@ -29664,6 +29663,9 @@ importers:
         specifier: ^4.1.11
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.1)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.1))
     devDependencies:
+      '@botharness/ui':
+        specifier: workspace:*
+        version: link:../../../plugins/sdkwork-deepseekbot/packages/client
       '@deepseek-ai/cordis':
         specifier: workspace:~
         version: link:../../../vendor/cordis
@@ -29778,9 +29780,6 @@ importers:
       '@deepseek-ai/dsh-web-app':
         specifier: workspace:*
         version: link:../../bundle/web-app
-      '@botharness/ui':
-        specifier: workspace:*
-        version: link:../../../plugins/sdkwork-deepseekbot/packages/client
       '@kenz1117/dsh-ui-usage-billing':
         specifier: workspace:*
         version: link:../../../plugins/dsh-ui-usage-billing
@@ -31867,9 +31866,6 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../vendor/schemastery
         version: link:../../vendor/schemastery
-      '@sdkwork/mcp-app-sdk':
-        specifier: workspace:*
-        version: link:../../../sdkwork-mcp/sdks/sdkwork-mcp-app-sdk/sdkwork-mcp-app-sdk-typescript
       cross-spawn:
         specifier: ^7.0.6
         version: 7.0.6
@@ -31885,6 +31881,10 @@ importers:
       zod:
         specifier: ^4.6.6
         version: 4.6.6
+    devDependencies:
+      '@sdkwork/mcp-app-sdk':
+        specifier: workspace:*
+        version: link:../../../sdkwork-mcp/sdks/sdkwork-mcp-app-sdk/sdkwork-mcp-app-sdk-typescript
 
   python/sdk-runtime:
     dependencies:
@@ -34251,22 +34251,10 @@ packages:
       '@deepseek-ai/dsh-storage-domain': 0.2.2-rc.3
       '@deepseek-ai/dsh-typert-protocol': 0.2.2-rc.3
 
-  '@deepseek-ai/libreoffice-kit-darwin-arm64@0.2.3':
-    resolution: {integrity: sha512-0dfiEQR6SqAQjh9hxyY8x77Sj3r+AGC+Xn2A/zF+bag9g40leYPL/c2UirSqYR6xUwE9a/5YgWFIHjw1eOh+3A==}
-    engines: {node: '>=22.19.0'}
-    cpu: [arm64]
-    os: [darwin]
-
   '@deepseek-ai/libreoffice-kit-darwin-arm64@0.2.4':
     resolution: {integrity: sha512-j7ubpGbUrLvQailTkV4c4mwuMweStBsqW//BkIfD65ytW2rLrfRGhzHIO2wcg9Vq4kB+xv2VgQATc+mOVO0DjQ==}
     engines: {node: '>=22.19.0'}
     cpu: [arm64]
-    os: [darwin]
-
-  '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.3':
-    resolution: {integrity: sha512-vq0Fp7MTlZwV/yxLpmvQmx1uiiozLTjjODmgrOa9WC5WhrSQYZ+M1OiQKI0qbPAjpMZVBzcZvxlAGnDiTrG4jA==}
-    engines: {node: '>=22.19.0'}
-    cpu: [x64]
     os: [darwin]
 
   '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.4':
@@ -34289,26 +34277,10 @@ packages:
     os: [linux]
     libc: [glibc]
 
-  '@deepseek-ai/libreoffice-kit-wasm@0.2.3':
-    resolution: {integrity: sha512-g81zHATxolq/HKRglfrSO2gQgj4RZ//nJo98BcTIs9l8GPU4STNcWwplx5CE6Iy/20lZFbwT9jvGw1Key9xZmg==}
-    engines: {node: '>=22.19.0'}
-
-  '@deepseek-ai/libreoffice-kit-win32-arm64@0.2.3':
-    resolution: {integrity: sha512-cAQ0hRZ/8jt8Dudn7vYdpd5OeWpg0AOHzXqgn6UkkPXmQt1/+HCdc4MZbAM927I+c3lwJyLN1fyKIMW5iXCYpg==}
-    engines: {node: '>=22.19.0'}
-    cpu: [arm64]
-    os: [win32]
-
   '@deepseek-ai/libreoffice-kit-win32-arm64@0.2.4':
     resolution: {integrity: sha512-VfUkoflQSSHfEXPOYy1+6rYBITBoOXkR7E9wFvT7K1a0TknJhAaJfCmqRD+AeTN6Lz+AhzVZP2hfq7QCF9ZeCA==}
     engines: {node: '>=22.19.0'}
     cpu: [arm64]
-    os: [win32]
-
-  '@deepseek-ai/libreoffice-kit-win32-x64@0.2.3':
-    resolution: {integrity: sha512-GMW+m/09Ts0m4gRUjIckeRN48OVYgJI7aLG1uoUHcG3LRPDsKnsyeRo+BSQn8rh4CmWtJg5c6qtl0uSW7b9zEg==}
-    engines: {node: '>=22.19.0'}
-    cpu: [x64]
     os: [win32]
 
   '@deepseek-ai/libreoffice-kit-win32-x64@0.2.4':
@@ -34316,11 +34288,6 @@ packages:
     engines: {node: '>=22.19.0'}
     cpu: [x64]
     os: [win32]
-
-  '@deepseek-ai/libreoffice-kit@0.2.3':
-    resolution: {integrity: sha512-MbpucYPrZpeec/smy7u8Z066JeQU6lMVK6A1oysUv1R/OATDvtlVmrsIlfcIz6bVbfJVpgregIK86dOdat9qdA==}
-    engines: {node: '>=22.19.0'}
-    hasBin: true
 
   '@deepseek-ai/libreoffice-kit@0.2.4':
     resolution: {integrity: sha512-M2K0fTAKcyM8rGW9iMnZsbuQoHeVtAEwKhrDN1TppOlAufBO9BJte8egddEKHEir4CjwN7Cakpy8p7zSov3dlQ==}
@@ -49104,13 +49071,7 @@ snapshots:
       '@deepseek-ai/dsh-typert-protocol': 0.2.2-rc.3(@deepseek-ai/cordis@4.1.0)
       zod: 4.6.6
 
-  '@deepseek-ai/libreoffice-kit-darwin-arm64@0.2.3':
-    optional: true
-
   '@deepseek-ai/libreoffice-kit-darwin-arm64@0.2.4':
-    optional: true
-
-  '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.3':
     optional: true
 
   '@deepseek-ai/libreoffice-kit-darwin-x64@0.2.4':
@@ -49122,33 +49083,11 @@ snapshots:
   '@deepseek-ai/libreoffice-kit-linux-x64-glibc@0.2.4':
     optional: true
 
-  '@deepseek-ai/libreoffice-kit-wasm@0.2.3':
-    optional: true
-
-  '@deepseek-ai/libreoffice-kit-win32-arm64@0.2.3':
-    optional: true
-
   '@deepseek-ai/libreoffice-kit-win32-arm64@0.2.4':
-    optional: true
-
-  '@deepseek-ai/libreoffice-kit-win32-x64@0.2.3':
     optional: true
 
   '@deepseek-ai/libreoffice-kit-win32-x64@0.2.4':
     optional: true
-
-  '@deepseek-ai/libreoffice-kit@0.2.3':
-    dependencies:
-      fflate: 0.8.2
-      fontkit: 2.0.4
-      saxes: 6.0.0
-    optionalDependencies:
-      '@deepseek-ai/libreoffice-kit-darwin-arm64': 0.2.3
-      '@deepseek-ai/libreoffice-kit-darwin-x64': 0.2.3
-      '@deepseek-ai/libreoffice-kit-wasm': 0.2.3
-      '@deepseek-ai/libreoffice-kit-win32-arm64': 0.2.3
-      '@deepseek-ai/libreoffice-kit-win32-x64': 0.2.3
-      koffi: 3.1.1
 
   '@deepseek-ai/libreoffice-kit@0.2.4':
     dependencies:

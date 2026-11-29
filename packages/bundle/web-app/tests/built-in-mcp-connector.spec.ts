@@ -1,11 +1,11 @@
 /**
  * The built-in MCP connector integration: the first-party SDKWork MCP connector
- * lives in this repository at `plugins/sdkwork-mcp-connector` (a committed
- * `lib/` + `ui/` build, not a git submodule) and is composed by this bundle, so
- * a shipped build — and the desktop layer patched over it — offers MCP server
- * setup, cross-connection tool search and connection troubleshooting (and the
- * Connectors tab of `ui-sdkwork-markets`, which embeds that plugin's panel)
- * without an installer step.
+ * lives in this repository at `plugins/sdkwork-mcp-connector` (vendored modules
+ * under `src/`, shipped halves generated into `lib/`) and is composed by this
+ * bundle, so a shipped build — and the desktop layer patched over it — offers
+ * MCP server setup, cross-connection tool search and connection troubleshooting
+ * (and the Connectors tab of `ui-sdkwork-markets`, which embeds that plugin's
+ * panel) without an installer step.
  *
  * The assertions below read the artifacts as shipped rather than pinning source
  * text: the row exists and is enabled, the package resolves with both halves
@@ -89,6 +89,15 @@ const CATALOG_SDK = '@sdkwork/mcp-app-sdk'
 
 /** The Host module that turns sdkwork-mcp catalog records into descriptors. */
 const CATALOG_MODULE = 'lib/sdkwork-catalog.js'
+
+/** A bare workspace-package import, which cannot resolve in a packaged runtime. */
+const BARE_SDK_IMPORT = /from\s+['"]@sdkwork\//u
+
+/**
+ * The cloud catalog reader, however the bundle spells its export: the bundled
+ * module hoists one `export { ... }` list instead of naming each one inline.
+ */
+const CATALOG_READER_EXPORT = /export\s+(?:async\s+)?(?:function\s+)?[^;]*\bfetchSdkworkCatalogEntries\b/u
 
 /** The deployment environment settings namespace the catalog source resolves. */
 const ENV_SETTINGS_NAMESPACE = 'ui-sdkwork-env'
@@ -189,10 +198,19 @@ function violations(
   // profile does not list it, this bundle's row is the single composition — but
   // a package that stopped declaring one at all is worth noticing.
   if (bundle?.patch === undefined) found.push(`${PACKAGE_NAME} declares no dsh.bundle.patch`)
-  const dependencies = manifest.dependencies
-  const declaresSdk = typeof dependencies === 'object' && dependencies !== null
-    && Object.hasOwn(dependencies as Record<string, unknown>, CATALOG_SDK)
-  if (!declaresSdk) found.push(`${PACKAGE_NAME} depends on no ${CATALOG_SDK}`)
+  // The catalog SDK is a build input, never a runtime dependency: the shipped
+  // catalog module inlines it, because the published SDKWork packages are
+  // source-only workspace members that a packaged runtime never installs (and
+  // the Desktop package closure refuses to ship one at all).
+  const buildInputs = manifest.devDependencies
+  const declaresSdk = typeof buildInputs === 'object' && buildInputs !== null
+    && Object.hasOwn(buildInputs as Record<string, unknown>, CATALOG_SDK)
+  if (!declaresSdk) found.push(`${PACKAGE_NAME} lists no ${CATALOG_SDK} build input`)
+  const runtimeDependencies = manifest.dependencies
+  if (typeof runtimeDependencies === 'object' && runtimeDependencies !== null
+    && Object.hasOwn(runtimeDependencies as Record<string, unknown>, CATALOG_SDK)) {
+    found.push(`${PACKAGE_NAME} keeps ${CATALOG_SDK} as a runtime dependency; the shipped catalog module must inline it`)
+  }
   for (const entry of present) {
     if (!entry.exists) {
       found.push(`${PACKAGE_NAME} is missing its built ${entry.path}`)
@@ -210,14 +228,19 @@ function violations(
       }
     } else if (entry.path.endsWith(CATALOG_MODULE)) {
       // The cloud catalog module is what makes the market the sdkwork-mcp
-      // application's data instead of a bundled JSON file.
-      if (!source(entry).includes(CATALOG_SDK)) {
-        found.push(`${PACKAGE_NAME} loads its catalog from no ${CATALOG_SDK}`)
+      // application's data instead of a bundled JSON file. It must carry the
+      // generated App SDK inline: the packaged application installs no
+      // workspace-only SDKWork package, so a bare import would fail at load.
+      if (BARE_SDK_IMPORT.test(source(entry))) {
+        found.push(`${PACKAGE_NAME} ships a bare ${CATALOG_SDK} import; the catalog module must inline it`)
+      }
+      if (!source(entry).includes('createClient') || !source(entry).includes('SdkworkAppClient')) {
+        found.push(`${PACKAGE_NAME} carries no generated ${CATALOG_SDK} client`)
       }
       if (!source(entry).includes(ENV_SETTINGS_NAMESPACE)) {
         found.push(`${PACKAGE_NAME} resolves no ${ENV_SETTINGS_NAMESPACE} deployment environment`)
       }
-      if (!/export\s+(async\s+)?function\s+fetchSdkworkCatalogEntries/.test(source(entry))) {
+      if (!CATALOG_READER_EXPORT.test(source(entry))) {
         found.push(`${PACKAGE_NAME} exposes no cloud catalog reader`)
       }
     } else if (entry.path.endsWith('index.js')) {
@@ -256,9 +279,10 @@ describe('built-in MCP connector', () => {
   it('composes sdkwork-mcp-connector by default from the in-tree plugin', () => {
     const { manifest, present } = inspect()
     expect(violations(rows().find(row => row.id === ROW_ID), manifest, present)).toEqual([])
-    // Both entry halves must be the shipped artifacts: this repository runs the
-    // plugin's committed `lib/` files rather than rebuilding them, and the panel
-    // page and the cloud catalog module travel with them.
+    // Both entry halves must be the shipped artifacts: the repository builds
+    // them from the vendored `src/` modules (see
+    // `scripts/build-sdkwork-mcp-connector.mjs`), and the panel page and the
+    // cloud catalog module travel with them.
     expect(present.map(entry => entry.path)).toEqual([
       './lib/index.js', './lib/client.js', 'lib/web.js', 'ui/index.html', CATALOG_MODULE,
     ])
@@ -284,12 +308,20 @@ describe('built-in MCP connector', () => {
       .toEqual([`${ROW_ID} is not enabled by default`])
     expect(violations(row, undefined, present))
       .toEqual([`${PACKAGE_NAME} does not resolve from this bundle (is plugins/${ROW_ID} present?)`])
-    expect(violations(row, { ...manifest, dsh: {}, dependencies: {} }, present))
+    expect(violations(row, { ...manifest, dsh: {}, devDependencies: {} }, present))
       .toEqual([
         `${PACKAGE_NAME} declares no dsh.client web half`,
         `${PACKAGE_NAME} declares no dsh.bundle.patch`,
-        `${PACKAGE_NAME} depends on no ${CATALOG_SDK}`,
+        `${PACKAGE_NAME} lists no ${CATALOG_SDK} build input`,
       ])
+    // A runtime dependency is the failure the desktop package closure refuses:
+    // it cannot ship a workspace member, so the connector would vanish from the
+    // installed application.
+    expect(violations(row, {
+      ...manifest,
+      dependencies: { ...(manifest.dependencies as Record<string, unknown>), [CATALOG_SDK]: 'workspace:*' },
+    }, present))
+      .toEqual([`${PACKAGE_NAME} keeps ${CATALOG_SDK} as a runtime dependency; the shipped catalog module must inline it`])
     expect(violations(row, manifest, present.map(entry => ({ ...entry, exists: false }))))
       .toEqual(present.map(entry => `${PACKAGE_NAME} is missing its built ${entry.path}`))
   })
@@ -377,14 +409,19 @@ describe('built-in MCP connector', () => {
 
     expect(violations(row, manifest, without('export const nothing = true;')))
       .toEqual([
-        `${PACKAGE_NAME} loads its catalog from no ${CATALOG_SDK}`,
+        `${PACKAGE_NAME} carries no generated ${CATALOG_SDK} client`,
         `${PACKAGE_NAME} resolves no ${ENV_SETTINGS_NAMESPACE} deployment environment`,
         `${PACKAGE_NAME} exposes no cloud catalog reader`,
       ])
-    // The generated SDK subpath is the only transport: importing the composed
-    // facade root would resolve the repository's TypeScript sources, which a
-    // committed Node plugin cannot execute.
-    expect(source(catalog)).toContain(`${CATALOG_SDK}/generated`)
+    // The bundled subpath is the only transport, and it is inlined: the shipped
+    // module resolves no workspace package at runtime, so a reader rewritten to
+    // import the SDK again must fail here instead of at application boot.
+    const bareSdk = 'import { createClient, SdkworkAppClient } from \'@sdkwork/mcp-app-sdk/generated\';\n'
+      + `${ENV_SETTINGS_NAMESPACE}\nexport function fetchSdkworkCatalogEntries() {}`
+    expect(violations(row, manifest, without(bareSdk)))
+      .toEqual([`${PACKAGE_NAME} ships a bare ${CATALOG_SDK} import; the catalog module must inline it`])
+    expect(source(catalog)).toContain('createClient')
+    expect(BARE_SDK_IMPORT.test(source(catalog))).toBe(false)
   })
 
   it('stays enabled under every desktop layer a shipped build applies', () => {
