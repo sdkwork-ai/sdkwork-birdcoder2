@@ -24,6 +24,13 @@
     // src trees (the tsbuildinfo the aggregate needs is written anyway).
     "composite": false,
     "rewriteRelativeImportExtensions": false,
+    // Resolve every referenced project through its emitted lib/types only. The
+    // sibling SDKWork UI packages that three fork surfaces import resolve
+    // `@sdkwork/ui` to that repository's *source*, and letting the redirect fall
+    // back to source pulled 232 React 19 type errors from a repository this one
+    // does not own into the aggregate. The redirect is what the references are
+    // for, so pin it instead of the fallback.
+    "disableSourceOfProjectReferenceRedirect": true,
     // Tests execute under vitest on node (e2e files spawn processes); browser
     // purity of package src is each package's own tsconfig plus
     // scripts/client-bundle-purity.spec.ts.

@@ -120,7 +120,18 @@ const DeepSeekConfig = Schema.object({
   ]),
 })
 
-const DEFAULT_DEEPSEEK_MODELS = [
+/**
+ * A model row as the settings JSON carries it. The annotation is load-bearing:
+ * unannotated, the second element's missing `description` widens the array to a
+ * union holding `{ description?: undefined }`, and `exactOptionalPropertyTypes`
+ * then rejects that union where the namespace value must satisfy `JsonValue`.
+ */
+const DEFAULT_DEEPSEEK_MODELS: {
+  id: string
+  name: string
+  description?: string
+  contextWindow: number
+}[] = [
   {
     id: 'deepseek-v4-flash',
     name: 'DeepSeek-V4-Flash',
