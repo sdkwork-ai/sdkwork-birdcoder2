@@ -25,6 +25,15 @@
 
 import { defineConfig } from 'tsdown'
 
+/**
+ * The App SDK's `./generated` subpath resolves to build output its own
+ * repository gitignores, so a clean checkout has nothing to bundle and tsdown
+ * would leave the bare import in the artifact. The build script resolves the
+ * SDK package and hands the committed TypeScript source of that subpath over
+ * instead; the bytes inlined are the ones the sibling generated its `dist` from.
+ */
+const generatedSource = process.env.DSH_SDKWORK_MCP_SDK_GENERATED_SOURCE
+
 export default defineConfig({
   entry: { 'sdkwork-catalog': 'src/sdkwork-catalog.js' },
   outDir: 'lib',
@@ -38,6 +47,9 @@ export default defineConfig({
   // The module list is copied into lib/ by the build script; clean must not
   // delete it when only the catalog module is rebuilt.
   clean: false,
+  ...generatedSource === undefined || generatedSource === ''
+    ? {}
+    : { alias: { '@sdkwork/mcp-app-sdk/generated': generatedSource } },
   // Inline every SDKWork package: the packaged runtime installs none of them.
   deps: { alwaysBundle: [/^@sdkwork\//] },
 })

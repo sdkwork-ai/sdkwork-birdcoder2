@@ -389,6 +389,20 @@ function copyModules(source, target) {
   }
 }
 
+/**
+ * Environment that points the bundle at the App SDK's committed `./generated`
+ * source. The subpath's own `exports` names a `dist` the sibling gitignores, so
+ * a clean checkout would leave the bare import in the artifact.
+ * @returns the environment override, or an empty object when the source is absent.
+ */
+function generatedSdkEnvironment() {
+  const { closure } = resolveSdkClosure()
+  const sdkDirectory = closure?.get('@sdkwork/mcp-app-sdk')
+  if (sdkDirectory === undefined) return {}
+  const source = join(sdkDirectory, 'generated', 'server-openapi', 'src', 'index.ts')
+  return existsSync(source) ? { DSH_SDKWORK_MCP_SDK_GENERATED_SOURCE: source } : {}
+}
+
 if (!existsSync(join(PLUGIN, 'package.json'))) {
   throw new Error('build-sdkwork-mcp-connector: plugins/sdkwork-mcp-connector is missing its package.json')
 }
@@ -427,7 +441,11 @@ if (isCurrent(readStamp(), inputs.digest)) {
   rmSync(OUTPUT, { recursive: true, force: true })
   mkdirSync(OUTPUT, { recursive: true })
   copyModules(SOURCE, OUTPUT)
-  execFileSync(process.execPath, [runner, '--config', 'tsdown.config.ts'], { cwd: PLUGIN, stdio: 'inherit' })
+  execFileSync(process.execPath, [runner, '--config', 'tsdown.config.ts'], {
+    cwd: PLUGIN,
+    stdio: 'inherit',
+    env: { ...process.env, ...generatedSdkEnvironment() },
+  })
   const catalog = join(OUTPUT, 'sdkwork-catalog.js')
   if (!existsSync(catalog)) throw new Error('build-sdkwork-mcp-connector: the build produced no sdkwork-catalog.js')
   if (BARE_SDK_IMPORT.test(readFileSync(catalog, 'utf8'))) {
