@@ -1,5 +1,5 @@
 import React from 'react'
-import { Menu, Button, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu, Button, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 export interface BulkActionMenuItem {
   readonly id: string

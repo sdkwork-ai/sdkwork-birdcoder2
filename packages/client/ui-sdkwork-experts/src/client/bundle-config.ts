@@ -1,5 +1,5 @@
 import React from 'react'
-import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { EntryLocation } from '../entry-location.js'
 
 export const BUNDLE_KEY = '@deepseek-ai/dsh-client-ui-sdkwork-experts'

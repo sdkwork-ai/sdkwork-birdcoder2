@@ -16,9 +16,9 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { Button, Input, SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Input, SegmentedControl, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings.section slot declaration this component is mounted from.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import {
@@ -28,7 +28,7 @@ import {
 import type { InputHistoryKey } from './locales.ts'
 import css from './InputHistorySection.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Input history settings page. */
     inputHistory: InputHistoryKey

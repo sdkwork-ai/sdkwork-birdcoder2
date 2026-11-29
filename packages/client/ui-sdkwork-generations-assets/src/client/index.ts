@@ -42,7 +42,7 @@ export type {
 } from './assetsHost.ts'
 export type { AssetsGenerationsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The generated-assets mode's copy (rail entry). */
     generationsAssets: AssetsGenerationsKey

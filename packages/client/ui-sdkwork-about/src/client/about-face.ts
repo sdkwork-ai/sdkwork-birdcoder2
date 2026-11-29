@@ -6,7 +6,7 @@
  * surfaces consume the same data ownership (the runtime) and no component ever
  * touches the SDK client.
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AboutInstallationSnapshot, AboutLocalFacts } from './about-runtime.ts'
 
 /** Injected business face of every About surface. */

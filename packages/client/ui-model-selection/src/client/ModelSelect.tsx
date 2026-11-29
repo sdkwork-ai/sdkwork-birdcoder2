@@ -32,16 +32,21 @@ import {
   useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
   type CSSProperties, type KeyboardEvent, type FocusEvent, type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import clsx from 'clsx'
 import type { ModelReasoningEffort, ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
-  IconDataOutlineRegular, IconWarningOutlineRegular, Input, StateDot, Tag, Toast,
+  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, StateDot, Tag, Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
-// Type-only: the `useMobile` standard prop merge.
+import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
+import type {
+  FactoryComponentPropsOf, PropsLocale, PropsRenderSlots, PropsRuntime, TranslateNS,
+} from '@deepseek-ai/dsh-client-ui-slots/client'
+// Type-only: contributes the `useMobile` standard prop this seat picks up.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
-import type { ModelLabelOwner, ModelMenuControls, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
+import type { ModelLabelOwner, ModelMenuControls, ModelMenuOptions, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
+import type { ModelDirectoryState } from './directory.ts'
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
@@ -127,6 +132,13 @@ interface ModelPickerSeats {
 export type ModelPickerProps = ModelPickerInputs & ModelPickerSeats & {
   resolveText: ModelSelectInjected['resolveText']
   t: TranslateNS<'model'>
+  /**
+   * The `useMobile` standard prop of the hosting slot scope. The composer seat
+   * passes it; a Factory caller may omit it and gets the desktop layout. A
+   * phone has no room for the search field above the list, so the picker drops
+   * it there instead of scrolling the menu under the keyboard.
+   */
+  useMobile?: () => boolean
 }
 
 /**
@@ -137,17 +149,13 @@ export type ModelPickerProps = ModelPickerInputs & ModelPickerSeats & {
  * @param props - picker inputs, dictionary seat and optional child renderers.
  * @returns the trigger and, while open, the two-level menu.
  */
-export function ModelSelect(
-  { locked, available, directory, load, select, resolveText, t, renderSlot, useMobile, useDocumentPortal }:
-  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile' | 'useDocumentPortal'> & PropsLocale<'model'>
-    & Omit<PropsRenderSlots<'conversation.input.model.label' | 'conversation.input.model.options' | 'conversation.input.model.pane'>, 'SessionProvider'>,
+export function ModelPicker(
+  {
+    state, load, select, available = true, locked, requestSignIn, waitForSignedInModel, resolveText, t,
+    renderLabel, renderAfterModel, renderOptions, renderPane, useMobile,
+  }: ModelPickerProps,
 ) {
-  const state = useSyncExternalStore(
-    fn => directory.subscribe(fn),
-    () => directory.getSnapshot(),
-  )
-  const mobile = useMobile()
-  const Portal = useDocumentPortal()
+  const mobile = useMobile?.() ?? false
   const [open, setOpen] = useState(false)
   const [pane, setPane] = useState<Pane>(ROOT_PANE)
   const [query, setQuery] = useState('')
@@ -171,7 +179,7 @@ export function ModelSelect(
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
   const anchorStyle: CSSProperties & Record<'--dsh-model-anchor', string> = {
-    '--dsh-model-anchor': `--dsh-model-${id.replace(/[^\w-]/g, '')}`,
+    '--dsh-model-anchor': `--dsh-model-${id.replaceAll(':', '')}`,
   }
 
   const accountProviderName = t('provider.account')
@@ -194,7 +202,7 @@ export function ModelSelect(
           : { reasoningEffort: model.reasoning.defaultEffort },
       } satisfies ModelSelection,
     }))), [groups])
-  const showSearch = choices.length > 4
+  const showSearch = choices.length > 4 && !mobile
   const groupIndexes = useMemo(() => groups.map(group => ({
     group, index: new TextSearchIndex(group.models, model => ({ fuzzy: [model.name, model.id], substring: [model.description] })),
   })), [groups])
@@ -285,7 +293,7 @@ export function ModelSelect(
         if (menuRef.current?.contains(document.activeElement) !== true) (menuRef.current ?? triggerRef.current)?.focus()
         return
       }
-      if (pane.kind === 'model' && showSearch && !mobile) {
+      if (pane.kind === 'model' && showSearch && !isMobileDevice()) {
         searchRef.current?.focus()
         return
       }
@@ -303,7 +311,7 @@ export function ModelSelect(
         .find(button => button.dataset.modelMenuPane === intent.pane.key)
       : itemRefs.current[intent.kind === 'effort' ? 1 : 0]
     ;(cell !== null && cell !== undefined && !cell.disabled ? cell : triggerRef.current)?.focus()
-  }, [open, pane, showSearch, mobile])
+  }, [open, pane, showSearch])
 
   useEffect(() => {
     const viewport = groupsRef.current
@@ -407,8 +415,7 @@ export function ModelSelect(
       }
       return
     }
-    // The search field is the model pane's only text input.
-    if (pane.kind === 'model' && showSearch && event.target === searchRef.current
+    if (pane.kind === 'model' && showSearch && event.target instanceof HTMLInputElement
       && (event.key === 'Enter' || (event.key === 'Tab' && !event.shiftKey))) {
       if (event.key === 'Tab' && visibleModels.length === 0) return
       event.preventDefault()
@@ -434,10 +441,9 @@ export function ModelSelect(
       const rows = Array.from(menuRef.current?.querySelectorAll<HTMLButtonElement>(
         'button[role="menuitem"]:not([disabled]), button[role="menuitemradio"]:not([disabled]), button[role="switch"]:not([disabled])',
       ) ?? [])
-      const row = rows.find(item => item === focused)
-      if (row !== undefined) {
+      if (focused instanceof HTMLButtonElement && rows.includes(focused)) {
         event.preventDefault()
-        row.click()
+        focused.click()
         return
       }
       if (focused !== triggerRef.current) return
@@ -460,8 +466,10 @@ export function ModelSelect(
   const onBlur = (event: FocusEvent<HTMLDivElement>): void => {
     // Clicking explanation text can clear focus without leaving its page.
     if (pane.kind === 'detail' && event.relatedTarget === null) return
-    if (rootRef.current?.contains(event.relatedTarget) === true
-      || menuRef.current?.contains(event.relatedTarget) === true) return
+    if (event.relatedTarget instanceof Node && (
+      rootRef.current?.contains(event.relatedTarget) === true
+      || menuRef.current?.contains(event.relatedTarget) === true
+    )) return
     close()
   }
 
@@ -586,12 +594,12 @@ export function ModelSelect(
         // through onBlur; other focusable controls, which plugin options may
         // render, keep their default focus, and a detail pane keeps the default
         // so its prose stays selectable.
-        // A text target has no `closest`, so it matches neither test.
-        const target = event.target as Partial<Element>
-        if (target.closest?.('button') != null
-          || (pane.kind !== 'detail' && menuRef.current?.contains(event.target as Node) === true
-            && target.closest?.('a[href], input, select, textarea, [role="button"], [contenteditable], [tabindex]') === null)
-        ) event.preventDefault()
+        const { target } = event
+        if (target instanceof Element && (
+          target.closest('button') !== null
+          || (pane.kind !== 'detail' && menuRef.current?.contains(target) === true
+            && target.closest('a[href], input, select, textarea, [role="button"], [contenteditable], [tabindex]') === null)
+        )) event.preventDefault()
       }}
     >
       <button
@@ -626,10 +634,10 @@ export function ModelSelect(
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
       </button>
 
-      {/* Portaled to the application document's body so the sidebar and
+      {/* Portaled to body (Menu primitive's portal mode) so the sidebar and
           column overflow clips cannot crop the card; synthetic events still
           bubble through this React subtree, keeping onKeyDown/onBlur live. */}
-      {open && <Portal>
+      {open && createPortal(
         <MenuSurface
           ref={menuRef}
           data-model-menu=""
@@ -810,8 +818,9 @@ export function ModelSelect(
               {renderPane?.(pane.pane.key, controls)}
             </div>
           )}
-        </MenuSurface>
-      </Portal>}
+        </MenuSurface>,
+        document.body,
+      )}
       {toast !== null && (
         <Toast
           key={toast.seq}
@@ -833,9 +842,9 @@ export function ModelSelect(
  */
 export function ModelSelect(
   {
-    locked, available, directory, load, select, requestSignIn, waitForSignedInModel, resolveText, t, renderSlot,
+    locked, available, directory, load, select, requestSignIn, waitForSignedInModel, resolveText, t, renderSlot, useMobile,
   }:
-  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked'> & PropsLocale<'model'>
+  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile'> & PropsLocale<'model'>
     & Omit<PropsRenderSlots<
       | 'conversation.input.model.label'
       | 'conversation.input.model.afterModel'
@@ -858,6 +867,7 @@ export function ModelSelect(
       waitForSignedInModel={waitForSignedInModel}
       resolveText={resolveText}
       t={t}
+      useMobile={useMobile}
       renderLabel={owner => renderSlot('conversation.input.model.label', owner, {
         fallback: defaultModelLabel(owner, resolveText),
       })}
@@ -873,7 +883,7 @@ export function ModelSelect(
 // assistant's chat composer consumes it through `renderFactorySlot`; the
 // factory never touches the session store, so any surface can hand it its own
 // directory snapshot.
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotFactoryMap {
     /**
      * The composer model picker over a caller-supplied directory snapshot:

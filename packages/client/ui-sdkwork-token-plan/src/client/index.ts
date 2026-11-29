@@ -16,7 +16,7 @@ import { SettingsMenuPlanCard, type SettingsMenuPlanInjected } from './SettingsM
 import { SettingsPointsSection, type SettingsPointsSectionInjected } from './SettingsPointsSection.tsx'
 import { en, zh, type TokenPlanKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' { interface LocaleNamespaceMap { tokenPlan: TokenPlanKey } }
+declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNamespaceMap { tokenPlan: TokenPlanKey } }
 const NS = 'tokenPlan'
 export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'layout']
 export type { TokenPlanKey, TokenPlanPageInjected, TokenPlanRailEntryInjected, TokenPlanTheme }

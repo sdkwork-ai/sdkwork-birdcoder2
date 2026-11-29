@@ -6,7 +6,7 @@ import {
   SdkworkSubscriptionCatalogPage,
   type SdkworkSubscriptionCatalogTeamProps,
 } from '@sdkwork/membership-pc-subscription/catalog'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { EnvServiceLike, IamServiceLike } from './token-plan-service.ts'
 import { TokenPlanService } from './token-plan-service.ts'

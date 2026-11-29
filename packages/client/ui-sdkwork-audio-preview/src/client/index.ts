@@ -31,7 +31,7 @@ export { AUDIO_BODY_ID, audioBodyDefinition } from './audio/definition.ts'
 /** This package's copy namespace. */
 const NS = 'sdkworkAudioPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Audio preview transport labels, tag and geometry labels, and failure lines. */
     sdkworkAudioPreview: SdkworkAudioPreviewKey

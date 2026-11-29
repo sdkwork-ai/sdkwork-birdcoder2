@@ -11,5 +11,5 @@ const shared = { outDir: 'lib', format: ['esm'], platform: 'node', target: 'es20
 export default defineConfig([
   { ...shared, entry: { index: 'lib/types/index.js' } },
   // The daemon is copied alone to the remote machine, so it bundles every dependency.
-  { ...shared, entry: { daemon: 'lib/types/daemon-entry.js' }, noExternal: [/.*/], outputOptions: { inlineDynamicImports: true, banner: daemonBanner } },
+  { ...shared, entry: { daemon: 'lib/types/daemon-entry.js' }, deps: { alwaysBundle: [/.*/] }, outputOptions: { inlineDynamicImports: true, banner: daemonBanner } },
 ])

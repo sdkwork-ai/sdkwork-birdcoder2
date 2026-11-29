@@ -49,7 +49,7 @@ export type {
 } from './creativeHost.ts'
 export type { ImageGenerationsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The image generation mode's copy (rail entry + page). */
     generationsImage: ImageGenerationsKey

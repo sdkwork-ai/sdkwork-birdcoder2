@@ -17,8 +17,8 @@ import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'rea
 import {
   Button, IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronLeftOutlineRegular,
   IconCloseOutlineRegular, IconWarningOutlineRegular, TerminalBlock,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TerminalBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TerminalBlockLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import type { MarketsKey } from './locales.ts'
 import type { InstallSession, PluginStore } from './pluginStore.ts'

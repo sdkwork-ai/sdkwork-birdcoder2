@@ -12,8 +12,7 @@ import css from './DesktopOnboarding.module.css'
 /** @param props - localized content, focus target and navigation. @returns the welcome step. */
 export function OnboardingWelcomeStep({ t, locale, colorScheme, heading, busy, onStart }: Pick<DesktopOnboardingProps, 't' | 'locale' | 'colorScheme'> & {
   heading: Ref<HTMLHeadingElement>
-
-  heading: RefObject<HTMLHeadingElement | null>  busy: boolean
+  busy: boolean
   onStart: () => void
 }) {
   return <div className={`${css.content} ${css.welcome}`}>

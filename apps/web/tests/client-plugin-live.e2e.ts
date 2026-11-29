@@ -83,7 +83,7 @@ it('keeps ordered legacy Session menu rows before Archive and removes them with 
     await row.waitFor({ timeout: 20_000 })
     // Styles of the `immediately` rows follow their module dependencies: dockkit imports primitives, so primitives install first.
     const styleOwners = await page.evaluate(() => [...document.head.querySelectorAll('style[data-plugin]')].map(style => style.getAttribute('data-plugin')))
-    const primitives = styleOwners.flatMap((owner, index) => owner === '@deepseek-ai/dsh-client-ui-primitives' ? [index] : [])
+    const primitives = styleOwners.flatMap((owner, index) => owner === '@deepseek-ai/dsh-client-ui-primitives/client' ? [index] : [])
     const dockkit = styleOwners.indexOf('@deepseek-ai/dsh-client-ui-dockkit')
     expect(primitives.length).toBeGreaterThan(0)
     expect(dockkit).toBeGreaterThan(Math.max(...primitives))

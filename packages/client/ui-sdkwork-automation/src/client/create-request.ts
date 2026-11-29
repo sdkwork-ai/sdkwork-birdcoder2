@@ -9,7 +9,7 @@
  * first delivery.
  */
 
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ScheduleCatalogEntry, ScheduleCreateRequest, ScheduleTiming } from '@deepseek-ai/dsh-schedule/client'
 import type { AutomationKey } from './locales.ts'

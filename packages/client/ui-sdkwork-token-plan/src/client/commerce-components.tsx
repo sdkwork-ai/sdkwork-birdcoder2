@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SdkworkOrderCheckoutDialog } from '@sdkwork/order-pc-checkout'
 import { SdkworkPointsRechargeDialog } from '@sdkwork/order-pc-recharge'
 import {

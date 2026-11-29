@@ -34,8 +34,8 @@ import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceBrowserProps } from '../contract/slots.ts'
 import type { ArchivedFilter, GroupNode, SessionNode, SessionOrderBy, SessionRowState } from '../tree.ts'
 import {
-  currentRowSessionId, deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey,
-  owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
+  deriveFlat, deriveGroups, deriveSearchResults, orderByRecency, sessionSearchIndex, owningGroupKey, owningParentFolder,
+  pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
 import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
 import type { SessionRowMenuRenderer, WorkspaceRowMenuRenderer } from './Rows.tsx'
@@ -255,7 +255,8 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
-  'useSessionStatus' | 'startSession' | 'open' | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
+  'useSessionStatus' | 'startSession' | 'open' | 'forkSession' | 'pinSession' | 'unpinSession'
+  | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
   | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
   | 'useSessionAccess' | 'useWorkspaceAccess'
 > & PropsRenderSlots<
@@ -333,8 +334,8 @@ function SessionTree({
   list, useSessionStatus, startSession, open, forkSession, pinSession, unpinSession, workspaces, ungroupedSessionIds,
   rowState,
   workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
-  onSessionRenameRequest,
-  renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
+  onRenameRequest, onDeleteRequest, onSessionRenameRequest, onSessionArchive,
+  renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
   insertWorkspaceBefore,
   nestWorkspaces, groupExpansion, setGroupExpanded,
   setSessionOrder, home, t, rowMenus,
@@ -344,7 +345,7 @@ function SessionTree({
   const statuses = useSessionStatus(s => s)
   const current = panelActive
     ? undefined
-    : currentRowSessionId(list)
+    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
   const revealGroup = revealSessionId === undefined || !workspaceReady
     ? undefined
     : owningGroupKey(workspaces, revealSessionId)
@@ -572,7 +573,7 @@ function SessionTree({
         <ProjectRowItem
           newShortcut={shortcuts.find(row => row.id === 'session.new')}
           group={group}
-          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuOpener={useContextMenuOpener}
+          renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu} useContextMenuTarget={useContextMenuTarget}
           useWorkspaceAccess={useWorkspaceAccess}
           containsCurrentDescendant={currentAncestors.has(group.key)}
           home={home}
@@ -650,7 +651,7 @@ function SessionTree({
               onPin={pinSession}
               onUnpin={unpinSession}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuOpener={useContextMenuOpener}
+              useContextMenuTarget={useContextMenuTarget}
               onReveal={node.id === revealSessionId && group.key === revealGroup
                 ? () => { onSessionRevealed(node.id) }
                 : undefined}
@@ -712,9 +713,11 @@ function SessionTree({
 
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
-  list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, onSessionRenameRequest,
-  usePanelInfo, setSessionOrder, workspaceReady, animationResetKey,
-  revealSessionId, onSessionRevealed, renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu, home, t,
+  list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, forkSession, pinSession, unpinSession,
+  onSessionRenameRequest, onSessionArchive,
+  renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, usePanelInfo, setSessionOrder, rowMenus,
+  workspaceReady, animationResetKey,
+  revealSessionId, onSessionRevealed, home, t,
 }: Pick<
   SessionTreeProps,
   | 'useSessionStatus'
@@ -726,7 +729,7 @@ function FlatList({
   | 'onSessionRenameRequest'
   | 'onSessionArchive'
   | 'renderSlot'
-  | 'renderFactorySlot' | 'useContextMenuOpener' | 'useContextMenu'
+  | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
   | 'usePanelInfo'
   | 'setSessionOrder'
   | 'workspaceReady'
@@ -753,7 +756,7 @@ function FlatList({
   useNativeDragAcceptance(drag !== null)
   const currentId = panelActive
     ? undefined
-    : currentRowSessionId(list)
+    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
   const commitDrag = (activeDrag: DragState, over: NonNullable<DragState['over']>): void => {
     if (dropCommitted.current) return
     dropCommitted.current = true
@@ -793,7 +796,7 @@ function FlatList({
               onPin={pinSession}
               onUnpin={unpinSession}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuOpener={useContextMenuOpener}
+              useContextMenuTarget={useContextMenuTarget}
               onReveal={node.id === revealSessionId
                 ? () => { onSessionRevealed(node.id) }
                 : undefined}
@@ -898,7 +901,7 @@ function SearchResults({
   const pending = currentRemote.status === 'loading'
   const currentId = panelActive
     ? undefined
-    : currentRowSessionId(list)
+    : Object.values(list.byId).find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
 
   return (
     <div className={clsx(css.treeBody, css.wide)}>
@@ -987,7 +990,7 @@ export function WorkspaceBrowser({
   requestAddWorkspace,
   closeAddWorkspace,
   setDirectoryBusy,
-  renderSlot, renderFactorySlot, useContextMenuOpener, useContextMenu,
+  renderFactorySlot, useContextMenuTarget, useContextMenu,
   t,
 }: WorkspaceBrowserProps) {
   const rowMenusOccupied = useRowMenus(occupied => occupied)
@@ -1047,8 +1050,11 @@ export function WorkspaceBrowser({
   }
   const leaveArchivedOnly = (): void => { actions.setArchivedFilter('default') }
   const workspaceReady = workspacePhase === 'ready' && workspaceStreamState !== 'loading'
-  const currentRowId = currentRowSessionId(list)
-  const currentBlank = currentRowId !== undefined && list.byId[currentRowId]?.blank === true ? currentRowId : undefined
+  const mainSessionId = Object.values(list.byId)
+    .find(session => (session.retainedBy.mainView ?? 0) > 0)?.id
+  const currentBlank = mainSessionId !== undefined &&  list.byId[mainSessionId]?.blank
+    ? mainSessionId
+    : undefined
   const ungroupedMemberIds = useMemo(() => {
     const accounted = new Set(workspaces.flatMap(workspace => workspace.sessionIds))
     return list.ids.filter(id => list.byId[id] !== undefined && !accounted.has(id))
@@ -1239,7 +1245,7 @@ export function WorkspaceBrowser({
   useEffect(() => {
     if (!wide || !searchExpanded || searchOnExpand) return
     const onClick = (event: MouseEvent): void => {
-      if (searchRoot.current?.contains(event.target as Node) === true) return
+      if (!(event.target instanceof Node) || searchRoot.current?.contains(event.target) === true) return
       searchInput.current?.blur()
       if (normalizedQuery !== '') return
       changeSearchExpanded(false)
@@ -1477,7 +1483,7 @@ export function WorkspaceBrowser({
                 onSessionArchive={onSessionArchive}
                 renderSlot={renderSlot}
                 renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuOpener={useContextMenuOpener}
+                useContextMenuTarget={useContextMenuTarget}
                 setSessionOrder={saveSessionOrder}
                 revealSessionId={revealSessionId}
                 onSessionRevealed={acknowledgeSessionReveal}
@@ -1503,7 +1509,7 @@ export function WorkspaceBrowser({
                 unpinSession={unpinSession}
                 renderSlot={renderSlot}
                 renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuOpener={useContextMenuOpener}
+                useContextMenuTarget={useContextMenuTarget}
                 workspaces={orderedWorkspaces}
                 ungroupedSessionIds={orderedUngroupedSessionIds}
                 workspaceReady={workspaceReady}

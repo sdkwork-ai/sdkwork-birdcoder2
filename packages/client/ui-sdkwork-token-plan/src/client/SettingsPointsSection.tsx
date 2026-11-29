@@ -12,8 +12,8 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { BirdLogo, Button, IconInfoOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { BirdLogo, Button, IconInfoOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the 'settings.section' owner share into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { TokenPlanPointsHistoryEntry, TokenPlanPointsSnapshot } from './token-plan-service.ts'

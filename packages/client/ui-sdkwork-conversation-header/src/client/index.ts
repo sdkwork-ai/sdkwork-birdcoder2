@@ -18,7 +18,7 @@ export type {
   SdkworkConversationHeaderProps,
 } from './ConversationHeader.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork conversation header copy. */
     sdkworkConversationHeader: HeaderKey

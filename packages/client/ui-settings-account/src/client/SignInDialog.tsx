@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import {
   LoginPanel, Modal, readOemBrandName, readOemShowApiKeyEntry, type LoginAction,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AccountSnapshot } from './AccountSection.tsx'
 import type { SignInAttemptId } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { AccountKey } from './locales.ts'

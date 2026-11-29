@@ -31,7 +31,7 @@ export type { PagedView as XlsxView, PagedViewStore as XlsxStore, PagedViewState
 /** This package's copy namespace. */
 const NS = 'sdkworkXlsxPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Excel preview progress, sheet navigation, zoom, and failure lines. */
     sdkworkXlsxPreview: SdkworkXlsxPreviewKey

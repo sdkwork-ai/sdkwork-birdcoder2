@@ -9,7 +9,7 @@
  * the preload surface's presence (fixture mode, accidental composition).
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the shell.overlay slot declaration.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: the settings.general.item slot declaration plus the
@@ -34,7 +34,7 @@ export type { UpdateSettingsRowInjected, UpdateSettingsRowProps } from './Update
 export type { SdkworkUpdaterKey } from './locales.ts'
 export { channelLabels, updateStatusText } from './UpdateSettingsRow.tsx'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Update banner and preferences-row copy. */
     sdkworkUpdater: SdkworkUpdaterKey

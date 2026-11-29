@@ -28,7 +28,7 @@ export type { PagedView as PdfView, PagedViewStore as PdfStore, PagedViewState a
 /** This package's copy namespace. */
 const NS = 'sdkworkPdfPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** PDF preview progress, page navigation, zoom, rotation, and failure lines. */
     sdkworkPdfPreview: SdkworkPdfPreviewKey

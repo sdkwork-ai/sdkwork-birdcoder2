@@ -89,7 +89,6 @@ export function Tooltip({ label, shortcutKeys, side = 'right', align = 'center',
   const mergedRef = useCallback((el: HTMLElement | null) => {
     anchor.current = el
     if (typeof childRef === 'function') childRef(el)
-    else if (childRef != null) (childRef).current = el
     else if (childRef != null) childRef.current = el
   }, [childRef])
   const [pos, setPos] = useState<DOMRect | null>(null)

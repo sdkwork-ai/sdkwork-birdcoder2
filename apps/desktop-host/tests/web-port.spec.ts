@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { DESKTOP_HOST_DEFAULT_WEB_PORT, DESKTOP_HOST_WEB_PORT_ENV, resolveDesktopHostWebPort } from '../src/web-port.ts'
 
 const DEVELOPMENT_LAUNCHER = fileURLToPath(new URL('../../desktop/scripts/dev.ts', import.meta.url))
+const HOST_ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
 
 describe('Desktop Host Web port', () => {
   it('serves the packaged default when the environment names no port', () => {
@@ -20,6 +21,11 @@ describe('Desktop Host Web port', () => {
   it.each(['0', '65536', '-1', '1.5', 'http'])('rejects %s instead of falling back to a default', (value) => {
     expect(() => resolveDesktopHostWebPort({ [DESKTOP_HOST_WEB_PORT_ENV]: value }))
       .toThrow(`${DESKTOP_HOST_WEB_PORT_ENV} must be an integer from 1 through 65535`)
+  })
+
+  it('hands the resolved port to the shared profile runner', () => {
+    expect(readFileSync(HOST_ENTRY, 'utf8'))
+      .toContain("'--port', String(resolveDesktopHostWebPort(process.env))")
   })
 
   it('keeps the workspace launcher on another port through this same variable', () => {

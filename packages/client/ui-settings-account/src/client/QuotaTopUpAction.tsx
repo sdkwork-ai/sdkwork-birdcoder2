@@ -16,7 +16,7 @@
  * @module @deepseek-ai/dsh-client-ui-settings-account/QuotaTopUpAction
  */
 
-import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the turn-error repair seat and its owner props.
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { AccountSnapshot } from './AccountSection.tsx'

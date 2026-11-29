@@ -17,7 +17,7 @@ import { en, zh, type NewChatKey } from './locales.ts'
 export type { NewChatActionProps } from './NewChatAction.tsx'
 export type { NewChatKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The New Chat sidebar entry's copy. */
     newChat: NewChatKey

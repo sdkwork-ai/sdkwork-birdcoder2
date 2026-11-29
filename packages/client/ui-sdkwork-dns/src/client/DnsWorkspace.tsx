@@ -9,8 +9,8 @@
  */
 import { useCallback, useEffect, useState, type SyntheticEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
-import { Button, Drawer, Input } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Drawer, Input } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {
   CloudAccountResponse, CreateDomainZoneRequest, DomainZoneResponse, SdkworkDeployAppClient,
 } from '@sdkwork/deployments-app-sdk'

@@ -15,8 +15,8 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the renderer's ctx.slots service declaration into this program.
 import type {} from '@deepseek-ai/dsh-client-runtime/client'
 // Type-only: the slots service declaration and the rail-entry/mode-page contracts.
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
@@ -32,7 +32,7 @@ export type { ChatRailEntryInjected, ChatRailEntryProps } from './RailEntry.tsx'
 export type { ImChatPaneOwnerProps } from './contract/slots.ts'
 export type { ImConversationsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The chat mode's rail entry and page copy. */
     imConversations: ImConversationsKey

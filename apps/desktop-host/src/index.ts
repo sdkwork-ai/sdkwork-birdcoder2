@@ -57,7 +57,15 @@ async function main(profileLease: ProfileLease): Promise<void> {
   if (receiverPath !== undefined && !isAbsolute(receiverPath)) throw new Error('--frame-receiver-path must be absolute')
 
   // FORK DIVERGENCE (Linux desktop): keep sharp's prebuilt libvips out of the
-  // FORK DIVERGENCE: the Desktop Host applies the SDKWork launch environment the  // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
+  // Electron Host process; see sharp-platform.ts for the crash it avoids.
+  installLinuxSharpGuard()
+  installOfficeEngineResolution(runtimeDir)
+  // FORK DIVERGENCE: the Desktop Host applies the SDKWork launch environment the
+  // CLI launcher applies, before the frozen launch snapshot, so the embedded
+  // platform surfaces receive the deployment's identity, gateway, and bootstrap
+  // credential; see launch-environment.ts.
+  const { cwd: projectRoot } = await applyDesktopLaunchEnvironment({ cwd: process.cwd(), env: process.env })
+  // Set before the launch-environment snapshot and profile evaluation; empty means the payload sits beside the runtime directory.
   process.env.DSH_PRIMARY_RUNTIME = process.argv[4] || join(runtimeDir, '..', 'runtime', 'primary-runtime')
   const installAnchor = join(runtimeDir, 'node_modules', '@deepseek-ai', 'dsh', 'package.json')
   const profile = loadProfileDirectory('dsh', projectDir, installAnchor)
@@ -66,11 +74,14 @@ async function main(profileLease: ProfileLease): Promise<void> {
     environment: loadLayeredEnv('dsh', projectRoot),
     profile: 'desktop',
     resolvedProfile: { profile, installAnchor },
-    patchFiles: [],
-    args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
+    // FORK DIVERGENCE: upstream empties patchFiles and inherits the shared Web
+    // profile defaults. The fork's desktop override layer forces the apiproxy
+    // `nativeOpen` fact platform detection cannot express; guarded by
+    // apps/desktop/tests/desktop-host-composition.spec.ts.
+    patchFiles: [fileURLToPath(new URL('../config/desktop.cordis.patch.yml', import.meta.url))],
+    args: ['--no-open', '--host', '127.0.0.1', '--port', String(resolveDesktopHostWebPort(process.env))],
     ...(pnpm === undefined ? {} : {
-
-    // FORK DIVERGENCE: upstream empties patchFiles and inherits the shared Web      packageManager: {
+      packageManager: {
         command: process.execPath,
         args: ['--expose-internals', pnpm],
         env: {

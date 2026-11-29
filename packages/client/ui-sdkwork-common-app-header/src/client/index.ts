@@ -20,7 +20,7 @@ export type { WindowTitleProps } from './WindowTitle.tsx'
 export type { WindowTitleMode } from './mode-titles.ts'
 export type { AppHeaderKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Module names the shell shows in the host window's title (non-code modes). */
     appHeader: AppHeaderKey

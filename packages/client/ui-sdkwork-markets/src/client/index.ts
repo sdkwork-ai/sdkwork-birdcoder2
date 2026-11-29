@@ -168,7 +168,7 @@ export type {
 export { bundleReference, detailKey, PluginDetailView, subjectOf } from './PluginDetail.tsx'
 export type { MarketsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Markets mode's copy (sidebar entry, tabs). */
     markets: MarketsKey

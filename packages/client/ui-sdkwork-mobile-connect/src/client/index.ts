@@ -20,12 +20,12 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls ctx.configForms (the settings domain's shared form service).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MobileConnectEntry, type MobileConnectEntryInjected } from './MobileConnectEntry.tsx'
 import { en, zh, type MobileConnectKey } from './locales.ts'
 import { MOBILE_CONNECT_NAMESPACE, REMOTE_ACCESS_FIELD, type MobileConnectSettings } from '../settings.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The mobile-connection surface's copy (rail shortcut, scan card, switch). */
     mobileConnect: MobileConnectKey

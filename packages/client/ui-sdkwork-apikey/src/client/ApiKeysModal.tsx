@@ -20,7 +20,7 @@
  */
 
 import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
-import { WideModal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { WideModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ApiKeysView } from '@sdkwork/cloudrouter-pc-console-api-keys'
 import type { ApiKeyHost } from './apikeyHost.ts'
 import { ensureConsoleApiKeysI18n } from './consoleApiKeysI18n.ts'

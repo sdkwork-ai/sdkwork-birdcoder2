@@ -7,7 +7,7 @@
  * gesture and the notice's own CTA are the explicit ways into the overlay.
  */
 import { useSyncExternalStore, type ReactNode } from 'react'
-import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AuthenticatedModeGate } from './authenticated-mode.ts'
 import css from './AuthenticatedModeShell.module.css'
 

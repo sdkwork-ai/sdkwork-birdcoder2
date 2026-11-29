@@ -64,8 +64,6 @@ export function ZoomViewport(props: ZoomViewportProps): ReactNode {
   const controls = useRef<ZoomControlsHandle>(null)
   const pinchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const controlsHideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const pinchTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const controlsHideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const pointerInRevealZone = useRef(false)
   const controlsActive = useRef(false)
   const clearControlsHide = useCallback((): void => {

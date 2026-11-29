@@ -16,7 +16,7 @@
  * with the container and codec already read from those bytes.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { DEFAULT_AUDIO_VIEW, PLAYBACK_RATES } from '../store.ts'
 import type { AudioViewStore } from '../store.ts'

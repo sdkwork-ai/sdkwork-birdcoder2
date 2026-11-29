@@ -9,7 +9,7 @@
 import { useState } from 'react'
 import {
   IconEditOutlineRegular, IconTrashOutlineRegular, Menu,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { WorkspaceRowMenuActions } from './contract/slots.ts'
 
 /**

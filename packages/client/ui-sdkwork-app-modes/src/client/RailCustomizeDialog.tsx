@@ -22,8 +22,8 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactNode } from 'react'
-import { Button, IconDragHandleOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconDragHandleOutlineRegular, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RailLayoutStore } from './rail-layout-store.ts'
 import { isFixedMode, type RailModeId } from './rail-modes.ts'
 import css from './RailCustomizeDialog.module.css'

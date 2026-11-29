@@ -11,8 +11,8 @@
  */
 import { useEffect, useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, IconCloseOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-layout's SlotMap merge ('shell.overlay' seat).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { createIamSignOutStore } from './iam-sign-out-store.ts'

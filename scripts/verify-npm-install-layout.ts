@@ -65,7 +65,6 @@ const SHARED_EXTERNAL_PACKAGE = 'zod'
  * estimate above.
  */
 export const MAX_RESOLUTION_WORK_UNITS = 2_450_000
-export const MAX_RESOLUTION_WORK_UNITS = 1_420_265
 
 /**
  * Measured npm seconds per resolution work unit on the reference host: 180.66 s
@@ -505,7 +504,6 @@ async function main(): Promise<void> {
       .filter(([name, versions]) => isDshPackage(name) && versions.has(sourceVersion))
       .map(([name]) => name),
   )
-  const index = buildDualDshRegistry(workspaceIndex, sourceVersion)
   const version = workspaceVersion(root)
   const release = buildRegistryIndex(root)
   assertRequiredPeerDeclared(release, SHARED_EXTERNAL_PACKAGE)

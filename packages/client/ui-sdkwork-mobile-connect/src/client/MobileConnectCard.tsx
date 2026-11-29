@@ -13,9 +13,9 @@
 import { useId, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { QRCodeSVG } from 'qrcode.react'
-import { SegmentedTabs, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { SegmentedTabs, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ConfigFormSnapshot } from '@deepseek-ai/dsh-client-ui-settings/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MobileConnectSettings } from '../settings.ts'
 import css from './MobileConnectCard.module.css'
 

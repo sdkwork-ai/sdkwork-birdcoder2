@@ -11,7 +11,7 @@
  * dependency of its own.
  */
 import type { EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 
 /** Zoom is either a fixed multiple or the viewer-fitting scale. */
 export type PagedZoom = number | 'fit'

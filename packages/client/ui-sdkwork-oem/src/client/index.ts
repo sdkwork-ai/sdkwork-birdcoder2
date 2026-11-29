@@ -6,7 +6,7 @@
  * the projection is absent and both stay on the shipped `BirdCoder` brand.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { readOemBrandName, readOemEnvironment } from '@deepseek-ai/dsh-client-ui-primitives'
+import { readOemBrandName, readOemEnvironment } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: pulls ctx.locale (the LocaleRuntime) into this program.
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 

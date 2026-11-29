@@ -8,7 +8,7 @@
  * row above the list reads identically.
  */
 import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './DeployedAppsDialog.module.css'
 
 /** One facet chip: the value it toggles, its localized label, and its count. */

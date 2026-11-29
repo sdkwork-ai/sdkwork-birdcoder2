@@ -13,8 +13,8 @@
  * scaffold center the project row menus open.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ApplicationScaffoldResponse } from '@sdkwork/deployments-app-sdk'
 import type { DeployHostClients } from './deployHost.ts'
 import { DeployedLedgerError } from './DeployedLedgerError.tsx'

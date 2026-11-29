@@ -29,7 +29,7 @@ import './miniProgramView.css'
 
 export type { MiniProgramKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork mini-program account plugin copy. */
     miniProgram: MiniProgramKey

@@ -9,11 +9,11 @@
  */
 import { useId, type ReactNode } from 'react'
 import clsx from 'clsx'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   BirdLogo, IconRefreshOutlineRegular,
   IconRightUpOutlineRegular, IconWarningTriangleOutlineRegular, readOemCompanyName, useClipboardCopy,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   AboutDeploymentMode, AboutEnvironmentTier, AboutInstallationFacts,
   AboutProductFacts, AboutReleaseScope,

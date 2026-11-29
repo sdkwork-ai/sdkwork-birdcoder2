@@ -19,7 +19,7 @@ import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client
 import { allowAllAccess, contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import type { AppModeId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ModeRail } from '../src/client/ModeRail.tsx'
 import type { ModeRailProps } from '../src/client/ModeRail.tsx'
 import { MODE_ORDER } from '../src/client/ModeRail.tsx'

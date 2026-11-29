@@ -91,7 +91,6 @@ export function VoiceInput({ sessionId, inputActions, locked, onActiveChange, cr
   const [setupOpen, setSetupOpen] = useState(false)
   useEffect(() => { if (usable) setSetupOpen(false) }, [usable])
   const current = useRef<ActiveRecording | undefined>(undefined), generation = useRef(0)
-  const current = useRef<ActiveRecording>(undefined), generation = useRef(0)
   const expanded = phase !== 'idle'
   useLayoutEffect(() => { onActiveChange(expanded); return () => { onActiveChange(false) } }, [expanded, onActiveChange])
 

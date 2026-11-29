@@ -38,7 +38,6 @@ export function TranslationBody(props: TranslationBodyProps) {
   // react 19 types: useRef takes an explicit initial value and returns a ref
   // whose `current` a cleanup may reset to undefined.
   const translation = useRef<ReasoningTranslation | undefined>(undefined)
-  const translation = useRef<ReasoningTranslation>(undefined)
   useEffect(() => {
     const controller = new ReasoningTranslation({ provider: preferences.provider, targetLanguage }, maxTextChars, translate, setState)
     translation.current = controller

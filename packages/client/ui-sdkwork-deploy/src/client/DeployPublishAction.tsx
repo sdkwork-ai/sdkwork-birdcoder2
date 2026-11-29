@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { IconSendOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { IconSendOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DeployHost, DeployHostClients } from './deployHost.ts'
 import type { DeployLocaleFace, DeployPublishThemePort } from './deployPorts.ts'
 import { NS } from './locales.ts'

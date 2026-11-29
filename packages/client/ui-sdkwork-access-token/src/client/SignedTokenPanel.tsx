@@ -9,7 +9,7 @@
  * into a committed profile file.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ClientEnvironment } from './accessToken.ts'
 import { CLIENT_ENVIRONMENTS } from './accessToken.ts'
 import type {

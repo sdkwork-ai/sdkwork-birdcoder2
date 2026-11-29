@@ -10,7 +10,7 @@
  * toggles) lands from the Host settings document.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the rail seat + mode.page slot declarations.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 // Type-only: pulls the shell.overlay slot declaration.
@@ -31,7 +31,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 // Type-only: pulls ctx.theme into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
-import { readOemShowApiKeyEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { readOemShowApiKeyEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: pulls ctx.remote and the credentials namespace into this program.
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import { UI_IAM_NAMESPACE, type UiIamSettings } from '../iam-settings.ts'
@@ -75,7 +75,7 @@ export {
 } from './sign-in-requirement.ts'
 export { IamService } from './iam-service.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The ui-sdkwork-iam plugin's copy (rail entry, account page, modal host). */
     uiIam: UiIamKey

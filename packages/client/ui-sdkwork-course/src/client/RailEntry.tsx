@@ -4,7 +4,7 @@
  */
 import clsx from 'clsx'
 import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import { CourseIcon, CourseIconFilled } from './icons.tsx'
 import css from './RailEntry.module.css'

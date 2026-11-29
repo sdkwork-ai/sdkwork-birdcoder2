@@ -30,7 +30,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 // Type-only: pulls ctx.iam (the sign-in service face) into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MessageCenterRailEntry, type MessageCenterRailEntryInjected } from './MessageCenterRailEntry.tsx'
 import { MessageCenterView, type MessageCenterViewInjected } from './MessageCenterView.tsx'
 import {
@@ -42,7 +42,7 @@ import { MESSAGE_CENTER_PANEL_ID } from './panel-id.ts'
 import { en, zh, type MessageCenterKey } from './locales.ts'
 import type { MessageCenterConfig } from '../types.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The message center's copy (rail shortcut, page shell, and states). */
     messageCenter: MessageCenterKey

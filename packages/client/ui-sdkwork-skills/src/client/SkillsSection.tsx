@@ -44,10 +44,10 @@ import { useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } 
 import clsx from 'clsx'
 import {
   IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular, Input, Switch,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   InjectFace, PropsLocale, PropsRuntime, PropsStore,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings.section slot declaration this component is mounted from.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createSkillsSectionStore, SKILL_MARKET_PROVIDER, type SkillCatalogRow } from './skills-store.ts'
@@ -57,7 +57,7 @@ import {
 import type { SkillsKey } from './locales.ts'
 import css from './SkillsSection.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The skill manager's page copy and scene aliases. */
     sdkworkSkills: SkillsKey

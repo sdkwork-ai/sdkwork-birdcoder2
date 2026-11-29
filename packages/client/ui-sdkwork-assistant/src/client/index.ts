@@ -42,7 +42,7 @@ export type { AssistantActionInjected, AssistantActionProps } from './AssistantA
 export type { AssistantRailEntryInjected, AssistantRailEntryProps } from './AssistantRailEntry.tsx'
 export type { AssistantKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The assistant entries' copy. */
     assistant: AssistantKey

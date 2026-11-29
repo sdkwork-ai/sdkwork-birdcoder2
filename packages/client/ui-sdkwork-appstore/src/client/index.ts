@@ -34,7 +34,7 @@ export type { AppStoreRailEntryInjected, AppStoreRailEntryProps } from './RailEn
 export type { SidebarActionInjected, SidebarActionProps } from './SidebarAction.tsx'
 export type { AppStoreKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The App Store mode's rail copy. */
     appstore: AppStoreKey

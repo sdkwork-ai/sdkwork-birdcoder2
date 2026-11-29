@@ -3,7 +3,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { GlobalStandardProps, HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps, HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import {
   MessageCenterView,

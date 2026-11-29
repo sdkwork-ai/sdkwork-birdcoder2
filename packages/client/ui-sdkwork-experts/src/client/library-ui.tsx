@@ -1,5 +1,5 @@
 import { Button, Modal } from './plugin-ui.js'
-import { Switch as PrimitiveSwitch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Switch as PrimitiveSwitch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { useEscapeLayer } from './escape-layer.js'
 import React from 'react'
 

@@ -26,7 +26,7 @@ export type {
 } from './RailEntry.tsx'
 export type { AssetsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Assets mode's copy (rail entry + page). */
     assets: AssetsKey

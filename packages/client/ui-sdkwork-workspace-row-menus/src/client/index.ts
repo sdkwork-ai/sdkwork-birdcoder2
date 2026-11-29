@@ -37,7 +37,7 @@ export type {
 } from './contract/slots.ts'
 export type { SdkworkRowMenusKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork workspace row menus copy. */
     'sdkwork-workspace-row-menus': SdkworkRowMenusKey

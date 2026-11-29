@@ -14,7 +14,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-iam/MissingCredentialActions
  */
 
-import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the turn-error repair seats and their owner props.
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
 import css from './MissingCredentialActions.module.css'

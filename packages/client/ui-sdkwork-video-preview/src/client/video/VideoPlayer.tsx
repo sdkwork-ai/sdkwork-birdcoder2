@@ -17,7 +17,7 @@
  * cannot survive into the next one.
  */
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { DEFAULT_VIDEO_VIEW, PLAYBACK_RATES } from '../store.ts'
 import type { VideoViewStore } from '../store.ts'

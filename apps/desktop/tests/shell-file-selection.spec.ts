@@ -130,7 +130,7 @@ it.each([
   }, platform, arch)
   expect(desktopConfig.files).toEqual(expect.arrayContaining(paths))
   const config: Configuration = {
-    files: desktopConfig.files.map(file => typeof file === 'string' ? file : { ...file, filter: [...file.filter] }),
+    files: desktopConfig.files.map(file => typeof file === 'string' ? file : { ...file, filter: [...(file.filter ?? [])] }),
     asarUnpack: [...desktopConfig.asarUnpack],
   }
   const options = { defaultSrc: appDir, globalOutDir: root, customBuildOptions: {}, macroExpander: (value: string) => value }

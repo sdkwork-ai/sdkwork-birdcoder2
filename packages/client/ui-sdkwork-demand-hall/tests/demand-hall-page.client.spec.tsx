@@ -7,7 +7,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
-import type { GlobalStandardProps, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { DemandHallPage, type DemandHallPageProps } from '../src/client/DemandHallPage.tsx'
 import { DemandHallEmptySurface } from '../src/client/DemandHallEmptySurface.tsx'
 import { DemandHallSurfaceBoundary } from '../src/client/DemandHallSurfaceBoundary.tsx'

@@ -9,7 +9,7 @@
  * the page always shows the complete management interface.
  */
 import type { ReactNode } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import css from './ImModePage.module.css'
 
 /** Injected business face: the IM panel element built by the dsh-im plugin. */

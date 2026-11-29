@@ -9,8 +9,8 @@
  * surface the settings menu does, with the login methods the deployment
  * serves, and the catalog loads as soon as a session lands.
  */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './MarketsPage.module.css'
 
 /** Props for the sign-in-required market page surface. */

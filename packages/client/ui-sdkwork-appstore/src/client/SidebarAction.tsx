@@ -8,7 +8,7 @@
  */
 import clsx from 'clsx'
 import { AppStoreIcon } from './icons.tsx'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-sidebar's SlotMap merge (the 'sidebar.actions' seat).
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import css from './SidebarAction.module.css'

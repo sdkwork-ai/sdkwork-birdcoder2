@@ -30,7 +30,7 @@ export type { PptxFailureCode } from './pptx/deck.ts'
 /** This package's copy namespace. */
 const NS = 'sdkworkPptxPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** PowerPoint preview progress, navigation, zoom, and failure lines. */
     sdkworkPptxPreview: SdkworkPptxPreviewKey

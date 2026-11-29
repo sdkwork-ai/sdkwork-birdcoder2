@@ -34,8 +34,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-session/client'
 // Model selection needs it only to ask for a session when the Host advertises a
 // provider's models as a sign-in preview.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
-import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
+import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ModelDirectory, ModelDirectoryState } from './directory.ts'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { IconDataOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -239,7 +239,6 @@ export function apply(ctx: ClientContext): void {
       },
       inject: (sessionId): ModelSelectInjected => {
         const directory = models.directoryFor(sessionId)
-        const available = sessions.subagentAddress(sessionId) === undefined
         const iam = ctx.get('iam')
         const available = modelSelectable(sessions.subagentAddress(sessionId))
         return {

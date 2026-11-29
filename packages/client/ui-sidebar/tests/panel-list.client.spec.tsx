@@ -12,7 +12,7 @@ import { IconGlobeOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/c
 import type { ILayout, MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls the rail's panel-shortcut seat declaration (mode.rail.panel).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
-import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PropsRenderSlots, PropsRuntime, SlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { TrackProductEvent } from '@deepseek-ai/dsh-client-product-analytics/client'
 import { apply, inject } from '../src/client/index.ts'

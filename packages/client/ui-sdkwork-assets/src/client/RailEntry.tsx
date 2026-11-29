@@ -7,7 +7,7 @@
  */
 import clsx from 'clsx'
 import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the rail-entry slot contract (ui-sdkwork-app-modes' declaration).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import { AssetIcon, AssetIconFilled } from './icons.tsx'

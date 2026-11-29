@@ -6,7 +6,7 @@
  * account-bound routes (library, wishlist, updates, console, admin, publisher)
  * and for install or publish actions.
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { AppstoreApp } from './appstoreHost.ts'
 import { AppstoreSurfaceBoundary } from './AppstoreSurfaceBoundary.tsx'

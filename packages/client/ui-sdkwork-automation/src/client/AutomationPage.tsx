@@ -16,11 +16,11 @@
 import { useMemo, useState } from 'react'
 import clsx from 'clsx'
 import type { ComponentType } from 'react'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   IconClockOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
   IconListPenOutlineRegular, IconPlayOutlineRegular, IconTrashOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 // Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ModeIconProps } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'

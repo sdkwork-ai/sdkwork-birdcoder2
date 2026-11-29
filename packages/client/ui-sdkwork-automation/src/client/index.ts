@@ -60,7 +60,7 @@ export type { RunAvailability, RunBlock, RunRefusal, RunTaskOutcome, SetActiveOu
 export type { CatalogDeleteOutcome, CatalogSnapshot, CatalogStatus } from './catalog-source.ts'
 export type { AutomationKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Automation mode's copy (sidebar entry, page, task list, and dialog). */
     automation: AutomationKey

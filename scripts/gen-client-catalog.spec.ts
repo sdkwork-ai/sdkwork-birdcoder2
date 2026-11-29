@@ -10,7 +10,7 @@
 import { resolve } from 'node:path'
 import ts from 'typescript'
 import { describe, expect, it } from 'vitest'
-import { collectSlotEntries, oversizedSlotReports, resolveSlotEntries, validateSlotContracts } from './gen-client-catalog.ts'
+import { collectSlotEntries, oversizedSlotReports, renderClientCatalog, resolveSlotEntries, validateSlotContracts } from './gen-client-catalog.ts'
 import { slotRegistrations } from './slot-walk.ts'
 import type { SlotDeclaration, SlotRegistration, TypeDeclaration } from './slot-walk.ts'
 
@@ -177,6 +177,15 @@ describe('client slot projection', () => {
   it('carries owner-props documentation into the entry, not just the type name', () => {
     const [entry] = resolveSlotEntries([declaration({ ownerType: 'DemoOwnerProps' })], [], OWNER_TYPES, kits)
     expect(entry?.ownerProps.join('\n')).toContain('Column width.')
+  })
+
+  it('escapes carriage returns in source prose into valid string literals', () => {
+    const entries = resolveSlotEntries([
+      declaration({ jsDoc: '/** A seat.\rRegistering here replaces the shipped entry. */' }),
+    ], [], OWNER_TYPES, kits)
+    const rendered = renderClientCatalog(entries)
+    expect(rendered).toContain('A seat.\\rRegistering here')
+    expect(rendered).not.toContain('A seat.\rRegistering here')
   })
 
   it('expands owner props one level and only names the shapes they reference', () => {

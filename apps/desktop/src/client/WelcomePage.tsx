@@ -1,9 +1,9 @@
 /** Desktop welcome presentation; account and credential operations stay in the preload. */
 import { useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import { LoginPanel } from '@deepseek-ai/dsh-client-ui-primitives/src/LoginPanel.tsx'
-import type { LoginAction } from '@deepseek-ai/dsh-client-ui-primitives/src/LoginPanel.tsx'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/Toast.tsx'
+import { LoginPanel } from '@deepseek-ai/dsh-client-ui-primitives/src/client/LoginPanel.tsx'
+import type { LoginAction } from '@deepseek-ai/dsh-client-ui-primitives/src/client/LoginPanel.tsx'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
 import type { WelcomeApi } from '../welcome-api.ts'
 

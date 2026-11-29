@@ -7,7 +7,7 @@
  * shared module only when a second preview needed exactly these fields.
  */
 import type { EngineStoreHandle } from '@deepseek-ai/dsh-client-store'
-import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit'
+import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { PagedZoom } from '@deepseek-ai/dsh-client-sdkwork-office'
 
 /** Quarter turns, the only rotations an image preview needs. */

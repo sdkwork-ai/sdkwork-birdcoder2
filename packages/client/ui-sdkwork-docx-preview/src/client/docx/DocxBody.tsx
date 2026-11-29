@@ -17,7 +17,7 @@
  * document rather than an empty one.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { DEFAULT_PAGED_VIEW } from '@deepseek-ai/dsh-client-sdkwork-office'
 import type { PagedViewStore, PagedZoom } from '@deepseek-ai/dsh-client-sdkwork-office'

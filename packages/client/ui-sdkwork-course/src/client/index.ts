@@ -34,7 +34,7 @@ export type {
 } from './RailEntry.tsx'
 export type { CourseKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Course mode's copy (rail entry + page). */
     course: CourseKey

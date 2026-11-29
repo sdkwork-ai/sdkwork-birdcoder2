@@ -6,7 +6,7 @@
  * local facts while the registered app id and deployment identity come from the
  * platform.
  */
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-settings' settings.section SlotMap row into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { AboutContent } from './AboutContent.tsx'

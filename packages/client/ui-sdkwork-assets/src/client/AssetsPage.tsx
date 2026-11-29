@@ -4,7 +4,7 @@
  * glyph, the mode name, and a construction notice with a hint back to the
  * Code workbench.
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { AssetIcon } from './icons.tsx'

@@ -33,7 +33,7 @@ import './officialAccountsView.css'
 
 export type { OfficialAccountsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork official-account management plugin copy. */
     officialAccounts: OfficialAccountsKey

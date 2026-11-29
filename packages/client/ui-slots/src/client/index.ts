@@ -443,8 +443,6 @@ export type PropsRenderSlots<S extends keyof SlotMap & string> = {
  * components), while react's own `ReactNode` only admits
  * `Promise<AwaitedReactNode>` — without the extra branch an `FC` no longer
  * satisfies this constraint.
- * covariant noise rejecting legitimate narrowings). The return type is React's
- * function-component return type, so `FC`-annotated components are accepted.
  */
 export type SlotComponent<P> = (props: P) => ReactNode | Promise<ReactNode>
 

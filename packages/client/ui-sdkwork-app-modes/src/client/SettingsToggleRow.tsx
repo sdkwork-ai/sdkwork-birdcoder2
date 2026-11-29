@@ -13,7 +13,7 @@
  * row's extra effect and not part of the shared row.
  */
 import type { ReactNode } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the settings.general.item slot declaration and the
 // ctx.configForms Context merge (cross-plugin collaboration via services).
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'

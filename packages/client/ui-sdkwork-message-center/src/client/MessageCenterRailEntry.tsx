@@ -6,14 +6,14 @@
  * carries the unread badge, so the rail answers "anything new?" without
  * opening the page.
  */
-import { IconMailReadOutlineRegular, IconMailUnreadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconMailReadOutlineRegular, IconMailUnreadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
 import type {
   HostObservable,
   InjectFace,
   PropsLocale,
   PropsRuntime,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the rail's panel-shortcut seat declaration (mode.rail.panel)
 // and the live panel selection hook.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'

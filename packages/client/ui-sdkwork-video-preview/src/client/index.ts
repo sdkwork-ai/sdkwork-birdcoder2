@@ -27,7 +27,7 @@ export type { VideoView, VideoViewStore, VideoViewState } from './store.ts'
 /** This package's copy namespace. */
 const NS = 'sdkworkVideoPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Video preview transport labels, container and codec labels, and failure lines. */
     sdkworkVideoPreview: SdkworkVideoPreviewKey

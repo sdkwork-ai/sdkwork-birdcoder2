@@ -2,7 +2,7 @@
  * Injected face shared by the model-menu summary and its detail pane.
  * @module @deepseek-ai/dsh-client-ui-sdkwork-model-price-group/face
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PriceGroupState } from './model-price-groups.ts'
 
 /** Data and callbacks the model-menu contributions receive from the plugin. */

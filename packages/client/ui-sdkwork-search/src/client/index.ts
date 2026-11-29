@@ -47,7 +47,7 @@ export type {
   SearchCatalog, SearchCatalogEntry, SearchCatalogGroup, SearchDestination, SearchDocument,
 } from './catalog.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Search mode's copy (rail entry, page chrome, local catalog). */
     search: SearchKey

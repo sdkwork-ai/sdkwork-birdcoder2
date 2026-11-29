@@ -7,7 +7,7 @@
  * a declared UI store. The dialog's visibility is the only shared viewing state
  * and lives in `about-store.ts`.
  */
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   decodeInstallationApplication,
   type AboutEnvironmentTier, type AboutInstallationFacts,

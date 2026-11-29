@@ -17,7 +17,7 @@
 import { useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import type { FC } from 'react'
-import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-conversation's SlotMap merge (the hero mode-switch seat).
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { CodeIcon, CodeIconFilled, DocumentIcon, DocumentIconFilled, VideoIcon, VideoIconFilled } from './icons.tsx'

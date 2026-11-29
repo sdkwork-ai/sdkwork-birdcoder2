@@ -44,11 +44,11 @@
  */
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
-import { IconPluginPinwheelOutlineRegular, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconPluginPinwheelOutlineRegular, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   BundleInfo, ChangeResult, PluginInfo, PluginInventorySnapshot, ReadOnlyReason,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { MarketsKey } from './locales.ts'
 import { rowConfigKey, type ConfigLedger, type OfficialItem } from './configItems.ts'
 import { isServed, namespaceOfEntry, type MarketsConfigForms } from './settingsForms.ts'

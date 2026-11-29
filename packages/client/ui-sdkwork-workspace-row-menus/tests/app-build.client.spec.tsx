@@ -5,7 +5,7 @@ import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts
 import { createAppBuildCatalogCache } from '../src/client/appBuild/catalogCache.ts'
 import { appBuildMenuRows, appBuildRowId, decodeAppBuildRow } from '../src/client/appBuild/menuRows.tsx'
 import type { AppBuildCatalog, AppBuildCommand, AppBuildFamily } from '../src/client/appBuild/contract.ts'
-import type { MenuItem } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { MenuItem } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { zh } from '../src/client/locales.ts'
 
 const t = makeTranslate(zh, commonZh)

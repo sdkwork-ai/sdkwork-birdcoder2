@@ -4,7 +4,7 @@
  * its column surface; the modal sign-in host renders it inside the dialog
  * shell — one home for the copy and the presentation.
  */
-import { IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './ConfigureNotice.module.css'
 
 /** The dictionary keys the notice reads. */

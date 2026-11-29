@@ -71,8 +71,6 @@ function textOf(model: DeepSeekModelDraft, field: 'id' | 'name'): string {
  * @returns one expandable model entry.
  */
 export function ModelRow(props: ModelRowProps): ReactNode {
-  const { model, position, t, disabled } = props
-  const preview = useRowDragPreview(styles['modelDragPreview'])
   const { model, position, t, disabled, failures } = props
   const preview = useRowDragPreview(styles['modelDragPreview'] as string)
   const rowId = useId()

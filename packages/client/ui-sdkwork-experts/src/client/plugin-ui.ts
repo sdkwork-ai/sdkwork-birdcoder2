@@ -3,7 +3,7 @@ import {
   Input as PrimitiveInput,
   Modal as PrimitiveModal,
   type ButtonVariant,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import React from 'react'
 
 /** 宿主没有多行输入。令牌对齐单行 Input，不桥接成 Ant TextArea。 */

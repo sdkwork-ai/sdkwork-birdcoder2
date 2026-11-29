@@ -15,8 +15,8 @@
  * and the session-header flows.
  */
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AppKind, AppResponse, AppStatus } from '@sdkwork/deployments-app-sdk'
 import { createDeployAppPublishingService } from '@sdkwork/deployments-pc-console-publishing'
 import type { DeployHostClients } from './deployHost.ts'

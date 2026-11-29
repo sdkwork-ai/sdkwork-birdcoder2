@@ -9,9 +9,9 @@
  * the Host recognizes that gesture and injects the instruction body.
  */
 
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The capability rows' labels, picker copy, and inserted directive text. */
     composerCapabilities: ComposerCapabilitiesKey

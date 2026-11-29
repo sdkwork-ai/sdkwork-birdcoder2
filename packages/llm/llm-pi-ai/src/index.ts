@@ -210,8 +210,6 @@ function directoryEntries(
     entries.set(provider, {
       provider,
       displayName,
-      settingsNs,
-      settingsPath: ['providers', provider],
       // Membership of the catalog, not of the settings document:
       ...row === undefined ? { settingsNs, settingsPath: ['providers', provider] } : { settingsNs: row, settingsPath: [] },
       // Membership of the installed catalog, not of the settings document:

@@ -15,10 +15,10 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SdkworkPointsRechargeDialog } from '@sdkwork/order-pc-recharge'
 import type { SdkworkPointsRechargeService } from '@sdkwork/order-pc-recharge'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the 'settings.pointsRecharge' owner share into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { pointsRechargeCopy } from './recharge-copy.ts'

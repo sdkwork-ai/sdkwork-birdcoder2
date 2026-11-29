@@ -18,8 +18,8 @@
  * alphabetical list.
  */
 import { useMemo, type ReactNode } from 'react'
-import { Switch } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings.section slot declaration this component is mounted from.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -28,7 +28,7 @@ import { SHIPPED_HIDDEN_ENTRY_IDS, SIDEBAR_ITEM_GROUPS } from './layout.ts'
 import type { SidebarLayoutKey } from './layout-locales.ts'
 import css from './SidebarLayoutSection.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The sidebar-items settings page copy. */
     sidebarLayout: SidebarLayoutKey

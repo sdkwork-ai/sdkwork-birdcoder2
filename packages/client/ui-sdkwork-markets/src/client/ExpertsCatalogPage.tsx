@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react'
 import clsx from 'clsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarketsKey } from './locales.ts'
 import { ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
 import { MarketsDialog } from './MarketsDialog.tsx'

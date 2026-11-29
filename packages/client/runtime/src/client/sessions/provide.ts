@@ -8,7 +8,7 @@
  * between production and the test bench.
  */
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionBinding, SessionProvideDescriptor } from './service.ts'
 
 /**

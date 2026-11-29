@@ -16,13 +16,13 @@ import {
   IconMailReadOutlineRegular,
   IconMailUnreadOutlineRegular,
   IconRefreshOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   HostObservable,
   InjectFace,
   PropsLocale,
   PropsRuntime,
-} from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   groupMessagesByDay,
   localDayKey,

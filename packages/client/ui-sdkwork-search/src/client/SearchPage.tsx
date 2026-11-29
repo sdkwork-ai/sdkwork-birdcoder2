@@ -8,7 +8,7 @@
  */
 import { useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { SearchResultGroup, SearchResultItem, SearchOutcome } from './searchRuntime.ts'

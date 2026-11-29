@@ -9,7 +9,7 @@ import type { SessionListState, WorkspaceListState } from '@deepseek-ai/dsh-clie
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import { allowAllAccess, contextMenuHook } from '@deepseek-ai/dsh-client-test-runtime'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
-import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MarketsAction, type MarketsActionProps } from '../src/client/MarketsAction.tsx'
 const useSessionStatus: GlobalStandardProps['useSessionStatus'] = selector => selector(new Map())
 

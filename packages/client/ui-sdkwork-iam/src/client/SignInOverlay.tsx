@@ -21,7 +21,7 @@ import { MemoryRouter } from 'react-router-dom'
 import clsx from 'clsx'
 import {
   Button, IconCloseOutlineRegular, LoginPanel, readOemBrandName, Toast, useClipboardCopy, type LoginAction,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   SdkworkSessionAuthLoginModal,
   SDKWORK_AUTH_I18N_CATALOG,
@@ -29,7 +29,7 @@ import {
   type SdkworkAuthRuntimeConfig,
 } from '@sdkwork/auth-pc-react'
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 // Type-only: pulls ui-layout's SlotMap merge ('shell.overlay' seat).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'

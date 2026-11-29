@@ -6,8 +6,8 @@
  * failures in the modal.
  */
 import { useEffect, useRef, useState } from 'react'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SdkworkGitPort } from './gitPort.ts'
 import type { NS } from './locales.ts'
 import css from './GitGraphModal.module.css'

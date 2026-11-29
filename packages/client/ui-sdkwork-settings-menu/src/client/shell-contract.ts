@@ -4,7 +4,7 @@
  * stay in ui-settings; this package declares the same seat names the shell it
  * replaces declared, so feature-owned sections and rows mount unchanged.
  */
-import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PropsStore } from '@deepseek-ai/dsh-client-store'
 // Type-only: pulls ui-sdkwork-app-modes' SlotMap merge (the 'mode.rail.settings'
 // entry) into every program that sees this contract.

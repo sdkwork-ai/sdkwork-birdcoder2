@@ -5,7 +5,7 @@
  * an explanation rather than an empty surface.
  */
 import type { ReactNode } from 'react'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import css from './DeployedAppsDialog.module.css'
 
 /** Props for the shared ledger failure banner. */

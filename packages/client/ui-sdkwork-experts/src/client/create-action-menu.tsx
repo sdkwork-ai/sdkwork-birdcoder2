@@ -1,5 +1,5 @@
 import React from 'react'
-import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Button } from './plugin-ui.js'
 import { IconPlus } from './team-shared.js'
 

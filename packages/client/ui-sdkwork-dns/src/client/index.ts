@@ -25,7 +25,7 @@ import { DnsModal, type DnsModalInjected } from './DnsModal.tsx'
 import { mountDnsHost } from './dnsHost.ts'
 import { en, NS, zh, type DnsKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork domain management plugin copy. */
     dns: DnsKey

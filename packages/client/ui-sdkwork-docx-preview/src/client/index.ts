@@ -30,7 +30,7 @@ export type { DocxFailureCode } from './docx/document.ts'
 /** This package's copy namespace. */
 const NS = 'sdkworkDocxPreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Word preview progress, navigation, zoom, and failure lines. */
     sdkworkDocxPreview: SdkworkDocxPreviewKey

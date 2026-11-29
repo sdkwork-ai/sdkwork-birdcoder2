@@ -557,8 +557,8 @@ describe('desktop main startup', () => {
     const boot = invoke(DESKTOP_IPC.boot)
     harness.prepared.resolve()
     await harness.hostStarted.promise
-    expect(harness.hosts[0]!.environment?.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0')
-    expect(harness.hosts[0]!.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
+    expect(harness.hosts[0]!.options.environment?.NODE_TLS_REJECT_UNAUTHORIZED).toBe('0')
+    expect(harness.hosts[0]!.options.environment?.DSH_TEST_LOGIN_SHELL).toBe('login')
     harness.hosts[0]!.ready.resolve()
     await Promise.all([boot, harness.navigated.promise])
   })

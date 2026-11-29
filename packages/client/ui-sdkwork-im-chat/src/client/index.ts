@@ -7,7 +7,7 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls the renderer's ctx.slots service declaration into this program.
 import type {} from '@deepseek-ai/dsh-client-runtime/client'
 // Type-only: the slots service declaration and the pane seat contract.
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-im-conversations/client'
 import type { ImSurfaceHandle } from '@deepseek-ai/dsh-client-ui-sdkwork-im/client'
 import { ChatPane, type ChatPaneInjected } from './ChatPane.tsx'

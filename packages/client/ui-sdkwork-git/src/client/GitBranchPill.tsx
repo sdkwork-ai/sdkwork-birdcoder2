@@ -15,10 +15,10 @@ import {
   ArrowRightLeft, Check, ChevronDown, FileDiff, GitBranch, GitGraph, Plus, Search,
 } from 'lucide-react'
 import clsx from 'clsx'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   useAnchoredPosition, useDismissOnOutsidePointer,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   SdkworkGitBranch, SdkworkGitLogEntry, SdkworkGitStatus,
 } from '@deepseek-ai/dsh-api-sdkwork-git-controller/types'

@@ -10,7 +10,7 @@
  */
 
 import type { RemoteResult } from '@deepseek-ai/dsh-api-remotes/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ScheduleCatalogEntry, ScheduleEditResult, ScheduleId } from '@deepseek-ai/dsh-schedule/client'
 
 /** How one deletion settled; the caller reports it. */

@@ -33,9 +33,9 @@ import {
   IconLayersOutlineRegular, IconLinkOutlineRegular, IconPinFillRegular, IconPinOutlineRegular,
   IconSendOutlineRegular, IconShieldOutlineRegular, IconTrashOutlineRegular,
   Menu, SubmenuMenu, Toast,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { writeClipboard } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { appBuildMenuRows, decodeAppBuildRow, familyName } from './menuRows.tsx'
 import type { AppBuildCatalog, AppBuildService } from './contract.ts'
 import type {

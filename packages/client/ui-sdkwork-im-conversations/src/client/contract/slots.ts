@@ -4,7 +4,7 @@
  * occupied by ui-sdkwork-im-chat, keyed by the selected conversation so the
  * host page owns selection and the pane owns rendering.
  */
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /**
      * The conversation pane inside the chat mode page. Kind `single`: one

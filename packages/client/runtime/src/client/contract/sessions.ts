@@ -12,7 +12,7 @@ import type { SubagentAddress } from '@deepseek-ai/dsh-host-apiproxy/api'
 import type {
   RpcResult, SessionId,
 } from '@deepseek-ai/dsh-api-remotes/client'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionMaybeProvideInfo } from '../sessions/provide.ts'
 import type { AgentContext } from '../agents/scope.ts'
 import type { SessionSearchResultItem } from '../sessions/manager.ts'

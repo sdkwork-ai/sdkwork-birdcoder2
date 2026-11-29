@@ -97,6 +97,7 @@ export function scanSlotFiles(scanRoot: string, patterns: readonly string[]): Sc
   const out: ScannedFile[] = []
   const names = new Map<string, string>()
   const rels = [...new Set(globSync(patterns as string[], { cwd: scanRoot })
+    .filter(path => !path.endsWith('.d.ts'))
     .map(path => path.split(sep).join('/')))].sort()
   for (const rel of rels) {
     const abs = resolve(scanRoot, rel)
@@ -124,6 +125,7 @@ export function indexExportedTypes(scanRoot: string, patterns: readonly string[]
   const index = new Map<string, TypeDeclaration>()
   const ambiguous = new Set<string>()
   const rels = [...new Set(globSync(patterns as string[], { cwd: scanRoot })
+    .filter(path => !path.endsWith('.d.ts'))
     .map(path => path.split(sep).join('/')))].sort()
   for (const rel of rels) {
     const abs = resolve(scanRoot, rel)

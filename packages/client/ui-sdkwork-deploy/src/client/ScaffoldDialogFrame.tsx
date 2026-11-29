@@ -7,7 +7,7 @@
  * workflow state.
  */
 import { useEffect, useRef, type ReactNode } from 'react'
-import { IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DeployKey } from './locales.ts'
 import dialogs from './DeployDialogs.module.css'
 import css from './ScaffoldDialog.module.css'

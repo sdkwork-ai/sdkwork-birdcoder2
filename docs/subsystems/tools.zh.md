@@ -806,6 +806,57 @@ Types: [ScopeKey](scope.zh.md)
 
 Source: [`packages/core/tools/src/index.ts`](../../packages/core/tools/src/index.ts)
 
+<a id="sdkwork-deploy-events"></a>
+
+### `sdkwork-deploy/*` events
+
+<a id="sdkwork-deployrequest--waterfall"></a>
+
+#### `sdkwork-deploy/request` — waterfall
+
+Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.
+
+```ts cordis-catalog
+/**
+ * Publish one SDKWork application from its project directory, through the
+ * connected Client that owns the IAM session and the deploy clients.
+ * @param request - project directory, build output, tier and version.
+ * @param next - delegate to the Host fallback when no Client answers.
+ * @mode waterfall
+ */
+'sdkwork-deploy/request'( this: Scoped<Agent>, request: SdkworkDeployRequestEvent, next: () => Promise<SdkworkDeployResult>, ): Promise<SdkworkDeployResult>
+```
+
+Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)
+
+Source: [`packages/interaction/tool-sdkwork-deploy/src/types.ts`](../../packages/interaction/tool-sdkwork-deploy/src/types.ts)
+
+<a id="sdkwork-knowledge-events"></a>
+
+### `sdkwork-knowledge/*` events
+
+<a id="sdkwork-knowledgerequest--waterfall"></a>
+
+#### `sdkwork-knowledge/request` — waterfall
+
+Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.
+
+```ts cordis-catalog
+/**
+ * Execute one knowledge-base article or media-publishing operation through
+ * the connected Client that owns the IAM session and the generated
+ * Knowledge Base app client.
+ * @param request - operation, payload and calling agent.
+ * @param next - delegate to the Host fallback when no Client answers.
+ * @mode waterfall
+ */
+'sdkwork-knowledge/request'( this: Scoped<Agent>, request: SdkworkKnowledgeRequestEvent, next: () => Promise<SdkworkKnowledgeResult>, ): Promise<SdkworkKnowledgeResult>
+```
+
+Types: [Agent](core.zh.md) · [Scoped](scope.zh.md)
+
+Source: [`packages/interaction/tool-sdkwork-knowledge/src/types.ts`](../../packages/interaction/tool-sdkwork-knowledge/src/types.ts)
+
 <a id="tools-events"></a>
 
 ### `tools/*` events

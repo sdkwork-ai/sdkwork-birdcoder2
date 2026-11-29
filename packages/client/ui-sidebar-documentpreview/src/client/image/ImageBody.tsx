@@ -139,7 +139,6 @@ function LoadedImage({
   readonly t: ImageBodyProps['t']
 }): ReactNode {
   const releasePan = useRef<(() => void) | undefined>(undefined)
-  const releasePan = useRef<() => void>(undefined)
   const attachImage = useCallback((image: HTMLImageElement | null): void => {
     releasePan.current?.()
     releasePan.current = image === null ? undefined : bindImagePan(image)

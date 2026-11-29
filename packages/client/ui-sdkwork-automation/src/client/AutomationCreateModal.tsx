@@ -13,9 +13,9 @@
  * second creation path.
  */
 import { useEffect, useState } from 'react'
-import { Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import { Menu, Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
   ChevronDownIcon, FolderIcon, InfoIcon, PlusIcon,
 } from './icons.tsx'

@@ -6,7 +6,7 @@
  * to the filled weight while active.
  */
 import clsx from 'clsx'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-sdkwork-app-modes' SlotMap merge ('mode.rail.entry' owner share)
 // and ui-layout's AppModeId vocabulary.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'

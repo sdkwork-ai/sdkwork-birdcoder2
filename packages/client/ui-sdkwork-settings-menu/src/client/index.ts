@@ -21,7 +21,7 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-api-remotes/client'
 import type { DesktopUpdates } from '@deepseek-ai/dsh-client-connection/client'
-import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the settings slot declarations (settings.* SlotMap rows).
 // Cross-plugin collaboration goes through the service, never a value import
@@ -63,7 +63,7 @@ export type { AccountProfile, AccountRuntime, AccountSource } from './account.ts
 export type { FeedbackProfile, FeedbackRuntime, FeedbackSource } from './feedback.ts'
 export type { PersonaMenuProfile, PersonaMenuSource, PersonaRuntime } from './persona.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Shell chrome + menu copy owned by this package. */
     'settings.menu': SettingsMenuKey

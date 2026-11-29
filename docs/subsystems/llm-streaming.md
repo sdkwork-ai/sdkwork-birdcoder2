@@ -1179,12 +1179,15 @@ async listModels(provider: string): Promise<LlmModelInfo[]>
  * @returns detached documented model metadata in adapter-preferred order.
  */
 async documentedModels(provider: string): Promise<LlmModelInfo[]>
+
+/**
  * Report whether a registered provider advertises a model in its current
  * catalog. Catalog-driven entry points use it to accept only listed models.
  * @param provider - provider route to inspect.
  * @param model - provider-owned model id.
  * @returns false when the provider is unregistered or its catalog omits the model.
  * @throws the provider's catalog failure, unchanged.
+ */
 async isModelInCatalog(provider: string, model: string): Promise<boolean>
 
 /**
@@ -1282,6 +1285,28 @@ The provider topology changed: an adapter registered or unregistered routes, or 
  * @mode emit
  */
 'llm/adapters-updated'(): void
+```
+
+Source: [`packages/llm/llm/src/types.ts`](../../packages/llm/llm/src/types.ts)
+
+<a id="llmmodel-exposure-policy--emit"></a>
+
+#### `llm/model-exposure-policy` — emit
+
+A deployment published or withdrew the model exposure policy of one route. An adapter that projects a server-owned surface catalog listens here instead of polling configuration; adapters that own their catalog ignore it. The event is advisory: an adapter that cannot honour the policy keeps serving its own catalog.
+
+```ts cordis-catalog
+/**
+ * A deployment published or withdrew the model exposure policy of one
+ * route. An adapter that projects a server-owned surface catalog listens
+ * here instead of polling configuration; adapters that own their catalog
+ * ignore it. The event is advisory: an adapter that cannot honour the
+ * policy keeps serving its own catalog.
+ * @mode emit
+ * @param provider - route whose exposure policy changed.
+ * @param policy - the ordered allow-list, or `null` to withdraw it.
+ */
+'llm/model-exposure-policy'(provider: string, policy: ModelExposurePolicy | null): void
 ```
 
 Source: [`packages/llm/llm/src/types.ts`](../../packages/llm/llm/src/types.ts)

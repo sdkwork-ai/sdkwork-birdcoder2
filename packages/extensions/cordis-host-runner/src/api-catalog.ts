@@ -2857,6 +2857,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read the models the adapter\'s shipped catalog documents for one route even when no credential reaches it. A product that can obtain the credential by signing in shows these before that sign-in; the returned models are not routable until the credential resolves, so consumers must not treat this as availability.',
         parameters: [{ name: 'provider', description: 'registered provider route to inspect.' }],
         returns: 'detached documented model metadata in adapter-preferred order.',
+      },
+      {
         signature: 'async isModelInCatalog(provider: string, model: string): Promise<boolean>',
         description: 'Report whether a registered provider advertises a model in its current catalog. Catalog-driven entry points use it to accept only listed models.',
         parameters: [{ name: 'provider', description: 'provider route to inspect.' }, { name: 'model', description: 'provider-owned model id.' }],
@@ -6654,6 +6656,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'llm/model-exposure-policy',
+    mode: 'emit',
+    signature: '\'llm/model-exposure-policy\'(provider: string, policy: ModelExposurePolicy | null): void',
+    summary: 'A deployment published or withdrew the model exposure policy of one route.',
+    description: 'A deployment published or withdrew the model exposure policy of one route. An adapter that projects a server-owned surface catalog listens here instead of polling configuration; adapters that own their catalog ignore it. The event is advisory: an adapter that cannot honour the policy keeps serving its own catalog.',
+    parameters: [{ name: 'provider', description: 'route whose exposure policy changed.' }, { name: 'policy', description: 'the ordered allow-list, or `null` to withdraw it.' }],
+  },
+  {
     name: 'llm/models-updated',
     mode: 'emit',
     signature: '\'llm/models-updated\'(provider: string): void',
@@ -6748,6 +6758,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Restore a reminder\'s Session through its embedding\'s owning controller.',
     description: 'Restore a reminder\'s Session through its embedding\'s owning controller. Call next() to use the Web Session controller.',
     parameters: [{ name: 'sessionId', description: 'Original Session receiving the reminder.' }],
+  },
+  {
+    name: 'sdkwork-deploy/request',
+    mode: 'waterfall',
+    signature: '\'sdkwork-deploy/request\'( this: Scoped<Agent>, request: SdkworkDeployRequestEvent, next: () => Promise<SdkworkDeployResult>, ): Promise<SdkworkDeployResult>',
+    summary: 'Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    description: 'Publish one SDKWork application from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    parameters: [{ name: 'request', description: 'project directory, build output, tier and version.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
+  },
+  {
+    name: 'sdkwork-knowledge/request',
+    mode: 'waterfall',
+    signature: '\'sdkwork-knowledge/request\'( this: Scoped<Agent>, request: SdkworkKnowledgeRequestEvent, next: () => Promise<SdkworkKnowledgeResult>, ): Promise<SdkworkKnowledgeResult>',
+    summary: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    description: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    parameters: [{ name: 'request', description: 'operation, payload and calling agent.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
   },
   {
     name: 'session-telemetry/record',
@@ -7662,10 +7688,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ClientArtifactBaseline {\n    readonly path: string;\n    readonly mtimeMs: number;\n    readonly ctimeMs: number;\n    readonly size: number;\n}',
   },
   {
-    name: 'ClientResponse',
-    declaration: 'export interface ClientResponse {\n    type: \'client-response\';\n    rpcId: RpcId;\n    result: RpcResult<unknown>;\n}',
     name: 'ClientIsolation',
     declaration: 'export type ClientIsolation = \'script\' | \'style\' | \'scriptandstyle\';',
+  },
+  {
+    name: 'ClientResponse',
+    declaration: 'export interface ClientResponse {\n    type: \'client-response\';\n    rpcId: RpcId;\n    result: RpcResult<unknown>;\n}',
   },
   {
     name: 'CliOperationControl',
@@ -8012,10 +8040,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface CreateGoalResult {\n    readonly ref: GoalRef;\n}',
   },
   {
-    name: 'CreateSessionOptions',
-    declaration: 'export interface CreateSessionOptions {\n    readonly seed?: readonly SessionEvent[];\n    readonly inheritedEventCount?: SessionLogOffset;\n    readonly meta?: SessionHeaderMeta;\n}',
-  },
-  {
     name: 'CreateShareRequest',
     declaration: 'export interface CreateShareRequest {\n    readonly sessionId: string;\n    readonly sessionTitle?: string;\n    readonly accessMode?: \'open\' | \'selected\';\n    readonly ttlMinutes?: number;\n    readonly allowedSubjectIds?: readonly string[];\n    readonly allowsFork?: boolean;\n    readonly sessionMode?: \'view\' | \'write\';\n}',
   },
@@ -8258,6 +8282,8 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DownloadsApi',
     declaration: 'export interface DownloadsApi {\n    sessionLog(request: {\n        sessionId: SessionId;\n        includeDescendants?: boolean;\n    }, signal: AbortSignal): Promise<Response>;\n}',
+  },
+  {
     name: 'DraftRow',
     declaration: 'export interface DraftRow {\n    readonly key: string;\n    readonly value: string;\n    readonly secret: boolean;\n    readonly ref?: string | undefined;\n}',
   },
@@ -9390,6 +9416,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
   },
   {
+    name: 'KnowledgeArticleVisibility',
+    declaration: 'export type KnowledgeArticleVisibility = typeof KNOWLEDGE_ARTICLE_VISIBILITIES[number];',
+  },
+  {
     name: 'KvFacet',
     declaration: 'export interface KvFacet {\n    open(descriptor: KvUnitDescriptor): Promise<KvUnit>;\n}',
   },
@@ -9499,8 +9529,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmRuntime',
-    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async documentedModels(provider: string): Promise<LlmModelInfo[]>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallConfig, si /* …truncated — full shape in source */',
-    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallCo /* …truncated — full shape in source */',
+    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async documentedModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promi /* …truncated — full shape in source */',
   },
   {
     name: 'LocalAtInput',
@@ -9727,6 +9756,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpServerRegistration = Omit<EntryInput, \'enabled\'>;',
   },
   {
+    name: 'MediaPlatform',
+    declaration: 'export type MediaPlatform = typeof MEDIA_PLATFORMS[number];',
+  },
+  {
     name: 'Mergeability',
     declaration: 'export type Mergeability = \'mergeable\' | \'conflicting\' | \'unknown\';',
   },
@@ -9841,6 +9874,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ModelCatalog',
     declaration: 'export interface ModelCatalog {\n    readonly default: ModelSelection;\n    readonly routableProviders: readonly string[];\n    readonly groups: readonly ModelProviderGroup[];\n    readonly failures: readonly ModelCatalogFailure[];\n}',
+  },
+  {
+    name: 'ModelExposurePolicy',
+    declaration: 'export interface ModelExposurePolicy {\n    readonly catalogKeys: readonly string[];\n    readonly revision: number;\n    readonly updatedAt: string;\n    readonly source: string;\n}',
   },
   {
     name: 'ModelMessageSource',
@@ -10455,10 +10492,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface PtcRunSpec extends PtcRunRequest {\n    cwd: string;\n    timeoutMs: number | null;\n}',
   },
   {
-    name: 'QueueAction',
-    declaration: 'export type QueueAction = {\n    readonly kind: \'edit\';\n    readonly content: readonly TextBlock[];\n} | {\n    readonly kind: \'remove\';\n} | {\n    readonly kind: \'steer\';\n};',
-  },
-  {
     name: 'ReadAloudStatus',
     declaration: 'export interface ReadAloudStatus {\n    readonly state: \'ready\' | \'sign-in-required\' | \'unavailable\';\n    readonly synthesis?: SynthesisFacts;\n}',
   },
@@ -10911,6 +10944,82 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SdkworkAppBuildStatus {\n    buildId: string;\n    command: string;\n    cwd: string;\n    state: SdkworkAppBuildState;\n    outcome: SdkworkAppBuildOutcome | null;\n    exitCode: number | null;\n    signal: string | null;\n    durationMs: number | null;\n    lines: readonly SdkworkAppBuildOutputFrame[];\n}',
   },
   {
+    name: 'SdkworkDeployArtifactForm',
+    declaration: 'export type SdkworkDeployArtifactForm = typeof SDKWORK_DEPLOY_ARTIFACT_FORMS[number];',
+  },
+  {
+    name: 'SdkworkDeployEnvironment',
+    declaration: 'export type SdkworkDeployEnvironment = typeof SDKWORK_DEPLOY_ENVIRONMENTS[number];',
+  },
+  {
+    name: 'SdkworkDeployFailureStage',
+    declaration: 'export type SdkworkDeployFailureStage = \'resolveProject\' | \'resolveApp\' | \'createApp\' | \'resolveBuildOutput\' | \'pack\' | \'uploadArchive\' | \'registerArtifact\' | \'createRelease\' | \'createDeployment\' | \'readSite\' | \'signedOut\' | \'unavailable\';',
+  },
+  {
+    name: 'SdkworkDeployKind',
+    declaration: 'export type SdkworkDeployKind = typeof SDKWORK_DEPLOY_KINDS[number];',
+  },
+  {
+    name: 'SdkworkDeployRequestEvent',
+    declaration: 'export interface SdkworkDeployRequestEvent {\n    directory?: string;\n    buildOutput?: string;\n    environment?: SdkworkDeployEnvironment;\n    version?: string;\n    releaseNotes?: string;\n    artifactForm?: SdkworkDeployArtifactForm;\n    packageType?: number;\n    deploymentKind?: SdkworkDeployKind;\n    deploymentTarget?: SdkworkDeployTarget;\n    platformTarget?: string;\n    recordSource?: boolean;\n    agent?: Agent;\n    signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'SdkworkDeployResult',
+    declaration: 'export interface SdkworkDeployResult {\n    readonly ok: boolean;\n    readonly status: \'published\' | \'failed\';\n    readonly site?: SdkworkDeploySite;\n    readonly stage?: SdkworkDeployFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkDeploySite',
+    declaration: 'export interface SdkworkDeploySite {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appKind?: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly coverUrl?: string;\n    readonly environment: string;\n    readonly version?: string;\n    readonly releaseId?: string;\n    readonly deploymentId?: string;\n    readonly deploymentStatus?: string;\n    readonly appStatus?: string;\n    readonly publishedAt?: string;\n    readonly packageType?: number;\n    readonly deploymentKind?: string;\n    readonly deploymentTarget?: string;\n    readonly publishedBy?: string;\n    readonly sourceRecorded?: boolean;\n    readonly previousDeploymentId?: string;\n}',
+  },
+  {
+    name: 'SdkworkDeployTarget',
+    declaration: 'export type SdkworkDeployTarget = typeof SDKWORK_DEPLOY_TARGETS[number];',
+  },
+  {
+    name: 'SdkworkKnowledgeAction',
+    declaration: 'export type SdkworkKnowledgeAction = typeof SDKWORK_KNOWLEDGE_ACTIONS[number];',
+  },
+  {
+    name: 'SdkworkKnowledgeArticle',
+    declaration: 'export interface SdkworkKnowledgeArticle {\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title: string;\n    readonly spaceId: string;\n    readonly state?: string;\n    readonly updatedAt?: string;\n    readonly markdown?: string;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeFailureStage',
+    declaration: 'export type SdkworkKnowledgeFailureStage = \'validate\' | \'readCover\' | \'signedOut\' | \'unavailable\' | \'spaces\' | \'documents\' | \'ingest\' | \'concept\' | \'accounts\' | \'publish\' | \'preview\';',
+  },
+  {
+    name: 'SdkworkKnowledgeRequestEvent',
+    declaration: 'export interface SdkworkKnowledgeRequestEvent {\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaceId?: string;\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title?: string;\n    readonly markdown?: string;\n    readonly publishConcept?: boolean;\n    readonly visibility?: KnowledgeArticleVisibility;\n    readonly platform?: MediaPlatform;\n    readonly accountIds?: string[];\n    readonly wechatIds?: string[];\n    readonly articles?: SdkworkMediaArticle[];\n    readonly mode?: SdkworkPublishMode;\n    readonly agent?: Agent;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeResult',
+    declaration: 'export interface SdkworkKnowledgeResult {\n    readonly ok: boolean;\n    readonly status: \'ok\' | \'failed\';\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaces?: SdkworkKnowledgeSpace[];\n    readonly articles?: SdkworkKnowledgeArticle[];\n    readonly article?: SdkworkKnowledgeArticle;\n    readonly accounts?: SdkworkMediaAccount[];\n    readonly capabilities?: SdkworkMediaCapability[];\n    readonly receipt?: SdkworkMediaReceipt;\n    readonly stage?: SdkworkKnowledgeFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeSpace',
+    declaration: 'export interface SdkworkKnowledgeSpace {\n    readonly id: string;\n    readonly name: string;\n    readonly kind: string;\n    readonly documentCount?: number;\n}',
+  },
+  {
+    name: 'SdkworkMediaAccount',
+    declaration: 'export interface SdkworkMediaAccount {\n    readonly id: string;\n    readonly name: string;\n    readonly platform: MediaPlatform;\n    readonly accountType?: string;\n    readonly description?: string;\n    readonly group?: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaArticle',
+    declaration: 'export interface SdkworkMediaArticle {\n    readonly title: string;\n    readonly author?: string;\n    readonly contentHtml: string;\n    readonly summary?: string;\n    readonly cover?: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaCapability',
+    declaration: 'export interface SdkworkMediaCapability {\n    readonly platform: MediaPlatform;\n    readonly label: string;\n    readonly status: \'ready\' | \'account-required\';\n    readonly contentKinds: string[];\n    readonly requirement: string;\n    readonly limits: string[];\n    readonly notes: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaReceipt',
+    declaration: 'export interface SdkworkMediaReceipt {\n    readonly platform: MediaPlatform;\n    readonly accepted: boolean;\n    readonly status: string;\n    readonly mode: \'publish\' | \'draft\' | \'preview\';\n    readonly accountIds: string[];\n    readonly titles: string[];\n    readonly remoteIds?: string[];\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkPublishMode',
+    declaration: 'export type SdkworkPublishMode = \'publish\' | \'draft\';',
+  },
+  {
     name: 'SearchFileMatches',
     declaration: 'export interface SearchFileMatches {\n    path: string;\n    matches: SearchLineMatch[];\n}',
   },
@@ -10945,14 +11054,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ServerDraft',
     declaration: 'export interface ServerDraft {\n    readonly name: string;\n    readonly transport: Transport;\n    readonly url: string;\n    readonly headers: readonly DraftRow[];\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly env: readonly DraftRow[];\n    readonly cwd: string;\n    readonly auth: AuthKind;\n    readonly token: string;\n    readonly tokenRef?: string | undefined;\n    readonly clientId: string;\n    readonly scope: string;\n}',
-  },
-  {
-    name: 'ServerResponse',
-    declaration: 'export interface ServerResponse {\n    readonly type: \'server-response\';\n    readonly rpcId: RpcId;\n    readonly result: ConnectionRpcResult<unknown>;\n}',
-  },
-  {
-    name: 'Session',
-    declaration: 'export class Session {\n    get surface(): SessionSurface;\n    readonly header: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n    get id(): SessionId;\n    readonly firstLiveSeq: SessionLogOffset;\n    readonly firstLifecycleSeq: SessionLogOffset;\n    static create(id: SessionId, seed?: readonly SessionEvent[], header?: SessionHeader, inheritedEventCount?: SessionLogOffset, projections?: readonly SessionMessageProjection[]): Session;\n    static fromRestore(id: SessionId, seed: readonly SessionEvent[], header: SessionHeader, inheritedEventCount: SessionLogOffset, eventState: SessionSeedEventState, projections?: readonly SessionMessageProjection[]): Session;\n    eventAt(seq: SessionSeq): SessionEvent | undefined;\n    snapshotEvents(fromSeq: SessionLogOffset = SessionLogOffset(0), toSeqExclusive: SessionLogOffset = this.seq): readonly SessionEvent[];\n    ownEvents(): readonly SessionEvent[];\n    isOwnSeq(seq: SessionSeq): boolean;\n    get seq(): SessionLogOffset;\n    get currentBatchPublication(): SessionEvent | undefined;\n    append(inputs: readonly SessionEventInput[]): readonly SessionEvent[];\n    append<T extends SessionEventType>(type: T, data: SessionEventMap[T], ...opts: T extends SurfaceEventType ? [\n        opts: SurfaceIntent<T>\n    ] : [\n    ]): SessionEvent<T>;\n    requestHeader(): EpochHeader | undefined;\n    requestContext(): RequestContext | undefined;\n    toolHistory(): ToolHistory;\n    deriveMessages(): Message[];\n    deriveEventMessage(event:  /* …truncated — full shape in source */',
   },
   {
     name: 'SessionAccess',
@@ -11177,10 +11278,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionHeader',
     declaration: 'export interface SessionHeader {\n    readonly version: typeof SESSION_FORMAT_VERSION;\n    readonly id: SessionId;\n    readonly createdAt: number;\n    readonly cwd?: string;\n    readonly parentSession?: SessionId;\n    readonly isSeeded: boolean;\n    readonly origin?: SessionOrigin;\n    readonly delegationDepth?: number;\n    readonly agentPreset?: string;\n}',
-  },
-  {
-    name: 'SessionHeaderMeta',
-    declaration: 'export interface SessionHeaderMeta {\n    readonly cwd?: string;\n    readonly parentSession?: SessionId;\n    readonly createdAt?: number;\n    readonly isSeeded?: boolean;\n    readonly origin?: SessionOrigin;\n    readonly delegationDepth?: number;\n    readonly agentPreset?: string;\n}',
   },
   {
     name: 'SessionHistoryRecord',
@@ -11489,14 +11586,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionStorageMetadata',
     declaration: 'export interface SessionStorageMetadata {\n    readonly meta: SessionHeader;\n    readonly inheritedEventCount: SessionLogOffset;\n}',
-  },
-  {
-    name: 'SessionSummary',
-    declaration: 'export interface SessionSummary {\n    readonly agentAvailable: boolean;\n    readonly formatStatus?: \'current\' | \'migration-required\';\n    readonly sessionId: SessionId;\n    readonly updatedAt: number;\n    readonly running: boolean;\n    readonly blank: boolean;\n    readonly parentSessionId?: SessionId;\n    readonly origin?: SessionOrigin;\n    readonly cwd?: string;\n    readonly projections?: SessionProjectionHints;\n}',
-  },
-  {
-    name: 'SessionSurface',
-    declaration: 'export interface SessionSurface {\n    readonly nodes: readonly SessionSeq[];\n    readonly systemNodes: readonly SystemSurfaceNode[];\n    readonly replaceGeneration: number;\n    readonly contentGeneration: number;\n}',
   },
   {
     name: 'SessionSurfaceSnapshot',
@@ -11939,10 +12028,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SubagentCapacity {\n    readonly running: number;\n    readonly limit: number;\n}',
   },
   {
-    name: 'SubagentCatalogRow',
-    declaration: 'export type SubagentCatalogRow = {\n    readonly id: SessionId;\n    readonly activity: \'running\' | \'inactive\';\n} & KnownSubagentCatalogFields;',
-  },
-  {
     name: 'SubagentDelivery',
     declaration: 'export type SubagentDelivery = \'queue\' | \'steer\';',
   },
@@ -12189,10 +12274,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SystemPromptUpdate',
     declaration: 'export type SystemPromptUpdate = \'in-history\';',
-  },
-  {
-    name: 'SystemSurfaceNode',
-    declaration: 'export interface SystemSurfaceNode {\n    readonly seq: SessionSeq;\n    readonly isEmpty: boolean;\n}',
   },
   {
     name: 'SystemUpdate',

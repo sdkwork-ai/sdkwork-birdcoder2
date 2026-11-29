@@ -34,7 +34,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/mcpConnectorPanel
  */
 
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { watchPanelComponent, type MainPanelLedger } from './mainPanelWatch.ts'
 

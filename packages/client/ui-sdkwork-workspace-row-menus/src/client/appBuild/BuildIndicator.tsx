@@ -14,7 +14,7 @@
  */
 
 import { useState, useSyncExternalStore } from 'react'
-import { IconLoadingOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconLoadingOutlineRegular, Menu, type MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import {
   APP_BUILD_STATUS_KEYS, isAppBuildTaskActive, type AppBuildTaskStatus,

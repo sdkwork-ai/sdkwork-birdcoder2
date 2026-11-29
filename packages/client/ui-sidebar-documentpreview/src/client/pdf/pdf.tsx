@@ -124,10 +124,8 @@ function PdfPage({ document, page, requested: initiallyRequested, onVisible, sig
   // form; passing it also keeps `typeof textTask.current` below optional, which is what
   // lets `newText` be reset to `undefined` after the task is handed over.
   const renderedZoom = useRef<number | undefined>(undefined)
-  const renderedZoom = useRef<number>(undefined)
   const pendingRender = useRef(Promise.resolve())
   const textTask = useRef<ReturnType<ReturnType<typeof pdfTextRenderer>> | undefined>(undefined)
-  const textTask = useRef<ReturnType<ReturnType<typeof pdfTextRenderer>>>(undefined)
   const [state, setState] = useState<'loading' | 'ready'>('loading')
   const [failure, setFailure] = useState<{ readonly error: unknown }>()
   const [attempt, setAttempt] = useState(0)

@@ -1,8 +1,8 @@
 import { Button, Input } from './plugin-ui.js'
-import * as primitives from '@deepseek-ai/dsh-client-ui-primitives'
-import { SegmentedControl, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives'
+import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { SegmentedControl, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard, LibraryConfirm } from './library-ui.js'
-import { Button as PrimitiveButton } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button as PrimitiveButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AgencyTeamsRemote } from './remote.js'
 import { TeamsPanel, unwrap, type TeamRemote } from './team-ui.js'
 import { TEAM_CSS } from './team-style.js'
@@ -24,7 +24,7 @@ import type { SessionId } from '@deepseek-ai/dsh-client-connection/client'
 import type { InputTriggerSource, ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 // Type-only: 拉入 api-remotes 的 ctx.remote 合并（client 侧 TypertClientRemote）。
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
-import type { PropsLocale, SlotCore, SlotMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, SlotCore, SlotMap, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 // Type-only: 拉入 ctx.locale 的 Context merge（跨插件协作只走服务，不做值导入）。
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -53,7 +53,7 @@ import type { StoredProposal } from '../creation-tools.js'
 import { normalizeAgencyLocale, type AgencyLocale } from '../agency-locale.js'
 import { isPositiveDraftLabel, parseDraftAction, parseDraftMarker, type DraftKind } from '../creation-locale.js'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** agency-agents 客户端词条命名空间。 */
     agency: AgencyKey

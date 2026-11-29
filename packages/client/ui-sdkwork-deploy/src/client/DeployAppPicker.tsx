@@ -11,7 +11,7 @@ import {
   publishingTranslator,
   type PublishingMessageKey,
 } from '@sdkwork/deployments-pc-console-publishing'
-import { IconChevronRightOutlineRegular, IconFolderOpenOutlineRegular, IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronRightOutlineRegular, IconFolderOpenOutlineRegular, IconLayersOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { deploymentsLocale, type DeployLocaleFace, type DeployPublishThemePort } from './deployPorts.ts'
 import type { DeployHost } from './deployHost.ts'
 import type { DeployKey } from './locales.ts'

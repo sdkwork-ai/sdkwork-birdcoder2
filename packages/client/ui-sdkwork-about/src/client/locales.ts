@@ -1,6 +1,6 @@
 /** 关于 (About) dictionaries: the product page and dialog. */
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The 关于 section's and dialog's copy. */
     'settings.about': AboutKey

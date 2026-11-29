@@ -9,7 +9,7 @@
  * submissions reach the collector's auth wall and surface its error.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the shell.overlay slot declaration.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls ctx.feedback (the settings-menu seam) into this program.
@@ -25,7 +25,7 @@ import { createFeedbackUiStore } from './feedback-ui-store.ts'
 import { FeedbackDialog, type FeedbackDialogInjected } from './FeedbackDialog.tsx'
 import { en, zh, type UiFeedbackKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The ui-sdkwork-feedback plugin's copy (dialog form and states). */
     uiFeedback: UiFeedbackKey

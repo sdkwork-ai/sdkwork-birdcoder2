@@ -8,9 +8,9 @@
  */
 import { useState, type ReactNode } from 'react'
 import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
-import { StateDot, Tag, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
+import { StateDot, Tag, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { ToolCallViewProps } from '@deepseek-ai/dsh-client-ui-tool/client'
-import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DeployToolOutput } from '@deepseek-ai/dsh-tool-sdkwork-deploy'
 import type { NS } from './locales.ts'
 import css from './DeploySiteCard.module.css'

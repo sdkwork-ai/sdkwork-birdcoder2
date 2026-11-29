@@ -8,9 +8,9 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
-import { Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isAppStoreApiError } from '@sdkwork/appstore-app-sdk'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-layout's SlotMap merge ('shell.overlay' seat).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { createFeedbackUiStore } from './feedback-ui-store.ts'

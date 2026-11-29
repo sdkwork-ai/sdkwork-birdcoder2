@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { scanSlotFiles, slotDeclarations } from './slot-walk.ts'
+import { indexExportedTypes, scanSlotFiles, slotDeclarations } from './slot-walk.ts'
 
 const roots: string[] = []
 
@@ -39,4 +39,21 @@ it.each([
   expect(scanned.map(file => file.rel)).toEqual(['packages/client/owner/src/client/slots.ts'])
   expect(scanned.flatMap(file => slotDeclarations(file)).map(declaration => [declaration.key, declaration.kind, declaration.scope]))
     .toEqual([['fixture.slot', 'single', 'root']])
+})
+
+it('indexes authored types without treating generated declarations as duplicates', () => {
+  const root = mkdtempSync(join(tmpdir(), 'dsh-slot-walk-'))
+  roots.push(root)
+  const source = 'packages/client/owner/src/client/props.ts'
+  const generated = 'packages/client/owner/src/client/props.d.ts'
+  for (const [path, text] of [
+    [source, 'export interface OwnerProps { width: number }\n'],
+    [generated, 'export interface OwnerProps { width: number }\n'],
+  ] as const) {
+    mkdirSync(dirname(join(root, path)), { recursive: true })
+    writeFileSync(join(root, path), text)
+  }
+
+  const types = indexExportedTypes(root, ['packages/*/*/src/**/*.ts'])
+  expect(types.get('OwnerProps')?.source).toBe(`${source}:1`)
 })

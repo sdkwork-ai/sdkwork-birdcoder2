@@ -3,7 +3,7 @@
  * the frame's `mode.page` slot. Mounts the SDKWork Agents assets (资产) PC
  * surface through this plugin's host adapter after IAM reports signed in.
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import {
   AuthenticatedSdkworkModePage,

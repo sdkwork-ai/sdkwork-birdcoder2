@@ -20,7 +20,7 @@ import { MessageSquare, Route } from 'lucide-react'
 import type {
   ConversationHeaderBreadcrumb, ConversationHeaderSurfaceSlotProps,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { NS } from './locales.ts'
 import css from './ConversationHeader.module.css'

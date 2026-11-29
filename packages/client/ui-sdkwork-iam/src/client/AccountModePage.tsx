@@ -14,9 +14,9 @@ import {
   type SdkworkAuthRuntimeConfig,
 } from '@sdkwork/auth-pc-react'
 import { SdkworkI18nProvider } from '@sdkwork/i18n-pc-react'
-import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconUserOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconLogoutOutline14 } from '@deepseek-ai/dsh-client-ui-sdkwork-settings-menu/sdkwork-icons'
-import { type HostObservable, type InjectFace, type PropsLocale, type PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { type HostObservable, type InjectFace, type PropsLocale, type PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { ThemeSnapshot } from '@deepseek-ai/dsh-client-ui-theme/client'
 // Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'

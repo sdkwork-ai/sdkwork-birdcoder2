@@ -5,7 +5,7 @@
  * Git-backed review surface. The page owns its full column surface; the
  * sidebar column stays beside it.
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share).
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { PullRequestIcon } from './icons.tsx'

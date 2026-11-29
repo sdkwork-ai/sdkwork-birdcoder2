@@ -14,7 +14,7 @@
  * ({@link MarketsHostRuntime.requestSignIn}).
  */
 import { createElement, Fragment, useState, useSyncExternalStore, type FC, type ReactNode } from 'react'
-import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
 import { MarketsAuthSurface } from './MarketsAuthSurface.tsx'
 import { MarketsEmptySurface } from './MarketsEmptySurface.tsx'

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { Menu, Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Menu, Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { recommendTitle, recommendTriggerLabel } from '../locales/ui.js'
 import { recommendExpertsForTask, type RecommendCandidate } from './recommend-engine.js'
 import type { ExpertSearchable, ReferenceInsertionTarget } from './index.js'

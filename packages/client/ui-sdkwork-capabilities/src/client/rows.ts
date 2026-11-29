@@ -17,7 +17,7 @@ import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { KnowledgeBaseCatalog, KnowledgeExcerpt } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import {
   IconCordisPluginOutlineRegular, IconDatabaseOutlineRegular, IconSkillOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { knowledgeInsertion, mcpInsertion, skillInsertion } from './insertion.ts'
 import { knowledgeOptions, mcpOptions, skillOptions } from './options.ts'

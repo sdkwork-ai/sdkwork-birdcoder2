@@ -9,7 +9,7 @@
  * reports signed in — signed out, the notice stands in for it and the page's
  * own sign-in button is the way into the overlay.
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import {
   AuthenticatedSdkworkModePage,

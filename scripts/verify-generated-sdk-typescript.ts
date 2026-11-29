@@ -10,6 +10,10 @@ const STALE_HTTP_OVERRIDE_PATTERN = /^\s*protected buildHeaders\(/m
 const CLIENT_TEST_FACE = /\.(client|host)\.spec\.(?:ts|tsx)$/
 const HOST_CLIENT_IMPORT_PATTERN = /from\s+['"]@deepseek-ai\/dsh-client-ui-[^'"]+\/client['"]/
 const HOST_TMP_SCRIPT_PATTERN = /^scripts\/tmp-.*\.(?:ts|tsx)$/
+// External-consumer fixtures deliberately import the `/client` subpath to type-check
+// built package declarations. tsconfig.host.json excludes this directory, so these
+// probes never enter the host aggregate the rule below protects.
+const HOST_EXCLUDED_FIXTURE_PATTERN = /^scripts\/fixtures\/client-package-consumer\//
 
 /**
  * Upstream-owned client tests that arrived without the fork's face-split
@@ -119,6 +123,9 @@ function verifyHostScriptImports(harnessRoot: string): string[] {
 
   for (const filePath of scriptFiles) {
     const relativePath = relative(harnessRoot, filePath).replaceAll('\\', '/')
+    if (HOST_EXCLUDED_FIXTURE_PATTERN.test(relativePath)) {
+      continue
+    }
     if (HOST_TMP_SCRIPT_PATTERN.test(relativePath)) {
       errors.push(
         `${relativePath}: temporary debug scripts must not live under scripts/; tsconfig.host.json includes scripts/**/*.ts and will pull their imports into the host aggregate`,

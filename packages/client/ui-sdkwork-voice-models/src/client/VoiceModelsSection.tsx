@@ -26,8 +26,8 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { Button, Input, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import { Button, Input, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings.section slot declaration this component is mounted from.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { SdkworkVoiceProviderKind } from '../voice-models-settings.ts'
@@ -35,7 +35,7 @@ import { createVoiceModelsSectionStore, type VoiceProviderRow } from './voice-mo
 import type { VoiceModelsKey } from './locales.ts'
 import css from './VoiceModelsSection.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The voice model configuration page. */
     sdkworkVoiceModels: VoiceModelsKey

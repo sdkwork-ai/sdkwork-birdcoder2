@@ -10,7 +10,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/plugin-navigation
  */
 
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** The published request plus the operations its owner drives. */
 export interface MarketsPluginNavigation {

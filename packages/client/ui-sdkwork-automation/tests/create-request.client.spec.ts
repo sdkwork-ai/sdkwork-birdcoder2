@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
-import type { Translate } from '@deepseek-ai/dsh-client-ui-slots'
+import type { Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { AutomationDraft, CreateFrequency, CreateWorkspaceOption } from '../src/client/create-request.ts'
 import {
   CREATE_FREQUENCIES, CREATE_INTERVAL_UNITS, createFailure, draftReady, frequencyKey, intervalSeconds,

@@ -31,7 +31,7 @@
  */
 
 import type { ComponentType } from 'react'
-import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 
 /** One stored `main` entry, as the registry exposes it. */
 export interface MainPanelEntry {

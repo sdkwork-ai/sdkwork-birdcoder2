@@ -4,8 +4,8 @@
  * conversation card opened with and refreshed through the generated clients.
  */
 import { useEffect, useState, type ReactNode } from 'react'
-import { SegmentedTabs, StateDot, Tag, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import { SegmentedTabs, StateDot, Tag, useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime, InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SdkworkDeploySite } from '@deepseek-ai/dsh-tool-sdkwork-deploy/types'
 import { formatSiteTime, type DeploySiteDashboard, type DeploySiteTabParams, type SiteDeployment, type SiteRelease } from './deploySite.ts'
 import type { NS } from './locales.ts'

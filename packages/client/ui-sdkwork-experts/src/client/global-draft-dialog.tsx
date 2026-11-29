@@ -1,6 +1,6 @@
 import React from 'react'
 import { createRoot } from 'react-dom/client'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { StoredProposal } from '../creation-tools.js'
 import { CustomExpertEditor } from './custom-editor.js'
 import { TeamEditor } from './team-editor.js'

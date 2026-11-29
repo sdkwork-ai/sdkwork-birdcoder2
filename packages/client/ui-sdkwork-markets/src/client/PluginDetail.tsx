@@ -42,7 +42,7 @@
  */
 
 import type { ReactNode } from 'react'
-import { IconChevronLeftOutlineRegular, IconPluginPinwheelOutlineRegular, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronLeftOutlineRegular, IconPluginPinwheelOutlineRegular, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { BundleInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type {
   ConfigPageForm, PluginActivationOwnerProps, PluginPackageRef, PluginsSubject,

@@ -12,7 +12,7 @@
  * the IAM App SDK rather than through this plugin.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the shell.overlay slot declaration.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls ctx.configForms into this program.
@@ -35,7 +35,7 @@ import { en, zh, type PersonaKey } from './locales.ts'
 export { PERSONA_NAMESPACE, type PersonaRoleId, type PersonaSettings } from '../persona-settings.ts'
 export type { PersonaInterestId } from './catalog.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The ui-sdkwork-persona plugin's copy (picker chrome, roles, interests). */
     uiPersona: PersonaKey

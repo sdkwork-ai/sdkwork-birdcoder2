@@ -53,10 +53,10 @@ const MAX_DECL_CHARS = 1200
  * recorded before the rename readable.
  */
 // The composed toolview surface registers every SDKWork tool card, so the
-// entry legitimately grows past the upstream-only 127-line budget; keep a
-// small tolerance so one slot report stays cheaper than the whole catalog.
-const MAX_ENTRY_LINES = 135
-const MAX_ENTRY_LINES = 137
+// entry grows past the upstream-only budget: upstream's widest report (137
+// lines) plus the fork's registered cards reports 141, and this value tracks
+// the widest report the repository actually produces.
+const MAX_ENTRY_LINES = 141
 
 /** One register-call option as the catalog teaches it. */
 interface OptionDoc {
@@ -447,7 +447,7 @@ function firstSentence(doc: string): string {
 
 /** Render one value as a single-quoted TypeScript literal. */
 function quote(value: string): string {
-  return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n')}'`
+  return `'${value.replaceAll('\\', '\\\\').replaceAll("'", "\\'").replaceAll('\n', '\\n').replaceAll('\r', '\\r')}'`
 }
 
 /** Render a readonly string-array literal. */

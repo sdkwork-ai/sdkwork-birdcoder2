@@ -11,7 +11,7 @@
  * `code`, exactly as the assistant rail cell and the plugin's own row do.
  */
 import clsx from 'clsx'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls ui-sidebar's SlotMap merge (the 'sidebar.actions' seat).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-sidebar/client'
 import { AssistantIcon } from './AssistantIcon.tsx'

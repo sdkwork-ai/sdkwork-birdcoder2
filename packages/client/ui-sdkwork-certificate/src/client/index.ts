@@ -24,7 +24,7 @@ import { CertificateModal, type CertificateModalInjected } from './CertificateMo
 import { mountCertificateHost } from './certificateHost.ts'
 import { en, NS, zh, type CertificateKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork certificate management plugin copy. */
     certificate: CertificateKey

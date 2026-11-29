@@ -14,7 +14,14 @@ import { build, type Rolldown, type TsdownBundle, type UserConfig } from 'tsdown
 import type { DshClientModuleManifest } from '@deepseek-ai/dsh-package-manifest'
 import { afterEach, describe, expect, it } from 'vitest'
 import { packageAssetRevision } from '../packages/client/modules/src/assets.ts'
-import { clientBundle } from '../packages/client/tsdown.client.ts'
+import {
+  EMBEDDED_APP_CSS_LAYER,
+  EMBEDDED_APP_LAYER_ORDER,
+  EMBEDDED_APPSTORE_CSS_LAYER,
+  clientBundle,
+  embedAppStylesheetInLayer,
+  scopeStyleSheetUtilities,
+} from '../packages/client/tsdown.client.ts'
 import { cssIdentifier } from './test-css-identifier.ts'
 
 interface EmittedAsset {

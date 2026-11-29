@@ -19,7 +19,7 @@ export type { ApiKeyHost, ApiKeyHostClients, ApiKeyHostEnvironment, ApiKeyHostIa
 export type { ApiKeyLocaleFace, ApiKeysModalProps } from './ApiKeysModal.tsx'
 export type { ApiKeyKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** SDKWork api-key management plugin copy. */
     apikey: ApiKeyKey

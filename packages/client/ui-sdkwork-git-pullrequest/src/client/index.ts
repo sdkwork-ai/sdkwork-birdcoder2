@@ -27,7 +27,7 @@ export type {
 } from './PullRequestPage.tsx'
 export type { PullRequestKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Pull Request mode's copy (sidebar entry + page). */
     pullRequest: PullRequestKey

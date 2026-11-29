@@ -3,7 +3,7 @@
  * adapter reports no gateway the page keeps a complete host-themed surface
  * with a status panel instead of collapsing blank.
  */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { DemandHallIcon } from './icons.tsx'
 import css from './DemandHallPage.module.css'
 

@@ -405,8 +405,8 @@ it('ships the Windows texture addons unpacked, where application code signing en
   const paths = ['shared-texture-hop', 'shared-texture-ingress'].map(name => `lib/native/win32-x64/${name}.node`)
   expect(config.files).toEqual(expect.arrayContaining(paths))
   const builder: Configuration = {
-    files: config.files.map(file => typeof file === 'string' ? file : { ...file, filter: [...file.filter] }),
-    asarUnpack: [...config.asarUnpack],
+    files: config.files.map(file => typeof file === 'string' ? file : { ...file, filter: [...(file.filter ?? [])] }),
+    asarUnpack: [...(config.asarUnpack ?? [])],
   }
   const options = { defaultSrc: appDir, globalOutDir: root, customBuildOptions: {}, macroExpander: (value: string) => value }
   const include = getFileMatchers(builder, 'files', destination, options)!.find(matcher => matcher.from === appDir)!.createFilter()

@@ -25,7 +25,7 @@
  */
 
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots'
+import { resolveSlotLabel, type HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the Plugins page's SlotMap merge (the 'plugins.item' entry).
 // Cross-plugin collaboration goes through the slot registry, never a value
 // import (client bundle purity gate).

@@ -18,7 +18,7 @@ import type { ModelPriceGroupInjected } from './face.ts'
 import { en, NS, zh } from './locales.ts'
 import type { PriceGroupKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Model price-group picker copy. */
     'model-price-group': PriceGroupKey

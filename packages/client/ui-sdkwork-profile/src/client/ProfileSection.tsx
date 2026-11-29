@@ -15,8 +15,8 @@ import clsx from 'clsx'
 import {
   IconGlobeOutlineRegular, IconLinkOutlineRegular, IconRightUpOutlineRegular,
   IconUserOutlineRegular, IconUsersOutlineRegular,
-} from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the settings.section SlotMap row into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 // Type-only: the account facts the IAM service publishes (shared declaration,
@@ -25,7 +25,7 @@ import type { IamProfileSnapshot } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/
 import type { ProfileKey } from './locales.ts'
 import css from './ProfileSection.module.css'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The 个人主页 section's copy. */
     'settings.profile': ProfileKey

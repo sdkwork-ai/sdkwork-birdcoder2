@@ -30,7 +30,7 @@ export type { PagedZoom as ImageZoom }
 /** This package's copy namespace. */
 const NS = 'sdkworkImagePreview'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Image preview progress, zoom, rotation, metadata labels, and failure lines. */
     sdkworkImagePreview: SdkworkImagePreviewKey

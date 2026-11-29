@@ -7,7 +7,7 @@
  * that id changes.
  */
 import { useEffect, useRef } from 'react'
-import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the im.chat.pane seat declaration (ui-sdkwork-im-conversations).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-im-conversations/client'
 import type { ImSurfaceHandle, ImSurfaceMountRequest } from '@deepseek-ai/dsh-client-ui-sdkwork-im/client'

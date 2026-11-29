@@ -7,7 +7,7 @@
  */
 import type { AppModeId } from '@deepseek-ai/dsh-client-ui-layout/client'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /**
      * One mode entry inside the rail, keyed by its mode id. Declared by this

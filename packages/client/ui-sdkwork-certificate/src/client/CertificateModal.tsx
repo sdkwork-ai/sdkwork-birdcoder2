@@ -15,8 +15,8 @@
  * opens a left `Drawer` from the workspace above this panel.
  */
 import { useMemo, type ReactNode } from 'react'
-import { WideModal } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import { WideModal } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the settings slot declarations (settings.certificates) into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type { CertificateHostSource } from './certificateHost.ts'

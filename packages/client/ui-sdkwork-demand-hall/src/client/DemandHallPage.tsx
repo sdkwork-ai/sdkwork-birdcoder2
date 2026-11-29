@@ -5,7 +5,7 @@
  * adapter, without a sign-in wall: the embedded surface opens its own sign-in
  * flow for account-bound actions (publishing and claiming demand the session).
  */
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import { DemandHallApp } from './demandHallHost.ts'
 import { DemandHallSurfaceBoundary } from './DemandHallSurfaceBoundary.tsx'

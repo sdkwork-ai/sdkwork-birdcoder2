@@ -12,7 +12,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type UIEvent as ReactUIEvent, type ReactNode } from 'react'
 import { DEFAULT_PAGED_VIEW } from '@deepseek-ai/dsh-client-sdkwork-office'
 import type { PagedViewStore, PagedZoom } from '@deepseek-ai/dsh-client-sdkwork-office'
-import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DocumentPreviewProps } from '@deepseek-ai/dsh-client-ui-sidebar-documentpreview/client'
 import { openPdf, PdfOpenError } from './runtime.ts'
 import type { PdfDocument } from './runtime.ts'

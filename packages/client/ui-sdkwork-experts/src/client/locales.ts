@@ -1,4 +1,4 @@
-import type {} from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import { zh } from './locales/zh.js'
 import { en } from './locales/en.js'
 import { ja } from './locales/ja.js'
@@ -29,7 +29,7 @@ export function resolveSummaryTotalKey(count: number, locale = 'en'): AgencyKey 
   }
 }
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** agency-agents 客户端词条命名空间。 */
     agency: AgencyKey

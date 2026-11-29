@@ -3,7 +3,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it } from 'vitest'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { OEM_BOOT_GLOBAL } from '@deepseek-ai/dsh-client-ui-primitives'
+import { OEM_BOOT_GLOBAL } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { apply, inject } from '../src/client/index.ts'
 
 const BOOT = {

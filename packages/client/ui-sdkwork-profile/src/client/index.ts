@@ -21,7 +21,7 @@ import type { IamProfileSnapshot, IamService } from '@deepseek-ai/dsh-client-ui-
 import { ProfileSection, type ProfileSectionInjected } from './ProfileSection.tsx'
 import { en, zh, type ProfileKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The 个人主页 section's copy. */
     'settings.profile': ProfileKey

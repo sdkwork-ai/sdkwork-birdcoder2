@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IamService, resolveIamBaseUrl } from '../src/client/iam-service.ts'
-import { DEFAULT_IAM_BASE_URL, OEM_BOOT_GLOBAL } from '@deepseek-ai/dsh-client-ui-primitives'
+import { DEFAULT_IAM_BASE_URL, OEM_BOOT_GLOBAL } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client'
 import type { ILayout } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'

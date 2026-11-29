@@ -13,8 +13,7 @@ import css from './DesktopOnboarding.module.css'
 export function OnboardingCreditStep({ t, locale, colorScheme, heading, busy, funded, canRecharge, onContinue, onRecharge, onLater }:
   Pick<DesktopOnboardingProps, 't' | 'locale' | 'colorScheme'> & {
     heading: Ref<HTMLHeadingElement>
-
-    heading: RefObject<HTMLHeadingElement | null>    busy: boolean
+    busy: boolean
     funded: boolean
     canRecharge: boolean
     onContinue: () => void

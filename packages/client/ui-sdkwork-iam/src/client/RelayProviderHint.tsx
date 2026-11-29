@@ -13,7 +13,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-iam/RelayProviderHint
  */
 
-import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the provider-card slot declaration and its owner props.
 import type {} from '@deepseek-ai/dsh-client-ui-settings-models/client'
 import css from './RelayProviderHint.module.css'

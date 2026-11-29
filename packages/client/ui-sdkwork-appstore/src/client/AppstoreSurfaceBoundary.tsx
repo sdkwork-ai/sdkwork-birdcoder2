@@ -6,7 +6,7 @@
  * SDKWork surface stack.
  */
 import { Component, Fragment, type ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { AppStoreIcon } from './icons.tsx'
 import css from './AppStorePage.module.css'
 

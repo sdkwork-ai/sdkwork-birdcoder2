@@ -15,8 +15,8 @@ export const WEB_SOURCE_ALIASES = [
   // the interpreter needs its own row to stay on Vite's src/ pipeline.
   { find: /^@deepseek-ai\/dsh-client-web\/injections$/, replacement: src('../../packages/client/web/src/apply-injections.ts') },
   { find: /^@deepseek-ai\/dsh-client-ui-renderer\/client$/, replacement: src('../../packages/client/ui-renderer/src/client/index.ts') },
-  { find: /^@deepseek-ai\/dsh-client-ui-slots$/, replacement: src('../../packages/client/ui-slots/src/index.ts') },
-  { find: /^@deepseek-ai\/dsh-client-ui-primitives$/, replacement: src('../../packages/client/ui-primitives/src/index.ts') },
+  { find: /^@deepseek-ai\/dsh-client-ui-slots$/, replacement: src('../../packages/client/ui-slots/src/client/index.ts') },
+  { find: /^@deepseek-ai\/dsh-client-ui-primitives$/, replacement: src('../../packages/client/ui-primitives/src/client/index.ts') },
   // NOTE: no alias for '@deepseek-ai/dsh-client-ui-attachment' — its bare name
   // equals the plugin's loader name, and the loader's import() resolves the
   // static seed first. Seeding/aliasing the bare name would shadow the dynamic

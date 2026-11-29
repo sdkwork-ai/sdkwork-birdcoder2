@@ -630,7 +630,7 @@ describe('require resolution', () => {
 
   // Compatibility commitment: a bundle built outside this repository may require a dynamic Client package by its root.
   it('returns one exports object for require(<package>) and require(<package>/client) of a dynamic row', async () => {
-    const id = '@deepseek-ai/dsh-client-ui-slots'
+    const id = '@deepseek-ai/dsh-client-ui-slots/client'
     const packageExports = { resolveSlotLabel: () => undefined }
     let built = 0
     const b = bench([row(id), row('consumer')], {

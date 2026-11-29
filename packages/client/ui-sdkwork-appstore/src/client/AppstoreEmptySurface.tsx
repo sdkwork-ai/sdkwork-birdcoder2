@@ -3,7 +3,7 @@
  * adapter reports no gateway the column keeps a complete host-themed surface
  * with a status panel instead of collapsing blank.
  */
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { AppStoreIcon } from './icons.tsx'
 import css from './AppStorePage.module.css'
 

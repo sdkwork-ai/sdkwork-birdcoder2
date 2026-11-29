@@ -8,7 +8,7 @@
  * standard iframe, not a native window surface).
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots'
+import type { InjectFace } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MobileSimulator, type MobileSimulatorProps } from './MobileSimulator.tsx'
 import { en, NS, zh, type MobileSimulatorKey } from './locales.ts'
 import type { DeviceSpec } from './devices.ts'
@@ -17,7 +17,7 @@ export type { MobileSimulatorProps, ModalProps } from './MobileSimulator.tsx'
 export type { DeviceSpec } from './devices.ts'
 export type { MobileSimulatorKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** Mobile simulator toolbar, frame, and modal copy. */
     mobileSimulator: MobileSimulatorKey
@@ -34,14 +34,14 @@ export interface SimulatorSlotInjected extends Pick<MobileSimulatorProps, 'url' 
 
 /** Full props for the inline simulator slot occupant. */
 export type InlineSimulatorProps =
-  import('@deepseek-ai/dsh-client-ui-slots').PropsRuntime<'shell.overlay'>
-  & import('@deepseek-ai/dsh-client-ui-slots').PropsLocale<'mobileSimulator'>
+  import('@deepseek-ai/dsh-client-ui-slots/client').PropsRuntime<'shell.overlay'>
+  & import('@deepseek-ai/dsh-client-ui-slots/client').PropsLocale<'mobileSimulator'>
   & InjectFace<SimulatorSlotInjected>
 
 /** Full props for the modal simulator slot occupant. */
 export type ModalSimulatorProps =
-  import('@deepseek-ai/dsh-client-ui-slots').PropsRuntime<'shell.overlay'>
-  & import('@deepseek-ai/dsh-client-ui-slots').PropsLocale<'mobileSimulator'>
+  import('@deepseek-ai/dsh-client-ui-slots/client').PropsRuntime<'shell.overlay'>
+  & import('@deepseek-ai/dsh-client-ui-slots/client').PropsLocale<'mobileSimulator'>
   & InjectFace<SimulatorSlotInjected>
 
 /** Required services: the slot registry and locale dictionaries. */

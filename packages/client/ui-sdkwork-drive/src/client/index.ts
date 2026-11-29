@@ -37,7 +37,7 @@ export type {
 } from './RailEntry.tsx'
 export type { DriveKey } from './locales.ts'
 
-declare module '@deepseek-ai/dsh-client-ui-slots' {
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
     /** The Drive mode's copy (rail entry + page). */
     drive: DriveKey

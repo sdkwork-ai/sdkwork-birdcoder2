@@ -6,7 +6,7 @@
  * the App Store runtime; IAM and locale changes propagate through host props.
  */
 import { createElement, useCallback, useState, useSyncExternalStore, type FC, type ReactNode } from 'react'
-import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
+import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DemandHallItem } from '@sdkwork/appstore-pc-core'
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
 import { DemandHallEmptySurface } from './DemandHallEmptySurface.tsx'

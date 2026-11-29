@@ -113,6 +113,8 @@ export interface ClientPackageFacts {
   readonly packages: readonly ClientPackage[]
   readonly declarations: readonly ClientDeclaration[]
   readonly staticLinkedPackages: ReadonlySet<string>
+  /** `find` patterns of the web shell's source aliases; a seeded specifier matching one is compiled by the shell. */
+  readonly webSourceAliases: readonly RegExp[]
   readonly platformModules: readonly string[]
   readonly preloadedExternals: readonly string[]
   readonly parserPreloadIds: readonly string[]
@@ -399,7 +401,13 @@ function collectModeViolations(facts: ClientPackageFacts): string[] {
     const row = facts.declarations.find(entry => entry.dynamic && entry.name === specifier)
     if (row?.immediately === true) continue
 
-    // drift (ui-renderer/client, ui-attachment, sdkwork token-manager / icons).    violations.push(
+    // drift (ui-renderer/client, ui-attachment, sdkwork token-manager / icons).
+    // The web shell compiles a seeded dynamic-package source directly when its
+    // Vite alias table maps the specifier to a src entry — the same static
+    // inclusion the staticLinked roster provides, so it is not a module-edge
+    // drift (ui-renderer/client, ui-attachment, sdkwork token-manager / icons).
+    if (facts.webSourceAliases.some(pattern => pattern.test(specifier))) continue
+    violations.push(
       PLATFORM_SOURCE + ': workspace platform module ' + JSON.stringify(specifier)
       + ' belongs to ' + owner + ', whose build does not use the staticLinked preset,'
       + ' and has no dsh.client row of the same package name with immediately: true',
@@ -713,6 +721,22 @@ function stringArray(
   return value as string[]
 }
 
+/**
+ * The web shell's source-alias find patterns (apps/web/vite-source-aliases.ts).
+ * A seeded specifier matching one of these is compiled to its src entry by the
+ * shell itself, which is the dynamic-package counterpart of the staticLinked
+ * roster. Imported like {@link readStaticLinkedRoster} so the alias table stays
+ * the single source of truth for what the shell compiles directly.
+ * @returns the `find` RegExp of every alias entry.
+ */
+async function readWebSourceAliases(): Promise<readonly RegExp[]> {
+  const aliasesUrl = pathToFileURL(resolve(import.meta.dirname, '..', 'apps/web/vite-source-aliases.ts')).href
+  const aliases = await import(aliasesUrl) as { WEB_SOURCE_ALIASES?: readonly { find?: unknown }[] }
+  return (aliases.WEB_SOURCE_ALIASES ?? [])
+    .map(entry => entry.find)
+    .filter((find): find is RegExp => find instanceof RegExp)
+}
+
 async function readStaticLinkedRoster(root: string): Promise<Set<string>> {
   const presetUrl = pathToFileURL(resolve(import.meta.dirname, '..', STATIC_PRESET_SOURCE)).href
   const preset = await import(presetUrl) as { isStaticLinkedConfig?: unknown }
@@ -922,6 +946,7 @@ async function readFacts(root: string): Promise<ClientPackageFacts> {
     packages,
     declarations,
     staticLinkedPackages,
+    webSourceAliases,
     platformModules: readStringLiteralArray(root, PLATFORM_SOURCE, 'PLATFORM_MODULES'),
     preloadedExternals: readStringLiteralArray(root, PLATFORM_SOURCE, 'PRELOADED_CLIENT_EXTERNALS'),
     parserPreloadIds: readStringLiteralArray(root, PARSER_PRELOAD_SOURCE, 'PARSER_PRELOAD_IDS'),

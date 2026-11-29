@@ -1,7 +1,6 @@
 /** HTTP lifecycle, routing and optional Cordis services under real composition. */
 // WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
 // so the literal is the value under assertion rather than a binding this build resolves
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import { accountStub } from '../../../account/deepseek-account/tests/account-stub.ts'
 import type { AnonymousUserId } from '@deepseek-ai/dsh-anonymous-user-id'

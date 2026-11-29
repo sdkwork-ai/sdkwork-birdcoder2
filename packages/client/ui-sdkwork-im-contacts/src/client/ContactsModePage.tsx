@@ -10,8 +10,8 @@
  * transient toast names the failure.
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Toast } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots'
+import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { PropsLocale, PropsRuntime, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the keyed mode-page contract.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import {
