@@ -80,5 +80,6 @@
 * **会话部署登录面补齐**：`ui-sdkwork-deploy` 的会话部署流程在会话被拒时调用 `host.startSignIn?.()`，但 `DeployHost` 类上没有该方法，实际永远是 `undefined` ——被拒后不会弹出登录面。`DeployHost` 现委托 IAM 控制器实现 `startSignIn()`（宿主没有登录面时是空操作），`deploy-conversation` 的测试桩随之通过类型门禁。
 * **Office 版本钉子测试收窄**：`apps/desktop/tests/office-kit-version.spec.ts` 用 `host[0].version` 读唯一一条 pin，`noUncheckedIndexedAccess` 下这是可选索引读（TS2532），会让客户端测试类型面整面红；改为先收窄到局部常量并显式判空。
 * **侧栏插件再前移**：`plugins/dsh-better-sidebar` 从 `v0.34.0-alpha.1` 前移到 `v0.34.0-alpha.2`（`6e2d7f6d`，13 个提交：侧边对话接入官方引擎、Clues 的 Windows CI 修复），其新增的 `@deepseek-ai/dsh-util-file-drag` 在本仓 `pnpm-lock.yaml` 里落为 workspace 链接（`packages/util/file-drag`）。其余子模块（`dsh-im`、`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-deepseekbot`）已是最新。
+* **兄弟仓 pin 前移**：39 个 `sdkwork-*` 兄弟仓的 pin 落后于各自已推送的 `origin/main`，而 `pnpm-lock.yaml` 记的是本地 checkout 解析出的 specifier——CI 克隆 pin 后 `pnpm install --frozen-lockfile` 直接报 `ERR_PNPM_OUTDATED_LOCKFILE`（`sdkwork-agents` 的 `@sdkwork/agents-pc-agent-authoring` 已在 pin 之后从包清单移除）。按同步流程把 43 个 pin 全部前移到已推送 HEAD，`scripts/sdkwork-sources.manifest.json` 与 `agent.workflow.json` 两份记录 0 偏差，release 克隆的代码自此与本地验证的代码一致。
 
 本文件只保留当前版本一节；往期条目随各自版本的提交留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 就是本节内容。
