@@ -30928,6 +30928,9 @@ importers:
       '@deepseek-ai/dsh-util-code-language':
         specifier: 0.2.3-alpha.3
         version: link:../../packages/util/code-language
+      '@deepseek-ai/dsh-util-file-drag':
+        specifier: 0.2.3-alpha.3
+        version: link:../../packages/util/file-drag
       '@deepseek-ai/dsh-util-time':
         specifier: 0.2.3-alpha.3
         version: link:../../packages/util/time
