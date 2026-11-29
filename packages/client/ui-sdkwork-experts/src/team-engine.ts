@@ -5,7 +5,8 @@ import { teamText, type TeamLocale } from './team-i18n.js'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import { SessionId } from '@deepseek-ai/dsh-session'
+import { brandString } from '@deepseek-ai/dsh-brand'
+import type { SessionId } from '@deepseek-ai/dsh-session'
 import { recordSubagentConfig, forgetSubagentConfig } from './subagent-registry.js'
 import { executeTeam } from './team-runtime.js'
 import type { TeamEngineStatus } from './team-contract.js'
@@ -49,7 +50,7 @@ export interface V2SubagentTeamRuntime {
     provider: string
     label: string
     name?: string
-    childId?: ReturnType<typeof SessionId>
+    childId?: SessionId
     parent: object
     prompt: {
       type: 'text'
@@ -218,7 +219,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
       }, args.signal)
       tasks.set(member.slug, { name, taskId: task.id })
       let accepted = false
-      let createdChildId: ReturnType<typeof SessionId> | undefined
+      let createdChildId: SessionId | undefined
       try {
         args.signal.throwIfAborted()
         const text = [
@@ -232,7 +233,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
           launchedV2Ids.push(existing.id)
         }
         else {
-          const childId = SessionId(randomUUID())
+          const childId = brandString<SessionId>(randomUUID())
           createdChildId = childId
           recordSubagentConfig(childId, {
             slug: member.slug,
