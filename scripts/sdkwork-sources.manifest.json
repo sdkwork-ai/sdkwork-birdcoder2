@@ -215,6 +215,11 @@
       "name": "sdkwork-web-framework",
       "url": "https://github.com/sdkwork-ai/sdkwork-web-framework.git",
       "commit": "7ddd83881a83806a830bf2423f002e2c6e434d86"
+    },
+    {
+      "name": "sdkwork-id",
+      "url": "https://github.com/sdkwork-ai/sdkwork-id.git",
+      "commit": "92baa3aeb7b2efaba54067dea4b05907246a9fda"
     }
   ]
 }
