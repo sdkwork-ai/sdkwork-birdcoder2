@@ -659,6 +659,26 @@ describe('SkillsCatalogPage', () => {
     // Enable/disable stays in the detail drawer, so the card keeps one action.
     expect(recommended(view).queryByRole('button', { name: 'skills.catalog.enableAria' })).toBeNull()
   })
+
+  it('re-reads the ledger when the page regains focus', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    listInstalled.mockResolvedValueOnce([]).mockResolvedValue([installedSkill()])
+    const onInstalledCountChange = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onInstalledCountChange })} />)
+    await waitForCards(view)
+    // Nothing is installed on mount, so the card offers the install action.
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })).toBeTruthy()
+
+    // A CLI install or another tab changed the ledger; focus re-reads it.
+    fireEvent.focus(window)
+    await waitFor(() => {
+      expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
+    })
+    expect(listInstalled).toHaveBeenCalledTimes(2)
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+    expect(onInstalledCountChange).toHaveBeenLastCalledWith(1)
+  })
   it('loads upstream versions in the drawer and manages the installed skill', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))

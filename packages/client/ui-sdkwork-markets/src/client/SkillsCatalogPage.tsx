@@ -438,6 +438,10 @@ export function SkillsCatalogPage({
   const [uninstallingIds, setUninstallingIds] = useState<ReadonlySet<string>>(new Set())
   const [installNotice, setInstallNotice] = useState<string | null>(null)
   const installedRef = useRef<readonly SkillhubInstalledSkill[]>([])
+  // The focus refresh runs from a mount-only effect, so it reads the current
+  // catalog through refs instead of the first render's closure.
+  const catalogRef = useRef<readonly SkillRecord[]>([])
+  const installationsRef = useRef<readonly SkillInstallationRecord[]>([])
   const pendingIdsRef = useRef(new Set<string>())
   const actionControllers = useRef(new Set<AbortController>())
   // The header chip's reporter: a latest-callback ref keeps the load effect off
@@ -447,14 +451,28 @@ export function SkillsCatalogPage({
 
   useEffect(() => {
     let active = true
-    void listInstalledSkills().then((skills) => {
-      if (!active) return
-      installedRef.current = skills
-      setInstalled(skills)
-    }).catch(() => {
-      // A composition without the installer host keeps the cloud-library flow.
-    })
-    return () => { active = false }
+    const load = () => {
+      void listInstalledSkills().then((skills) => {
+        if (!active) return
+        installedRef.current = skills
+        setInstalled(skills)
+        reportInstalledCount.current(countInstalled(catalogRef.current, installationsRef.current, skills))
+      }).catch(() => {
+        // A composition without the installer host keeps the cloud-library flow.
+      })
+    }
+    load()
+    // Another tab, a CLI install, or the detail dialog can change the ledger
+    // while this page stays mounted; re-read it when the page regains focus so
+    // the cards do not keep advertising an installation that no longer exists.
+    const onVisibility = () => { if (document.visibilityState === 'visible') load() }
+    window.addEventListener('focus', load)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      active = false
+      window.removeEventListener('focus', load)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
   }, [])
 
   useEffect(() => {
@@ -526,6 +544,8 @@ export function SkillsCatalogPage({
   const skills = visibleCatalog?.skills ?? []
   const categories = catalog?.categories ?? []
   const installations = catalog?.installations ?? []
+  catalogRef.current = skills
+  installationsRef.current = installations
   const installedById = useMemo(
     () => new Map(installed.map(entry => [entry.packageKey, entry])),
     [installed],
