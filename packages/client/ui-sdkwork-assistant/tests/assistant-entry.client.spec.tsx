@@ -49,7 +49,7 @@ const standard = {
 
 /** Props for one cell render with an explicit panel selection. */
 function cellProps(activePanelId: MainPanelId | null, open = vi.fn()) {
-  const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId })
+  const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId, selectedEntryId: null })
   return { ...standard, active: false, setMode: vi.fn(), open, usePanelInfo, t }
 }
 

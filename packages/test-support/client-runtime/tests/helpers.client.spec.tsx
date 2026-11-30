@@ -117,11 +117,11 @@ describe('fixture helpers', () => {
         ))
       const view = runtime.renderSlot('trt.panel-info', { label: 'first' }, { entryKey: 'probe' })
       expect(view.container.textContent).toBe('first:conversation')
-      act(() => { runtime.panelInfo.set({ activePanelId: 'custom' as MainPanelId }) })
+      act(() => { runtime.panelInfo.set({ activePanelId: 'custom' as MainPanelId, selectedEntryId: null }) })
       expect(view.container.textContent).toBe('first:custom')
       view.update({ label: 'next' })
       expect(view.container.textContent).toBe('next:custom')
-      const replacement = createSnapshotStore<PanelInfo>({ activePanelId: null })
+      const replacement = createSnapshotStore<PanelInfo>({ activePanelId: null, selectedEntryId: null })
       await act(async () => {
         await runtime.mount({
           inject: ['slots'],

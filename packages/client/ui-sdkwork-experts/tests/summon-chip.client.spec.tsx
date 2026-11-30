@@ -7,11 +7,12 @@
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { SummonChips } from '../src/client/summon-chip.tsx'
-import { createSummonStore, type SummonedExpertView } from '../src/client/summon-store.ts'
+import { createSummonStore } from '../src/client/summon-store.ts'
 import { zh } from '../src/client/locales.ts'
-import type { AgencySummonRemote, SummonBindingSnapshotRecord } from '../src/client/remote.ts'
+import type { AgencySummonRemote, SummonBindingSnapshotRecord, SummonedExpertRecord } from '../src/client/remote.ts'
 
 const t = makeTranslate(zh)
 
@@ -21,10 +22,10 @@ const t = makeTranslate(zh)
  * @param refuses - sessions whose write the Host refuses.
  * @returns the double with its mocks.
  */
-function remoteDouble(initial: SummonedExpertView[] = [], refuses: readonly string[] = []) {
-  const pins = new Map<string, SummonedExpertView[]>()
-  const setSummoned = vi.fn(async (sessionId: string, experts: SummonedExpertView[]) => {
-    if (refuses.includes(sessionId)) return { ok: false as const, error: { message: 'refused' } }
+function remoteDouble(initial: SummonedExpertRecord[] = [], refuses: readonly string[] = []) {
+  const pins = new Map<string, SummonedExpertRecord[]>()
+  const setSummoned = vi.fn(async (sessionId: string, experts: SummonedExpertRecord[]) => {
+    if (refuses.includes(sessionId)) return { ok: false as const, error: new RemoteError('gateway/bad-request', 'refused', {}) }
     pins.set(sessionId, experts)
     const value: SummonBindingSnapshotRecord = { sessionId, experts }
     return { ok: true as const, value }

@@ -41,7 +41,7 @@ function mount() {
   const policy = new ComposerSubmissionPolicy()
   const setBusyEnter = vi.fn((behavior: 'queue' | 'steer') => { policy.setBusyEnter(behavior) })
   const props: EnterBehaviorRowProps = {
-    usePanelInfo: selector => selector({ activePanelId: null }),
+    usePanelInfo: selector => selector({ activePanelId: null, selectedEntryId: null }),
     useSessions: emptySessions(),
     useSessionStatus: noPendingInteraction(),
     useSessionRetainInfo: () => undefined,

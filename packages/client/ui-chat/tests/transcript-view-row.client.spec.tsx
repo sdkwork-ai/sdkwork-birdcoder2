@@ -44,7 +44,7 @@ function mount(mode: TranscriptViewMode = 'standard', dictionary: typeof en | ty
   const setCollapseTiming = vi.fn((next: CollapseTiming) => { collapseTiming.set(next) })
   const setFoldedReplies = vi.fn((next: FoldedReplies) => { foldedReplies.set(next) })
   const props: TranscriptViewRowProps = {
-    usePanelInfo: selector => selector({ activePanelId: null }),
+    usePanelInfo: selector => selector({ activePanelId: null, selectedEntryId: null }),
     useSessions: emptySessions(),
     useSessionStatus: noPendingInteraction(),
     useWorkspaces: emptyWorkspaces(),

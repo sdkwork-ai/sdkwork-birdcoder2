@@ -163,7 +163,7 @@ function mount(
     useCatalog: select => select(snapshot),
     useSessions: select => select(sessions),
     useWorkspaces: select => select(workspaces),
-    usePanelInfo: select => select({ activePanelId: null }),
+    usePanelInfo: select => select({ activePanelId: null, selectedEntryId: null }),
     useSessionStatus: select => select(new Map()),
     useSessionRetainInfo: () => undefined,
     useResource: () => { throw new Error('The task manager does not load document resources') },

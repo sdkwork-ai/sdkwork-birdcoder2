@@ -63,7 +63,7 @@ function mount(rows: readonly ScheduleCatalogEntry[] = [task], overrides: Partia
   const props: TaskManagerPageProps = {
     useStore: bindSnapshotSelector(editor), actions: editor.actions,
     ...allowAllAccess, useCatalog: select => select(snapshot), useSessions: select => select(sessions),
-    useWorkspaces: select => select(workspaces), usePanelInfo: select => select({ activePanelId: null }),
+    useWorkspaces: select => select(workspaces), usePanelInfo: select => select({ activePanelId: null, selectedEntryId: null }),
     useSessionStatus: select => select(new Map()), useSessionRetainInfo: () => undefined,
     useResource: () => { throw new Error('Task editor loads no document resources') },
     useContextMenu: contextMenuHook(),

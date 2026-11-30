@@ -48,7 +48,7 @@ const t = ((key: string) => key) as ModeRailProps['t']
 
 /** The rail reads neither standard hook; supply empty kit. */
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null })
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null, selectedEntryId: null })
 const standard = {
   ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
   useContextMenu: contextMenuHook(),
@@ -240,7 +240,7 @@ describe('ModeRail', () => {
     // naming the rail's own selection; no mode cell is the active surface while
     // one is open, and the panel's own entry paints the selection instead.
     const useSelectedPanel: GlobalStandardProps['usePanelInfo'] =
-      selector => selector({ activePanelId: 'botharness' as MainPanelId })
+      selector => selector({ activePanelId: 'botharness' as MainPanelId, selectedEntryId: null })
     render(
       <ModeRail
         {...standard} usePanelInfo={useSelectedPanel} mode="code" setMode={() => {}} t={t}

@@ -381,7 +381,7 @@ function mount(
       useChat,
       useTrajectory,
       useSessions: bindSnapshotSelector(sessions),
-      usePanelInfo: selector => selector({ activePanelId: null }),
+      usePanelInfo: selector => selector({ activePanelId: null, selectedEntryId: null }),
       useContextMenu: contextMenuHook(),
       ...responsiveHooks(), ...themeHooks(),
       useResource,
@@ -409,7 +409,7 @@ function mount(
     )
   }) as ConversationSlotProps['renderFactorySlot']
   const runtimeProps: PropsRuntime<'main.conversation'> & Pick<ConversationSlotProps, 'SessionProvider'> = {
-    usePanelInfo: selector => selector({ activePanelId: null }),
+    usePanelInfo: selector => selector({ activePanelId: null, selectedEntryId: null }),
     sessionId,
     SessionProvider,
     openWorkspace: retargetWorkspace,

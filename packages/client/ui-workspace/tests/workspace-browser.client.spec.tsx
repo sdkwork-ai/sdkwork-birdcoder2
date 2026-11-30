@@ -15,7 +15,7 @@ import type {
 import type { SessionStatus, SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { SessionPendingInteraction } from '@deepseek-ai/dsh-client-ui-session/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
-import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
+import type { MainPanelId, PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { zh as commonZh } from '@deepseek-ai/dsh-client-locale/src/locales/zh.ts'
 import type { DirectoryFlowOwnerProps, WorkspaceActionRequest, WorkspaceBrowserProps } from '../src/client/contract/slots.ts'
 import { createWorkspaceShortcutControls } from '../src/client/shortcuts.ts'
@@ -28,7 +28,7 @@ import { zh } from '../src/client/locales.ts'
 
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined, reload: () => {} })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null, selectedEntryId: null })
 
 afterEach(cleanup)
 const scrollIntoView = vi.fn()
@@ -330,7 +330,7 @@ describe('WorkspaceBrowser', () => {
   })
 
   it('moves focus into Workspace controls without selecting a Session while a main panel is active', () => {
-    const panelInfo = { activePanelId: 'panel-a' as MainPanelId }
+    const panelInfo: PanelInfo = { activePanelId: 'panel-a' as MainPanelId, selectedEntryId: null }
     const b = mount({
       usePanelInfo: hook(panelInfo),
       useSessions: hook(sessionState([summary('current', 1)], { main: sid('current') })),

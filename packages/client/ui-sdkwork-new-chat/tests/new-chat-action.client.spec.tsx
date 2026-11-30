@@ -36,7 +36,7 @@ const t = ((key: string) => key) as NewChatActionProps['t']
 
 /** The entry reads none of the standard hooks; supply empty kit. */
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null })
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null, selectedEntryId: null })
 const standard = {
   ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
   useContextMenu: contextMenuHook(),

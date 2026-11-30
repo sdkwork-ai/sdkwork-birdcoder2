@@ -32,7 +32,7 @@ function emptyWorkspaces() {
 }
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null })
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = sel => sel({ activePanelId: null, selectedEntryId: null })
 const standard = {
   ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
   useContextMenu: contextMenuHook(),

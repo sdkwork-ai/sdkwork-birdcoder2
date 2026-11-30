@@ -353,7 +353,7 @@ describe('AppFrame', () => {
     // A sidebar-launched module overlays the code surface: the rail selection
     // stays `code` while the center column and its title follow the overlay.
     slotCalls.length = 0
-    act(() => { instance.actions.setMode('code'); instance.actions.setPanelMode('appstore') })
+    act(() => { instance.actions.setMode('code'); instance.actions.setPanelMode({ id: 'appstore', mode: 'appstore' }) })
     expect(instance.getSnapshot().layoutInfo.mode).toBe('code')
     expect(slotCalls.findLast(c => c.key === 'shell.window-title')).toEqual({
       key: 'shell.window-title',
@@ -372,7 +372,7 @@ describe('AppFrame', () => {
   it('keeps the sidebar mounted beside a sidebar-launched overlay', () => {
     const { frame, instance, getByTestId } = mountFrame()
     for (const overlay of ['markets', 'demand-hall'] as const) {
-      act(() => { instance.actions.setPanelMode(overlay) })
+      act(() => { instance.actions.setPanelMode({ id: overlay, mode: overlay }) })
       expect(instance.getSnapshot().layoutInfo.mode).toBe('code')
       expect(getByTestId('sidebar-content')).toBeTruthy()
       expect(frame.hasAttribute('data-sidebar-hidden')).toBe(false)
@@ -385,7 +385,7 @@ describe('AppFrame', () => {
   it('returns the center column to the Conversation when a module overlay is left', () => {
     selectedSessionTitle = 'Session title'
     const { instance, queryByTestId, getByTestId } = mountFrame()
-    act(() => { instance.actions.setPanelMode('demand-hall') })
+    act(() => { instance.actions.setPanelMode({ id: 'demand-hall', mode: 'demand-hall' }) })
     expect(getByTestId('mode.page-content').getAttribute('data-entry-key')).toBe('demand-hall')
     expect(queryByTestId('main-content')).toBeNull()
     expect(document.title).toBe('DSH Local Build')

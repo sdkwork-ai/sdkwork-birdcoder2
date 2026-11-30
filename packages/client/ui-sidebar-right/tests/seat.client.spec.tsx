@@ -500,11 +500,11 @@ describe('RightbarSeat presentation', () => {
     const h = await mountSeat()
     h.open('retained.txt')
     const retained = h.layout()
-    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId, selectedEntryId: null }) })
     expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
     expect(h.frame.closeRightbar).toHaveBeenCalled()
     expect(h.layout()).toBe(retained)
-    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(h.view.container.querySelector('[data-sidebar-right-panel]')).not.toBeNull()
     expect(h.layout()).toBe(retained)
   })
@@ -518,12 +518,12 @@ describe('RightbarSeat presentation', () => {
     expect(h.opened).toHaveLength(1)
     expect(Object.values(h.layout().tabs).map(tab => tab.contentId)).toEqual(h.opened)
     // A global panel takes the Conversation's place and hides the Sidebar.
-    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId, selectedEntryId: null }) })
     expect(element(h.view.container, '[data-sidebar-right-session]').hidden).toBe(true)
     expect(h.controller.mounted.getSnapshot()).toBeUndefined()
     // Returning names the Session before the Conversation renders, so the
     // opener's effect in that commit opens into the Session's store.
-    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(h.controller.mounted.getSnapshot()).toBe(SESSION)
     expect(h.opened).toHaveLength(2)
     expect(Object.values(h.layout().tabs).map(tab => tab.contentId)).toEqual(h.opened)
@@ -667,8 +667,8 @@ describe('RightbarSeat presentation', () => {
     // Leaving the screen cancels the slide, so returning shows the items in place.
     act(() => { h.actions.setExpanded(SESSION, true) })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(true)
-    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
-    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId, selectedEntryId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(panel.hasAttribute('data-sidebar-right-opening')).toBe(false)
   })
 
@@ -1194,17 +1194,17 @@ describe('the reveal glow', () => {
     const marked = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-sidebar-right-flash]')]
     h.open('b.txt')
     expect(marked()).toHaveLength(1)
-    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId, selectedEntryId: null }) })
     expect(marked()).toEqual([])
-    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(marked()).toEqual([])
     // A request whose Session is hidden in the same commit is dropped, not deferred.
     act(() => {
       h.controller.openResource('dsh-resource://file/session/s-test/b.txt')
-      h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId })
+      h.runtime.panelInfo.set({ activePanelId: 'other-panel' as MainPanelId, selectedEntryId: null })
     })
     expect(marked()).toEqual([])
-    act(() => { h.runtime.panelInfo.set({ activePanelId: null }) })
+    act(() => { h.runtime.panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(marked()).toEqual([])
     // A second panel for the Session mounts after the request and leaves it unplayed.
     const again = h.runtime.renderSlot('rightbar', { width: 420, viewportWidth: 1440, canShow: true })

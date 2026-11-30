@@ -22,7 +22,7 @@ function titleSources() {
     phase: 'ready',
     projectionsBySession: {},
   })
-  const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
+  const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null, selectedEntryId: null })
   return {
     sessionId, sessions, panelInfo,
     props: { useSessions: bindSnapshotSelector(sessions), usePanelInfo: bindSnapshotSelector(panelInfo) },
@@ -65,14 +65,14 @@ describe('DocumentTitle', () => {
     sessions.update((state) => { state.byId[sessionId]!.title = 'Session title' })
     render(<DocumentTitle {...props} productTitle="Product" />)
     expect(document.title).toBe('Session title — Product')
-    act(() => { panelInfo.set({ activePanelId: 'panel-a' as MainPanelId }) })
+    act(() => { panelInfo.set({ activePanelId: 'panel-a' as MainPanelId, selectedEntryId: null }) })
     expect(document.title).toBe('Product')
     act(() => { sessions.update((state) => { state.byId[sessionId]!.title = 'Updated title' }) })
     expect(document.title).toBe('Product')
-    act(() => { panelInfo.set({ activePanelId: 'panel-b' as MainPanelId }) })
+    act(() => { panelInfo.set({ activePanelId: 'panel-b' as MainPanelId, selectedEntryId: null }) })
     expect(document.title).toBe('Product')
     expect(sessions.getSnapshot().byId[sessionId]?.retainedBy.mainView).toBe(1)
-    act(() => { panelInfo.set({ activePanelId: null }) })
+    act(() => { panelInfo.set({ activePanelId: null, selectedEntryId: null }) })
     expect(document.title).toBe('Updated title — Product')
   })
 

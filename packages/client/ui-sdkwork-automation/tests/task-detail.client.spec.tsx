@@ -184,7 +184,7 @@ function mount(
     useCatalog: bindSnapshotSelector(catalog),
     useSessions: bindSnapshotSelector(createSnapshotStore<SessionListState>(sources.sessions ?? sessions)),
     useWorkspaces: bindSnapshotSelector(createSnapshotStore<WorkspaceSnapshot>(sources.workspaces ?? workspaces)),
-    usePanelInfo: select => select({ activePanelId: null }),
+    usePanelInfo: select => select({ activePanelId: null, selectedEntryId: null }),
     useSessionStatus: select => select(new Map()),
     useSessionRetainInfo: () => undefined,
     useResource: () => { throw new Error('The automation page does not load document resources') },

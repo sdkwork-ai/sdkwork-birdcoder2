@@ -35,7 +35,7 @@ function emptyWorkspaces() {
 const t = ((key: string) => key) as AssistantActionProps['t']
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
-const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null })
+const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null, selectedEntryId: null })
 
 const standard = {
   ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),

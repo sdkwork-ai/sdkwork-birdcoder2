@@ -91,8 +91,8 @@ async function bench(allows: ((action: string) => boolean) | 'switchable' = () =
       readBundleDetail: vi.fn(() => Promise.resolve({ ok: true as const, value: { status: 'none' as const } })),
     },
   })
-  const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
-  const selectPanel = vi.fn<ILayout['selectPanel']>((activePanelId) => { panelInfo.set({ activePanelId }) })
+  const panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null, selectedEntryId: null })
+  const selectPanel = vi.fn<ILayout['selectPanel']>((activePanelId) => { panelInfo.set({ activePanelId, selectedEntryId: null }) })
   const clientSync = createSnapshotStore({ syncing: false, failures: [] as { id: string; message: string }[] })
   const retryClient = vi.fn(() => Promise.resolve())
   ctx.provide('modules', { entries: { state: clientSync, retry: retryClient } })

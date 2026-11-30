@@ -553,7 +553,7 @@ function makeHarness(
     fileDrag,
     resolveFilePath: vi.fn((path: string) => path),
     renderFactorySlot,
-    usePanelInfo: selector => selector({ activePanelId: null }),
+    usePanelInfo: selector => selector({ activePanelId: null, selectedEntryId: null }),
     sessionId: SID,
     useSession: bindSnapshotSelector(session.source),
     useChat: bindSnapshotSelector(chatSource.source),
