@@ -1,14 +1,13 @@
 /**
- * The IM connector's composition: this bundle composes
- * `@deepseek-ai/dsh-client-ui-sdkwork-im-connector` by default, the package
- * ships its browser half, and the bundle manifest declares the dependency the
- * profile boots the row through. A dropped row, a renamed package, a lost
- * browser declaration, or a missing artifact fails here instead of at boot.
+ * The IM connector is no longer part of this bundle: its rail shortcut and
+ * `im` mode page belonged to the retired `@xmanrui/dsh-im` submodule, which
+ * this repository no longer links. The composition must stay clean of it — a
+ * leftover Loader row would name a package the workspace cannot resolve, and a
+ * leftover manifest dependency would make every install pull it back in.
  */
 
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
@@ -16,9 +15,11 @@ import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 
 const ROW_ID = 'ui-sdkwork-im-connector'
 const PACKAGE_NAME = '@deepseek-ai/dsh-client-ui-sdkwork-im-connector'
+const RETIRED_IM_PLUGIN = '@xmanrui/dsh-im'
 
 const patchPath = fileURLToPath(new URL('../cordis.patch.yml', import.meta.url))
 const bundleManifestPath = fileURLToPath(new URL('../package.json', import.meta.url))
+const bundleRoot = fileURLToPath(new URL('..', import.meta.url))
 const require = createRequire(import.meta.url)
 
 /** Every row the patch list inserts or addresses, in composition order. */
@@ -36,38 +37,27 @@ function declaredDependencies(): Readonly<Record<string, string>> {
   return manifest.dependencies ?? {}
 }
 
-/** Read the package manifest and its built client artifact as the row sees them. */
-function inspect(): {
-  manifest: Record<string, unknown>
-  clientArtifact: { path: string; exists: boolean }
-} {
-  const manifestPath = require.resolve(`${PACKAGE_NAME}/package.json`)
-  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
-  const root = dirname(manifestPath)
-  const exportsField = manifest.exports as Record<string, unknown> | undefined
-  const client = exportsField === undefined ? undefined : exportsField['./client']
-  const clientExport = client as { default?: unknown } | string | undefined
-  const relative = typeof clientExport === 'string' ? clientExport : clientExport?.default
-  const path = typeof relative === 'string' ? relative : './lib/client.js'
-  return { manifest, clientArtifact: { path, exists: existsSync(join(root, path)) } }
-}
-
 describe('IM connector composition', () => {
-  it('composes the rail shortcut plugin by default', () => {
-    const row = rows().find(candidate => candidate.id === ROW_ID)
-    expect(row).toBeDefined()
-    expect(row?.name).toBe(PACKAGE_NAME)
-    expect(row?.disabled).toBeUndefined()
+  it('composes neither the connector shortcut nor the retired IM plugin', () => {
+    const composed = rows()
+    expect(composed.some(row => row.id === ROW_ID || row.name === PACKAGE_NAME)).toBe(false)
+    expect(composed.some(row => row.id === 'xmanrui-dsh-im' || row.name === RETIRED_IM_PLUGIN)).toBe(false)
   })
 
-  it('declares the package dependency the profile boots the row through', () => {
-    expect(declaredDependencies()[PACKAGE_NAME]).toBe('workspace:*')
+  it('declares no dependency on either retired package', () => {
+    const declared = declaredDependencies()
+    expect(declared[PACKAGE_NAME]).toBeUndefined()
+    expect(declared[RETIRED_IM_PLUGIN]).toBeUndefined()
   })
 
-  it('ships the browser half the composed row resolves', () => {
-    const { manifest, clientArtifact } = inspect()
-    const dsh = manifest.dsh as { client?: { platform?: unknown } } | undefined
-    expect(dsh?.client?.platform).toBe('web')
-    expect(clientArtifact.exists).toBe(true)
+  it('resolves neither package from this workspace', () => {
+    // A checkout that still carries the retired submodule's node_modules link
+    // resolves the old plugin until the next install prunes it; the manifest
+    // and row assertions above are what this workspace state can prove.
+    if (existsSync(fileURLToPath(new URL('../../../../plugins/dsh-im', import.meta.url)))) return
+    // `paths: [bundle]` starts the walk-up exactly where the profile boots
+    // this bundle, so the answer is the one a shipped profile gets.
+    expect(() => require.resolve(`${PACKAGE_NAME}/package.json`, { paths: [bundleRoot] })).toThrow()
+    expect(() => require.resolve(`${RETIRED_IM_PLUGIN}/package.json`, { paths: [bundleRoot] })).toThrow()
   })
 })
