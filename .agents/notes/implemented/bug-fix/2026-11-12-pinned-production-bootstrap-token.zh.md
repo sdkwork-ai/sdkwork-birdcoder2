@@ -10,7 +10,7 @@ Status: implemented
 
 另有两处小缺陷让自愈无法发生：复用检查把 public token 的"永不过期"哨兵 `exp: 0` 读成 1970 年到期，于是符合规范的已提交 token 被判为过期；`ensureSdkworkBootstrapToken` 删除过期的已配置 token 后，对 staging 与 production 直接 fail closed，从不考虑已提交 token。于是每个 app-api 调用都用渲染进程手头剩下的东西——页面构建期 token 或一个已经过期的私有凭据。
 
-剩下的那份凭据自身也有缺陷。IAM 按 token 的 `app_id` claim 以及注册行所属的生命周期环境，把 public application access token 绑定到一条已启用的 `iam_tenant_application` 行；本 fork 六个受跟踪根档位带的是 manifest `app.key`（`sdkwork-birdcoder2`），而不是平台注册的 runtime application id（`app_01a18b4f-6f61-7ff1-b86c-75b54995883f`，也就是本部署 `SDKWORK_APP_ID` 记录的值）。因此每个 `credential-entry-bootstrap` 路由——包括注册与登录弹窗——都回 `invalid or expired IAM access token`；对 `POST /app/v3/api/auth/registrations` 的探测矩阵中，`sdkwork-birdcoder`、`sdkwork-birdcoder2` 与 `sdkwork-iam` 都是 40103，只有 `app_01a18b4f-…` 在 `production` 下走到了请求体校验。
+剩下的那份凭据自身也有缺陷。IAM 按 token 的 `app_id` claim 以及注册行所属的生命周期环境，把 public application access token 绑定到一条已启用的 `iam_application_installation` 行；本 fork 六个受跟踪根档位带的是 manifest `app.key`（`sdkwork-birdcoder2`），而不是平台注册的 runtime application id（`app_01a18b4f-6f61-7ff1-b86c-75b54995883f`，也就是本部署 `SDKWORK_APP_ID` 记录的值）。因此每个 `credential-entry-bootstrap` 路由——包括注册与登录弹窗——都回 `invalid or expired IAM access token`；对 `POST /app/v3/api/auth/registrations` 的探测矩阵中，`sdkwork-birdcoder`、`sdkwork-birdcoder2` 与 `sdkwork-iam` 都是 40103，只有 `app_01a18b4f-…` 在 `production` 下走到了请求体校验。
 
 ## Decision
 

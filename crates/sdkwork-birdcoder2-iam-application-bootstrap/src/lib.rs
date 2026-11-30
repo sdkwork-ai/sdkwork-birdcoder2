@@ -3,7 +3,7 @@
 //! The harness authenticates to the SDKWork platform as
 //! `app_01a18b4f-6f61-7ff1-b86c-75b54995883f` (its registration-assigned runtime
 //! application id, declared as the manifest `backend.appId`) under tenant
-//! `100001`, so the IAM `iam_tenant_application` row for this repository's
+//! `100001`, so the IAM `iam_application_installation` row for this repository's
 //! manifest root must exist and be enabled before the first authenticated
 //! request. Without it the platform answers
 //! `runtime appId … is not provisioned for tenant 100001`.

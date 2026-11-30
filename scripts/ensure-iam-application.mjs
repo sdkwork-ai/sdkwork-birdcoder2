@@ -3,7 +3,7 @@
  * `iam:ensure` — provision this product's IAM tenant applications.
  *
  * The harness authenticates to the SDKWork platform as `sdkwork-birdcoder`
- * under tenant `100001`; without a matching enabled `iam_tenant_application`
+ * under tenant `100001`; without a matching enabled `iam_application_installation`
  * row the platform answers `runtime appId sdkwork-birdcoder is not provisioned
  * for tenant 100001`. This step registers the root manifest and every `apps/*`
  * surface manifest through `crates/sdkwork-birdcoder2-iam-application-bootstrap`
