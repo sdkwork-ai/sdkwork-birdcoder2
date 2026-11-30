@@ -195,6 +195,16 @@ describe('SkillhubInstaller', () => {
     expect(await h.installer.uninstall(PACKAGE_KEY)).toBe(false)
   })
 
+  it('replaces the installed version with the requested one', async () => {
+    const h = await installHarness()
+    await h.installer.install(PACKAGE_KEY)
+    const upgraded = await h.installer.install(PACKAGE_KEY, '1.3.0')
+    expect(upgraded.version).toBe('1.3.0')
+    expect(await h.installer.list()).toMatchObject([{ id: 'demo--example', version: '1.3.0', enabled: true }])
+    // The swap leaves exactly one directory behind.
+    const directories = (await readdir(h.skillsRoot)).filter(name => name.startsWith('demo--example'))
+    expect(directories).toEqual(['demo--example'])
+  })
   it('reports upstream detail with versions, files and security reports', async () => {
     const h = await installHarness({
       version: '2.0.0',
