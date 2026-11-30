@@ -52,7 +52,7 @@ describe('SkillhubSkillRegistry', () => {
     roots.push(root)
     const enabledDirectory = await skillDirectory(root, 'demo--one', VALID)
     const disabledDirectory = await skillDirectory(root, 'demo--two', VALID)
-    const register = vi.fn(() => vi.fn())
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
     const registry = new SkillhubSkillRegistry({ register })
     const summary = await registry.sync([
       installed('demo--one', enabledDirectory, true),
@@ -85,7 +85,7 @@ describe('SkillhubSkillRegistry', () => {
     const root = await mkdtemp(join(tmpdir(), 'skillhub-registry-'))
     roots.push(root)
     const directory = await skillDirectory(root, 'demo--broken', '---\nname: Not A Name\ndescription: d\n---\n')
-    const register = vi.fn(() => vi.fn())
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
     const registry = new SkillhubSkillRegistry({ register })
     const summary = await registry.sync([installed('demo--broken', directory, true)])
     expect(summary).toEqual({ registered: [], skipped: ['demo--broken'] })

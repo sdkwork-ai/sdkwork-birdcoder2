@@ -163,7 +163,7 @@ describe('sdkwork-skillhub plugin', () => {
   })
 
   it('publishes an install as a live registration and withdraws it on uninstall', async () => {
-    const register = vi.fn(() => vi.fn())
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
     const { registrations } = await harness({ register })
     const installed = await call(routeOf(registrations, SKILLHUB_INSTALL_PATH), {
       method: 'POST',
