@@ -1,6 +1,8 @@
 /* Pull Request sidebar entry: the quick-entry row in the New Session button
    area. Wide renders the 34px capsule with the label; the collapsed rail
-   renders the 36px round icon control. Paints the host appearance aliases. */
+   renders the 36px round icon control. Paints the host appearance aliases. The
+   selected row takes the same fill as a selected panel row, so every sidebar
+   destination reads as one kind of thing. */
 
 .action {
   display: flex;
@@ -15,6 +17,11 @@
 
 .action:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.action.active {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .wide {

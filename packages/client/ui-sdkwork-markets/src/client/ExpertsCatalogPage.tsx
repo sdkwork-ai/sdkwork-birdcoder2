@@ -166,6 +166,12 @@ export interface ExpertsCatalogPageProps {
    * in the built-in expert plugin first, so the mention resolves.
    */
   onUseExpert?: (expert: ExpertRecord) => void
+  /**
+   * Summon one expert: the owning surface enables the expert in the built-in
+   * expert plugin and pins it to a fresh conversation, where the package shows
+   * it as a removable chip and delegates that conversation's tasks to it.
+   */
+  onSummonExpert?: (expert: ExpertRecord) => void
   /** Assemble one expert team in a new conversation. */
   onUseTeam?: (team: ExpertTeamRecord) => void
 }
@@ -276,13 +282,13 @@ function visibleTags(tags: readonly string[]): string[] {
  */
 function avatarTone(divisionCode: string): number {
   let hash = 0
-  for (const char of divisionCode) hash = (hash * 31 + char.codePointAt(0)!) % 6
+  for (const char of divisionCode) hash = (hash * 31 + (char.codePointAt(0) ?? 0)) % 6
   return hash
 }
 
 /** One expert card. */
 function ExpertCard({
-  expert, divisionLabel, locale, t, onOpen, onUse,
+  expert, divisionLabel, locale, t, onOpen, onSummon,
 }: {
   expert: ExpertRecord
   /** The division's display name, used when the catalog serves no subject tags. */
@@ -290,7 +296,7 @@ function ExpertCard({
   locale: string
   t: ExpertsTranslate
   onOpen: () => void
-  onUse: () => void
+  onSummon: () => void
 }): ReactElement {
   const badge = badgeKey(expert.badgeCode)
   const tags = visibleTags(expert.tags)
@@ -328,7 +334,14 @@ function ExpertCard({
             ? t('experts.catalog.usage', { count: formatExpertUsage(expert.usageCount, locale, t) })
             : t('experts.catalog.usageUnknown')}
         </span>
-        <button type="button" className={css.useButton} onClick={onUse}>{t('experts.catalog.use')}</button>
+        <button
+          type="button"
+          className={css.summonButton}
+          aria-label={t('experts.catalog.summonExpert', { name: expert.name })}
+          onClick={onSummon}
+        >
+          {t('experts.catalog.summon')}
+        </button>
       </span>
     </article>
   )
@@ -390,10 +403,10 @@ function CatalogSkeleton({ label }: { label: string }): ReactElement {
 
 /**
  * Render the cloud expert catalog.
- * @param props - the catalog reads, locale, translator and the use callbacks.
+ * @param props - the catalog reads, locale, translator and the use/summon callbacks.
  */
 export function ExpertsCatalogPage({
-  actions, locale, t, searchQuery, onClearSearch, onAuthRequired, onUseExpert, onUseTeam,
+  actions, locale, t, searchQuery, onClearSearch, onAuthRequired, onUseExpert, onSummonExpert, onUseTeam,
 }: ExpertsCatalogPageProps): ReactElement {
   const [debouncedQuery, setDebouncedQuery] = useState((searchQuery ?? '').trim())
   const [view, setView] = useState<ExpertsCatalogView>('experts')
@@ -669,7 +682,7 @@ export function ExpertsCatalogPage({
                   locale={locale}
                   t={t}
                   onOpen={() => { setSelectedExpert(expert) }}
-                  onUse={() => { onUseExpert?.(expert) }}
+                  onSummon={() => { onSummonExpert?.(expert) }}
                 />
               ))}
             </div>
@@ -707,8 +720,7 @@ export function ExpertsCatalogPage({
             <div className={css.detailActions}>
               <Button variant="ghost" onClick={() => { setSelectedExpert(null) }}>{t('dialog.close')}</Button>
               <Button
-                variant="primary"
-                data-modal-autofocus
+                variant="outline"
                 onClick={() => {
                   const expert = selectedExpert
                   setSelectedExpert(null)
@@ -716,6 +728,17 @@ export function ExpertsCatalogPage({
                 }}
               >
                 {t('experts.catalog.use')}
+              </Button>
+              <Button
+                variant="primary"
+                data-modal-autofocus
+                onClick={() => {
+                  const expert = selectedExpert
+                  setSelectedExpert(null)
+                  onSummonExpert?.(expert)
+                }}
+              >
+                {t('experts.catalog.summon')}
               </Button>
             </div>
           )}
@@ -808,6 +831,7 @@ export function ExpertsCatalogPage({
           </div>
         </MarketsDialog>
       )}
+
     </div>
   )
 }

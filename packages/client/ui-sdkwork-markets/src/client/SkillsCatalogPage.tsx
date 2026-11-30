@@ -21,16 +21,18 @@ import {
   setSkillEnabled,
   uninstallSkill,
 } from './skillsInstaller.ts'
-import {
-  FeaturedShelfView,
-  shelvesFromEntries,
-  shelvesFromPayload,
-  type FeaturedEntryFace,
-  type FeaturedShelfMessages,
-} from '@sdkwork/featured-pc-react'
 import type { FeaturedShelfPayload } from '@sdkwork/featured-contracts'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import css from './SkillsCatalogPage.module.css'
+
+/** One curated entry on the featured row: a single skill or one member of a collection. */
+interface FeaturedEntry {
+  skill: SkillRecord
+  /** Collection title when the entry came from a curated shelf. */
+  shelfTitle?: string
+  /** `collection` when the entry belongs to a curated collection. */
+  shelfKind?: 'collection' | 'item'
+}
 
 /** Tag prefix the catalog mirror uses to carry a record's upstream install coordinate. */
 const SOURCE_TAG_PREFIX = 'skillhub:'
@@ -71,6 +73,37 @@ interface CatalogSnapshot {
 type SkillsApi = SdkworkSkillsAppClient['skills']
 type SkillPackageApi = SkillsApi['skillPackages']
 
+/** One curated shelf as the featured-shelves route returns it. */
+interface FeaturedShelfRouteItem {
+  itemKey: string
+  sortOrder: number
+  installWithCollection?: boolean
+  displayName?: string | null
+  displayDescription?: string | null
+}
+
+interface FeaturedShelfRouteRecord {
+  id?: string
+  uuid?: string
+  scope?: string
+  shelfCode: string
+  kind: string
+  title: string
+  description?: string | null
+  artworkUrl?: string | null
+  sortOrder: number
+  items: readonly FeaturedShelfRouteItem[]
+}
+
+/**
+ * Featured-shelf list route. Typed here rather than through the generated
+ * client: the SDK build lags the route, and the page only needs this shape.
+ */
+export type FeaturedShelvesList = (
+  params?: { scope?: string },
+  options?: { signal?: AbortSignal },
+) => Promise<{ items?: readonly FeaturedShelfRouteRecord[] }>
+
 /** Skills SDK callbacks used by the cloud catalog. */
 export interface SkillsCatalogActions {
   listMarketplace: SkillsApi['marketplace']['list']
@@ -78,8 +111,10 @@ export interface SkillsCatalogActions {
   listInstallations: SkillsApi['skillInstallations']['list']
   listArtifacts: SkillPackageApi['artifacts']['list']
   createInstallation: SkillPackageApi['installations']['create']
+  /** Cloud-library installation update (uninstall = `installStatus: 'removed'`). */
+  updateInstallation?: SkillsApi['skillInstallations']['update']
   /** Curated shelves of the skills catalog; absent on clients without the route. */
-  listFeaturedShelves?: SkillsApi['featuredShelves']['list']
+  listFeaturedShelves?: FeaturedShelvesList
 }
 
 /**
@@ -196,6 +231,17 @@ function skillInitials(name: string): string {
   return Array.from(name.trim()).slice(0, 2).join('').toUpperCase()
 }
 
+/**
+ * Stable tile tone for a skill name. The reference catalog colors each icon
+ * tile so a row reads as distinct entries; the tone is a pure hash of the name,
+ * so a card keeps its color across reloads and pages.
+ */
+function iconTone(name: string): string {
+  let hash = 0
+  for (const character of name) hash = (hash * 31 + (character.codePointAt(0) ?? 0)) % 997
+  return String(hash % 6)
+}
+
 function errorDetail(error: unknown): string {
   return error instanceof Error && error.message.trim() !== '' ? error.message : ''
 }
@@ -229,58 +275,108 @@ function countInstalled(
   return skills.filter(skill => isSkillInstalled(skill, installations, installed)).length
 }
 
+/** Where one record's installation lives, if anywhere. */
+type InstallState = 'local-enabled' | 'local-disabled' | 'cloud'
+
 /**
- * One catalog card. The featured shelf and the recommendation grid draw the
- * same anatomy — icon, name, one-line summary, add action, install count — and
- * differ only in their metrics ({@link css.featuredCard}).
+ * One catalog card. The featured row and the recommendation grid draw the same
+ * anatomy — icon tile, name, two-line summary, actions, usage line — and the
+ * featured variant additionally carries the curated shelf it came from.
+ *
+ * A card states its installation explicitly: an installed skill shows a
+ * localized "已安装" (or "已停用") pill and swaps the add action for the
+ * uninstall action, so the same control both installs and removes.
  */
 function SkillCard({
-  skill, locale, t, installed, pending, featured, onOpen, onAdd,
+  skill, locale, t, installState, pending, uninstalling, confirmingUninstall, canUninstall, featured,
+  shelfTitle, shelfKind, onOpen, onInstall, onUninstall,
 }: {
   skill: SkillRecord
   locale: string
   t: SkillsTranslate
-  installed: boolean
+  installState?: InstallState
   pending: boolean
+  uninstalling: boolean
+  confirmingUninstall: boolean
+  canUninstall: boolean
   featured: boolean
+  shelfTitle?: string
+  shelfKind?: 'collection' | 'item'
   onOpen: () => void
-  onAdd: () => void
+  onInstall: () => void
+  onUninstall: () => void
 }) {
-  const actionLabel = installed
-    ? t('skills.catalog.added')
-    : pending
-      ? t('skills.catalog.adding')
-      : t('skills.catalog.addAria', { name: skill.name })
+  const installed = installState !== undefined
+  const disabled = installState === 'local-disabled'
+  const installLabel = pending
+    ? t('skills.catalog.adding')
+    : t('skills.catalog.addAria', { name: skill.name })
+  const uninstallLabel = t('skills.catalog.uninstallAria', { name: skill.name })
 
   return (
     <article
       className={clsx(css.card, featured && css.featuredCard)}
       data-skill-card={skill.id}
       data-skill-featured={featured ? '' : undefined}
+      data-skill-installed={installState ?? undefined}
     >
       <div className={css.cardTop}>
-        <span className={css.skillIcon} aria-hidden="true">
+        <span className={css.skillIcon} data-tone={iconTone(skill.name)} aria-hidden="true">
           {skillInitials(skill.name) || <SkillsIcon size={featured ? 22 : 18} />}
         </span>
         <div className={css.cardBody}>
           <button type="button" className={css.cardName} onClick={onOpen}>{skill.name}</button>
-          <p className={css.cardDescription}>{skill.summary?.trim() || t('skills.catalog.noDescription')}</p>
+          {featured && shelfTitle !== undefined ? (
+            <span className={css.cardShelf} data-shelf-kind={shelfKind ?? 'item'}>
+              {shelfKind === 'collection'
+                ? t('skills.catalog.collectionBadge', { title: shelfTitle })
+                : shelfTitle}
+            </span>
+          ) : null}
         </div>
-        <button
-          type="button"
-          className={clsx(css.cardAction, installed && css.cardActionInstalled)}
-          aria-label={actionLabel}
-          title={actionLabel}
-          disabled={installed || pending}
-          onClick={onAdd}
-        >
-          {installed ? <CheckPlateIcon size={17} /> : pending ? <span className={css.spinner} /> : <PlusIcon size={16} />}
-        </button>
+        {installed ? (
+          <div className={css.cardInstalledActions}>
+            {canUninstall ? (
+              <button
+                type="button"
+                className={clsx(css.cardMiniAction, confirmingUninstall && css.cardMiniActionDanger)}
+                aria-label={uninstallLabel}
+                disabled={uninstalling}
+                onClick={onUninstall}
+              >
+                {uninstalling
+                  ? <span className={css.spinner} />
+                  : confirmingUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
+              </button>
+            ) : null}
+          </div>
+        ) : (
+          <button
+            type="button"
+            className={css.cardAction}
+            aria-label={installLabel}
+            title={installLabel}
+            disabled={pending}
+            onClick={onInstall}
+          >
+            {pending ? <span className={css.spinner} /> : <PlusIcon size={16} />}
+          </button>
+        )}
       </div>
+      <p className={css.cardDescription}>{skill.summary?.trim() || t('skills.catalog.noDescription')}</p>
       <div className={css.cardMeta}>
+        {installed ? (
+          <span className={css.cardInstalledBadge} data-state={disabled ? 'disabled' : 'enabled'}>
+            <CheckPlateIcon size={12} aria-hidden="true" />
+            {disabled ? t('skills.catalog.disabledState') : t('skills.catalog.installed')}
+          </span>
+        ) : null}
         <span className={css.cardStat}>
-          {t('skills.catalog.installCount', { count: formatCount(skill.installCount, locale) })}
+          {t('skills.catalog.usageCount', { count: formatCount(skill.installCount, locale) })}
         </span>
+        {skill.version.trim() === '' ? null : (
+          <span className={clsx(css.cardStat, css.cardVersion)}>v{skill.version}</span>
+        )}
       </div>
     </article>
   )
@@ -335,6 +431,11 @@ export function SkillsCatalogPage({
   const [detailError, setDetailError] = useState<string | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [confirmUninstall, setConfirmUninstall] = useState(false)
+  // Card-level uninstall runs on the same page: the first click arms the card,
+  // the second one removes the skill, and a short timer disarms it so a stray
+  // click cannot delete anything later.
+  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null)
+  const [uninstallingIds, setUninstallingIds] = useState<ReadonlySet<string>>(new Set())
   const [installNotice, setInstallNotice] = useState<string | null>(null)
   const installedRef = useRef<readonly SkillhubInstalledSkill[]>([])
   const pendingIdsRef = useRef(new Set<string>())
@@ -360,6 +461,14 @@ export function SkillsCatalogPage({
     const timeout = window.setTimeout(() => { setDebouncedQuery(searchQuery.trim()) }, 250)
     return () => { window.clearTimeout(timeout) }
   }, [searchQuery])
+
+  // An armed card-uninstall expires after a few seconds; the confirm state is
+  // page-level because only one card can be armed at a time.
+  useEffect(() => {
+    if (confirmUninstallId === null) return
+    const timeout = window.setTimeout(() => { setConfirmUninstallId(null) }, 4000)
+    return () => { window.clearTimeout(timeout) }
+  }, [confirmUninstallId])
 
   useEffect(() => () => {
     for (const controller of actionControllers.current) controller.abort()
@@ -432,6 +541,22 @@ export function SkillsCatalogPage({
     return packageKey === undefined ? undefined : installedById.get(packageKey)
   }
 
+  /** SkillHub package key of the open detail, when the record installs from SkillHub. */
+  const selectedSource = selectedSkill === null ? undefined : skillSource(selectedSkill)
+
+  /** Cloud-library installation record for one catalog record, when it has one. */
+  const installationOf = (skill: SkillRecord): SkillInstallationRecord | undefined =>
+    installations.find(installation =>
+      installation.skillId === skill.id || installation.packageId === skill.packageId,
+    )
+
+  /** What the card states about this record, if anything. */
+  const installStateOf = (skill: SkillRecord): InstallState | undefined => {
+    const local = localInstallOf(skill)
+    if (local !== undefined) return local.enabled ? 'local-enabled' : 'local-disabled'
+    return installationOf(skill) === undefined ? undefined : 'cloud'
+  }
+
   const visibleSkills = useMemo(() => {
     const filtered = installedOnly ? installedSkills : skills.slice()
     return filtered.sort((left, right) => {
@@ -441,67 +566,57 @@ export function SkillsCatalogPage({
     })
   }, [installedOnly, installedSkills, skills, sort])
 
-  // The featured shelf draws one batch of five; "show another batch" advances
-  // the window through the featured set and wraps once it runs out. The shelf
-  // obeys the header's installed filter like the grid below it, so a filtered
-  // page never shows a card the filter would have excluded.
-  const featuredPool = useMemo(
-    () => (installedOnly ? installedSkills : skills).filter(skill => skill.featured),
-    [installedOnly, installedSkills, skills],
-  )
-  const featuredSkills = useMemo(() => {
-    if (featuredPool.length <= FEATURED_BATCH) return featuredPool
-    const start = featuredOffset % featuredPool.length
-    return Array.from(
-      { length: Math.min(FEATURED_BATCH, featuredPool.length) },
-      (_, index) => featuredPool[(start + index) % featuredPool.length],
-    )
-  }, [featuredOffset, featuredPool])
-
-  // The featured shelf shares the marketplace's curation module: the page only
-  // supplies its records and its own install actions.
-  const featuredShelves = useMemo(() => {
-    const recordsByKey = new Map<string, SkillRecord>()
-    for (const skill of catalog?.skills ?? []) {
-      recordsByKey.set(skill.packageId, skill)
-      recordsByKey.set(skill.id, skill)
+  // 精选技能 draws one batch of five cards and "换一批" advances the window. The
+  // row mixes both curated kinds: collections contribute their member skills
+  // (each card carries its collection badge), while uncurated catalogs fall back
+  // to the records' own `featured` flag. The row obeys the header's installed
+  // filter like the grid below it.
+  const featuredEntries = useMemo<readonly FeaturedEntry[]>(() => {
+    const records = installedOnly ? installedSkills : skills
+    const byKey = new Map<string, SkillRecord>()
+    for (const skill of records) {
+      byKey.set(skill.id, skill)
+      byKey.set(skill.packageId, skill)
+      byKey.set(skill.skillKey, skill)
+      const coordinate = skillSource(skill)
+      if (coordinate !== undefined) byKey.set(coordinate, skill)
     }
-    const curated = catalog?.featuredShelves ?? []
-    if (curated.length > 0) return shelvesFromPayload(curated, recordsByKey)
-    return shelvesFromEntries(
-      featuredSkills,
-      skill => skill.id,
-      skill => ({ title: skill.name, description: skill.summary?.trim() || undefined }),
-      'skill',
+    const entries: FeaturedEntry[] = []
+    const seen = new Set<string>()
+    const curated = [...(catalog?.featuredShelves ?? [])].sort((left, right) => left.sortOrder - right.sortOrder)
+    for (const shelf of curated) {
+      for (const item of [...shelf.items].sort((left, right) => left.sortOrder - right.sortOrder)) {
+        const skill = byKey.get(item.itemKey)
+        if (skill === undefined || seen.has(skill.id)) continue
+        if (installedOnly && !isSkillInstalled(skill, installations, installed)) continue
+        seen.add(skill.id)
+        entries.push({
+          skill,
+          shelfTitle: shelf.title,
+          shelfKind: shelf.kind === 'collection' ? 'collection' : 'item',
+        })
+      }
+    }
+    if (entries.length > 0) return entries
+    for (const skill of records.filter(record => record.featured)) {
+      if (seen.has(skill.id)) continue
+      seen.add(skill.id)
+      entries.push({ skill })
+    }
+    return entries
+  }, [catalog, installed, installedOnly, installedSkills, installations, skills])
+
+  const featuredItems = useMemo(() => {
+    if (featuredEntries.length <= FEATURED_BATCH) return featuredEntries
+    const start = featuredOffset % featuredEntries.length
+    return Array.from(
+      { length: Math.min(FEATURED_BATCH, featuredEntries.length) },
+      (_, index) => featuredEntries[(start + index) % featuredEntries.length],
     )
-  }, [catalog, featuredSkills])
-  const featuredShelfMessages: FeaturedShelfMessages = {
-    install: t('skills.shelf.install'),
-    installing: t('skills.shelf.installing'),
-    installed: t('skills.shelf.installed'),
-    installAll: t('skills.shelf.installAll'),
-    installingAll: t('skills.shelf.installingAll'),
-    itemCount: count => t('skills.shelf.itemCount', { count }),
-    openCollection: title => t('skills.shelf.openCollection', { title }),
-    close: t('skills.shelf.close'),
-  }
-  const featuredShelfFace: FeaturedEntryFace<SkillRecord> = {
-    title: skill => skill.name,
-    description: skill => skill.summary?.trim() || '',
-    installed: skill => isSkillInstalled(skill, installations, installed),
-    installing: (skill) => {
-      const packageKey = skillSource(skill)
-      return packageKey === undefined ? pendingIds.has(skill.id) : installingKeys.has(packageKey)
-    },
-    install: (skill) => {
-      const packageKey = skillSource(skill)
-      if (packageKey !== undefined) void installFromSkillHub(skill)
-      else void addSkill(skill)
-    },
-  }
+  }, [featuredEntries, featuredOffset])
 
   const showAnotherBatch = () => {
-    setFeaturedOffset(current => (current + FEATURED_BATCH) % Math.max(featuredPool.length, 1))
+    setFeaturedOffset(current => (current + FEATURED_BATCH) % Math.max(featuredEntries.length, 1))
   }
 
   const addSkill = async (skill: SkillRecord) => {
@@ -618,6 +733,51 @@ export function SkillsCatalogPage({
     }
   }
 
+  /**
+   * Remove the installation behind one card.
+   *
+   * A Host install is deleted from disk and its ledger row; a cloud-library
+   * record is updated to `removed`, which is the app API's uninstall. Both paths
+   * end by refreshing what the card reads, so the add action comes back.
+   */
+  const uninstallFromCard = async (skill: SkillRecord): Promise<void> => {
+    const local = localInstallOf(skill)
+    const cloud = installationOf(skill)
+    setNotice(null)
+    setConfirmUninstallId(null)
+    setUninstallingIds(current => new Set(current).add(skill.id))
+    try {
+      if (local !== undefined) {
+        await uninstallSkill(local.packageKey)
+        setInstallNotice(null)
+        await refreshInstalled()
+      } else if (cloud !== undefined) {
+        const update = actions.updateInstallation
+        if (update === undefined) {
+          setNotice(t('skills.catalog.uninstallUnavailable'))
+          return
+        }
+        await update(cloud.id, { expectedVersion: cloud.version, installStatus: 'removed' })
+        setInstallNotice(null)
+        setReloadNonce(value => value + 1)
+      }
+    } catch (error) {
+      installFailure(error)
+    } finally {
+      setUninstallingIds((current) => {
+        const next = new Set(current)
+        next.delete(skill.id)
+        return next
+      })
+    }
+  }
+
+  /** Arm the card's uninstall, or run it when the card is already armed. */
+  const onUninstallClick = (skill: SkillRecord): void => {
+    if (confirmUninstallId === skill.id) void uninstallFromCard(skill)
+    else setConfirmUninstallId(skill.id)
+  }
+
   /** Open the drawer; mirrored records also load their upstream detail. */
   const openSkill = (skill: SkillRecord): void => {
     setSelectedSkill(skill)
@@ -639,22 +799,31 @@ export function SkillsCatalogPage({
     })
   }
 
-  const renderCard = (skill: SkillRecord, featured: boolean) => {
+  const renderCard = (skill: SkillRecord, featured: boolean, shelf?: FeaturedEntry) => {
     const packageKey = skillSource(skill)
+    const installState = installStateOf(skill)
+    const local = localInstallOf(skill)
+    const cloud = installationOf(skill)
     return (
       <SkillCard
         key={`${featured ? 'featured' : 'grid'}-${skill.id}`}
         skill={skill}
         locale={locale}
         t={t}
-        installed={isSkillInstalled(skill, installations, installed)}
+        installState={installState}
         pending={packageKey !== undefined ? installingKeys.has(packageKey) : pendingIds.has(skill.id)}
+        uninstalling={uninstallingIds.has(skill.id)}
+        confirmingUninstall={confirmUninstallId === skill.id}
+        canUninstall={local !== undefined || (cloud !== undefined && actions.updateInstallation !== undefined)}
         featured={featured}
+        shelfTitle={shelf?.shelfTitle}
+        shelfKind={shelf?.shelfKind}
         onOpen={() => { openSkill(skill) }}
-        onAdd={() => {
+        onInstall={() => {
           if (packageKey !== undefined) void installFromSkillHub(skill)
           else void addSkill(skill)
         }}
+        onUninstall={() => { onUninstallClick(skill) }}
       />
     )
   }
@@ -674,11 +843,11 @@ export function SkillsCatalogPage({
         </div>
       )}
 
-      {featuredSkills.length > 0 && (
+      {featuredItems.length > 0 && (
         <section className={css.section} aria-labelledby="skills-featured-title">
           <div className={css.sectionHeading}>
             <h2 id="skills-featured-title" className={css.sectionTitle}>{t('skills.catalog.featured')}</h2>
-            {featuredPool.length > FEATURED_BATCH && (
+            {featuredEntries.length > FEATURED_BATCH && (
               <button
                 type="button"
                 className={css.refresh}
@@ -690,14 +859,12 @@ export function SkillsCatalogPage({
               </button>
             )}
           </div>
-          {/* The skills catalog draws its featured shelf through the same module
-              as every other catalog: single placements today, collections when
-              the Skills service serves them. */}
-          <FeaturedShelfView
-            shelves={featuredShelves}
-            messages={featuredShelfMessages}
-            face={featuredShelfFace}
-          />
+          {/* Curated shelves and single featured skills share one card row, so
+              the section reads the same whether the service curates collections
+              or the catalog only marks individual records. */}
+          <div className={css.featuredGrid} data-featured-grid="">
+            {featuredItems.map(entry => renderCard(entry.skill, true, entry))}
+          </div>
         </section>
       )}
 
@@ -778,14 +945,14 @@ export function SkillsCatalogPage({
           footer={(
             <div className={css.detailActions}>
               <Button variant="ghost" onClick={() => { setSelectedSkill(null) }}>{t('dialog.close')}</Button>
-              {skillSource(selectedSkill) !== undefined ? (
+              {selectedSource !== undefined ? (
                 <Button
                   variant="primary"
-                  disabled={installingKeys.has(skillSource(selectedSkill)!)}
+                  disabled={installingKeys.has(selectedSource)}
                   data-modal-autofocus
                   onClick={() => { void installFromSkillHub(selectedSkill) }}
                 >
-                  {installingKeys.has(skillSource(selectedSkill)!)
+                  {installingKeys.has(selectedSource)
                     ? t('skills.catalog.installing')
                     : localInstallOf(selectedSkill) !== undefined
                       ? t('skills.catalog.reinstall')
@@ -821,8 +988,9 @@ export function SkillsCatalogPage({
               <div><dt>{t('skills.catalog.version')}</dt><dd>{detail?.version ?? selectedSkill.version}</dd></div>
               <div><dt>{t('skills.catalog.installCountLabel')}</dt><dd>{formatCount(selectedSkill.installCount, locale)}</dd></div>
             </dl>
-            {localInstallOf(selectedSkill) !== undefined && (() => {
-              const local = localInstallOf(selectedSkill)!
+            {(() => {
+              const local = selectedSkill === null ? undefined : localInstallOf(selectedSkill)
+              if (local === undefined) return null
               return (
                 <div className={css.installActions} data-installed-skill={local.id}>
                   <span className={css.installState}>
@@ -877,7 +1045,7 @@ export function SkillsCatalogPage({
                             <button
                               type="button"
                               className={css.versionInstall}
-                              disabled={installingKeys.has(skillSource(selectedSkill)!)}
+                              disabled={selectedSource !== undefined && installingKeys.has(selectedSource)}
                               onClick={() => { void installFromSkillHub(selectedSkill, version.version) }}
                             >
                               {t('skills.catalog.installVersion')}

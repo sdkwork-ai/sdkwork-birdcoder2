@@ -67,20 +67,27 @@ same ledger.
 ## Understand the implementation
 
 - `src/skillhub.ts` — upstream client. It bounds every read (per-file 16 MiB,
-  per-version 256 MiB, 2,000 files), rejects paths that could escape the install
-  directory, and pins each file request to the manifest's version. A download
-  without `version` silently returns the latest file, which would mix versions
-  inside one directory.
+  per-version 64 MiB, 2,000 files), rejects paths that could escape the install
+  directory, pins each file request to the manifest's version, and downloads six
+  files concurrently. A download without `version` silently returns the latest
+  file, which would mix versions inside one directory.
 - `src/installer.ts` — install engine. Files are written into
   `.staging-<uuid>` beside the target, verified against the manifest's size and
   SHA-256, and only then renamed over the previous directory, which is restored
-  if the rename fails. The ledger (a JSON file under the Harness home) records
-  the exact version, file count, byte count and install time; the enabled state
-  is not stored — it is the directory's location, so the disk always states the
-  fact.
+  if the rename fails. Before the swap, the staged `SKILL.md` must parse as a
+  skill the registry accepts (kebab-case `name`, non-empty `description`), so a
+  broken package never lands in the skill root. The ledger (a JSON file under the
+  Harness home) records the exact version, file count, byte count and install
+  time; the enabled state is not stored — it is the directory's location, so the
+  disk always states the fact.
+- `src/registry.ts` — live publication. Installed skills are registered with
+  `ctx.skills.register()` and withdrawn through the returned disposer, so
+  install, enable and disable take effect in the running session instead of
+  waiting for the next one. A profile without the registry still gets the files
+  and the routes.
 - `src/index.ts` — the plugin: config schema, owner gate, bounded JSON bodies,
-  and one `skills/change` emission after every mutation so catalog observers
-  re-read without a restart.
+  one `skills/change` emission after every mutation, and a registry sync after
+  every install, uninstall and toggle.
 - `src/shared.ts` — route paths and wire types shared with the browser package
   through the `./shared` subpath.
 
@@ -88,20 +95,22 @@ same ledger.
 ## Model Experience
 
 None: the package adds no tools, prompt content or session events. It writes
-ordinary skill directories, so the model sees an installed skill exactly as it
-sees a hand-written one — the skill list of the session that starts afterwards.
+ordinary skill directories and publishes them as runtime registrations, so the
+model sees an installed skill exactly as it sees a hand-written one — from the
+next step of the running session onwards.
 
 #### KV Cache effect
 
-None; nothing this package writes enters a request before the next session's
-skill prompt assembly, which is the existing provider's behavior.
+None at install time: the registration changes the skill catalog between steps,
+which is the same cache behavior as any skill appearing between sessions.
 
 <a id="known-limitations-and-deferred-work"></a>
 ## Known Limitations and Deferred Work
 
-- **Installs are visible from the next session.** A running session resolves its
-  skill list once, so the page reports a restart-required notice after an
-  install, matching the SkillHub market.
+- **Installs are live, not restart-gated.** `src/registry.ts` registers every
+  enabled install with `ctx.skills.register()` and disposes the registration when
+  the skill is disabled or removed, so the running session's next step already
+  sees it. The install response reports `restartRequired: false`.
 - **Version choice is per install, not an upgrade policy.** The drawer lists
   upstream versions and installs the one a person picks (including older ones);
   nothing upgrades automatically.

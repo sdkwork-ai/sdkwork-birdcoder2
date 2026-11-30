@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Markets action spec: the sidebar quick entry renders the wide icon+label
- * row and forwards clicks to the injected setMode callback.
+ * row, forwards clicks to the injected setMode callback, and marks itself as
+ * the current page when the shell reports its surface is on screen.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render } from '@testing-library/react'
@@ -11,6 +12,7 @@ import { allowAllAccess, contextMenuHook } from '@deepseek-ai/dsh-client-test-ru
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { MarketsAction, type MarketsActionProps } from '../src/client/MarketsAction.tsx'
+import css from '../src/client/MarketsAction.module.css'
 const useSessionStatus: GlobalStandardProps['useSessionStatus'] = selector => selector(new Map())
 
 afterEach(() => { cleanup() })
@@ -62,19 +64,27 @@ const standard = {
 describe('MarketsAction', () => {
   it('renders the wide row and switches modes on click', () => {
     const setMode = vi.fn()
-    const view = render(<MarketsAction {...standard} setMode={setMode} startSession={vi.fn()} wide t={t} />)
+    const view = render(<MarketsAction {...standard} setMode={setMode} startSession={vi.fn()} wide active={false} t={t} />)
     const button = view.getByRole('button', { name: 'mode.markets.label' })
     expect(button.textContent).toContain('mode.markets')
+    expect(button.hasAttribute('aria-current')).toBe(false)
     fireEvent.click(button)
     expect(setMode).toHaveBeenCalledTimes(1)
   })
 
   it('renders the collapsed rail icon without the label', () => {
     const setMode = vi.fn()
-    const view = render(<MarketsAction {...standard} setMode={setMode} startSession={vi.fn()} wide={false} t={t} />)
+    const view = render(<MarketsAction {...standard} setMode={setMode} startSession={vi.fn()} wide={false} active={false} t={t} />)
     const button = view.getByRole('button', { name: 'mode.markets.label' })
     expect(button.textContent).not.toContain('mode.markets')
     fireEvent.click(button)
     expect(setMode).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([true, false])('marks the row current while its own page is the surface (wide=%s)', (wide) => {
+    const view = render(<MarketsAction {...standard} setMode={vi.fn()} startSession={vi.fn()} wide={wide} active t={t} />)
+    const button = view.getByRole('button', { name: 'mode.markets.label' })
+    expect(button.getAttribute('aria-current')).toBe('page')
+    expect(button.className).toContain(css.active)
   })
 })

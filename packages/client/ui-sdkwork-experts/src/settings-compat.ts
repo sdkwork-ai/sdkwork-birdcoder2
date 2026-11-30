@@ -398,3 +398,86 @@ export async function setAgencyComposerRecommend(ctx: Context, namespace: string
   })
   return enabled
 }
+
+/** 兼容 DSH 0.2.2-rc.2~0.2.3-alpha.2（三参 get）与 0.2.3-alpha.3+（两参 get / registered）的最小工具查询接口。 */
+export interface ToolsLookupLike {
+  get?: (name: string, agent?: unknown, toolSet?: unknown) => unknown
+  registered?: (name: string, agent?: unknown) => unknown
+}
+
+export function hasToolLookupMethod(tools: ToolsLookupLike | undefined): tools is ToolsLookupLike {
+  return tools !== undefined && (typeof tools.get === 'function' || typeof tools.registered === 'function')
+}
+
+function isToolRegistryUnavailableError(error: unknown): boolean {
+  if (error === null || typeof error !== 'object') return false
+  const record = error as { name?: unknown; code?: unknown; message?: unknown }
+  return record.name === 'ToolRegistryUnavailableError'
+    || record.code === 'TOOL_REGISTRY_UNAVAILABLE'
+    || (typeof record.message === 'string' && /ToolRegistryUnavailableError/i.test(record.message))
+}
+
+const warnedToolLookupErrors = new WeakMap<object, Set<string>>()
+
+function warnUnexpectedToolLookupOnce(
+  tools: ToolsLookupLike,
+  method: 'get' | 'registered',
+  toolName: string,
+  error: unknown,
+): void {
+  const errMsg = error instanceof Error ? `${error.name}:${error.message}` : String(error)
+  const key = `${method}:${toolName}:${errMsg}`
+  const target = tools as object
+  let seen = warnedToolLookupErrors.get(target)
+  if (seen === undefined) {
+    seen = new Set<string>()
+    warnedToolLookupErrors.set(target, seen)
+  }
+  if (seen.has(key)) return
+  if (seen.size >= 32) {
+    if (!seen.has('*')) {
+      seen.add('*')
+      console.warn?.('[sdkwork-experts] too many unexpected tool lookup errors; suppressing further warnings for this tools instance')
+    }
+    return
+  }
+  seen.add(key)
+  console.warn?.(`[sdkwork-experts] tools.${method}(%s) failed:`, toolName, error)
+}
+
+/**
+ * 检查指定工具对当前 `agent` 是否可见。
+ * - 先调用 `tools.get`：仅在老宿主显式传入 `toolSet` 时走 3 参签名，避免向 2 参路径传入多余实参；
+ * - 若 `toolSet === undefined` 且 `get` 抛错（无 root `ToolRegistryUnavailableError`）或返回 `undefined`（如 PTC 模式仅暴露 `run_code`），
+ *   继续通过 `tools.registered` 检查分层注册与 `tools.restrict()` 限制后的可见性；
+ * - 对非 `ToolRegistryUnavailableError` 的意外异常按实例去重输出 warn 诊断日志，避免排障时静默吞错或每步重复刷屏。
+ */
+export function isHostToolVisible(
+  tools: ToolsLookupLike | undefined,
+  toolName: string,
+  agent: unknown,
+  toolSet?: unknown,
+): boolean {
+  if (tools === undefined) return false
+  if (typeof tools.get === 'function') {
+    try {
+      const found = toolSet !== undefined
+        ? tools.get(toolName, agent, toolSet)
+        : tools.get(toolName, agent)
+      if (found !== undefined) return true
+    } catch (error) {
+      if (!isToolRegistryUnavailableError(error)) {
+        warnUnexpectedToolLookupOnce(tools, 'get', toolName, error)
+      }
+    }
+  }
+  if (toolSet === undefined && typeof tools.registered === 'function') {
+    try {
+      return tools.registered(toolName, agent) !== undefined
+    } catch (error) {
+      warnUnexpectedToolLookupOnce(tools, 'registered', toolName, error)
+      return false
+    }
+  }
+  return false
+}

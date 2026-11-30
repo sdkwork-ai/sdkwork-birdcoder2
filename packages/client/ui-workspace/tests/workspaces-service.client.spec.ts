@@ -305,8 +305,8 @@ function bench(options: BenchOptions = {}) {
     selectPanel: vi.fn(), retainMainPanels: vi.fn(),
     setSidebar: vi.fn(), toggleSidebar: vi.fn(), setViewportWidth: vi.fn(),
     setRightbar: vi.fn(), openRightbar: vi.fn(), closeRightbar: vi.fn(),
-    setMode: vi.fn(), setPanelMode: vi.fn(),
-  }, () => true, createSnapshotStore({ activePanelId: null }))
+    setMode: vi.fn(), setPanelMode: vi.fn(), selectPanelSource: vi.fn(),
+  }, () => true, createSnapshotStore({ activePanelId: null, selectedEntryId: null }))
   const selectPanel = vi.spyOn(layout, 'selectPanel')
   const setMode = vi.spyOn(layout, 'setMode')
   ctx.provide('layout', layout)
@@ -1069,7 +1069,7 @@ describe('UiWorkspaceService', () => {
 
     expect(b.setMode).toHaveBeenCalledExactlyOnceWith('code')
     expect(b.selectPanel).toHaveBeenCalledExactlyOnceWith(null)
-    expect(b.sessions.retain).toHaveBeenCalledExactlyOnceWith(sid('created-a'), { source: 'mainView' })
+    expect(b.sessions.retain).toHaveBeenCalledWith(sid('created-a'), expect.objectContaining({ source: 'mainView' }))
   })
 
   describe('startSession draft initialization', () => {

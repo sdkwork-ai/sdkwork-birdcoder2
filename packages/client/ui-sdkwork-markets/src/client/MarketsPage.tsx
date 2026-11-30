@@ -292,6 +292,12 @@ export interface MarketsPageInjected {
    * expert first, so the mention resolves in the new conversation.
    */
   onUseExpert: (expert: ExpertRecord) => void
+  /**
+   * Summon one catalog expert. The plugin half enables the expert and pins it to
+   * a fresh conversation, where it shows as a removable composer chip and every
+   * task in that conversation is delegated to it.
+   */
+  onSummonExpert: (expert: ExpertRecord) => void
   /** Assemble one catalog team in a fresh conversation. */
   onUseTeam: (team: ExpertTeamRecord) => void
   /**
@@ -399,6 +405,7 @@ export function MarketsPage({
   mode, t, dispatchPrompt, store, ledger, configForms, onConfigure,
   bundleRequest, onBundleRequestHandled,
   expertsCatalog, onUseExpert, onUseTeam, mcpConnectorPanel, connectorBridge, renderSlot,
+  onSummonExpert,
   useHostSnapshot, skillsCatalog, requestSignIn, onSkillAdded, onSkillAddFailed,
 }: MarketsPageProps) {
   // The page builds the registrants' render face once and hands it down: each
@@ -841,6 +848,7 @@ export function MarketsPage({
                       actions={expertsCatalog}
                       requestSignIn={requestSignIn}
                       onUseExpert={onUseExpert}
+                      onSummonExpert={onSummonExpert}
                       onUseTeam={onUseTeam}
                       t={t}
                       searchQuery={query}

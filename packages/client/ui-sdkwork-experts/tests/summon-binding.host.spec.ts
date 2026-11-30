@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import {
+  createSummonBinding,
+  MAX_SUMMONED_EXPERTS,
+  summonBindingText,
+  type SummonedExpert,
+} from '../src/summon-binding.ts'
+
+/** One pinned expert. */
+function expert(slug: string, name = slug): SummonedExpert {
+  return { slug, name }
+}
+
+describe('summon binding', () => {
+  it('stores one conversation pin and reports it as a copy', () => {
+    const binding = createSummonBinding()
+    const stored = binding.bind('session-1', [expert('reviewer', '代码审查专家')])
+    expect(stored).toEqual([{ slug: 'reviewer', name: '代码审查专家' }])
+
+    const read = binding.of('session-1')
+    expect(read).toEqual(stored)
+    // A caller mutating what it read must not change the pin.
+    ;(read as SummonedExpert[]).push(expert('intruder'))
+    expect(binding.of('session-1')).toHaveLength(1)
+  })
+
+  it('keeps conversations apart and reports none for an unknown or absent session', () => {
+    const binding = createSummonBinding()
+    binding.bind('session-1', [expert('reviewer')])
+    binding.bind('session-2', [expert('architect')])
+    expect(binding.of('session-1').map(item => item.slug)).toEqual(['reviewer'])
+    expect(binding.of('session-2').map(item => item.slug)).toEqual(['architect'])
+    expect(binding.of('session-3')).toEqual([])
+    expect(binding.of(undefined)).toEqual([])
+  })
+
+  it('replaces the pin instead of appending to it', () => {
+    const binding = createSummonBinding()
+    binding.bind('session-1', [expert('reviewer')])
+    binding.bind('session-1', [expert('architect')])
+    expect(binding.of('session-1').map(item => item.slug)).toEqual(['architect'])
+  })
+
+  it('drops duplicate slugs and entries the roster could not resolve', () => {
+    const binding = createSummonBinding()
+    const stored = binding.bind('session-1', [
+      expert('reviewer', '审阅者'),
+      expert('reviewer', 'Repeated reviewer'),
+      expert('', 'No slug'),
+      expert('UPPER', 'Bad slug'),
+      { slug: 'ok', name: '   ' },
+      expert('architect'),
+    ])
+    expect(stored).toEqual([
+      { slug: 'reviewer', name: '审阅者' },
+      { slug: 'architect', name: 'architect' },
+    ])
+  })
+
+  it(`keeps at most ${MAX_SUMMONED_EXPERTS} experts`, () => {
+    const binding = createSummonBinding()
+    const many = Array.from({ length: MAX_SUMMONED_EXPERTS + 3 }, (_, index) => expert(`expert-${index}`))
+    expect(binding.bind('session-1', many)).toHaveLength(MAX_SUMMONED_EXPERTS)
+  })
+
+  it('clears a pin whose list is empty and rejects an unusable session id', () => {
+    const binding = createSummonBinding()
+    binding.bind('session-1', [expert('reviewer')])
+    expect(binding.bind('session-1', [])).toEqual([])
+    expect(binding.of('session-1')).toEqual([])
+
+    expect(() => binding.bind('  ', [expert('reviewer')])).toThrow()
+    expect(() => binding.bind('bad session', [expert('reviewer')])).toThrow()
+    binding.bind('session-1', [expert('reviewer')])
+    binding.clear('session-1')
+    expect(binding.of('session-1')).toEqual([])
+  })
+})
+
+describe('summon binding prompt text', () => {
+  it('contributes nothing while the conversation has no pin', () => {
+    expect(summonBindingText([])).toBe('')
+  })
+
+  it('names a single expert and its tool', () => {
+    const text = summonBindingText([expert('reviewer', '代码审查专家')])
+    expect(text).toContain('代码审查专家')
+    expect(text).toContain('summon_expert')
+    expect(text).not.toContain('summon_experts')
+    // The other half of the contract: non-task messages stay with the lead.
+    expect(text).toContain('do not summon for those')
+  })
+
+  it('names every pinned expert and the plural tool', () => {
+    const text = summonBindingText([expert('reviewer', '审阅者'), expert('architect', '架构师')])
+    expect(text).toContain('审阅者')
+    expect(text).toContain('架构师')
+    expect(text).toContain('summon_experts')
+    expect(text).toContain('never add a different expert on your own')
+  })
+})

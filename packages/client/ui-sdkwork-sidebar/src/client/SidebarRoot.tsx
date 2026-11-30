@@ -69,7 +69,8 @@ const SCROLLBAR_LINGER_MS = 2000
 
 /**
  * The fork's extra inject face: the registered page list and the layout the
- * user owns through the Sidebar settings page.
+ * user owns through the Sidebar settings page, plus which quick entry owns the
+ * center column.
  */
 export type SidebarLayoutInjected = {
   /** Private reactive sources bound to the framework `use*` selector hooks. */
@@ -78,6 +79,8 @@ export type SidebarLayoutInjected = {
     pages: ObservableSnapshot<readonly SidebarPage[]>
     /** Every row the column can draw plus the ids the user hid. */
     layout: ObservableSnapshot<SidebarLayoutSnapshot>
+    /** The quick entry whose surface fills the center column, or null. */
+    entryActive: ObservableSnapshot<string | null>
   }
 }
 
@@ -214,6 +217,7 @@ export function SidebarRoot({
   useLayout,
   useEntryPins,
   useEntryActions,
+  useEntryActive,
   useShortcuts,
   usePanelInfo,
   t,
@@ -232,6 +236,7 @@ export function SidebarRoot({
   const visiblePages = pages.filter(page => !hiddenIds.has(page.id))
   const unpinned = useEntryPins(ids => ids)
   const activePanelId = usePanelInfo(info => info.activePanelId)
+  const activeEntryId = useEntryActive(id => id)
   const hasEntryActions = useEntryActions(registered => registered)
   const shortcut = useShortcuts(rows => rows.find(row => row.id === 'sidebar.left.toggle'))
   const newShortcut = useShortcuts(rows => rows.find(row => row.id === 'session.new'))
@@ -444,9 +449,11 @@ export function SidebarRoot({
           user hid through the Sidebar settings page can be left out. An empty
           registration list keeps the built-in capsule; a list the user hid
           entirely deliberately renders nothing (New Session stays reachable
-          from the brand button and its shortcut). */}
+          from the brand button and its shortcut). Each entry is handed its own
+          selection fact, from the same center-column selection the panel rows
+          paint, so an entry whose surface is on screen stays current. */}
       {quickEntries.length === 0
-        ? renderSlot('sidebar.actions', { startSession, wide }, {
+        ? renderSlot('sidebar.actions', { startSession, wide, active: false }, {
           // Upstream hides the New Session row while the global access snapshot
           // excludes `session/create`; the fork's seat keeps the same gate so an
           // occupant cannot resurface a create affordance the Host would refuse.
@@ -477,7 +484,7 @@ export function SidebarRoot({
         })
         : visibleQuickEntries.map(item => (
           <Fragment key={item.id}>
-            {renderSlot('sidebar.actions', { startSession, wide }, { only: item.id })}
+            {renderSlot('sidebar.actions', { startSession, wide, active: item.id === activeEntryId }, { only: item.id })}
           </Fragment>
         ))}
 

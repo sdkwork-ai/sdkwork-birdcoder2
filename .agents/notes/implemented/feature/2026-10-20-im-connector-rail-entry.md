@@ -4,6 +4,8 @@ Status: implemented
 
 English | [中文](2026-10-20-im-connector-rail-entry.zh.md)
 
+Superseded by [the IM connector withdrawal](../architecture/2026-11-30-im-connector-withdrawal.md): the `ui-sdkwork-im-connector` package, its rail shortcut, and the `im` mode page were removed with the linked IM plugin.
+
 ## Problem
 
 The built-in IM plugin (`@xmanrui/dsh-im`) showed up in the product's navigation as a `sidebar.panellist` row at the bottom of the sidebar's quick-entry stack, below 需求大厅, and then as a rail shortcut that opened the plugin's `main` panel inside the code surface. Both placements are wrong for this surface: the row duplicates the product's own navigation, and the code-surface panel keeps the workspace/session sidebar beside the IM management interface.

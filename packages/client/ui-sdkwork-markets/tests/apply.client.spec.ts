@@ -12,7 +12,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sdkwork-markets/client'
 import type {
-  MarketsPageInjected,
+  MarketsActionInjected, MarketsPageInjected,
 } from '@deepseek-ai/dsh-client-ui-sdkwork-markets/client'
 import { MarketsAction } from '../src/client/MarketsAction.tsx'
 import { MarketsPage } from '../src/client/MarketsPage.tsx'
@@ -29,6 +29,7 @@ async function bench(declare = true) {
   const layout = {
     setMode: vi.fn(),
     openPanel: vi.fn(),
+    selectPanelSource: vi.fn(),
     closePanel: vi.fn(),
     // The layout's panel selection, which this page no longer performs: the
     // SkillHub market is drawn inside the Skills tab rather than opened as a
@@ -176,6 +177,11 @@ describe('ui-sdkwork-markets apply', () => {
     expect(action?.options.order).toBe(40)
     expect(action?.component).toBe(MarketsAction)
     expect(action?.locale).toBe('markets')
+    // The entry both opens the market page and selects its own row, which is
+    // what keeps 插件·专家·技能·连接器 lit in the sidebar.
+    ;(action.inject as unknown as () => MarketsActionInjected)().setMode()
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-markets', 'markets')
+    expect(b.layout.openPanel).not.toHaveBeenCalled()
 
     const [page] = b.slots.entries(PAGE)
     expect(page?.options.key).toBe('markets')
@@ -214,7 +220,9 @@ describe('ui-sdkwork-markets apply', () => {
     const navigation = b.ctx.get('pluginNavigation') as { openBundle(name: string): void } | undefined
     expect(typeof navigation?.openBundle).toBe('function')
     navigation?.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle')
-    expect(b.layout.openPanel).toHaveBeenCalledWith('markets')
+    // The request opens the market page from outside the sidebar, and the
+    // column shows the market, so the market row is what carries the selection.
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-markets', 'markets')
     expect(injected.bundleRequest.getSnapshot()).toBe('@deepseek-ai/dsh-experimental-voice-input-bundle')
     injected.onBundleRequestHandled()
     expect(injected.bundleRequest.getSnapshot()).toBeUndefined()

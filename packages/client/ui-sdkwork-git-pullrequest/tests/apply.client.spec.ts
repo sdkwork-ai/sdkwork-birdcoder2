@@ -19,7 +19,7 @@ async function bench(declare = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
-  const layout = { setMode: vi.fn(), openPanel: vi.fn(), closePanel: vi.fn() }
+  const layout = { setMode: vi.fn(), openPanel: vi.fn(), selectPanelSource: vi.fn(), closePanel: vi.fn() }
   ctx.provide('layout', layout)
   // The merged ui-renderer registry also augments the 'slots' key, so the
   // accessor's static type is that class; the mounted service is the runtime's.
@@ -55,10 +55,11 @@ describe('ui-sdkwork-git-pullrequest apply', () => {
     expect(action?.locale).toBe('pullRequest')
     const injected = (action.inject as unknown as () => PullRequestActionInjected)()
     injected.setMode()
-    // The entry opens the module as a code-surface overlay: the rail selection
-    // stays `code` (the code rail entry keeps its highlight), so it drives
-    // openPanel rather than a mode switch.
-    expect(b.layout.openPanel).toHaveBeenCalledWith('pull-request')
+    // The entry opens the module inside the code surface (the rail selection
+    // stays `code`, so the code rail entry keeps its highlight) AND selects its
+    // own row, which is what keeps the entry lit beside its page.
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-git-pullrequest', 'pull-request')
+    expect(b.layout.openPanel).not.toHaveBeenCalled()
 
     const [page] = b.slots.entries(PAGE)
     expect(page?.options.key).toBe('pull-request')

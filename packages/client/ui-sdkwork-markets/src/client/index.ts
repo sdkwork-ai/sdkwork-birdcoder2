@@ -116,10 +116,11 @@ import { createMcpConnectorPanelSource, MCP_CONNECTOR_PANEL_ID } from './mcpConn
 import { createMcpConnectorBridge } from './connectorBridge.ts'
 import { en, zh, type MarketsKey } from './locales.ts'
 import {
-  enableExpert, enableTeam, expertMention, teamMention,
-  type AgencyExpertsRemote,
+  enableExpert, enableTeam, expertMention, teamMention, EXPERT_SUMMON_SERVICE,
+  type AgencyExpertSummon, type AgencyExpertsRemote,
 } from './expertUsage.ts'
 import { createSkillsToastSource, SkillsToast } from './SkillsToast.tsx'
+import { createSummonExpertAction } from './summonExpertAction.ts'
 
 export type {
   MarketsActionInjected, MarketsActionProps,
@@ -200,6 +201,13 @@ export const inject = [
 
 /** How long the create/add flows wait for the New Session connect to land a current session. */
 const DISPATCH_TIMEOUT_MS = 15000
+
+/**
+ * This plugin's `sidebar.actions` registration id. The layout keys the row's
+ * selection by it, so the entry, its registration, and every programmatic
+ * navigation to the market page agree on one name.
+ */
+const SIDEBAR_ENTRY_ID = 'sdkwork-markets'
 
 /**
  * The one Workspace-navigation call the connector panel's Prompt hand-off
@@ -366,6 +374,16 @@ export function apply(ctx: ClientContext): void {
       dispatchPrompt(teamMention(team.name))
     })()
   }
+  // "Summon this expert" enables the expert and then pins it to a fresh
+  // conversation instead of sending a message. The built-in package renders the
+  // pin as a chip beside the composer's permission control and tells the model,
+  // through its prompt section, to delegate that conversation's tasks to the
+  // expert, so the reader types the task where they always type.
+  //
+  // The package supplies that pin through `agencyExpertSummon`; a composition
+  // without it (the package's row switched off) keeps the old hand-off and
+  // starts the conversation with the expert's mention, so the card never
+  // fabricates a chip nothing owns.
 
   // The MCP connector is the first-party SDKWork MCP connector plugin's own
   // surface: a keyed `main` panel whose page the plugin's Host half serves at
@@ -435,11 +453,11 @@ export function apply(ctx: ClientContext): void {
   })
 
   // The create/add flows' execution channel: switch the frame to the
-  // conversation surface, run the shared New Session flow, wait for the
-  // fresh session to become current, then send the composed prompt into it.
-  // The wait is bounded: a connect failure (or no Workspace at all) leaves
-  // the frame on the conversation surface where the user can act directly.
-  const dispatchPrompt = (text: string): void => {
+  // conversation surface, run the shared New Session flow, and wait for the
+  // fresh session to become current. The wait is bounded: a connect failure
+  // (or no Workspace at all) leaves the frame on the conversation surface where
+  // the user can act directly.
+  const openConversation = (): Promise<string | undefined> => {
     ctx.layout.setMode('code')
     const before = ctx.sessions.list.getSnapshot().current
     // The workspaces provision carries two faces — the api controller's read
@@ -448,11 +466,11 @@ export function apply(ctx: ClientContext): void {
     // provision.
     const workspaces = ctx.workspaces as ApiWorkspaces & Pick<RuntimeWorkspaces, 'startSession'>
     workspaces.startSession()
-    const landed = new Promise<typeof before>((resolve) => {
+    return new Promise<string | undefined>((resolve) => {
       // finish hoists (a synchronous list tick cannot touch an uninitialized
       // binding); the timer lands before the subscription so any synchronous
       // tick finds both bindings live.
-      function finish(value: typeof before): void {
+      function finish(value: string | undefined): void {
         clearTimeout(timer)
         unsubscribe()
         resolve(value)
@@ -463,11 +481,11 @@ export function apply(ctx: ClientContext): void {
         if (current !== undefined && current !== before) finish(current)
       })
     })
-    void landed.then(async (sessionId) => {
-      if (sessionId === undefined) {
-        console.warn('[markets] prompt dispatch skipped: no session landed')
-        return
-      }
+  }
+
+  /** Send one composed prompt into a session this surface just opened. */
+  const sendPrompt = (sessionId: string, text: string): void => {
+    void (async () => {
       const scope = ctx.sessions.scope(sessionId)
       const session = scope === undefined ? undefined : ctx.sessions.sessionOf(scope)
       if (session === undefined) {
@@ -476,10 +494,35 @@ export function apply(ctx: ClientContext): void {
       }
       const result = await session.prompt([{ type: 'text', text }], 'queue')
       if (!result.ok) console.warn(`[markets] prompt dispatch failed: ${result.error.code}: ${result.error.message}`)
+    })().catch((reason: unknown) => {
+      console.warn('[markets] prompt dispatch failed:', reason)
+    })
+  }
+
+  /** Open a fresh conversation and send the composed prompt into it. */
+  const dispatchPrompt = (text: string): void => {
+    void openConversation().then((sessionId) => {
+      if (sessionId === undefined) {
+        console.warn('[markets] prompt dispatch skipped: no session landed')
+        return
+      }
+      sendPrompt(sessionId, text)
     }, (reason: unknown) => {
       console.warn('[markets] prompt dispatch failed:', reason)
     })
   }
+
+  const summonExpert = createSummonExpertAction({
+    enable: async (slug) => {
+      const remote = ctx.get('remote.agencyAgents') as AgencyExpertsRemote | undefined
+      if (remote !== undefined) await enableExpert(remote, slug)
+    },
+    openConversation,
+    resolveSummon: () => ctx.get(EXPERT_SUMMON_SERVICE) as AgencyExpertSummon | undefined,
+    sendPrompt,
+    mention: expertMention,
+    warn: (message, detail) => { console.warn(message, detail) },
+  })
 
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
@@ -490,7 +533,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
-    id: 'sdkwork-markets',
+    id: SIDEBAR_ENTRY_ID,
     // Behind Automation; the demand-hall entry (order 51) sits below.
     order: 40,
     // The Sidebar settings page lists this entry by this label; the row's own
@@ -498,10 +541,10 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('mode.markets'),
     locale: NS,
     inject: (): MarketsActionInjected => ({
-      // Open the market as an overlay inside the code surface: the rail
-      // selection stays `code`, so the code rail entry keeps its highlight
-      // while the market page renders in the center column.
-      setMode: () => { ctx.layout.openPanel('markets') },
+      // Open the market inside the code surface AND select this row: the rail
+      // selection stays `code` while the market page renders in the center
+      // column, and the entry that put it there is the one shown as current.
+      setMode: () => { ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets') },
     }),
   }, MarketsAction))
 
@@ -536,6 +579,7 @@ export function apply(ctx: ClientContext): void {
         onBundleRequestHandled: () => { pluginNavigation.handled() },
         expertsCatalog,
         onUseExpert: useExpert,
+        onSummonExpert: summonExpert,
         onUseTeam: useTeam,
         mcpConnectorPanel,
         connectorBridge,
@@ -553,7 +597,10 @@ export function apply(ctx: ClientContext): void {
     // without knowing which plugin owns the surface.
     yield ctx.reflect.provide('pluginNavigation', {
       openBundle: (packageName: string) => {
-        ctx.layout.openPanel('markets')
+        // The request opens the page from somewhere else (voice input), not
+        // from this row: the page opens, and the row is what the column will
+        // show, so it carries the selection the same way a press does.
+        ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets')
         pluginNavigation.publish(packageName)
       },
     })

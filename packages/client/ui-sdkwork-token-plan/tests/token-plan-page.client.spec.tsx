@@ -73,7 +73,15 @@ vi.mock('../src/client/commerce-components.tsx', () => ({
   }) => {
     capturedOnCompleted = options.onCompleted
     capturedCommerceOptions = options
-    return {}
+    // The catalog host components this page consumes: the points purchase
+    // dialog it renders whenever the purchase entry asked for it.
+    return {
+      pointsPurchaseModal: (props: { currentPoints?: number | null; isOpen: boolean; onClose: () => void }) => (
+        <div data-testid="points-purchase" data-points={String(props.currentPoints)}>
+          <button type="button" onClick={props.onClose}>close-points</button>
+        </div>
+      ),
+    }
   },
 }))
 
@@ -84,6 +92,8 @@ const openSignIn = vi.fn()
 const teamPort = { kind: 'token-plan-team-port' }
 const readTeamSubscriptionPort = vi.fn(() => teamPort)
 const readComputeAccount = vi.fn()
+let pointsPurchasePending = false
+const clearPointsPurchase = vi.fn(() => { pointsPurchasePending = false })
 
 vi.mock('../src/client/token-plan-service.ts', () => ({
   // The page's account store derives the displayed total through this helper,
@@ -137,12 +147,26 @@ function renderPage(colorScheme: 'light' | 'dark', schemeRef?: { current: 'light
       return () => { themeListener = undefined }
     },
   }
+  const element = () => (
+    <TokenPlanPage
+      {...standard}
+      clearPointsPurchase={clearPointsPurchase}
+      env={env}
+      iam={iam}
+      mode="token-plan"
+      t={t}
+      theme={theme}
+      usePointsPurchase={selector => selector(pointsPurchasePending)}
+    />
+  )
   const view = render(
-    <TokenPlanPage {...standard} env={env} iam={iam} mode="token-plan" t={t} theme={theme} />,
+    element(),
   )
   return {
     ...view,
     fireTheme: () => { themeListener?.() },
+    requestPointsPurchase: () => { pointsPurchasePending = true; view.rerender(element()) },
+    sync: () => { view.rerender(element()) },
   }
 }
 
@@ -156,6 +180,8 @@ describe('TokenPlanPage host chrome', () => {
     readTeamSubscriptionPort.mockClear()
     readComputeAccount.mockReset()
     readComputeAccount.mockResolvedValue(undefined)
+    clearPointsPurchase.mockClear()
+    pointsPurchasePending = false
     configured = false
     signedIn = false
     serviceListener = undefined
@@ -256,6 +282,30 @@ describe('TokenPlanPage host chrome', () => {
       expect(view.getByTestId('token-plan-points').textContent).toBe('null')
     })
     expect(readComputeAccount).not.toHaveBeenCalled()
+  })
+
+  it('offers the points purchase dialog the purchase entry asked for', async () => {
+    configured = true
+    signedIn = true
+    readComputeAccount.mockResolvedValue({
+      assetType: 'token_bank',
+      available: 12.5,
+      frozen: 0,
+      pending: 0,
+    })
+    const view = renderPage('light')
+    await waitFor(() => {
+      expect(view.getByTestId('token-plan-points').textContent).toBe('12.5')
+    })
+    // A plain visit keeps the subscription catalog unobstructed.
+    expect(view.queryByTestId('points-purchase')).toBeNull()
+    act(() => { view.requestPointsPurchase() })
+    // The dialog reads the same settled wallet figure the catalog shows.
+    expect(view.getByTestId('points-purchase').getAttribute('data-points')).toBe('12.5')
+    act(() => { fireEvent.click(view.getByText('close-points')) })
+    expect(clearPointsPurchase).toHaveBeenCalled()
+    act(() => { view.sync() })
+    expect(view.queryByTestId('points-purchase')).toBeNull()
   })
 
   it('opens the host sign-in surface from the account dialogs', async () => {

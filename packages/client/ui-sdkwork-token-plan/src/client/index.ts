@@ -15,11 +15,13 @@ import { TokenPlanService, computeAccountTotal } from './token-plan-service.ts'
 import { SettingsMenuPlanCard, type SettingsMenuPlanInjected } from './SettingsMenuPlanCard.tsx'
 import { SettingsPointsSection, type SettingsPointsSectionInjected } from './SettingsPointsSection.tsx'
 import { en, zh, type TokenPlanKey } from './locales.ts'
+import { createMembershipPurchase, createPointsPurchaseRequest } from './membership-purchase.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNamespaceMap { tokenPlan: TokenPlanKey } }
 const NS = 'tokenPlan'
 export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'layout']
 export type { TokenPlanKey, TokenPlanPageInjected, TokenPlanRailEntryInjected, TokenPlanTheme }
+export type { MembershipPurchaseService, PointsPurchaseRequest } from './membership-purchase.ts'
 
 /** Register Token Plan navigation, page, and commerce host dependencies. */
 export function apply(ctx: ClientContext): void {
@@ -29,6 +31,13 @@ export function apply(ctx: ClientContext): void {
     getColorScheme: () => themeRuntime.getTheme().active.colorScheme,
     subscribe: listener => ctx.on('theme/change', listener),
   }
+  const layout = ctx.get('layout') as { setMode: (mode: 'token-plan') => void }
+  const openTokenPlan = (): void => { layout.setMode('token-plan') }
+  // The membership page is the one purchase surface. The dialog request the
+  // page consumes is created here, not inside the page, so a request that
+  // arrives while the mode is already open still reaches the mounted page.
+  const pointsPurchase = createPointsPurchaseRequest()
+  const clearPointsPurchase = (): void => { pointsPurchase.clear() }
   ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
     name: 'mode.rail.entry',
     key: 'token-plan',
@@ -44,6 +53,8 @@ export function apply(ctx: ClientContext): void {
       env: ctx.get('env') as EnvServiceLike,
       iam: ctx.get('iam') as IamServiceLike,
       theme,
+      clearPointsPurchase,
+      hooks: { pointsPurchase },
     }),
   }, TokenPlanPage))
 
@@ -59,8 +70,16 @@ export function apply(ctx: ClientContext): void {
     walletIam,
     () => t('commerce.signInRequired'),
   )
-  const layout = ctx.get('layout') as { setMode: (mode: 'token-plan') => void }
-  const openTokenPlan = (): void => { layout.setMode('token-plan') }
+  // The top-up gesture every other surface offers: show the membership page,
+  // and offer points to an account that already holds a membership (a second
+  // subscription is not what a member whose quota ran out needs). The read
+  // runs after the page is on screen; a failed or signed-out read leaves the
+  // page on its subscription catalog.
+  ctx.provide('membershipPurchase', createMembershipPurchase({
+    openPage: openTokenPlan,
+    readActiveMembership: async () => (await walletService.readAccountSummary())?.active === true,
+    requestPoints: () => { pointsPurchase.request() },
+  }))
   ctx.slots.inject('settings.menu.plan', () => ctx.slots.register({
     name: 'settings.menu.plan',
     locale: NS,

@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-skill'
 import { dshPath, resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import z from '@deepseek-ai/schemastery'
 import { SkillhubInstaller } from './installer.ts'
+import { SkillhubSkillRegistry } from './registry.ts'
 import { SkillhubClient, SkillhubError } from './skillhub.ts'
 import {
   SKILLHUB_DETAIL_PATH,
@@ -145,6 +146,29 @@ export function apply(ctx: Context, config: Config): void {
     ...(config.concurrency === undefined ? {} : { concurrency: config.concurrency }),
   })
 
+  // Installed skills are published as live runtime registrations: in a profile
+  // without a file-watching provider nothing re-reads the skill root, so the
+  // registration (and its disposer on disable) is what makes a toggle effective
+  // in the running session. skills is optional so a profile without the
+  // registry still serves the catalog and the file operations.
+  const skills = ctx.get('skills') as unknown as import('./registry.ts').SkillRegistrar | undefined
+  const registry = new SkillhubSkillRegistry(skills)
+  const syncSkills = async (): Promise<void> => {
+    try {
+      const before = registry.count
+      const summary = await registry.sync(await installer.list())
+      if (registry.count !== before) {
+        ctx.logger?.debug?.(`sdkwork-skillhub: live skills now ${summary.registered.length} (${summary.registered.join(', ')})`)
+      }
+    } catch (error) {
+      ctx.logger?.warn?.(`sdkwork-skillhub: skill registry sync failed: ${error instanceof Error ? error.message : String(error)}`)
+    }
+  }
+  ctx.effect(() => {
+    void syncSkills()
+    return () => { registry.dispose() }
+  }, 'sdkwork-skillhub: runtime skill registrations')
+
   // A skill directory that appeared or moved changes what the providers list;
   // the registry ignores listener failures, so a stale observer cannot veto.
   const changed = (): void => { ctx.emit('skills/change') }
@@ -160,7 +184,7 @@ export function apply(ctx: Context, config: Config): void {
         return
       }
       try {
-        const body: SkillhubInstalledPayload = { skills: await installer.list() }
+        const body: SkillhubInstalledPayload = { skills: await installer.list(), live: registry.count }
         sendJson(res, 200, body)
       } catch (error) {
         fail(res, error)
@@ -180,9 +204,10 @@ export function apply(ctx: Context, config: Config): void {
       }
       try {
         const url = new URL(String(req.url), 'http://localhost')
+        const version = url.searchParams.get('version')
         const request: SkillhubDetailPayload = {
           packageKey: url.searchParams.get('packageKey') ?? '',
-          ...(url.searchParams.get('version') === null ? {} : { version: url.searchParams.get('version')! }),
+          ...(version === null ? {} : { version }),
         }
         if (request.packageKey === '') throw new SkillhubError('invalid-request', 'packageKey is required', 400)
         const body: SkillhubDetail = await installer.detail(request.packageKey, request.version)
@@ -210,8 +235,9 @@ export function apply(ctx: Context, config: Config): void {
           ...(typeof body.version === 'string' && body.version.trim() !== '' ? { version: body.version.trim() } : {}),
         }
         const skill = await installer.install(request.packageKey, request.version)
+        await syncSkills()
         changed()
-        const result: SkillhubInstallResult = { skill, restartRequired: true }
+        const result: SkillhubInstallResult = { skill, restartRequired: false }
         sendJson(res, 200, result)
       } catch (error) {
         fail(res, error)
@@ -233,7 +259,10 @@ export function apply(ctx: Context, config: Config): void {
         const body = await readJson(req)
         const request: SkillhubUninstallPayload = { packageKey: requireString(body, 'packageKey') }
         const removed = await installer.uninstall(request.packageKey)
-        if (removed) changed()
+        if (removed) {
+          await syncSkills()
+          changed()
+        }
         const result: SkillhubUninstallResult = { removed }
         sendJson(res, 200, result)
       } catch (error) {
@@ -260,6 +289,7 @@ export function apply(ctx: Context, config: Config): void {
         }
         if (typeof body.enabled !== 'boolean') throw new SkillhubError('invalid-request', 'enabled must be a boolean', 400)
         const skill = await installer.setEnabled(request.packageKey, request.enabled)
+        await syncSkills()
         changed()
         const result: SkillhubEnabledResult = { skill }
         sendJson(res, 200, result)

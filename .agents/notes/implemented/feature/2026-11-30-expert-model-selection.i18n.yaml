@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-expert-model-selection.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-30-expert-model-selection.md
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams:
+  en: 473b15d10a20e01b
+  zh: 7f37db3cb96f9671
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams/problem:
+  en: 3883243188af8df0
+  zh: d08be676599cebfe
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams/decision:
+  en: a171543c546aec9c
+  zh: 2bccc3636c3d30b7
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams/alternatives-considered:
+  en: 46077720f75c8898
+  zh: 10bb1ed4a9a4a590
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams/consequences:
+  en: f0e2937c85cf0e5b
+  zh: 24bce8558f826154
+/agent-note-port-the-upstream-per-task-model-selection-for-experts-and-teams/related:
+  en: df57782311db6619
+  zh: 9b22d094049b32f6

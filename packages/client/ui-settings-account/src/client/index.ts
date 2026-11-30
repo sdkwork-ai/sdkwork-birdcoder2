@@ -191,6 +191,20 @@ export function apply(ctx: Context): void {
       onClose(reason)
       if (reason === 'returned' && page === 'top-up') void refreshAfterReturn(refreshing, reRead)
     })
+  /**
+   * The two quota gestures both repair the balance on the in-app membership
+   * purchase page, which owns the subscription and points products: this plugin
+   * cannot sell anything itself, and the hosted billing page it used to open is
+   * not what either product bills. The provider is probed by service name at
+   * gesture time, so activation order between the two plugins does not matter
+   * and a composition without the purchase page keeps its own navigation.
+   * @returns nothing; a composition without a purchase surface leaves the
+   * gesture inert rather than navigating the user to a page it cannot supply.
+   */
+  const openMembershipPurchase = (): void => {
+    const purchase = ctx.get('membershipPurchase') as { open(): void } | undefined
+    purchase?.open()
+  }
   const operations: AccountSectionInjected = {
     avatarFailed: (value) => { avatar.failed(value) },
     subscribeSessionExpired: listener => ctx.remote.$on('deepseek-account/session-expired', listener),
@@ -314,18 +328,16 @@ export function apply(ctx: Context): void {
     select: owner => owner.code === 'ACCOUNT_QUOTA' ? owner : null,
     inject: (): AccountQuotaNoticeInjected => ({
       hooks: { account: operations.hooks.account, platformPage: platformPages },
-      ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
+      openMembershipPurchase,
     }),
   }, AccountQuotaNotice)))
   // The durable counterpart of that notice: a quota failure row keeps a top-up
-  // gesture for as long as the transcript shows it. Desktop always offers the
-  // embedded balance page (it carries its own sign-in); a browser tab needs a
-  // stored credential, so there the entry declines while signed out.
+  // gesture for as long as the transcript shows it. The membership purchase page
+  // carries its own sign-in, so the gesture stays available across a sign-out.
   ctx.remoteAccess.whenAccess('account/watch', () => ctx.slots.inject('conversation.chat.turn-error.top-up', () => ctx.slots.register({
     name: 'conversation.chat.turn-error.top-up',
     inject: (): QuotaTopUpActionInjected => ({
-      hooks: { account: operations.hooks.account },
-      ...nativePlatform === undefined ? {} : { openPlatformPage: platformPageOpener(refreshAccount) },
+      openMembershipPurchase,
     }),
   }, QuotaTopUpAction)))
   if (nativePlatform !== undefined) {

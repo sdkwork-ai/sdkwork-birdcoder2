@@ -54,6 +54,8 @@ export function apply(ctx: Context): void {
 
 普通的图标+标题页面用 `ctx.sdkworkSidebar`。`sidebar.actions` 与 `sidebar.panellist` 仍是需要自带绘制逻辑的入口（快捷键胶囊、置顶菜单、实时徽标）的槽位，其契约保持不变。
 
+拥有目的地的快捷入口通过 `ctx.layout.selectPanelSource(注册 id, mode)`（而不是 `openPanel(mode)`）打开自己的页面来完成选中：布局随后发布该入口 id，外壳把匹配的入口以 `active: true` 渲染，并在选中存在时把侧栏恢复为展开宽度。入口用 `active` 绘制自己的选中样式（并设置 `aria-current`）。切到轨道模式、选中主面板或回到会话都会清除该选中，因此不会有侧栏入口去冒充这些界面所拥有的中央栏。
+
 ### 抑制已内嵌面板的行
 
 把另一个插件的全局面板画在自己表面里的插件，同时持有该面板的导航；若再保留面板自己那一行，同一个页面就会有两个入口。把该面板声明为已内嵌，列内就不再绘制它的行：

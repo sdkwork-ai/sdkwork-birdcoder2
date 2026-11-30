@@ -41,6 +41,12 @@ const NS = 'pullRequest'
 export const inject = ['slots', 'locale', 'layout']
 
 /**
+ * This plugin's `sidebar.actions` registration id. The layout keys the row's
+ * selection by it, so the entry and its registration agree on one name.
+ */
+const SIDEBAR_ENTRY_ID = 'sdkwork-git-pullrequest'
+
+/**
  * Client plugin body: register the sidebar entry and the placeholder page,
  * each once its slot declaration is on the ledger.
  * @param ctx - client root context.
@@ -50,7 +56,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
-    id: 'sdkwork-git-pullrequest',
+    id: SIDEBAR_ENTRY_ID,
     // Behind the New Chat entry, ahead of Automation.
     order: 20,
     // The Sidebar settings page lists this entry by this label; the row's own
@@ -58,10 +64,10 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('mode.pullRequest'),
     locale: NS,
     inject: (): PullRequestActionInjected => ({
-      // Open Pull Request as an overlay inside the code surface: the rail
-      // selection stays `code`, so the code rail entry keeps its highlight
-      // while the review page renders in the center column.
-      setMode: () => { ctx.layout.openPanel('pull-request') },
+      // Open Pull Request inside the code surface AND select this row: the
+      // rail selection stays `code` while the review page renders in the
+      // center column, and the entry that put it there is shown as current.
+      setMode: () => { ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'pull-request') },
     }),
   }, PullRequestAction))
 

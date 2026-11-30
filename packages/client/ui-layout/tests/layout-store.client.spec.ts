@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createLayoutStore } from '../src/client/stores.ts'
-import type { MainPanelId } from '../src/client/service.ts'
+import type { MainPanelId, PanelActions } from '../src/client/service.ts'
 
 beforeEach(() => { vi.stubGlobal('innerWidth', 1920) })
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
@@ -11,7 +11,7 @@ describe('createLayoutStore', () => {
   it('starts with the default sidebar and no right panel preference', () => {
     const { store } = createLayoutStore().create()
     expect(store.getSnapshot()).toEqual({
-      panelInfo: { activePanelId: null },
+      panelInfo: { activePanelId: null, selectedEntryId: null },
       layoutInfo: {
         sidebar: 280,
         viewportWidth: 1920,
@@ -91,7 +91,7 @@ describe('app-mode rail state', () => {
     const store = createLayoutStore()
     const state = store.create()
     state.actions.selectPanel('panel-a' as MainPanelId)
-    state.actions.setPanelMode('markets')
+    state.actions.setPanelMode({ id: 'sdkwork-markets', mode: 'markets' })
     expect(state.getSnapshot().layoutInfo.panelMode).toBe('markets')
     expect(state.getSnapshot().panelInfo.activePanelId).toBe('panel-a')
     state.actions.setMode('video')
@@ -103,11 +103,43 @@ describe('app-mode rail state', () => {
   it('setPanelMode toggles the overlay without touching the rail selection', () => {
     const store = createLayoutStore()
     const state = store.create()
-    state.actions.setPanelMode('markets')
+    state.actions.setPanelMode({ id: 'sdkwork-markets', mode: 'markets' })
     expect(state.getSnapshot().layoutInfo.mode).toBe('code')
     expect(state.getSnapshot().layoutInfo.panelMode).toBe('markets')
     state.actions.setPanelMode(undefined)
     expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
+  })
+
+  it('records the sidebar entry that opened the overlay, and forgets it on close', () => {
+    const state = createLayoutStore().create()
+    state.actions.setPanelMode({ id: 'sdkwork-markets', mode: 'markets' })
+    expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: 'markets' })
+    expect(state.getSnapshot().panelInfo.selectedEntryId).toBe('sdkwork-markets')
+    state.actions.setPanelMode(undefined)
+    expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
+    expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
+  })
+
+  it('selects a sidebar entry as the center column and clears the competing surfaces', () => {
+    const store = createLayoutStore()
+    const state = store.create()
+    state.actions.setMode('token-plan')
+    state.actions.selectPanelSource({ id: 'sdkwork-automation', mode: 'automation' })
+    expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: undefined })
+    expect(state.getSnapshot().panelInfo).toEqual({ activePanelId: null, selectedEntryId: 'sdkwork-automation' })
+    state.actions.selectPanelSource(null)
+    expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
+  })
+
+  it.each([
+    ['a rail mode', (actions: PanelActions) => { actions.setMode('video') }],
+    ['a main panel', (actions: PanelActions) => { actions.selectPanel('panel-a' as MainPanelId) }],
+    ['the Conversation', (actions: PanelActions) => { actions.selectPanel(null) }],
+  ])('drops the selected sidebar entry when %s takes the center column', (_label, take) => {
+    const state = createLayoutStore().create()
+    state.actions.selectPanelSource({ id: 'sdkwork-markets', mode: 'markets' })
+    take(state.actions)
+    expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
   })
 
   it('returns the rail to Code when a main panel is selected from a mode page', () => {
@@ -115,7 +147,7 @@ describe('app-mode rail state', () => {
     const state = store.create()
     state.actions.setMode('token-plan')
     state.actions.selectPanel('message-center' as MainPanelId)
-    expect(state.getSnapshot().panelInfo).toEqual({ activePanelId: 'message-center' })
+    expect(state.getSnapshot().panelInfo).toEqual({ activePanelId: 'message-center', selectedEntryId: null })
     expect(state.getSnapshot().layoutInfo.mode).toBe('code')
   })
 
@@ -131,7 +163,7 @@ describe('app-mode rail state', () => {
     const store = createLayoutStore()
     const state = store.create()
     state.actions.setMode('appstore')
-    state.actions.setPanelMode('markets')
+    state.actions.setPanelMode({ id: 'sdkwork-markets', mode: 'markets' })
     expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: 'markets' })
   })
 
@@ -139,7 +171,7 @@ describe('app-mode rail state', () => {
     const store = createLayoutStore()
     const state = store.create()
     for (const panelId of ['panel-a' as MainPanelId, null]) {
-      state.actions.setPanelMode('markets')
+      state.actions.setPanelMode({ id: 'sdkwork-markets', mode: 'markets' })
       state.actions.selectPanel(panelId)
       expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
       expect(state.getSnapshot().panelInfo.activePanelId).toBe(panelId)
@@ -161,7 +193,7 @@ describe('main panel selection', () => {
     for (const activePanelId of [panelA, panelB, null]) {
       const previousPanelInfo = store.getSnapshot().panelInfo
       actions.selectPanel(activePanelId)
-      expect(store.getSnapshot().panelInfo).toEqual({ activePanelId })
+      expect(store.getSnapshot().panelInfo).toEqual({ activePanelId, selectedEntryId: null })
       expect(store.getSnapshot().panelInfo).not.toBe(previousPanelInfo)
       expect(store.getSnapshot().layoutInfo).toBe(layoutInfo)
     }
@@ -186,7 +218,7 @@ describe('main panel selection', () => {
     actions.retainMainPanels(['conversation', panelA, panelB])
     expect(store.getSnapshot()).toBe(selected)
     actions.retainMainPanels(['conversation', panelB])
-    expect(store.getSnapshot().panelInfo).toEqual({ activePanelId: null })
+    expect(store.getSnapshot().panelInfo).toEqual({ activePanelId: null, selectedEntryId: null })
     expect(store.getSnapshot().layoutInfo).toBe(selected.layoutInfo)
   })
 

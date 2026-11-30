@@ -1,9 +1,10 @@
 /**
  * The Markets sidebar entry: the market entry in the New Session button area
  * (the `sidebar.actions` list seat declared by the sidebar shell). Clicking
- * switches the frame to the `markets` mode through the layout service — the
- * same store channel the mode rail drives. Wide renders the icon + label row;
- * the collapsed rail renders the icon control.
+ * opens the market page in the center column AND selects this row through the
+ * layout service, so the entry stays lit for as long as its page is the
+ * surface the user is looking at. Wide renders the icon + label row; the
+ * collapsed rail renders the icon control.
  */
 import clsx from 'clsx'
 import { MarketsIcon } from './icons.tsx'
@@ -14,7 +15,7 @@ import css from './MarketsAction.module.css'
 
 /** Injected business face: the frame mode switch this entry drives. */
 export interface MarketsActionInjected {
-  /** Switch the frame's active mode to this entry's mode. */
+  /** Show this entry's market page and select this row. */
   setMode: () => void
 }
 
@@ -29,12 +30,13 @@ export type MarketsActionProps =
  * @param props - composed slot props (owner share + injected face + locale seat).
  * @returns the entry button element tree.
  */
-export function MarketsAction({ setMode, wide, t }: MarketsActionProps) {
+export function MarketsAction({ setMode, wide, active, t }: MarketsActionProps) {
   return (
     <button
       type="button"
-      className={clsx(css.action, wide ? css.wide : css.rail)}
+      className={clsx(css.action, wide ? css.wide : css.rail, active && css.active)}
       aria-label={t('mode.markets.label')}
+      aria-current={active ? 'page' : undefined}
       onClick={() => { setMode() }}
     >
       <MarketsIcon size={wide ? 16 : 18} />

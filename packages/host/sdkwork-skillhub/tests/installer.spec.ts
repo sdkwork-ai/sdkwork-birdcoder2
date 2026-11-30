@@ -7,6 +7,8 @@ import { SkillhubInstaller } from '../src/installer.ts'
 import { SkillhubClient, SkillhubError, isSafeSkillFilePath, parseSkillhubPackageKey, sha256Hex } from '../src/skillhub.ts'
 
 const PACKAGE_KEY = 'skillhub.demo/example'
+/** A registry-valid instruction file: kebab-case name and a description. */
+const SKILL_MD = bytesOf('---\nname: demo-example\ndescription: A demo skill\n---\n\n# demo\n')
 
 function bytesOf(text: string): Buffer {
   return Buffer.from(text, 'utf8')
@@ -68,7 +70,13 @@ function fixtureFetch(fixture: SkillhubFixture): typeof fetch {
   }) as unknown as typeof fetch
 }
 
-async function harness(fixture: SkillhubFixture = { version: '1.2.0', files: { 'SKILL.md': bytesOf('# demo\n'), 'refs/a.md': bytesOf('a') } }) {
+async function harness(fixture: SkillhubFixture = {
+  version: '1.2.0',
+  files: {
+    'SKILL.md': SKILL_MD,
+    'refs/a.md': bytesOf('a'),
+  },
+}) {
   const root = await mkdtemp(join(tmpdir(), 'skillhub-install-'))
   const skillsRoot = join(root, 'skills')
   const disabledRoot = join(root, 'disabled')
@@ -124,8 +132,8 @@ describe('SkillhubInstaller', () => {
     const h = await installHarness()
     const installed = await h.installer.install(PACKAGE_KEY)
     expect(installed).toMatchObject({ id: 'demo--example', packageKey: PACKAGE_KEY, version: '1.2.0', enabled: true, files: 2 })
-    expect(installed.bytes).toBe(bytesOf('# demo\n').byteLength + 1)
-    expect(await readFile(join(h.skillsRoot, 'demo--example', 'SKILL.md'), 'utf8')).toBe('# demo\n')
+    expect(installed.bytes).toBe(SKILL_MD.byteLength + 1)
+    expect(await readFile(join(h.skillsRoot, 'demo--example', 'SKILL.md'), 'utf8')).toBe(SKILL_MD.toString('utf8'))
     expect(await readFile(join(h.skillsRoot, 'demo--example', 'refs', 'a.md'), 'utf8')).toBe('a')
 
     // Every file download names the manifest version; an unpinned download
@@ -147,7 +155,7 @@ describe('SkillhubInstaller', () => {
     await h.installer.install(PACKAGE_KEY)
     const tampered = await installHarness({
       version: '1.3.0',
-      files: { 'SKILL.md': bytesOf('# demo\n'), 'refs/a.md': bytesOf('a') },
+      files: { 'SKILL.md': SKILL_MD, 'refs/a.md': bytesOf('a') },
       tamper: { 'refs/a.md': bytesOf('b') },
     })
     const updater = new SkillhubInstaller({
@@ -158,7 +166,7 @@ describe('SkillhubInstaller', () => {
     })
     await expect(updater.install(PACKAGE_KEY)).rejects.toBeInstanceOf(SkillhubError)
     // The previous installation is still there, and no staging directory leaked.
-    expect(await readFile(join(h.skillsRoot, 'demo--example', 'SKILL.md'), 'utf8')).toBe('# demo\n')
+    expect(await readFile(join(h.skillsRoot, 'demo--example', 'SKILL.md'), 'utf8')).toBe(SKILL_MD.toString('utf8'))
     expect((await readdir(h.skillsRoot)).filter(name => name.startsWith('.staging-'))).toEqual([])
     expect((await h.installer.list())[0]).toMatchObject({ version: '1.2.0' })
   })
@@ -190,7 +198,7 @@ describe('SkillhubInstaller', () => {
   it('reports upstream detail with versions, files and security reports', async () => {
     const h = await installHarness({
       version: '2.0.0',
-      files: { 'SKILL.md': bytesOf('# demo\n') },
+      files: { 'SKILL.md': SKILL_MD },
       versions: [
         { version: '2.0.0', changelog: 'new', createdAt: 1_700_000_000_000 },
         { version: '1.0.0', changelog: 'old', createdAt: 1_600_000_000_000 },

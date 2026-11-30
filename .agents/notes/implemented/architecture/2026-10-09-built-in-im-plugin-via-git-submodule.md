@@ -4,6 +4,8 @@ Status: implemented
 
 English | [中文](2026-10-09-built-in-im-plugin-via-git-submodule.zh.md)
 
+Superseded by [the IM connector withdrawal](2026-11-30-im-connector-withdrawal.md): this repository no longer links `@xmanrui/dsh-im`, and neither the row nor the connector surface below is composed.
+
 ## Problem
 
 The product ships Web and desktop surfaces with no IM-channel capability. Connecting WeChat, Feishu, DingTalk, WeCom, QQ, Slack, Telegram, Discord, WhatsApp, iMessage or Matrix to a local harness means the user finds `@xmanrui/dsh-im` on their own, runs `dsh plugin --profile web add -w @xmanrui/dsh-im`, and restarts the host — and a shipped build has no such surface at all until they do.

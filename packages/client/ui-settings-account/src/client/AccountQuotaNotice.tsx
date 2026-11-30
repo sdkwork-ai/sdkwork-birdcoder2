@@ -1,18 +1,29 @@
-/** Account-owned take-over of the frame-wide quota notice for account balances. */
-import { useEffect, useRef, useState } from 'react'
+/**
+ * Account-owned take-over of the frame-wide quota notice for account balances.
+ *
+ * The notice's top-up gesture hands the user to the in-app membership purchase
+ * page. This plugin knows which balance ran out, not what to sell: the purchase
+ * page decides between a subscription and points for the account it finds.
+ *
+ * The entry waits for the first account snapshot before painting anything, so a
+ * still-unloaded account cannot flash the generic Toast a moment before the
+ * balance Modal takes its place. A terminal stream failure ends that wait.
+ */
+
+import { useEffect, useRef } from 'react'
 import { Button, Modal, Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { QuotaNoticeOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
 import type { AccountSnapshot } from './AccountSection.tsx'
-import type { PlatformPageClaim, PlatformPages } from './platform-pages.ts'
+import type { PlatformPageClaim } from './platform-pages.ts'
 
 /** Injected share of the account route's frame-wide quota notice entry. */
 export interface AccountQuotaNoticeInjected {
-  /** Desktop-only: show one page in the account feature's shared native host; absent in ordinary browsers. */
-  openPlatformPage?: PlatformPages['open']
+  /** Open the in-app membership purchase page (provided by the Token Plan plugin). */
+  openMembershipPurchase: () => void
   hooks: {
     account: HostObservable<AccountSnapshot>
-    /** The page the shared host is showing, or null while it is closed. */
+    /** The page the account feature's shared native host is showing, or null while it is closed. */
     platformPage: HostObservable<PlatformPageClaim | null>
   }
 }
@@ -23,59 +34,40 @@ type AccountQuotaNoticeProps = PropsRuntime<'shell.quota-notice'>
   & InjectFace<AccountQuotaNoticeInjected>
 
 /**
- * @param props - the claimed notice, account state, and the shared Platform page channel.
- * @returns the balance Modal, nothing while awaiting account state or a Platform page's return, or the fallback Toast.
+ * @param props - the claimed notice, account state, and the purchase-page gesture.
+ * @returns the balance Modal for a signed-in account, nothing while the first account snapshot is pending, or the fallback Toast.
  */
-export function AccountQuotaNotice({ matched, openPlatformPage, useAccount, usePlatformPage, t }: AccountQuotaNoticeProps) {
-  const { dismiss, keepOpen, message } = matched
+export function AccountQuotaNotice({ matched, openMembershipPurchase, useAccount, usePlatformPage, t }: AccountQuotaNoticeProps) {
+  const { dismiss, message } = matched
   const accountStatus = useAccount(snapshot => snapshot.view?.status)
   const accountFailed = useAccount(snapshot => snapshot.failed)
   const signedIn = accountStatus === 'credential-stored'
   const platformPage = usePlatformPage(current => current)
-  const [opened, setOpened] = useState(false)
   const previousSignedIn = useRef(signedIn)
-  // Both claims are tied to this entry's lifetime: an unmount that the notice
-  // never asked for (a higher-priority chain entry, plugin reload, or a crash)
-  // must not strand the hold or leave the shared page mounted.
-  const releaseHold = useRef<(() => void) | undefined>(undefined)
-  const releasePage = useRef<(() => void) | undefined>(undefined)
-  const releaseClaims = () => {
-    releasePage.current?.()
-    releasePage.current = undefined
-    releaseHold.current?.()
-    releaseHold.current = undefined
-  }
-  useEffect(() => releaseClaims, [])
+  // The notice outlives the panel that raised it, so only a real sign-out takes
+  // the balance surface down; the first, still unloaded snapshot must not.
   useEffect(() => {
-    // The notice outlives the panel that raised it, so only a real sign-out takes
-    // the balance surface down; the first, still unloaded snapshot must not.
-    if (previousSignedIn.current && !signedIn) {
-      releaseClaims()
-      dismiss()
-    }
+    if (previousSignedIn.current && !signedIn) dismiss()
     previousSignedIn.current = signedIn
   }, [dismiss, signedIn])
-  // Await the first account snapshot without letting a Toast timer discard the
-  // notice before the native account action becomes available. A terminal stream
-  // failure ends that wait and leaves the generic warning available.
-  if (accountStatus === undefined && !accountFailed && openPlatformPage !== undefined) return null
-  // Signed out, unavailable, or without the native host, use generic notice copy.
-  if (!signedIn || openPlatformPage === undefined) {
+  if (accountStatus === undefined && !accountFailed) return null
+  // Signed out or unavailable: generic notice copy carries no gesture this entry
+  // could perform on the account's behalf.
+  if (!signedIn) {
     return <Toast text={message} icon={<IconWarningOutlineRegular size={18} />} onDone={dismiss} />
   }
-  // Defer the Modal until the native page closes; do not mount hidden focus or
-  // Escape handlers under the opaque view.
-  if (opened || platformPage !== null) return null
+  // An opaque native Platform page covers this document, so a Modal painted now
+  // would be invisible and unclickable; it appears when that page closes.
+  if (platformPage !== null) return null
   return <Modal open title={t('quotaTitle')} closeLabel={t('close')} onClose={dismiss}
     description={t('quotaDescription')}
     footer={<>
       <Button variant="outline" onClick={dismiss}>{t('cancel')}</Button>
       <Button variant="primary" onClick={() => {
-        // Retain the notice before its page mounts; a later failure would
-        // otherwise republish it and remount this entry.
-        releaseHold.current = keepOpen()
-        releasePage.current = openPlatformPage('top-up', () => { releasePage.current = undefined; dismiss() })
-        setOpened(true)
+        // The purchase page is a mode of its own, so the notice would otherwise
+        // hang over it: answer the notice in the same gesture that opens it.
+        dismiss()
+        openMembershipPurchase()
       }}>{t('quotaTopUp')}</Button>
     </>} />
 }

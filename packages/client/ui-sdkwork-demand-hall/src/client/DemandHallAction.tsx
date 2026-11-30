@@ -1,9 +1,9 @@
 /**
  * The Demand Hall sidebar entry: the quick entry in the New Session button
  * area (the `sidebar.actions` list seat declared by the sidebar shell),
- * ordered below the market entry. Clicking opens the demand hall
- * page as an overlay inside the code surface through the layout service — the
- * rail selection stays `code`, so the code rail entry keeps its highlight.
+ * ordered below the market entry. Clicking opens the demand hall page inside
+ * the code surface AND selects this row through the layout service: the rail
+ * selection stays `code`, and the entry that put the page there stays lit.
  * Wide renders the icon + label row; the collapsed rail renders the icon
  * control.
  */
@@ -16,7 +16,7 @@ import css from './DemandHallAction.module.css'
 
 /** Injected business face: the code-surface overlay switch this entry drives. */
 export interface DemandHallActionInjected {
-  /** Open this entry's page as a code-surface overlay. */
+  /** Open this entry's page and select this row. */
   setMode: () => void
 }
 
@@ -31,12 +31,13 @@ export type DemandHallActionProps =
  * @param props - composed slot props (owner share + injected face + locale seat).
  * @returns the entry button element tree.
  */
-export function DemandHallAction({ setMode, wide, t }: DemandHallActionProps) {
+export function DemandHallAction({ setMode, wide, active, t }: DemandHallActionProps) {
   return (
     <button
       type="button"
-      className={clsx(css.action, wide ? css.wide : css.rail)}
+      className={clsx(css.action, wide ? css.wide : css.rail, active && css.active)}
       aria-label={t('mode.demand-hall.label')}
+      aria-current={active ? 'page' : undefined}
       onClick={() => { setMode() }}
     >
       <DemandHallIcon size={wide ? 16 : 18} />

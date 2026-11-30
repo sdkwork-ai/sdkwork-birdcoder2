@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-10-20-im-connector-rail-entry.md
 /agent-note-im-connector-as-a-mode-rail-shortcut:
-  en: 26d1136ad3f87ebb
-  zh: 2f89cb2587f20220
+  en: 2e4ee884f4713df8
+  zh: f11b0d7b5478e95d
 /agent-note-im-connector-as-a-mode-rail-shortcut/problem:
   en: 146affc61ae03509
   zh: a24df92ffa3adf19

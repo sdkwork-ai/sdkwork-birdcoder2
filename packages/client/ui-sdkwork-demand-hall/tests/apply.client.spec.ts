@@ -23,7 +23,7 @@ async function bench(declare = true) {
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.locale.setLocale('zh')
-  const layout = { setMode: vi.fn(), openPanel: vi.fn(), closePanel: vi.fn() }
+  const layout = { setMode: vi.fn(), openPanel: vi.fn(), selectPanelSource: vi.fn(), closePanel: vi.fn() }
   ctx.provide('layout', layout)
   // The SDKWork host adapter doubles: the adapter never mounts its App Store
   // runtime in this spec, so only the service keys the apply body reads.
@@ -108,15 +108,17 @@ describe('ui-sdkwork-demand-hall apply', () => {
     expect('authGate' in injected).toBe(false)
   })
 
-  it('opens the code-surface overlay through the layout panel channel', async () => {
+  it('opens the code-surface overlay and selects the row that opens it', async () => {
     const b = await bench()
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const [action] = b.slots.entries(ACTIONS)
     const injected = (action.inject as unknown as () => { setMode: () => void })()
-    // The overlay write, not a mode switch: the code rail entry keeps its
-    // highlight while the demand hall renders in the center column.
+    // The row's own navigation, not a mode switch: the code rail entry keeps
+    // its highlight while the demand hall renders in the center column, and
+    // the entry that put it there is the one shown as selected.
     injected.setMode()
-    expect(b.layout.openPanel).toHaveBeenCalledWith('demand-hall')
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-demand-hall', 'demand-hall')
+    expect(b.layout.openPanel).not.toHaveBeenCalled()
     expect(b.layout.setMode).not.toHaveBeenCalled()
   })
 

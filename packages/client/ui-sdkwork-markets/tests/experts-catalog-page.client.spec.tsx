@@ -225,11 +225,54 @@ describe('ExpertsCatalogPage', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'experts.catalog.use' }))
     expect(onUseExpert).toHaveBeenCalledWith(expect.objectContaining({ slug: 'engineering-code-reviewer' }))
 
-    // The card's own action starts the expert without opening the dialog.
-    fireEvent.click(view.getAllByRole('button', { name: 'experts.catalog.use' })[0])
+    // The grid card opens the same dialog; the card's own action is the summon,
+    // so the plain "start" path is the dialog's.
+    fireEvent.click(view.getByRole('button', { name: /experts.catalog.openExpert/ }))
+    const reopened = await view.findByRole('dialog')
+    fireEvent.click(within(reopened).getByRole('button', { name: 'experts.catalog.use' }))
     expect(onUseExpert).toHaveBeenCalledTimes(2)
   })
 
+  it('summons one expert from its card, which replaces the mention hand-off', async () => {
+    const onUseExpert = vi.fn()
+    const onSummonExpert = vi.fn()
+    const catalog = actions()
+    const view = render(
+      <ExpertsCatalogPage
+        actions={catalog}
+        locale="zh-CN"
+        t={t}
+        onUseExpert={onUseExpert}
+        onSummonExpert={onSummonExpert}
+      />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+
+    // The card's primary action is the summon: it hands the expert to the
+    // owning surface, which pins it to the conversation as a composer chip.
+    const card = view.container.querySelector('[data-expert-card]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.summonExpert' }))
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({ slug: 'engineering-code-reviewer' }))
+    // Nothing was sent: the reader types the task in the composer. The plain
+    // mention hand-off is only the detail dialog's action.
+    expect(onUseExpert).not.toHaveBeenCalled()
+    expect(view.queryByRole('dialog')).toBeNull()
+  })
+
+  it('summons one expert from its detail dialog too', async () => {
+    const onSummonExpert = vi.fn()
+    const catalog = actions()
+    const view = render(
+      <ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} onSummonExpert={onSummonExpert} />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+
+    fireEvent.click(view.getByRole('button', { name: /experts.catalog.openExpert/ }))
+    const dialog = await view.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'experts.catalog.summon' }))
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({ slug: 'engineering-code-reviewer' }))
+    expect(view.queryByRole('dialog')).toBeNull()
+  })
   it('starts one team from its card and from the dialog', async () => {
     const onUseTeam = vi.fn()
     const catalog = actions()

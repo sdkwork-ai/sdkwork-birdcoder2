@@ -70,6 +70,9 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Services required by the Automation mode plugin. */
 export const inject = ['slots', 'locale', 'layout', 'remote', 'remote.schedule', 'sessions', 'workspaces', 'uiWorkspace']
 
+/** This plugin's `sidebar.actions` registration id, which the layout keys the row's selection by. */
+const SIDEBAR_ENTRY_ID = 'sdkwork-automation'
+
 /**
  * Client plugin body: register the dictionaries, the catalog, the sidebar entry,
  * and the page, and wire the dialog's create channel.
@@ -189,7 +192,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
-    id: 'sdkwork-automation',
+    id: SIDEBAR_ENTRY_ID,
     // Behind Pull Request, ahead of the market entry.
     order: 30,
     // The Sidebar settings page lists this entry by this label; the row's own
@@ -197,10 +200,10 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('mode.automation'),
     locale: NS,
     inject: (): AutomationActionInjected => ({
-      // Open Automation as an overlay inside the code surface: the rail
-      // selection stays `code`, so the code rail entry keeps its highlight
-      // while the automation page renders in the center column.
-      setMode: () => { ctx.layout.openPanel('automation') },
+      // Open Automation inside the code surface AND select this row: the rail
+      // selection stays `code` while the automation page renders in the
+      // center column, and the entry that put it there is shown as current.
+      setMode: () => { ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'automation') },
     }),
   }, AutomationAction))
 

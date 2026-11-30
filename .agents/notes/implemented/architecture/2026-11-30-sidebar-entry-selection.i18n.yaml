@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-sidebar-entry-selection.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-30-sidebar-entry-selection.md
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens:
+  en: ec186f9064fb88b0
+  zh: 321acd0b44707a3e
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens/problem:
+  en: f35e651e800225b9
+  zh: 16555ddcffdba444
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens/decision:
+  en: 03dcd36ecace7ea6
+  zh: 708b0ed577f1843e
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens/alternatives-considered:
+  en: e1eb54f6cb131cb0
+  zh: 8dc7addd5f3c6ff4
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens/consequences:
+  en: a206278a094c551a
+  zh: 09ce7479707d6e27
+/agent-note-a-sidebar-entry-is-the-selection-of-the-surface-it-opens/related:
+  en: 757c66892ffaa954
+  zh: ef51f016b5cce058

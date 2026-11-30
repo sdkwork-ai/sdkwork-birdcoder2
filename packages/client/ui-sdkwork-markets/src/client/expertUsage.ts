@@ -1,5 +1,5 @@
 /**
- * The two "use this expert / team" actions the cloud expert catalog offers.
+ * The cloud expert catalog's "use / summon this expert or team" actions.
  *
  * The catalog page reads the expert roster from the SDKWork Agents App API, but
  * summoning is the built-in expert package's job: an expert must be enabled in
@@ -8,6 +8,11 @@
  * card click into that enable step plus the mention text the package's
  * composer reference uses, so a conversation started from the market reads
  * exactly like one started from the composer's `@` picker.
+ *
+ * A summon differs from a plain use in one way: it carries the task the reader
+ * wrote in the card's brief dialog. The package's prompt section delegates the
+ * named expert as soon as the message already names it, so the brief is what
+ * turns a mention into an actual delegated task.
  *
  * The Remote result envelope is the plugin's (`{ ok, value } | { ok, error }`);
  * a refusal is reported to the caller as `enabled: false` rather than thrown,
@@ -102,4 +107,25 @@ export function teamMention(name: string): string {
  */
 export function expertMention(name: string): string {
   return `@${name.trim().replace(/^@+/, '')}\u00A0`
+}
+
+/**
+ * The client service the built-in expert package provides for pinning one
+ * expert to a conversation. The card's summon action writes the pin; the
+ * package renders it as the composer chip and tells the model to delegate.
+ *
+ * The name is the one string these two packages share for that service, the
+ * same way `EXPERT_LIBRARY_PANEL_ID` names the panel.
+ */
+export const EXPERT_SUMMON_SERVICE = 'agencyExpertSummon'
+
+/** The `agencyExpertSummon` service face this page calls. */
+export interface AgencyExpertSummon {
+  /**
+   * Pin one expert to a conversation.
+   * @param sessionId - the conversation the pin belongs to.
+   * @param expert - the catalog expert's stable slug and display name.
+   * @returns whether the pin was accepted.
+   */
+  bind(sessionId: string, expert: { slug: string; name: string }): Promise<boolean>
 }

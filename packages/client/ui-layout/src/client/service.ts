@@ -21,6 +21,12 @@ export type MainPanelId = Branded<'MainPanelId'>
 export interface PanelInfo {
   /** Selected global panel; null displays the current Conversation. */
   readonly activePanelId: MainPanelId | null
+  /**
+   * The `sidebar.actions` entry whose surface fills the center column, or null
+   * while no such entry is selected. A navigation row paints its selection
+   * from this id, so the row that opened a page stays current beside it.
+   */
+  readonly selectedEntryId: string | null
 }
 
 /** The layout store's bound action set (framework-baked, draft params peeled). */
@@ -74,10 +80,24 @@ export interface ILayout {
    * Open a sidebar-launched module as an overlay *inside* the code surface.
    * Unlike {@link setMode}, the rail selection stays `code` — the code rail
    * entry keeps its highlight while the center column shows the module page.
-   * Opening one from a mode page therefore selects `code` as well.
+   * Opening one from a mode page therefore selects `code` as well. The
+   * caller's sidebar row is what the user pressed to get here, so that row
+   * carries the selection: pass `source` and the `sidebar.actions` entry with
+   * that id stays lit while its surface is on screen.
    * @param mode - the overlay module page to show (markets, pull-request, automation).
+   * @param source - the `sidebar.actions` entry id that opens this page, when a sidebar entry does.
    */
-  openPanel(mode: AppModeId): void
+  openPanel(mode: AppModeId, source?: string): void
+  /**
+   * Show a `sidebar.actions` entry's surface as the center column's content:
+   * the entry's keyed `mode.page`, with the rail back on `code` and no main
+   * panel selected. Called from the entry itself, so the click both navigates
+   * and selects the row. Selecting an entry that is already shown keeps the
+   * current page.
+   * @param id - the `sidebar.actions` registration id of the pressed entry.
+   * @param mode - that entry's overlay module page.
+   */
+  selectPanelSource(id: string, mode: AppModeId): void
   /**
    * Close any code-surface overlay and return the center column to the
    * code surface (no-op when no overlay is open).
@@ -147,8 +167,14 @@ export class LayoutController implements ILayout {
   }
 
   /** Open a code-surface overlay (see {@link ILayout.openPanel}). */
-  openPanel(mode: AppModeId): void {
-    this.panels.setPanelMode(mode)
+  openPanel(mode: AppModeId, source?: string): void {
+    this.panels.setPanelMode(source === undefined ? { id: '', mode } : { id: source, mode })
+  }
+
+  /** Select a sidebar entry's surface (see {@link ILayout.selectPanelSource}). */
+  selectPanelSource(id: string, mode: AppModeId): void {
+    if (this.panelInfo.getSnapshot().selectedEntryId === id) return
+    this.panels.selectPanelSource({ id, mode })
   }
 
   /** Close the code-surface overlay (see {@link ILayout.closePanel}). */

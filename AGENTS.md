@@ -23,6 +23,23 @@ This repository is a fork of `deepseek-ai/deepseek-harness`; upstream keeps iter
 
 When merging upstream (`git fetch upstream && git merge upstream/master` — a real merge commit, never a squash, so upstream history and commit messages stay intact): resolve conflicts fork-first — SDKWork-only files keep our version, upstream files adopt upstream changes, and files both sides changed merge both behaviors (see [upstream sync procedure](.agents/notes/implemented/process/2026-08-21-upstream-sync-procedure.md)). Never resolve a conflict by overwriting a fork feature with upstream's version of the same surface.
 
+## Upstream-derived checkouts are written only through Git sync
+
+This repository may be the upstream of other checkouts: Sibling checkouts under the shared workspace root, for example one named `<this project>-<suffix>`, are separate repositories that follow this one. Another checkout is upstream to its downstream peers only. It is never a scratch copy: it belongs to the person working in it, and its own uncommitted changes and branch state are not ours to re-resolve.
+
+- Treat every checkout outside this repository's own root as read-only, whatever its origin points at. A change belongs here, or it does not happen; there is no "copy it over for a quick check".
+- A downstream checkout receives changes through its own `git fetch`/`git merge` sync, which also moves each upstream-owned `plugins/*` gitlink, not through an in-place edit and not through a hand-copied file, hand-edited `node_modules` artifact, or repointed workspace link. A local edit, copied build output, or direct file write makes the pin unreproducible: the next sync overwrites it or conflicts with it.
+- Diagnosing a report in another checkout is read-only. When reaching the fix requires a change there, land it here first and say that the downstream sees it at its next sync.
+- Read-only inspection of another checkout is fine and is not a change: `git -C <checkout> status`, `git log`, and reading a file, probe, or log to locate a symptom.
+- A release artifact installed from this repository's build, such as the Desktop application's packaged copy, is a deployed build rather than a checkout; it follows that installation's own upgrade lane and is not patched by hand either.
+
+Re-verify after a whole-task session that touched more than this repository (the first command must print nothing; review the rest for writes you did not intend):
+
+```sh
+git -C ../<downstream> status --porcelain
+git -C ../<downstream> diff --stat
+```
+
 ## BirdCoder brand assets (merge-stable contract)
 
 The product mark of this fork is the **BirdCoder bird**, never the upstream DeepSeek fish/whale. Every upstream merge in history has reverted at least one logo surface; the rule below makes the branding merge-stable. The canonical raster lives in exactly one place and everything else derives from it:

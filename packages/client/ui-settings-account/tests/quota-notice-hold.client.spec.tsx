@@ -126,6 +126,7 @@ async function bench() {
     getSnapshot: () => accountSnapshot.getSnapshot(),
     subscribe: (listener: () => void) => accountSnapshot.subscribe(listener),
   }
+  const openMembershipPurchase = vi.fn()
   const platform = {
     open: vi.fn<PlatformBridge['open']>(async () => {}),
     setBounds: vi.fn<PlatformBridge['setBounds']>(async () => {}),
@@ -138,22 +139,20 @@ async function bench() {
     status: 'ready', visible: false, creditFunded: false, error: null,
     progress: { version: 1, step: 'welcome', purpose: null, process: null, completion: null, usage: 'compact', developerTools: false },
   })
-  let unregisterNotice: (() => void) | undefined
   runtime.ctx.slots.inject('shell.overlay', () => runtime.ctx.slots.register({
     name: 'shell.overlay', id: 'account.platform-page', locale: 'settings.account',
     inject: (): AccountPlatformHostInjected => ({
       platform, hooks: { page: pages }, closePage: () => { pages.close() },
     }),
   }, AccountPlatformHost))
-  runtime.ctx.slots.inject('shell.quota-notice', () => {
-    const dispose = runtime.ctx.slots.register({
-      name: 'shell.quota-notice', locale: 'settings.account',
-      select: owner => owner.code === 'ACCOUNT_QUOTA' ? owner : null,
-      inject: (): AccountQuotaNoticeInjected => ({ hooks: { account, platformPage: pages }, openPlatformPage: pages.open }),
-    }, AccountQuotaNotice)
-    unregisterNotice = dispose
-    return dispose
-  })
+  runtime.ctx.slots.inject('shell.quota-notice', () => runtime.ctx.slots.register({
+    name: 'shell.quota-notice', locale: 'settings.account',
+    select: owner => owner.code === 'ACCOUNT_QUOTA' ? owner : null,
+    inject: (): AccountQuotaNoticeInjected => ({
+      hooks: { account, platformPage: pages },
+      openMembershipPurchase,
+    }),
+  }, AccountQuotaNotice))
   runtime.ctx.slots.inject('settings.section', () => runtime.ctx.slots.register({
     name: 'settings.section', id: 'account', locale: 'settings.account',
     inject: () => sectionOperations(accountSnapshot.getSnapshot(), pages),
@@ -178,10 +177,9 @@ async function bench() {
     runtime,
     pages,
     platform,
+    openMembershipPurchase,
     account: accountSnapshot,
     onboarding,
-    /** Drop the claiming account entry the way a higher-priority one would replace it. */
-    removeNoticeEntry: () => { unregisterNotice?.(); unregisterNotice = undefined },
   }
 }
 
@@ -221,10 +219,12 @@ describe('shared Platform page ownership', () => {
     expect(screen.getByRole('dialog', { name: en.quotaTitle })).toBeTruthy()
     expect(b.pages.getSnapshot()).toBeNull()
 
-    // Top up then takes the shared page over, once.
+    // Top up leaves for the membership purchase mode instead of the shared host.
     await act(async () => { screen.getByRole('button', { name: en.quotaTopUp }).click() })
-    expect(b.platform.open.mock.calls.map(([page]) => page)).toEqual(['usage', 'top-up'])
-    expect(b.pages.getSnapshot()).toEqual({ page: 'top-up' })
+    expect(b.openMembershipPurchase).toHaveBeenCalledOnce()
+    expect(b.platform.open.mock.calls.map(([page]) => page)).toEqual(['usage'])
+    expect(b.pages.getSnapshot()).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('hands focus to the revealed notice Modal when Back closes the settings page', async () => {
@@ -293,11 +293,12 @@ describe('shared Platform page ownership', () => {
     expect(b.platform.open).toHaveBeenCalledOnce()
     expect(b.platform.close).not.toHaveBeenCalled()
 
-    // Returning reveals the notice; Top up reopens the destination it names.
+    // Returning reveals the notice; Top up opens the membership purchase mode.
     await act(async () => { screen.getByRole('button', { name: en.backToHarness }).click() })
     expect(screen.getByRole('dialog', { name: en.quotaTitle })).toBeTruthy()
     await act(async () => { screen.getByRole('button', { name: en.quotaTopUp }).click() })
-    expect(b.platform.open.mock.calls.map(([page]) => page)).toEqual(['top-up', 'top-up'])
+    expect(b.openMembershipPurchase).toHaveBeenCalledOnce()
+    expect(b.platform.open.mock.calls.map(([page]) => page)).toEqual(['top-up'])
   })
 
   it('replaces a deferred account notice with the newest failure behind a settings page', async () => {
@@ -322,57 +323,30 @@ describe('shared Platform page ownership', () => {
     expect(screen.getByRole('alert').textContent).toBe(NOTICE)
   })
 
-  it('keeps the open page across later account and generic quota failures', async () => {
+  it('publishes a later failure as a new notice after the answered gesture', async () => {
     const b = await bench()
     await fail(b.runtime, 0, 'ACCOUNT_QUOTA')
     expect(screen.getByRole('dialog', { name: en.quotaTitle })).toBeTruthy()
     await act(async () => { screen.getByRole('button', { name: en.quotaTopUp }).click() })
-    expect(b.platform.open).toHaveBeenCalledOnce()
-    expect(screen.getByRole('button', { name: en.backToHarness })).toBeTruthy()
-
-    // The hold drops later notifications before they publish, so the chain
-    // neither swaps to the fallback nor remounts this entry, and the page stays.
+    expect(b.openMembershipPurchase).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    // The membership page is a mode, not a retained native page, so a new
+    // failure is a notice of its own rather than a suppressed duplicate.
     await fail(b.runtime, 1, 'QUOTA')
     await fail(b.runtime, 2, 'ACCOUNT_QUOTA')
-    expect(b.platform.close).not.toHaveBeenCalled()
-    expect(screen.getByRole('button', { name: en.backToHarness })).toBeTruthy()
-    expect(screen.queryByRole('alert')).toBeNull()
-
-    // Leaving the page dismisses, so a later failure surfaces again.
-    await act(async () => { screen.getByRole('button', { name: en.backToHarness }).click() })
-    expect(b.platform.close).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('dialog')).toBeNull()
-    await fail(b.runtime, 3, 'QUOTA')
-    expect(screen.getByRole('alert').textContent).toBe(NOTICE)
+    expect(screen.getByRole('dialog', { name: en.quotaTitle })).toBeTruthy()
+    expect(b.platform.open).not.toHaveBeenCalled()
   })
 
-  it('releases the hold with its entry, so a later failure publishes again', async () => {
+  it('takes the notice down on sign-out and reports the next failure as the generic Toast', async () => {
     const b = await bench()
     await fail(b.runtime, 0, 'ACCOUNT_QUOTA')
-    await act(async () => { screen.getByRole('button', { name: en.quotaTopUp }).click() })
-    expect(b.platform.open).toHaveBeenCalledOnce()
-
-    // A claiming entry can disappear without dismissing: a higher-priority
-    // entry, a plugin reload, or a chain crash. Its hold must go with it, or
-    // every later failure would publish nothing.
-    await act(async () => { b.removeNoticeEntry() })
-    expect(b.pages.getSnapshot()).toBeNull()
-    expect(b.platform.close).toHaveBeenCalledOnce()
-    await fail(b.runtime, 1, 'ACCOUNT_QUOTA')
-    expect(screen.getByRole('alert').textContent).toBe(NOTICE)
-  })
-
-  it('resumes fresh notices after signing out releases the hold', async () => {
-    const b = await bench()
-    await fail(b.runtime, 0, 'ACCOUNT_QUOTA')
-    await act(async () => { screen.getByRole('button', { name: en.quotaTopUp }).click() })
-    expect(b.platform.open).toHaveBeenCalledOnce()
-
+    expect(screen.getByRole('dialog', { name: en.quotaTitle })).toBeTruthy()
     act(() => { b.account.set({ view: { ...storedView, status: 'signed-out' }, details: undefined, avatar: undefined, failed: false }) })
-    expect(b.platform.close).toHaveBeenCalledOnce()
-    expect(screen.queryByRole('button', { name: en.backToHarness })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
 
-    // The hold ended with the dismissal, so the next failure publishes anew.
+    // A signed-out account has no balance to repair, so the next failure keeps
+    // the provider-neutral copy.
     await fail(b.runtime, 1, 'ACCOUNT_QUOTA')
     expect(screen.getByRole('alert').textContent).toBe(NOTICE)
   })

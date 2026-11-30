@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-expert-package-chunks.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-30-expert-package-chunks.md
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks:
+  en: 2963f1823698b19c
+  zh: ec349790264f73be
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks/problem:
+  en: fcbe769da34d3e7e
+  zh: 58dbae42fe591a33
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks/decision:
+  en: 554fd404b2840a6c
+  zh: f5f4c6b7b038ad78
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks/alternatives-considered:
+  en: f1553ff41fa621bf
+  zh: f03a06024a302617
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks/consequences:
+  en: adb04163b4314025
+  zh: 5e9ed79199da12d9
+/agent-note-the-expert-package-publishes-its-host-bundle-chunks/related:
+  en: 6d54d52e984c5fe6
+  zh: 564b7982b427f542

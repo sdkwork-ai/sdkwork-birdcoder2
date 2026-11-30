@@ -39,6 +39,23 @@ export interface AgencyCreationRemote {
   getLatestProposal(afterTimestamp: number, sessionId?: string): Promise<RemoteResult<LatestProposal>>
 }
 
+/** One expert pinned to a conversation by the market's summon action. */
+export interface SummonedExpertRecord {
+  slug: string
+  name: string
+}
+
+/** One conversation's pin, as the Host reports it. */
+export interface SummonBindingSnapshotRecord {
+  sessionId: string
+  experts: SummonedExpertRecord[]
+}
+
+export interface AgencySummonRemote {
+  setSummoned(sessionId: string, experts: SummonedExpertRecord[]): Promise<RemoteResult<SummonBindingSnapshotRecord>>
+  getSummoned(sessionId: string): Promise<RemoteResult<SummonBindingSnapshotRecord>>
+}
+
 export interface AgencyAgentsEnabledState {
   readonly enabled: string[]
   readonly revision: number
@@ -49,7 +66,7 @@ export interface AgencyAgentsPrompt {
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface TypertRemoteNamespace$agencyAgents extends AgencyCatalogRemote, AgencyTeamsRemote, AgencyCreationRemote {
+  interface TypertRemoteNamespace$agencyAgents extends AgencyCatalogRemote, AgencyTeamsRemote, AgencyCreationRemote, AgencySummonRemote {
     getEnabled: () => Promise<RemoteResult<AgencyAgentsEnabledState>>
     setEnabled: (enabled: string[], expectedRevision: number) => Promise<RemoteResult<AgencyAgentsEnabledState>>
     getPrompt: (slug: string, division: string) => Promise<RemoteResult<AgencyAgentsPrompt>>
@@ -70,6 +87,8 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
     'agencyAgents/getPrompt': (slug: string, division: string) => Promise<RemoteResult<AgencyAgentsPrompt>>
     'agencyAgents/getPendingProposal': AgencyCreationRemote['getPendingProposal']
     'agencyAgents/getLatestProposal': AgencyCreationRemote['getLatestProposal']
+    'agencyAgents/setSummoned': AgencySummonRemote['setSummoned']
+    'agencyAgents/getSummoned': AgencySummonRemote['getSummoned']
   }
   interface TypertRemoteNamespaceMap {
     'agencyAgents': TypertRemoteNamespace$agencyAgents

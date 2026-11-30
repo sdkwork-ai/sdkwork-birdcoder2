@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-expert-card-summon.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-11-30-expert-card-summon.md
+/agent-note-summon-an-expert-from-its-market-card:
+  en: 3afdf6f9d9bb7419
+  zh: 85ee0e60503fa717
+/agent-note-summon-an-expert-from-its-market-card/problem:
+  en: 5b4eb581319df9ad
+  zh: 4f9c71860ed6c3a1
+/agent-note-summon-an-expert-from-its-market-card/decision:
+  en: 27d8befe7e67d2d6
+  zh: 127a5b92a1d9d8e9
+/agent-note-summon-an-expert-from-its-market-card/alternatives-considered:
+  en: df6dcd79dadbf6db
+  zh: 294d02de35eb1588
+/agent-note-summon-an-expert-from-its-market-card/consequences:
+  en: ef5829b208304fd6
+  zh: fe221c7563bdb146
+/agent-note-summon-an-expert-from-its-market-card/related:
+  en: 9c71755a5cb8b959
+  zh: 1f543683290062ba

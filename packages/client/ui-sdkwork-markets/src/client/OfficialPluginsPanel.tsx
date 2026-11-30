@@ -153,14 +153,30 @@ function groupTitleKey(id: BundleGroupId): MarketsKey {
 }
 
 /**
- * Split the Host's bundles into the two groups the upstream page shows.
+ * Whether this deployment does not hold a bundle yet, so its card offers to install it.
  *
- * The predicates are the upstream ones, verbatim: a bundle the installation
- * supplies for the person to switch on is `optional && !installed` and lands
- * in the official group; everything else the deployment holds or the profile
- * cannot drop (`installed || !optional`) lands in the installed group. A
- * built-in profile bundle is dropped before either filter runs, and a bundle
- * the Host failed to read stays listed so its error is reachable.
+ * Two roster shapes are not installed: the bundle the installation ships for
+ * the person to switch on (`optional`), and a bundle the Official catalog or the
+ * connector catalog lists while the profile has not installed it — the Host
+ * lists those as `installed: false` with no version and no removal right. The
+ * second shape is what the catalog surfaces: a card for such a bundle that is
+ * not offered would make the plugin unreachable from every tab.
+ *
+ * @param bundle - the bundle as the Host listed it.
+ * @returns whether installing is what the card offers.
+ */
+function offersInstall(bundle: BundleInfo): boolean {
+  return !bundle.installed && (bundle.optional || (!bundle.removable && bundle.version === undefined))
+}
+
+/**
+ * Split the Host's bundles into the two groups the page shows.
+ *
+ * A bundle the deployment holds, or the profile cannot drop, is installed and
+ * lands in the installed group; every bundle it does not hold yet (see
+ * {@link offersInstall}) lands in the official group. A built-in profile bundle
+ * is dropped before either filter runs, and a bundle the Host failed to read
+ * stays listed so its error is reachable.
  *
  * @param bundles - the Host's bundles, as the store read them.
  * @param normalizedQuery - the header's query, lowercased; empty matches all.
@@ -171,11 +187,12 @@ function bundleGroupsOf(
   normalizedQuery: string,
 ): Readonly<Record<BundleGroupId, BundleInfo[]>> {
   const listed = bundles.filter(bundle => !BUILTIN_PROFILE_BUNDLES.has(bundle.name)
-    && (bundle.installed || bundle.optional || bundle.error !== undefined))
+    && (bundle.installed || bundle.optional || bundle.error !== undefined
+      || (!bundle.removable && bundle.version === undefined)))
   const matched = listed.filter(bundle => bundleMatches(bundle, normalizedQuery))
   return {
-    official: matched.filter(bundle => bundle.optional && !bundle.installed),
-    bundles: matched.filter(bundle => bundle.installed || !bundle.optional),
+    official: matched.filter(offersInstall),
+    bundles: matched.filter(bundle => !offersInstall(bundle)),
   }
 }
 
@@ -531,6 +548,23 @@ export function OfficialPluginsPanel({
     run(`remove:${bundle.name}`, () => store.removeBundle(bundle.name))
   }, [ready?.managementAvailable, run, store])
 
+  /**
+   * Install one bundle the deployment does not hold yet. The Host installs from
+   * a spec, so the roster's answer is the one the Host itself offers for that
+   * bundle; a bundle whose installation offers no target is not installable
+   * from this deployment, and says so instead of opening a dialog that must
+   * fail. The shared install dialog then reports the run, so every surface
+   * shows an installation the same way.
+   */
+  const onInstall = useCallback((bundle: BundleInfo): void => {
+    if (!ready?.managementAvailable) return
+    if (bundle.installTarget === undefined) {
+      setWrites(current => ({ ...current, [`install:${bundle.name}`]: { status: 'unavailable' } }))
+      return
+    }
+    store.openInstall(bundle.installTarget.spec)
+  }, [ready?.managementAvailable, store])
+
   if (view.status === 'loading') {
     return <p className={css.hint} data-official-status="loading">{t('official.loading')}</p>
   }
@@ -627,8 +661,10 @@ export function OfficialPluginsPanel({
                 bundle={target.bundle}
                 t={t}
                 managementAvailable={ready?.managementAvailable === true}
+                installWrite={writes[`install:${target.bundle.name}`]}
                 write={writes[`bundle:${target.bundle.name}`]}
                 removeWrite={writes[`remove:${target.bundle.name}`]}
+                onInstall={onInstall}
                 onToggle={onToggleBundle}
                 onUninstall={onUninstall}
               />
@@ -713,6 +749,7 @@ export function OfficialPluginsPanel({
             writes={writes}
             onOpenItem={(id) => { setOpen({ kind: 'item', id }) }}
             onOpenBundle={(name) => { setOpen({ kind: 'bundle', name }) }}
+            onInstall={onInstall}
             onToggle={onToggleBundle}
             onUninstall={onUninstall}
           />
@@ -726,6 +763,7 @@ export function OfficialPluginsPanel({
             writes={writes}
             onOpenItem={(id) => { setOpen({ kind: 'item', id }) }}
             onOpenBundle={(name) => { setOpen({ kind: 'bundle', name }) }}
+            onInstall={onInstall}
             onToggle={onToggleBundle}
             onUninstall={onUninstall}
           />
@@ -916,7 +954,7 @@ function PluginItemCard({ item, t, onOpen, slots }: {
  * declares a hundred of them.
  */
 function BundleGroup({
-  id, bundles, items, t, slots, managementAvailable, writes, onOpenItem, onOpenBundle, onToggle, onUninstall,
+  id, bundles, items, t, slots, managementAvailable, writes, onOpenItem, onOpenBundle, onInstall, onToggle, onUninstall,
 }: {
   readonly id: BundleGroupId
   readonly bundles: readonly BundleInfo[]
@@ -928,6 +966,7 @@ function BundleGroup({
   readonly writes: Readonly<Record<string, WriteOutcome>>
   readonly onOpenItem: (id: string) => void
   readonly onOpenBundle: (name: string) => void
+  readonly onInstall: (bundle: BundleInfo) => void
   readonly onToggle: (bundle: BundleInfo, enabled: boolean) => void
   readonly onUninstall: (bundle: BundleInfo) => void
 }) {
@@ -960,9 +999,11 @@ function BundleGroup({
             bundle={bundle}
             t={t}
             managementAvailable={managementAvailable}
+            installWrite={writes[`install:${bundle.name}`]}
             write={writes[`bundle:${bundle.name}`]}
             removeWrite={writes[`remove:${bundle.name}`]}
             onOpen={() => { onOpenBundle(bundle.name) }}
+            onInstall={onInstall}
             onToggle={onToggle}
             onUninstall={onUninstall}
           />
@@ -982,27 +1023,52 @@ function BundleGroup({
 }
 
 /**
- * One bundle's write controls: uninstall and the whole-layer switch.
+ * One bundle's action controls: what the deployment holds decides which one it
+ * offers, so a card can never invite an installation of something it already
+ * has. A bundle the deployment does not hold yet offers Install; one it holds
+ * reads as installed and offers the whole-layer switch, and Uninstall only when
+ * the profile owns the dependency.
  *
- * Extracted so the card and the bundle's own page carry the same two controls
- * with the same locks, the same busy handling, and the same tooltips — a page
- * opened from a card never has fewer powers than the card had.
+ * Extracted so the card and the bundle's own page carry the same controls with
+ * the same locks, the same busy handling, and the same tooltips — a page opened
+ * from a card never has fewer powers than the card had.
  */
-function BundleControls({ bundle, t, managementAvailable, write, removeWrite, onToggle, onUninstall }: {
+function BundleControls({ bundle, t, managementAvailable, installWrite, write, removeWrite, onInstall, onToggle, onUninstall }: {
   readonly bundle: BundleInfo
   readonly t: Translate
   readonly managementAvailable: boolean
+  readonly installWrite: WriteOutcome | undefined
   readonly write: WriteOutcome | undefined
   readonly removeWrite: WriteOutcome | undefined
+  readonly onInstall: (bundle: BundleInfo) => void
   readonly onToggle: (bundle: BundleInfo, enabled: boolean) => void
   readonly onUninstall: (bundle: BundleInfo) => void
 }) {
   const locked = !managementAvailable || bundle.readOnlyReason !== undefined
-  const busy = write?.status === 'busy' || removeWrite?.status === 'busy'
+  const busy = installWrite?.status === 'busy' || write?.status === 'busy' || removeWrite?.status === 'busy'
   const lockTitle = bundle.readOnlyReason === undefined
     ? (managementAvailable ? undefined : t('official.write.unavailable'))
     : t(lockReasonKey(bundle.readOnlyReason, 'bundle'))
   const removable = bundle.removable && managementAvailable
+  // Installing is the only action of a bundle the deployment does not hold, so
+  // it carries the same lock the switch does: neither opens anything the
+  // manager would refuse.
+  if (offersInstall(bundle)) {
+    return (
+      <div className={css.cardActions}>
+        <button
+          type="button"
+          className={css.installButton}
+          data-bundle-install={bundle.name}
+          disabled={locked || busy}
+          onClick={() => { onInstall(bundle) }}
+          title={lockTitle ?? t('bundles.install.title')}
+        >
+          {t(installWrite?.status === 'unavailable' ? 'bundles.install.unavailable' : 'bundles.install')}
+        </button>
+      </div>
+    )
+  }
   return (
     <div className={css.cardActions}>
       {/* Uninstall is offered only when the profile owns the dependency;
@@ -1039,26 +1105,30 @@ function BundleControls({ bundle, t, managementAvailable, write, removeWrite, on
  * disclosure button, so the control names exactly what it reveals.
  */
 function BundleCard({
-  bundle, t, managementAvailable, write, removeWrite, onOpen, onToggle, onUninstall,
+  bundle, t, managementAvailable, installWrite, write, removeWrite, onOpen, onInstall, onToggle, onUninstall,
 }: {
   readonly bundle: BundleInfo
   readonly t: Translate
   readonly managementAvailable: boolean
+  readonly installWrite: WriteOutcome | undefined
   readonly write: WriteOutcome | undefined
   readonly removeWrite: WriteOutcome | undefined
   readonly onOpen: () => void
+  readonly onInstall: (bundle: BundleInfo) => void
   readonly onToggle: (bundle: BundleInfo, enabled: boolean) => void
   readonly onUninstall: (bundle: BundleInfo) => void
 }) {
   const [rowsOpen, setRowsOpen] = useState(false)
   const locked = !managementAvailable || bundle.readOnlyReason !== undefined
   const { title, description, beta } = bundleText(bundle, t)
+  const installable = offersInstall(bundle)
   return (
     <li
       className={`${css.card} ${css.cardLink}`}
       data-bundle={bundle.name}
       data-enabled={bundle.enabled ? 'true' : 'false'}
       data-removable={bundle.removable ? 'true' : 'false'}
+      data-installable={installable ? 'true' : 'false'}
       data-bundle-locked={locked ? 'true' : 'false'}
       data-bundle-rows-expanded={rowsOpen ? 'true' : 'false'}
     >
@@ -1091,21 +1161,27 @@ function BundleCard({
             bundle={bundle}
             t={t}
             managementAvailable={managementAvailable}
+            installWrite={installWrite}
             write={write}
             removeWrite={removeWrite}
+            onInstall={onInstall}
             onToggle={onToggle}
             onUninstall={onUninstall}
           />
         </div>
       </div>
       <div className={css.cardMeta}>
-        <span className={css.tag} data-enabled={bundle.enabled ? 'true' : 'false'}>
-          {t(bundle.enabled ? 'bundles.state.enabled' : 'bundles.state.disabled')}
+        {/* The card states which half of the card's choice it is in: a bundle
+            the deployment does not hold reads as not installed until the
+            installation lands and the roster re-reads the profile. */}
+        <span className={css.tag} data-installed={installable ? 'false' : 'true'}>
+          {t(installable ? 'bundles.state.not-installed' : 'bundles.state.installed')}
         </span>
-        {/* Group membership already says whether the installation supplies
-            this bundle, so the card carries only what the heading cannot: the
-            installation's own hold on it. */}
-        {bundle.installed && <span className={css.tag}>{t('bundles.state.installed')}</span>}
+        {!installable && (
+          <span className={css.tag} data-enabled={bundle.enabled ? 'true' : 'false'}>
+            {t(bundle.enabled ? 'bundles.state.enabled' : 'bundles.state.disabled')}
+          </span>
+        )}
         {bundle.rows.length > 0
           ? (
             <button

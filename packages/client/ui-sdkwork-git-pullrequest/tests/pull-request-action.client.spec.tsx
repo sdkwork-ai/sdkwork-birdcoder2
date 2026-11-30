@@ -51,7 +51,7 @@ describe('PullRequestAction', () => {
   it('renders the labeled wide row and switches the frame mode on click', () => {
     const setMode = vi.fn()
     const { container } = render(
-      <PullRequestAction {...standard} setMode={setMode} wide={true} t={t} />,
+      <PullRequestAction {...standard} setMode={setMode} wide={true} active={false} t={t} />,
     )
     const button = container.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('mode.pullRequest.label')
@@ -64,7 +64,7 @@ describe('PullRequestAction', () => {
   it('renders the icon-only rail control when the sidebar is collapsed', () => {
     const setMode = vi.fn()
     const { container } = render(
-      <PullRequestAction {...standard} setMode={setMode} wide={false} t={t} />,
+      <PullRequestAction {...standard} setMode={setMode} wide={false} active={false} t={t} />,
     )
     const button = container.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('mode.pullRequest.label')

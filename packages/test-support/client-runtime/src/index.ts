@@ -246,7 +246,7 @@ export class SlotTestRuntime {
   /** Workspaces double (list observable, recorded intent actions). */
   readonly workspaces: TestWorkspaces
   /** Test-owned panel selection used by the framework's usePanelInfo hook. */
-  readonly panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null })
+  readonly panelInfo = createSnapshotStore<PanelInfo>({ activePanelId: null, selectedEntryId: null })
   /** Test-owned theme snapshot behind the framework's useTheme hook; starts as the built-in light theme. */
   readonly theme = createSnapshotStore<ThemeSnapshot>(themeSnapshot())
   /** Mutable file-upload stub; replace `upload` in suites that exercise the capability. */

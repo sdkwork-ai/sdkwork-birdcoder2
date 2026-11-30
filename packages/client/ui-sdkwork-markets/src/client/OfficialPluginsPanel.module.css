@@ -418,6 +418,30 @@
   cursor: not-allowed;
 }
 
+/* The install affordance is the card's primary action, and the only one a
+   bundle the deployment does not hold offers. */
+.installButton {
+  flex: none;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-size: 12px;
+  line-height: 18px;
+  padding: 4px 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.installButton:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.installButton:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: not-allowed;
+}
+
 /* A bundle's rows disclosure: the count tag doubles as the fold button. */
 .rowsToggle {
   display: inline-flex;

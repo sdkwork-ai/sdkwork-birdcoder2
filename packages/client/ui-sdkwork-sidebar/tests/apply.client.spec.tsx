@@ -50,7 +50,13 @@ async function bench() {
   await owner.await()
   if (ctx === undefined) throw new Error('the sidebar fixture owner did not activate')
   await ctx.plugin(SlotRegistry).await()
-  const layout = { toggleSidebar: vi.fn(), selectPanel: vi.fn() }
+  // The layout doubles: the two callbacks the shell delegates, plus the panel
+  // selection source the column reads its selected quick entry from.
+  const layout = {
+    toggleSidebar: vi.fn(),
+    selectPanel: vi.fn(),
+    panelInfo: createSnapshotStore({ activePanelId: null, selectedEntryId: null as string | null }),
+  }
   const uiWorkspace = { startSession: vi.fn() }
   ctx.provide('shortcuts', { catalog: createSnapshotStore([]) } as never)
   ctx.provide('layout', layout)
@@ -133,6 +139,18 @@ describe('ui-sdkwork-sidebar apply', () => {
     const snapshot: SidebarLayoutSnapshot = injected.hooks.layout.getSnapshot()
     expect(snapshot).toEqual({ items: [], hidden: SHIPPED_HIDDEN_ENTRY_IDS })
     expect(injected.hooks.layout).toBe(sectionInject(b.slots).hooks.layout)
+  })
+
+  it('follows the center-column selection the layout publishes for its quick entries', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const injected = shellInject(b.slots)
+    expect(injected.hooks.entryActive.getSnapshot()).toBeNull()
+    b.layout.panelInfo.set({ activePanelId: null, selectedEntryId: 'sdkwork-markets' })
+    expect(injected.hooks.entryActive.getSnapshot()).toBe('sdkwork-markets')
+    // A rail mode or a main panel clears it, so no row stays lit beside them.
+    b.layout.panelInfo.set({ activePanelId: null, selectedEntryId: null })
+    expect(injected.hooks.entryActive.getSnapshot()).toBeNull()
   })
 
   it('registers the Sidebar settings page behind General with the layout face', async () => {

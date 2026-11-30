@@ -485,6 +485,36 @@
   outline-offset: 2px;
 }
 
+/* The card's summon action is the card's capability, not a hover affordance:
+   it stays visible so a reader sees that every expert can be summoned before
+   pointing at a card. */
+.summonButton {
+  flex: none;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.summonButton:hover {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.summonButton:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: 2px;
+}
+
 /* ── States ──────────────────────────────────────────────────────────── */
 
 .statePanel {

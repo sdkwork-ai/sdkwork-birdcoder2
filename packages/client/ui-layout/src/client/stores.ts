@@ -11,6 +11,16 @@ import {
 } from './columns.ts'
 
 /**
+ * One sidebar entry that owns the center column. `id` names the entry in the
+ * `sidebar.actions` seat (the id the shell's visibility preference uses);
+ * `mode` is the keyed `mode.page` whose surface the entry shows.
+ */
+export type PanelSource = {
+  readonly id: string
+  readonly mode: AppModeId
+}
+
+/**
  * Transient layout preferences. Responsive concessions never rewrite widths;
  * the right panel's expanded state belongs to its occupant.
  */
@@ -18,11 +28,20 @@ type LayoutState = {
   panelInfo: {
     /** Null selects the Conversation; global panels keep the current Session intact. */
     activePanelId: MainPanelId | null
+    /**
+     * The `sidebar.actions` entry whose surface fills the center column, or
+     * null while no such entry is selected. The sidebar rows paint their
+     * selection from it, so an entry stays lit while anything else navigates
+     * inside the surface it opened; a rail mode, a main panel, and the
+     * Conversation all clear it.
+     */
+    selectedEntryId: string | null
   }
   layoutInfo: LayoutInfo
 }
 
-type LayoutInfo = {
+/** Frame geometry, the rail selection, and the surfaces competing for the center column. */
+export type LayoutInfo = {
   sidebar: number
   /** Last positive frame measurement; window width bootstraps the first render. */
   viewportWidth: number
@@ -80,7 +99,8 @@ type LayoutActions = {
   openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean) => void
   closeRightbar: (draft: LayoutState) => void
   setMode: (draft: LayoutState, mode: AppModeId) => void
-  setPanelMode: (draft: LayoutState, mode: AppModeId | undefined) => void
+  setPanelMode: (draft: LayoutState, source: PanelSource | undefined) => void
+  selectPanelSource: (draft: LayoutState, source: PanelSource | null) => void
 }
 
 /**
@@ -95,7 +115,7 @@ type LayoutActions = {
 export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutActions>  {
   const handle = defineStore({
     init: (): LayoutState => ({
-      panelInfo: { activePanelId: null },
+      panelInfo: { activePanelId: null, selectedEntryId: null },
       layoutInfo: {
         sidebar: SIDEBAR_DEFAULT,
         viewportWidth: window.innerWidth,
@@ -119,6 +139,7 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
       // current surface.
       selectPanel: (d, panelId: MainPanelId | null) => {
         d.panelInfo.activePanelId = panelId
+        d.panelInfo.selectedEntryId = null
         d.layoutInfo.panelMode = undefined
         if (panelId !== null) d.layoutInfo.mode = MODE_DEFAULT
         if (d.layoutInfo.viewportWidth < SIDEBAR_DRAWER_BREAKPOINT) d.layoutInfo.narrowExpanded = false
@@ -178,14 +199,28 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
         d.layoutInfo.mode = mode
         d.layoutInfo.panelMode = undefined
         d.panelInfo.activePanelId = null
+        d.panelInfo.selectedEntryId = null
       },
       // The code-surface overlay is content for the code surface: opening one
       // keeps the `code` rail entry selected, and opening it from a mode page
       // returns the rail to Code — the overlay cannot belong to a mode page the
-      // column still shows. Closing leaves the rail where it is.
-      setPanelMode: (d, mode: AppModeId | undefined) => {
-        d.layoutInfo.panelMode = mode
-        if (mode !== undefined) d.layoutInfo.mode = MODE_DEFAULT
+      // column still shows. A caller that names the entry which opens the
+      // overlay also selects that entry — the sidebar row the user pressed is
+      // then the row that stays lit. Closing leaves the rail where it is and
+      // forgets the entry: nothing the sidebar lists is on screen any more.
+      setPanelMode: (d, source: PanelSource | undefined) => {
+        d.layoutInfo.panelMode = source?.mode
+        d.panelInfo.selectedEntryId = source?.id ?? null
+        if (source !== undefined) d.layoutInfo.mode = MODE_DEFAULT
+      },
+      // A sidebar entry IS a destination, like a rail mode: selecting it owns
+      // the center column outright, so an open overlay or mode page gives way,
+      // and the Conversation cannot stay selected beside it.
+      selectPanelSource: (d, source: PanelSource | null) => {
+        d.layoutInfo.mode = MODE_DEFAULT
+        d.layoutInfo.panelMode = undefined
+        d.panelInfo.selectedEntryId = source?.id ?? null
+        d.panelInfo.activePanelId = null
       },
     },
   })

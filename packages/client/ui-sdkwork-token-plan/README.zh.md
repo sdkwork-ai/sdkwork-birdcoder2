@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-`@deepseek-ai/dsh-client-ui-sdkwork-token-plan` 提供 `token-plan` 应用模式、其侧栏入口，以及设置菜单的账号钱包卡（显示已登录账号的套餐名与 Token Bank 余额，并提供升级套餐与购买积分操作）。余额是该账号「拥有的积分」——可用积分加上在途请求冻结的积分——因此模型调用开始或结算都不会被读成余额变化。页面渲染 SDKWork 会员订阅目录，并组合 SDKWork Order 的结算、算力账户充值与优惠券兑换对话框；同一服务还支撑「套餐与积分」设置分区，展示钱包拆分、Token Bank 流水与升级入口。
+`@deepseek-ai/dsh-client-ui-sdkwork-token-plan` 提供 `token-plan` 应用模式、其侧栏入口，以及设置菜单的账号钱包卡（显示已登录账号的套餐名与 Token Bank 余额，并提供升级套餐与购买积分操作）。它还提供 `ctx.membershipPurchase`——其它表面打开的购买入口：账号余额提示与 Chat 欠费失败行通过它进入本页，已持有会员的账号在这里看到积分购买弹窗，而不是再次购买订阅。余额是该账号「拥有的积分」——可用积分加上在途请求冻结的积分——因此模型调用开始或结算都不会被读成余额变化。页面渲染 SDKWork 会员订阅目录，并组合 SDKWork Order 的结算、算力账户充值与优惠券兑换对话框；同一服务还支撑「套餐与积分」设置分区，展示钱包拆分、Token Bank 流水与升级入口。
 
 ## 目录
 
@@ -43,7 +43,9 @@ Order 对话框的目录是平台固定 1 元 = 10 算力积分的档位表（10
 
 `@deepseek-ai/dsh-client-ui-sdkwork-token-plan` 提供 `token-plan` 应用模式。其侧栏入口是最后一个模式入口，位于独立的 Settings 席位正上方。插件同时提供设置菜单的账号钱包卡（`settings.menu.plan`）：显示已登录账号的套餐名与 Token Bank 余额——套餐名取自页面读取的同一套 Membership 服务，余额取自购买弹窗充值的 Token Bank 资产账户并按「拥有总额」展示；升级套餐打开该模式，购买积分则打开算力积分购买弹窗（`settings.pointsRecharge`），不再跳转离开菜单。同一服务还支撑设置中心的「套餐与积分」分区（`settings.section` id `points`）：可用/冻结积分拆分、Token Bank 最近流水、概览进度条与升级入口。
 
-页面渲染 SDKWork 会员订阅目录，并组合 SDKWork Order 的结算、算力账户充值和优惠券兑换对话框。Membership 负责目录和套餐行为，Order 负责支付和充值操作。
+页面渲染 SDKWork 会员订阅目录，并组合 SDKWork Order 的结算、算力账户充值和优惠券兑换对话框。Membership 负责目录和套餐行为，Order 负责支付和充值操作。插件还提供 `ctx.membershipPurchase`：账号余额提示与 Chat 欠费失败行通过它申请本页，而不是打开托管的计费页面；已持有会员的账号随后还会看到页面上的积分购买弹窗。
+
+目录里的套餐对比分区由本包自己的组件渲染（`TokenPlanCatalogTierCompare.tsx` 中的 `tierCompare`），而不是共享目录的那一份：共享分区会在标题旁绘制产品标识，而本部署的导航中已不存在该入口。页面通过目录的 `components` 属性与 commerce 对话框一起提供它，因此该分区仍保留共享目录的列、价格、对比行与套餐选择，以及目录下发的计费周期切换组件，任何入口都走同一条结算交接。
 
 ## Model Experience
 

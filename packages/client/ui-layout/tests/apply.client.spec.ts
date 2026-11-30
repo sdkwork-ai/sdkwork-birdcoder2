@@ -141,9 +141,9 @@ describe('ui-layout client apply', () => {
     const panelId = 'panel-a' as MainPanelId
     const disposePanel = slots.register({ name: 'main', key: panelId }, () => null)
     layout.selectPanel(panelId)
-    expect(panelInfo.getSnapshot()).toEqual({ activePanelId: panelId })
+    expect(panelInfo.getSnapshot()).toEqual({ activePanelId: panelId, selectedEntryId: null })
     disposePanel()
-    await vi.waitFor(() => { expect(panelInfo.getSnapshot()).toEqual({ activePanelId: null }) })
+    await vi.waitFor(() => { expect(panelInfo.getSnapshot()).toEqual({ activePanelId: null, selectedEntryId: null }) })
     expect(() => { layout.selectPanel(panelId) }).toThrow('main panel "panel-a" is not registered')
     expect(instance.getSnapshot().layoutInfo.sidebar).toBe(0)
     const pending = layout.beginNavigation()

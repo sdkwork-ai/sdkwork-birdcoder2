@@ -1,0 +1,261 @@
+/**
+ * The summon loop at the plugin boundary, over the real bundled roster.
+ *
+ * This is the capability the product calls 召唤专家进行对话: the model calls
+ * `summon_expert`, the plugin starts a child subagent that carries that expert's
+ * persona, waits for it, and returns its answer to the conversation. The spec
+ * boots the real Host `apply` with a fake Cordis context, so the registered
+ * tools, the prompt sections and the child activation are the shipped ones.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { apply, DEFAULT_DIVISIONS, type Config } from '../src/index.ts'
+
+/** The expert the spec summons: first Chinese roster entry, stable slug. */
+const EXPERT_SLUG = 'academic-anthropologist'
+const EXPERT_NAME = '人类学家'
+
+interface ActivationSpec {
+  provider: string
+  label: string
+  childId?: string
+  parent: unknown
+  prompt: { type: 'text'; text: string }[]
+  agentOptions?: { provider?: string; model?: string; reasoningEffort?: string }
+  delivery: string
+}
+
+interface FakeHostOptions {
+  /** Answer the child run reports back. */
+  answer?: string
+  /** Start-activation failure the run should surface. */
+  activationError?: Error
+  /** Agent options the model-selection preflight reports as authorized. */
+  allowRoutes?: Array<{ provider: string; model: string }>
+}
+
+/**
+ * Build a fake Cordis context that records the plugin's registrations.
+ * @param options - per-case run behavior.
+ * @returns the context, its capture surfaces and the activation mock.
+ */
+function fakeHost(options: FakeHostOptions = {}) {
+  type RegisteredTool = {
+    name: string
+    parameters: Record<string, unknown>
+    execute: (args: unknown, exec: unknown) => Promise<unknown>
+    description: string
+  }
+  const tools = new Map<string, RegisteredTool>()
+  const sections = new Map<string, { name: string; order: number; text: string | ((context: unknown) => string) }>()
+  const provided = new Map<string, unknown>()
+  const services = new Map<string, unknown>()
+  if (options.allowRoutes !== undefined) {
+    services.set('subagentModelSelection', { allowedRoutes: () => options.allowRoutes })
+    services.set('llm', { resolveCallConfig: async () => ({}) })
+  }
+  const activations: ActivationSpec[] = []
+  const startActivation = vi.fn(async (spec: ActivationSpec) => {
+    if (options.activationError !== undefined) throw options.activationError
+    activations.push(spec)
+    return {
+      result: Promise.resolve({
+        stopReason: 'completed',
+        output: [{ type: 'text', text: options.answer ?? '专家给出的结论' }],
+      }),
+      dispose: async () => {},
+    }
+  })
+  const settings = {
+    describe: () => [
+      { ns: 'agency-agents', revision: 1, value: { enabled: [EXPERT_SLUG] } },
+      // The host locale decides the expert's display name in the tool result.
+      { ns: 'locale', revision: 1, value: { preference: 'zh-CN' } },
+    ],
+    get: (ns: string) => (ns === 'locale' ? { preference: 'zh-CN' } : { enabled: [EXPERT_SLUG] }),
+    mutate: vi.fn(async () => {}),
+    configure: vi.fn(() => () => {}),
+  }
+  // One stable provider object: the preflight re-reads it to detect a swapped
+  // provider during resolution, so a fresh object per call looks like a swap.
+  const provider = { capabilities: { identity: true, toolFilter: true, depthLimit: true, agentOptions: true } }
+  const ctx = {
+    tools: {
+      register: (tool: { name: string }) => { tools.set(tool.name, tool as never) },
+      get: () => undefined,
+      registered: () => undefined,
+      restrict: vi.fn(),
+    },
+    subagents: {
+      getProvider: () => provider,
+      startActivation,
+    },
+    systemPrompt: {
+      section: (section: { name: string }) => { sections.set(section.name, section as never) },
+      getSectionOrder: () => 0,
+    },
+    settings,
+    reflect: { provide: (name: string, value: unknown) => { provided.set(name, value) } },
+    effect: (fn: () => unknown) => fn(),
+    on: () => {},
+    get: (name: string) => services.get(name) ?? provided.get(name),
+  }
+  return { ctx, tools, sections, provided, startActivation, activations }
+}
+
+/** The config the bundle's cordis patch passes. */
+function config(): Config {
+  // The loader hands live settings fields as `{ get() }` wrappers; a plain array
+  // is treated as a host without live settings and `apply` refuses to mount.
+  const live = <T>(read: () => T) => ({ get: read })
+  return {
+    root: '',
+    divisions: [...DEFAULT_DIVISIONS],
+    provider: 'spawn',
+    persona: '',
+    toolFilter: { deny: [] },
+    enabled: live(() => [EXPERT_SLUG]),
+    customExperts: live(() => []),
+    customTeams: live(() => []),
+    enabledTeams: live(() => []),
+  } as unknown as Config
+}
+
+/** One tool-execution context: the parent agent plus a live signal. */
+function exec(): { agent: unknown; signal: AbortSignal } {
+  return { agent: { id: 'agent-parent', session: { id: 'session-1' }, ctx: {} }, signal: new AbortController().signal }
+}
+
+describe('summon_expert at the plugin boundary', () => {
+  it('registers the summon, team and create tools plus both expert prompt sections', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    expect([...host.tools.keys()].sort()).toEqual([
+      'get_expert_team', 'list_expert_teams', 'list_experts',
+      'open_custom_expert_editor', 'open_expert_team_editor',
+      'propose_custom_expert', 'propose_expert_team',
+      'summon_expert', 'summon_expert_team', 'summon_experts',
+    ])
+    expect([...host.sections.keys()].sort()).toEqual(['agency:experts', 'agency:summon', 'agency:teams'])
+  })
+
+  it('starts a child run carrying the expert persona and returns its answer', async () => {
+    const host = fakeHost({ answer: '田野调查的三条建议' })
+    apply(host.ctx as never, config())
+
+    const tool = host.tools.get('summon_expert')!
+    const parent = exec()
+    const result = await tool.execute({ expert: EXPERT_NAME, task: '为一个跨文化产品场景给出田野调查建议' }, parent)
+
+    // The answer comes back as the tool result, which is what the conversation shows.
+    expect(result).toEqual({ expert: EXPERT_NAME, answer: '田野调查的三条建议' })
+    // And the expert worked as a child of this conversation, not inline.
+    expect(host.startActivation).toHaveBeenCalledTimes(1)
+    const spec = host.activations[0]!
+    expect(spec.parent).toBe(parent.agent)
+    expect(spec.provider).toBe('spawn')
+    expect(spec.delivery).toBe('caller')
+    expect(spec.label).toBe(EXPERT_NAME)
+    expect(spec.childId).toEqual(expect.any(String))
+    expect(spec.prompt).toEqual([{ type: 'text', text: '为一个跨文化产品场景给出田野调查建议' }])
+    // No model options were requested, so the child inherits the conversation.
+    expect(spec.agentOptions).toBeUndefined()
+  })
+
+  it('reports a failed child instead of inventing an answer', async () => {
+    const host = fakeHost({ activationError: new Error('spawn unavailable') })
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('summon_expert')!
+    await expect(tool.execute({ expert: EXPERT_NAME, task: '给出结论' }, exec()))
+      .rejects.toThrow('spawn unavailable')
+  })
+
+  it('refuses a model route that is not a provider/model pair', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('summon_expert')!
+    await expect(tool.execute({ expert: EXPERT_NAME, task: '给出结论', provider: 'openai' }, exec()))
+      .rejects.toThrow(/provider/)
+    expect(host.startActivation).not.toHaveBeenCalled()
+  })
+
+  it('refuses a disabled expert', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('summon_expert')!
+    await expect(tool.execute({ expert: '不存在的专家', task: '给出结论' }, exec()))
+      .rejects.toThrow()
+    expect(host.startActivation).not.toHaveBeenCalled()
+  })
+
+  it('declares the optional model fields on the summon tools', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const properties = (name: string): Record<string, unknown> => (
+      (host.tools.get(name)!.parameters as { properties: Record<string, unknown> }).properties
+    )
+    expect(Object.keys(properties('summon_expert'))).toEqual(
+      expect.arrayContaining(['expert', 'task', 'provider', 'model', 'reasoning_effort']),
+    )
+    expect(Object.keys(properties('summon_experts'))).toEqual(
+      expect.arrayContaining(['experts', 'provider', 'model', 'reasoning_effort']),
+    )
+    expect(Object.keys(properties('summon_expert_team'))).toEqual(
+      expect.arrayContaining(['team', 'task', 'provider', 'model', 'member_models']),
+    )
+  })
+
+  it('runs the expert on the authorized model route the caller asked for', async () => {
+    const host = fakeHost({ allowRoutes: [{ provider: 'deepseek', model: 'fast' }] })
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('summon_expert')!
+    await tool.execute(
+      { expert: EXPERT_NAME, task: '给出结论', provider: 'deepseek', model: 'fast', reasoning_effort: 'low' },
+      exec(),
+    )
+    expect(host.activations[0]!.agentOptions).toMatchObject({ provider: 'deepseek', model: 'fast' })
+  })
+
+  it('refuses a route the host did not authorize and starts no child', async () => {
+    const host = fakeHost({ allowRoutes: [{ provider: 'deepseek', model: 'fast' }] })
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('summon_expert')!
+    await expect(tool.execute(
+      { expert: EXPERT_NAME, task: '给出结论', provider: 'other', model: 'expensive' },
+      exec(),
+    )).rejects.toThrow()
+    expect(host.startActivation).not.toHaveBeenCalled()
+  })
+})
+
+describe('the prompt tells the model when to delegate', () => {
+  it('names the roster concept and the summon contract', () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const text = host.sections.get('agency:experts')!.text as (context: unknown) => string
+    const rendered = text({ agent: { session: { header: {} } } })
+    expect(rendered).toContain('## Agency expert mode')
+    expect(rendered).toContain('call summon_expert or summon_experts immediately')
+    // No route-discovery tool is visible in this host, so no guidance to call one.
+    expect(rendered).not.toContain('list_subagent_models')
+  })
+
+  it('stays silent in an expert child session', () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const text = host.sections.get('agency:experts')!.text as (context: unknown) => string
+    expect(text({ agent: { session: { header: { parentSession: 'parent' } } } })).toBe('')
+  })
+
+  it('names the pinned expert only while the conversation has a pin', () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const text = host.sections.get('agency:summon')!.text as (context: unknown) => string
+    expect(text({ session: { id: 'session-1' } })).toBe('')
+    const binding = host.provided.get('agencyAgentsSummon') as {
+      bind: (sessionId: string, experts: { slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ slug: EXPERT_SLUG, name: EXPERT_NAME }])
+    expect(text({ session: { id: 'session-1' } })).toContain(EXPERT_NAME)
+    expect(text({ session: { id: 'other-session' } })).toBe('')
+  })
+})

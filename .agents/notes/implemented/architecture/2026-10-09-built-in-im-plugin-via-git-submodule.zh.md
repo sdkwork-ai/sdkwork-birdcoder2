@@ -4,6 +4,8 @@ Status: implemented
 
 [English](2026-10-09-built-in-im-plugin-via-git-submodule.md) | 中文
 
+已被[IM 连接器撤除](2026-11-30-im-connector-withdrawal.zh.md)取代：本仓库不再链接 `@xmanrui/dsh-im`，下文所述的行与连接器表层均不再参与组合。
+
 ## 问题
 
 产品出货的 Web 与桌面表层没有任何 IM 渠道能力。要把微信、飞书、钉钉、企业微信、QQ、Slack、Telegram、Discord、WhatsApp、iMessage 或 Matrix 接到本机 Harness，用户得自己找到 `@xmanrui/dsh-im`，执行 `dsh plugin --profile web add -w @xmanrui/dsh-im`，再重启 Host；在此之前，出货版本里根本不存在这个设置页。

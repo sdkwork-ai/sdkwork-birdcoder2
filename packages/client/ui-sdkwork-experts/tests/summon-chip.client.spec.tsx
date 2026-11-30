@@ -1,0 +1,155 @@
+// @vitest-environment jsdom
+/**
+ * The composer chip a summon leaves behind: one pinned expert, its removal
+ * action, and the Host hand-off behind both. The spec drives the real store
+ * against a Remote double, so a refused write is observable as a chip that
+ * stays where it was.
+ */
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
+import { SummonChips } from '../src/client/summon-chip.tsx'
+import { createSummonStore, type SummonedExpertView } from '../src/client/summon-store.ts'
+import { zh } from '../src/client/locales.ts'
+import type { AgencySummonRemote, SummonBindingSnapshotRecord } from '../src/client/remote.ts'
+
+const t = makeTranslate(zh)
+
+/**
+ * The Remote double: it owns the Host-side pin the chip describes.
+ * @param initial - the pin the Host already holds for every session.
+ * @param refuses - sessions whose write the Host refuses.
+ * @returns the double with its mocks.
+ */
+function remoteDouble(initial: SummonedExpertView[] = [], refuses: readonly string[] = []) {
+  const pins = new Map<string, SummonedExpertView[]>()
+  const setSummoned = vi.fn(async (sessionId: string, experts: SummonedExpertView[]) => {
+    if (refuses.includes(sessionId)) return { ok: false as const, error: { message: 'refused' } }
+    pins.set(sessionId, experts)
+    const value: SummonBindingSnapshotRecord = { sessionId, experts }
+    return { ok: true as const, value }
+  })
+  const getSummoned = vi.fn(async (sessionId: string) => {
+    const value: SummonBindingSnapshotRecord = { sessionId, experts: pins.get(sessionId) ?? [...initial] }
+    return { ok: true as const, value }
+  })
+  const remote: AgencySummonRemote = { setSummoned, getSummoned }
+  return { remote, setSummoned, getSummoned }
+}
+
+/** Mount the chip for one session over one store. */
+function mountChip(store: ReturnType<typeof createSummonStore>, sessionId = 'session-1') {
+  return render(<SummonChips sessionId={sessionId} summon={store} t={t} />)
+}
+
+afterEach(() => { cleanup() })
+
+describe('summoned-expert chip', () => {
+  it('shows the expert pinned to the conversation, with its remove action', async () => {
+    const { remote } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '代码审查专家' }])).toBe(true)
+
+    const view = mountChip(store)
+    await waitFor(() => { expect(screen.getByText('代码审查专家')).toBeTruthy() })
+    const row = view.container.querySelector('[data-agency-summon-row]')
+    expect(row).not.toBeNull()
+    expect(row!.getAttribute('data-agency-summon')).toBeNull()
+    expect(view.container.querySelector('[data-agency-summon="reviewer"]')).not.toBeNull()
+    // The accessible name names the expert, not just "remove".
+    expect(screen.getByRole('button', { name: '取消召唤 代码审查专家' })).toBeTruthy()
+  })
+
+  it('restores the pin the Host already holds when the composer mounts', async () => {
+    const { remote, setSummoned } = remoteDouble([{ slug: 'architect', name: '架构师' }])
+    const store = createSummonStore(() => remote)
+    mountChip(store)
+    // A reloaded composer reads the Host's record instead of assuming none.
+    await waitFor(() => { expect(screen.getByText('架构师')).toBeTruthy() })
+    expect(setSummoned).not.toHaveBeenCalled()
+  })
+
+  it('removes the expert from the conversation when the cross is clicked', async () => {
+    const { remote, setSummoned } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    await store.bind('session-1', [{ slug: 'reviewer', name: '代码审查专家' }])
+    mountChip(store)
+    await waitFor(() => { expect(screen.getByText('代码审查专家')).toBeTruthy() })
+
+    fireEvent.click(screen.getByRole('button', { name: '取消召唤 代码审查专家' }))
+    await waitFor(() => { expect(screen.queryByText('代码审查专家')).toBeNull() })
+    expect(setSummoned).toHaveBeenCalledWith('session-1', [])
+    // Removing the last pin leaves no empty row behind.
+    expect(document.querySelector('[data-agency-summon-row]')).toBeNull()
+  })
+
+  it('keeps the chip when the Host refuses the removal', async () => {
+    const { remote, setSummoned } = remoteDouble([{ slug: 'reviewer', name: '代码审查专家' }], ['session-1'])
+    const store = createSummonStore(() => remote)
+    mountChip(store)
+    await waitFor(() => { expect(screen.getByText('代码审查专家')).toBeTruthy() })
+
+    fireEvent.click(screen.getByRole('button', { name: '取消召唤 代码审查专家' }))
+    await waitFor(() => { expect(setSummoned).toHaveBeenCalled() })
+    // The chip still describes the Host's pin: a refused write is not a state.
+    expect(screen.getByText('代码审查专家')).toBeTruthy()
+  })
+})
+
+describe('summon store', () => {
+  it('adds a pin to the conversation instead of replacing an existing one', async () => {
+    const { remote, setSummoned } = remoteDouble([{ slug: 'architect', name: '架构师' }])
+    const store = createSummonStore(() => remote)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(true)
+    expect(setSummoned).toHaveBeenCalledWith('session-1', [
+      { slug: 'architect', name: '架构师' },
+      { slug: 'reviewer', name: '审阅者' },
+    ])
+    expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['architect', 'reviewer'])
+  })
+
+  it('publishes one stable snapshot until the pin changes', async () => {
+    const { remote } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    expect(store.snapshot('session-1')).toBe(store.snapshot('session-1'))
+    const before = store.snapshot('session-1')
+    await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])
+    expect(store.snapshot('session-1')).not.toBe(before)
+    expect(store.snapshot('session-2')).toBe(store.snapshot('session-2'))
+  })
+
+  it('reports a refused bind and leaves the pin untouched', async () => {
+    const { remote } = remoteDouble([], ['session-1'])
+    const store = createSummonStore(() => remote)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(false)
+    expect(store.snapshot('session-1')).toEqual([])
+  })
+
+  it('reports a missing Remote rather than pretending the pin exists', async () => {
+    const store = createSummonStore(() => undefined)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(false)
+    expect(store.snapshot('session-1')).toEqual([])
+  })
+
+  it('lets a pin written during a slow read win over that read', async () => {
+    const { remote } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    // The conversation is already known, so a later bind writes without a read.
+    await store.bind('session-1', [{ slug: 'architect', name: '架构师' }])
+    // The read the composer starts on mount answers only after the market has
+    // pinned another expert, and its payload predates that pin.
+    let release: (() => void) | undefined
+    const slowGet = vi.fn(async (sessionId: string) => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return { ok: true as const, value: { sessionId, experts: [] } }
+    })
+    remote.getSummoned = slowGet
+
+    const hydrating = store.hydrate('session-1')
+    await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])
+    release?.()
+    await hydrating
+
+    expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['architect', 'reviewer'])
+  })
+})

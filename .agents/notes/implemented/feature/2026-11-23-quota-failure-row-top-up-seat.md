@@ -12,7 +12,7 @@ A terminal Turn failure shows one durable row. For an exhausted balance that row
 
 Chat's quota failure row declares one more repair seat, `conversation.chat.turn-error.top-up`, with the same `TurnErrorRepairOwnerProps` currency as the credential seats: the stable failure code plus a localized label. The row renders the neutral quota copy and appends whatever the seat returns; it passes `message.failure.quota.action` as the label and no fallback, so an unoccupied seat adds nothing at all. Chat therefore still owns no provider or billing logic: the copy stays one localized sentence fragment, and the gesture exists only where a feature contributes it.
 
-`ui-settings-account` fills the seat. Its entry answers `QUOTA` and `ACCOUNT_QUOTA` and reads the live account snapshot through the same `hooks.account` observable as the settings page and the quota notice. With the shared native Platform host it requests the `top-up` page through the existing `PlatformPages` channel, so a Desktop user lands in the one opaque native view and the opener's return re-read; because that embedded page carries its own sign-in, the durable row keeps the gesture even while the account is signed out. In an ordinary browser the entry links the account's hosted top-up URL in a new tab, and only while a stored credential makes that page the reader's own account. The page request is not tied to the row's lifetime — a later request or the viewer's own return retires it — so re-rendering the transcript cannot close the page under the user.
+`ui-settings-account` fills the seat. Its entry answers `QUOTA` and `ACCOUNT_QUOTA` and renders the Chat-supplied label as a button the row keeps for as long as the transcript shows it. The destination is the in-app membership purchase page, not a hosted billing page: the account plugin supplies the gesture and the Token Plan plugin owns what the page shows, as recorded in [the membership purchase entry note](../../implemented/bug-fix/2026-11-30-quota-top-up-opens-membership-purchase.md). Because that page carries its own sign-in, the durable row keeps the gesture even while the account is signed out, and no page request is tied to the row's lifetime.
 
 ## Alternatives considered
 
@@ -26,16 +26,17 @@ Chat's quota failure row declares one more repair seat, `conversation.chat.turn-
 
 ## Consequences
 
-The failure row now offers the same repair as the quota notice, for as long as the transcript shows it, and the two surfaces share one account snapshot and one native page channel. A Desktop row keeps its gesture across a sign-out; a browser row without a stored credential, or a snapshot without a top-up URL, shows the unchanged neutral copy, so no dead end or wrong-billing path is introduced. The account package gains one leaf component and one `slots.inject` registration behind `account/watch`, and Chat gains one declared child slot plus one locale key; every composition without the account plugin renders exactly what it did before.
+The failure row now offers the same repair as the quota notice, for as long as the transcript shows it, and both surfaces open the same purchase page. The row keeps its gesture across a sign-out and in both hosts, so no dead end or wrong-billing path is introduced. The account package gains one leaf component and one `slots.inject` registration behind `account/watch`, and Chat gains one declared child slot plus one locale key; every composition without the account plugin renders exactly what it did before.
 
-A third-party API key's quota failure in a signed-in product build still receives the account's top-up link, because the row does not know which credential the request used. The copy names no provider, and the link opens the product's own balance surface rather than a provider's, so the affordance stays truthful about where it goes; a future route-aware classification would need the failing request's provider at the row boundary, which the durable failure record does not carry.
+A third-party API key's quota failure in a signed-in product build still receives the account's top-up gesture, because the row does not know which credential the request used. The copy names no provider, and the gesture opens the product's own purchase page rather than a provider's, so the affordance stays truthful about where it goes; a future route-aware classification would need the failing request's provider at the row boundary, which the durable failure record does not carry.
 
 The row's `role="status"` text is unchanged when the seat is empty, keeping existing golden snapshots valid. The link is inside that status region, so it is announced with the failure, and its own focus outline comes from the feature's stylesheet.
 
 ## Testing
 
-`quota-top-up-action.client.spec.tsx` covers the browser link, the Desktop page request, both quota codes, every declined state, and the not-yet-loaded snapshot. `chat-view.client.spec.tsx` covers the empty seat (unchanged neutral text) and the filled seat's label, code, and placement inside the failure row, and `chat-apply.client.spec.tsx` pins the declared child slot. The account apply spec asserts the entry exists with account access and is absent without it.
+`quota-top-up-action.client.spec.tsx` covers the purchase gesture for both quota codes and every declined code. `chat-view.client.spec.tsx` covers the empty seat (unchanged neutral text) and the filled seat's label, code, and placement inside the failure row, and `chat-apply.client.spec.tsx` pins the declared child slot. The account apply spec asserts the entry exists with account access and is absent without it.
 
 ## Related
 
 - [Account quota top-up action](../../archived/feature/2026-09-18-account-quota-top-up.md)
+- [The quota top-up gesture opens the in-app membership page](../../implemented/bug-fix/2026-11-30-quota-top-up-opens-membership-purchase.md) — owns the destination this seat's gesture uses.

@@ -32,8 +32,9 @@ export interface SkillhubCoordinate {
 
 const SEGMENT_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 const DEFAULT_TIMEOUT_MS = 30_000
-const MAX_FILE_BYTES = 16 * 1024 * 1024
-const MAX_VERSION_BYTES = 256 * 1024 * 1024
+const DOWNLOAD_TIMEOUT_MS = 60_000
+const MAX_FILE_BYTES = 8 * 1024 * 1024
+const MAX_VERSION_BYTES = 64 * 1024 * 1024
 const MAX_FILES = 2_000
 
 /**
@@ -162,7 +163,7 @@ export class SkillhubClient {
     }
     const name = asString(skill?.displayName) ?? coord.slug
     const summary = asString(skill?.summary_zh) ?? asString(skill?.summary) ?? ''
-    const resolvedLatest = latest === '' && versions.length > 0 ? versions[0]!.version : latest
+    const resolvedLatest = latest === '' && versions.length > 0 ? (versions[0]?.version ?? '') : latest
     return { latest: resolvedLatest, name, summary, versions }
   }
 
@@ -205,7 +206,7 @@ export class SkillhubClient {
     try {
       response = await this.#fetch(url, {
         headers: { 'user-agent': 'dsh-sdkwork-skillhub/1.0' },
-        signal: AbortSignal.timeout(this.#timeoutMs),
+        signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
       })
     } catch (error) {
       throw new SkillhubError('unavailable', `SkillHub file download failed: ${error instanceof Error ? error.message : String(error)}`, 502)

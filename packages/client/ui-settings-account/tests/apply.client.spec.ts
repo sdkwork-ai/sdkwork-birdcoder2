@@ -400,15 +400,15 @@ it('uses the Desktop stream origin and exposes the native platform bridge', asyn
   const host = injectedOf(platformHostEntry(c)!) as AccountPlatformHostInjected
   expect(host.platform).toBe(platform)
   const notice = injectedOf(quotaNoticeEntry(c)!) as AccountQuotaNoticeInjected
-  // Both surfaces inject the page opener callback, not the channel object; the
-  // read policies each opener applies are asserted in their own cases.
+  // The account page keeps the shared native page opener; the two quota
+  // gestures hand their top-up to the in-app membership purchase page.
   expect(typeof actions.openPlatformPage).toBe('function')
-  expect(typeof notice.openPlatformPage).toBe('function')
+  expect(typeof notice.openMembershipPurchase).toBe('function')
   expect('platformPages' in actions).toBe(false)
   expect('platformPages' in notice).toBe(false)
   expect(notice.hooks.platformPage.getSnapshot()).toBeNull()
   const rowTopUp = injectedOf(c.ctx.slots.entries('conversation.chat.turn-error.top-up')[0]) as QuotaTopUpActionInjected
-  expect(typeof rowTopUp.openPlatformPage).toBe('function')
+  expect(typeof rowTopUp.openMembershipPurchase).toBe('function')
   expect('platformPages' in rowTopUp).toBe(false)
 
   // One surface requests a page; the viewer returning through the host's own

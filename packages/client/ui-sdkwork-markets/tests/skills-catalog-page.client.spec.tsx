@@ -177,6 +177,8 @@ function catalogClient() {
     .mockResolvedValue(artifactsPage([artifact()]))
   const createInstallation = vi.fn<SkillsCatalogActions['createInstallation']>()
     .mockResolvedValue(installation())
+  const updateInstallation = vi.fn<NonNullable<SkillsCatalogActions['updateInstallation']>>()
+    .mockResolvedValue(installation())
   const listFeaturedShelves = vi.fn<NonNullable<SkillsCatalogActions['listFeaturedShelves']>>()
     .mockResolvedValue({ items: [] })
   const actions: SkillsCatalogActions = {
@@ -185,9 +187,10 @@ function catalogClient() {
     listInstallations: installations,
     listArtifacts: artifacts,
     createInstallation,
+    updateInstallation,
     listFeaturedShelves,
   }
-  return { actions, marketplace, categories, installations, artifacts, createInstallation, listFeaturedShelves }
+  return { actions, marketplace, categories, installations, artifacts, createInstallation, updateInstallation, listFeaturedShelves }
 }
 
 function catalogProps(
@@ -283,7 +286,7 @@ describe('SkillsCatalogPage', () => {
     expect(view.queryByRole('button', { name: 'Collection' })).toBeNull()
     expect(recommended(view).getByRole('button', { name: 'Gamma' })).toBeTruthy()
     const featured = view.getByRole('heading', { name: 'skills.catalog.featured' }).closest('section')
-    expect(featured?.querySelectorAll('[data-featured-shelf]')).toHaveLength(1)
+    expect(featured?.querySelectorAll('[data-skill-featured]')).toHaveLength(1)
   })
 
   it('sends debounced search and category filters to the server', async () => {
@@ -356,7 +359,8 @@ describe('SkillsCatalogPage', () => {
     expect(onInstalledCountChange).toHaveBeenLastCalledWith(1)
     expect(recommended(view).getAllByRole('button', { name: 'Alpha' })).toHaveLength(1)
     expect(recommended(view).queryByRole('button', { name: 'Beta' })).toBeNull()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.added' }).hasAttribute('disabled')).toBe(true)
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+    expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
   })
 
   it('clears the header-owned installed filter from the empty state', async () => {
@@ -415,18 +419,15 @@ describe('SkillsCatalogPage', () => {
     const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
     await waitForCards(view)
 
+    // A collection contributes its resolved members to the featured row, and
+    // each card carries the shelf it came from.
     const featuredSection = view.getByRole('heading', { name: 'skills.catalog.featured' }).closest('section')!
-    const shelves = featuredSection.querySelectorAll('[data-featured-shelf]')
-    expect(shelves).toHaveLength(1)
-    expect(shelves[0].getAttribute('data-featured-kind')).toBe('collection')
+    const cards = featuredSection.querySelectorAll('[data-skill-featured]')
+    expect(cards).toHaveLength(1)
+    expect(cards[0].textContent).toContain('skills.catalog.collectionBadge')
 
     mocks.createInstallation.mockClear()
-    fireEvent.click(view.getByRole('button', { name: 'skills.shelf.openCollection' }))
-    const rows = document.querySelectorAll('[data-featured-item]')
-    expect(rows).toHaveLength(2)
-    expect(rows[1].hasAttribute('data-featured-owned')).toBe(false)
-
-    fireEvent.click(view.getByRole('button', { name: 'skills.shelf.installAll' }))
+    fireEvent.click(within(featuredSection).getByRole('button', { name: 'skills.catalog.addAria' }))
     await waitFor(() => {
       expect(mocks.createInstallation).toHaveBeenCalledTimes(1)
     })
@@ -446,17 +447,16 @@ describe('SkillsCatalogPage', () => {
     await waitForCards(view)
 
     const featuredSection = view.getByRole('heading', { name: 'skills.catalog.featured' }).closest('section')!
-    // One single-entry shelf per featured record in the batch.
-    expect(featuredSection.querySelectorAll('[data-featured-shelf]')).toHaveLength(5)
+    expect(featuredSection.querySelectorAll('[data-skill-featured]')).toHaveLength(5)
     // The recommendation grid still lists every record.
     expect(recommended(view).getAllByRole('button', { name: /^Featured/ })).toHaveLength(7)
 
     fireEvent.click(view.getByRole('button', { name: 'skills.catalog.refreshFeatured' }))
-    const nextBatch = Array.from(featuredSection.querySelectorAll('[data-featured-shelf]'))
-      .map(shelf => shelf.getAttribute('data-featured-shelf'))
+    const nextBatch = Array.from(featuredSection.querySelectorAll('[data-skill-featured]'))
+      .map(card => card.getAttribute('data-skill-card'))
     expect(nextBatch).toHaveLength(5)
-    expect(nextBatch[0]).toBe('entry.featured-5')
-    expect(nextBatch[4]).toBe('entry.featured-2')
+    expect(nextBatch[0]).toBe('featured-5')
+    expect(nextBatch[4]).toBe('featured-2')
   })
 
   it('keeps categories and installed state while a filtered reload is pending', async () => {
@@ -508,7 +508,8 @@ describe('SkillsCatalogPage', () => {
     await act(async () => { settleInstallation?.(installation()) })
     await waitFor(() => { expect(onAdded).toHaveBeenCalledWith('Alpha') })
     expect(view.queryByRole('status')).toBeNull()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.added' }).hasAttribute('disabled')).toBe(true)
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+    expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
   })
 
   it('does not add when the exact published artifact is missing', async () => {
@@ -596,13 +597,68 @@ describe('SkillsCatalogPage', () => {
     fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
     await waitFor(() => { expect(installLocal).toHaveBeenCalledWith('skillhub.demo/example', undefined) })
     await waitFor(() => {
-      expect(recommended(view).getByRole('button', { name: 'skills.catalog.added' }).hasAttribute('disabled')).toBe(true)
+      expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
     })
     await waitFor(() => { expect(onInstalledCountChange).toHaveBeenLastCalledWith(1) })
     expect(view.container.querySelector('[data-install-notice]')!.textContent).toContain('skills.catalog.installDone')
     expect(mocks.createInstallation).not.toHaveBeenCalled()
   })
 
+  it('uninstalls a local install from its card, two clicks or nothing', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    listInstalled.mockResolvedValue([installedSkill()])
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+    expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
+
+    const uninstall = recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })
+    // The first click only arms the card.
+    fireEvent.click(uninstall)
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }).textContent)
+      .toBe('skills.catalog.confirmUninstall')
+    expect(uninstallLocal).not.toHaveBeenCalled()
+
+    listInstalled.mockResolvedValue([])
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }))
+    await waitFor(() => { expect(uninstallLocal).toHaveBeenCalledWith('skillhub.demo/example') })
+    // The card goes back to its install action.
+    await waitFor(() => {
+      expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })).toBeTruthy()
+    })
+    expect(recommended(view).queryByText('skills.catalog.installed')).toBeNull()
+  })
+
+  it('uninstalls a cloud installation from its card by marking it removed', async () => {
+    const mocks = catalogClient()
+    mocks.installations.mockResolvedValue(installationsPage([
+      installation({ id: 'installation-alpha', skillId: 'skill-alpha', packageId: 'package-alpha', version: '7' }),
+    ]))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+    const uninstall = recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })
+    fireEvent.click(uninstall)
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }))
+    await waitFor(() => {
+      expect(mocks.updateInstallation).toHaveBeenCalledWith('installation-alpha', {
+        expectedVersion: '7',
+        installStatus: 'removed',
+      })
+    })
+  })
+
+  it('states a parked local install as disabled and still offers uninstall', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    listInstalled.mockResolvedValue([installedSkill({ enabled: false })])
+    setEnabled.mockResolvedValue({ skill: installedSkill({ enabled: true }) })
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+    expect(recommended(view).getByText('skills.catalog.disabledState')).toBeTruthy()
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+    // Enable/disable stays in the detail drawer, so the card keeps one action.
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.enableAria' })).toBeNull()
+  })
   it('loads upstream versions in the drawer and manages the installed skill', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))

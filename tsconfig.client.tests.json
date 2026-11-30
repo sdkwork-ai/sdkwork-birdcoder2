@@ -246,7 +246,6 @@
     { "path": "./packages/client/ui-sdkwork-markets" },
   { "path": "./packages/client/ui-sdkwork-experts/tsconfig.client.json" },
     { "path": "./packages/client/ui-sdkwork-demand-hall" },
-    { "path": "./packages/client/ui-sdkwork-im-connector" },
     { "path": "./packages/client/ui-sdkwork-assistant" },
     { "path": "./packages/client/ui-sdkwork-im/tsconfig.client.json" },
     { "path": "./packages/client/ui-sdkwork-im-conversations/tsconfig.client.json" },

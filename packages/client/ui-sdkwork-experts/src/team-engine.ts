@@ -1,10 +1,10 @@
-import { resolveHostModule } from './settings-compat.js'
+import { isHostToolVisible, resolveHostModule, type ToolsLookupLike } from './settings-compat.js'
 import { readAgencyLocale } from './i18n.js'
 import { localizeTeam } from './team-content-en.js'
 import { teamText, type TeamLocale } from './team-i18n.js'
 import { createHash, randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
-import type { Agent } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentOptions } from '@deepseek-ai/dsh-agent'
 import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { recordSubagentConfig, forgetSubagentConfig } from './subagent-registry.js'
@@ -56,6 +56,7 @@ export interface V2SubagentTeamRuntime {
       type: 'text'
       text: string
     }[]
+    agentOptions?: AgentOptions
     signal: AbortSignal
     delivery: 'parent' | 'caller'
   }): Promise<{
@@ -157,7 +158,8 @@ export function resolveTeamEngine(ctx: Context, agent?: Agent, maxDepth?: number
         sessionEnabled = false
       }
     }
-    const toolsReady = !agent || (sessionEnabled && ['team_task_create', 'team_task_list', 'team_task_update', 'list_agents', 'wait_agent', 'send_message'].every(name => agent.ctx?.tools?.get?.(name, agent) !== undefined))
+    const agentTools = agent?.ctx?.tools as ToolsLookupLike | undefined
+    const toolsReady = !agent || (sessionEnabled && ['team_task_create', 'team_task_list', 'team_task_update', 'list_agents', 'wait_agent', 'send_message'].every(name => isHostToolVisible(agentTools, name, agent)))
     return { service, subagents, status: detectTeamEngine(service, true, toolsReady, maxDepth, locale, subagents) }
   }
   const status = detectTeamEngine(service, hostHasAgentTeam(), true, maxDepth, locale, subagents)
@@ -177,6 +179,7 @@ type NativeDispatchArgs = Omit<Parameters<typeof executeTeam>[0], 'run'> & {
   ctx?: Context
   agent: object
   provider: string
+  memberAgentOptions?: ReadonlyMap<string, AgentOptions>
   signal: AbortSignal
 }
 /** 原生调用只返回委派确认；成员结论通过宿主消息与任务板异步交回主会话。 */
@@ -203,10 +206,12 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
       throw new Error(tx('当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。'))
     const root = v2Subagents.rootOf(args.agent)
     const existingDescendants = await v2Subagents.listDescendants(root.id, args.signal)
-    const agentsRegistry = args.ctx?.get?.('agents') as { get?: (id: string) => { status?: string } | undefined } | undefined
+    const agentsRegistry = args.ctx?.get?.('agents') as { get?: (id: string) => { status?: string; options?: AgentOptions } | undefined } | undefined
+    const notes = new Map<string, string>()
     const report = await executeTeam({ ...args, team, locale, run: async (member) => {
       args.signal.throwIfAborted()
       const name = nativeV2TeamMemberName(args.team.id, member.slug)
+      const memberOptions = args.memberAgentOptions?.get(member.slug)
       const existing = existingDescendants.find(entry => entry.path === name && entry.mode === 'continuable')
       if (existing) {
         const liveStatus = agentsRegistry?.get?.(existing.id)?.status
@@ -229,6 +234,16 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
           tx('完成后先用 send_message 将完整结论发送给 lead，再将任务标记完成。任务缺少资料时报告具体缺口，不伪造结论。严禁使用任何专家召唤工具（如 summon_expert、summon_experts、list_experts、summon_expert_team 等）或 spawn_teammate，不创建额外子代理、不自动追加轮次。'),
         ].join('\n\n')
         if (existing) {
+          if (memberOptions !== undefined) {
+            const liveOptions = agentsRegistry?.get?.(existing.id)?.options
+            const sameRoute = liveOptions !== undefined
+              && liveOptions.provider === memberOptions.provider
+              && liveOptions.model === memberOptions.model
+              && liveOptions.reasoningEffort === memberOptions.reasoningEffort
+            if (!sameRoute) {
+              notes.set(member.slug, tx('复用已存在的原生队友，继续沿用其创建时模型；当前显式指定的模型未重新生效。'))
+            }
+          }
           await v2Subagents.sendMessage(args.agent, existing.id, [{ type: 'text', text }], { signal: args.signal })
           launchedV2Ids.push(existing.id)
         }
@@ -248,6 +263,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
             childId,
             parent: args.agent,
             prompt: [{ type: 'text', text }],
+            ...(memberOptions === undefined ? {} : { agentOptions: memberOptions }),
             signal: args.signal,
             delivery: 'parent',
           })
@@ -275,7 +291,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
     } })
     return {
       team: report.team, revision: report.revision, coordinator: report.coordinator, collaboration: report.collaboration,
-      dispatch: { started: launched.length, total: report.results.length, members: report.results.map(result => ({ expert: result.expert, slug: result.slug, ...tasks.get(result.slug), status: result.ok ? 'started' : 'failed', ...(result.error ? { error: result.error } : {}) })) },
+      dispatch: { started: launched.length, total: report.results.length, members: report.results.map(result => ({ expert: result.expert, slug: result.slug, ...tasks.get(result.slug), status: result.ok ? 'started' : 'failed', ...(result.error ? { error: result.error } : {}), ...(notes.has(result.slug) ? { note: notes.get(result.slug) } : {}) })) },
       instruction: launched.length
         ? tx('以上仅是启动确认，不是评审结论。使用 team_task_list 查看本次任务，使用 wait_agent 等待成员消息；没有结果时不要结束为最终答复。收到实际成员结论后，按 coordinator 和 collaboration.reviewChecklist 核验并汇总。只处理本次 taskId；失败成员明确标注，不自动重试或追加普通子代理。') : tx('本次没有成功启动成员。请报告失败原因，不得编造专家意见；不要自动改用普通模式重复执行。'),
     }

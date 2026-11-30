@@ -146,6 +146,18 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => registry.subscribe(syncPanels), 'ui-sdkwork-sidebar: embedded panel rows')
   ctx.effect(() => ctx.locale.subscribe(syncPanels), 'ui-sdkwork-sidebar: panel labels')
   const panelPins = createPanelPins()
+  // The entry whose surface fills the center column. It is the selection the
+  // shell paints both ways — the quick-entry row marks itself from it and the
+  // column widens back to its expanded width while it is set, because a 56px
+  // rail has no room to show a row as current.
+  const entryActive = createSnapshotStore<string | null>(null)
+  const syncEntryActive = (): void => {
+    // The layout publishes the frame state its readers need beside the panel
+    // selection: the panel selection, the surface competing for the column,
+    // and the sidebar entry that opened it.
+    entryActive.set(ctx.layout.panelInfo.getSnapshot().selectedEntryId)
+  }
+  ctx.effect(() => ctx.layout.panelInfo.subscribe(syncEntryActive), 'ui-sdkwork-sidebar: selected quick entry')
   const entryActions = {
     getSnapshot: () => ctx.slots.entriesOfSlot('sidebar.panellist.actions').length > 0,
     subscribe: (listener: () => void) => ctx.slots.subscribe('sidebar.panellist.actions', listener),
@@ -202,7 +214,9 @@ export function apply(ctx: ClientContext): void {
     selectPanel: (id) => { ctx.layout.selectPanel(id) },
     setPinned: panelPins.setPinned,
     trackEntryClick: (attributes) => { ctx.get('productAnalytics')?.track('sidebar_menu_click', attributes) },
-    hooks: { panels, pages, layout, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions },
+    hooks: {
+      panels, pages, layout, shortcuts: ctx.shortcuts.catalog, entryPins: panelPins.unpinned, entryActions, entryActive,
+    },
   })
   ctx.slots.inject('sidebar', () => ctx.slots.register({
     name: 'sidebar',
@@ -255,4 +269,5 @@ export function apply(ctx: ClientContext): void {
 
   syncPanels()
   publishLayout()
+  syncEntryActive()
 }

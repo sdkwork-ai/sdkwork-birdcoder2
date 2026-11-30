@@ -16,6 +16,7 @@ import { settingsNamespaceCompat } from './settings-compat.js'
 import { AGENCY_LIBRARY_SERVICE, type AgencyExpertLibrary } from './expert-library.js'
 import type { CatalogSnapshot, CustomExpertInput, ExpertSummary } from './expert-contract.js'
 import { SDKWORK_CATALOG_SYNC_SERVICE, type SdkworkCatalogSync, type SdkworkTeamInput } from './sdkwork-catalog-sync.js'
+import { AGENCY_SUMMON_SERVICE, type SummonBinding, type SummonBindingSnapshot, type SummonedExpert } from './summon-binding.js'
 
 export { readExpertPrompt, readLocalizedExpertPrompt } from './index.js'
 
@@ -177,5 +178,24 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   async getLatestProposal(afterTimestamp: number, sessionId?: string): Promise<LatestProposal> {
     const registry = this.ctx.get('agencyProposalRegistry') as ProposalRegistry | undefined
     return registry?.getLatestConfirmed(afterTimestamp, sessionId) ?? null
+  }
+
+  /** The session pins the market's summon action writes. */
+  private summon(): SummonBinding {
+    const binding = this.ctx.get(AGENCY_SUMMON_SERVICE) as SummonBinding | undefined
+    if (binding === undefined) throw new Error('专家召唤绑定服务不可用，请重新加载插件。')
+    return binding
+  }
+
+  /** Replace one conversation's summoned experts and report the stored pin. */
+  @Remote('setSummoned')
+  async setSummoned(sessionId: string, experts: SummonedExpert[]): Promise<SummonBindingSnapshot> {
+    return { sessionId, experts: this.summon().bind(sessionId, experts) }
+  }
+
+  /** Read one conversation's summoned experts so a reloaded composer can restore its chip. */
+  @Remote('getSummoned')
+  async getSummoned(sessionId: string): Promise<SummonBindingSnapshot> {
+    return { sessionId, experts: [...this.summon().of(sessionId)] }
   }
 }

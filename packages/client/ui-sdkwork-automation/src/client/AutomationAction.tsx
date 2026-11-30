@@ -1,9 +1,10 @@
 /**
  * The Automation sidebar entry: the clock entry in the New Session button
  * area (the `sidebar.actions` list seat declared by the sidebar shell).
- * Clicking switches the frame to the `automation` mode through the layout
- * service — the same store channel the mode rail drives. Wide renders the
- * icon + label row; the collapsed rail renders the icon control.
+ * Clicking opens the automation page in the center column AND selects this
+ * row through the layout service, so the entry stays lit for as long as its
+ * page is the surface the user is looking at. Wide renders the icon + label
+ * row; the collapsed rail renders the icon control.
  */
 import clsx from 'clsx'
 import { AutomationIcon } from './icons.tsx'
@@ -14,7 +15,7 @@ import css from './AutomationAction.module.css'
 
 /** Injected business face: the frame mode switch this entry drives. */
 export interface AutomationActionInjected {
-  /** Switch the frame's active mode to this entry's mode. */
+  /** Show this entry's automation page and select this row. */
   setMode: () => void
 }
 
@@ -29,12 +30,13 @@ export type AutomationActionProps =
  * @param props - composed slot props (owner share + injected face + locale seat).
  * @returns the entry button element tree.
  */
-export function AutomationAction({ setMode, wide, t }: AutomationActionProps) {
+export function AutomationAction({ setMode, wide, active, t }: AutomationActionProps) {
   return (
     <button
       type="button"
-      className={clsx(css.action, wide ? css.wide : css.rail)}
+      className={clsx(css.action, wide ? css.wide : css.rail, active && css.active)}
       aria-label={t('mode.automation.label')}
+      aria-current={active ? 'page' : undefined}
       onClick={() => { setMode() }}
     >
       <AutomationIcon size={wide ? 16 : 18} />

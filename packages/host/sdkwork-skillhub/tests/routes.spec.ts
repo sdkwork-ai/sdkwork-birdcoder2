@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { apply, name, type Config } from '../src/index.ts'
-import { SKILLHUB_INSTALL_PATH, SKILLHUB_INSTALLED_PATH } from '../src/shared.ts'
+import { SKILLHUB_INSTALL_PATH, SKILLHUB_INSTALLED_PATH, SKILLHUB_UNINSTALL_PATH } from '../src/shared.ts'
 
 type Handler = (req: IncomingMessage, res: ServerResponse, peer?: { principal: { kind: string } }) => Promise<void>
 
@@ -16,7 +16,7 @@ interface Registration {
 }
 
 const SKILL_FILES: Record<string, Buffer> = {
-  'SKILL.md': Buffer.from('# demo\n'),
+  'SKILL.md': Buffer.from('---\nname: demo-example\ndescription: A demo skill\n---\n\n# demo\n'),
 }
 
 function sha256(bytes: Uint8Array): string {
@@ -42,12 +42,15 @@ function stubUpstream(): void {
   }))
 }
 
-function harnessContext() {
+function harnessContext(skills?: { register: (skill: unknown) => () => void }) {
   const registrations: Registration[] = []
   const emitted: string[] = []
   const ctx = {
     effect: (callback: () => unknown) => { callback() },
     emit: (event: string) => { emitted.push(event) },
+    // A composition without the skill registry: the installer routes must still
+    // serve the catalog and the file operations.
+    get: (service: string) => (service === 'skills' ? skills : undefined),
     webServer: {
       register: (registration: Registration) => {
         registrations.push(registration)
@@ -107,11 +110,11 @@ afterEach(async () => {
   await Promise.all(temporaryRoots.splice(0).map(root => rm(root, { recursive: true, force: true })))
 })
 
-async function harness() {
+async function harness(skills?: { register: (skill: unknown) => () => void }) {
   stubUpstream()
   const root = await mkdtemp(join(tmpdir(), 'skillhub-routes-'))
   temporaryRoots.push(root)
-  const { ctx, registrations, emitted } = harnessContext()
+  const { ctx, registrations, emitted } = harnessContext(skills)
   const config: Config = {
     apiBaseUrl: 'https://fixture.example',
     skillsRoot: join(root, 'skills'),
@@ -121,7 +124,7 @@ async function harness() {
     requestTimeoutMs: 5_000,
   }
   apply(ctx, config)
-  return { registrations, emitted, root }
+  return { registrations, emitted, root, skills }
 }
 
 describe('sdkwork-skillhub plugin', () => {
@@ -152,13 +155,30 @@ describe('sdkwork-skillhub plugin', () => {
       body: { packageKey: 'skillhub.demo/example' },
     })
     expect(result.status).toBe(200)
-    expect(result.body).toMatchObject({ restartRequired: true, skill: { id: 'demo--example', version: '1.0.0', enabled: true } })
+    expect(result.body).toMatchObject({ restartRequired: false, skill: { id: 'demo--example', version: '1.0.0', enabled: true } })
     expect(emitted).toEqual(['skills/change'])
     const installed = await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))
     expect(installed.body).toMatchObject({ skills: [{ id: 'demo--example' }] })
     void root
   })
 
+  it('publishes an install as a live registration and withdraws it on uninstall', async () => {
+    const register = vi.fn(() => vi.fn())
+    const { registrations } = await harness({ register })
+    const installed = await call(routeOf(registrations, SKILLHUB_INSTALL_PATH), {
+      method: 'POST',
+      body: { packageKey: 'skillhub.demo/example' },
+    })
+    expect(installed.status).toBe(200)
+    // The running session sees the skill immediately: the install is a runtime
+    // registration, not only a directory on disk.
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(register.mock.calls[0]![0]).toMatchObject({ name: 'demo-example', source: 'skillhub', provider: 'skillhub' })
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body).toMatchObject({ live: 1 })
+
+    await call(routeOf(registrations, SKILLHUB_UNINSTALL_PATH), { method: 'POST', body: { packageKey: 'skillhub.demo/example' } })
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body).toMatchObject({ live: 0 })
+  })
   it('reports invalid requests instead of throwing', async () => {
     const { registrations } = await harness()
     const install = routeOf(registrations, SKILLHUB_INSTALL_PATH)

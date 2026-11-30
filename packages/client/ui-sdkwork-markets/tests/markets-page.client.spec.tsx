@@ -68,11 +68,12 @@ vi.mock('../src/client/marketsHost.ts', async () => {
       </div>
     ),
     // The cloud expert catalog double stands in for the real page: it renders
-    // the search text the header owns and offers the two use actions, so the
-    // page contract can be asserted without the Agents App SDK.
-    ExpertsCatalogSurface: ({ searchQuery, onUseExpert, onUseTeam, t }: {
+    // the search text the header owns and offers the use and summon actions, so
+    // the page contract can be asserted without the Agents App SDK.
+    ExpertsCatalogSurface: ({ searchQuery, onUseExpert, onSummonExpert, onUseTeam, t }: {
       searchQuery?: string
       onUseExpert: (expert: { slug: string; name: string }) => void
+      onSummonExpert: (expert: { slug: string; name: string }) => void
       onUseTeam: (team: { teamId: string; name: string }) => void
       t: (key: string) => string
     }) => (
@@ -86,6 +87,12 @@ vi.mock('../src/client/marketsHost.ts', async () => {
           onClick={() => { onUseExpert({ slug: 'engineering-code-reviewer', name: '代码审查专家' }) }}
         >
           catalog.use.expert
+        </button>
+        <button
+          type="button"
+          onClick={() => { onSummonExpert({ slug: 'engineering-code-reviewer', name: '代码审查专家' }) }}
+        >
+          catalog.summon.expert
         </button>
         <button type="button" onClick={() => { onUseTeam({ teamId: 'team-product', name: '产品评审团' }) }}>
           catalog.use.team
@@ -125,6 +132,7 @@ const dispatchPrompt = vi.fn()
 const onConfigure = vi.fn()
 /** The catalog's use actions: the page hands each card's click through. */
 const onUseExpert = vi.fn()
+const onSummonExpert = vi.fn()
 const onUseTeam = vi.fn()
 /**
  * The cloud expert catalog's reads. The surface is doubled above, so these
@@ -279,6 +287,9 @@ const bundleFixtures = [
   {
     name: 'demo-bundle', version: '1.2.3', description: 'A demo bundle', enabled: true,
     installed: true, optional: false, removable: true,
+    // What the Host answers for a bundle the profile already holds, install
+    // target included: the card must read as installed, never offer it again.
+    installTarget: { spec: 'demo-bundle@1.2.3', version: '1.2.3' },
     rows: [
       { rowId: 'demo.row.one', moduleName: '@deepseek-ai/dsh-host-shell', entryId: 'include:shell' },
       { rowId: 'demo.row.two', moduleName: '@deepseek-ai/dsh-host-files' },
@@ -288,6 +299,21 @@ const bundleFixtures = [
   {
     name: 'locked-bundle', enabled: false, installed: true, optional: false, removable: false,
     readOnlyReason: 'management-required', rows: [], overrides: [],
+  },
+  // An Official catalog entry the profile has not installed yet: the Host
+  // lists it as missing, with no version and no removal right, and the card
+  // installs it from the target the Host read for it.
+  {
+    name: 'catalog-bundle', description: 'A catalog bundle', enabled: false, installed: false, optional: false,
+    availability: 'missing', removable: false, rows: [], overrides: [],
+    installTarget: { spec: 'catalog-bundle@0.9.0', version: '0.9.0' },
+  },
+  // A catalog entry this deployment cannot install: the Host reports why and
+  // offers no target, so the card states that instead of a dead dialog.
+  {
+    name: 'unsupported-bundle', enabled: false, installed: false, optional: false,
+    availability: 'missing', removable: false, rows: [], overrides: [],
+    listedByDefault: false, error: { code: 'unsupported-platform' },
   },
   // The installation ships this one for the person to switch on: the official
   // group's only member, and the other half of the upstream split.
@@ -550,10 +576,12 @@ function page(options: {
       // bundle through the service publishes here, exactly as the plugin does.
       bundleRequest={navigation.hooks.bundleRequest}
       onBundleRequestHandled={onBundleRequestHandled}
-      // The cloud expert catalog's reads and its two use actions: the surface
-      // is doubled above, so these only have to satisfy the page's contract.
+      // The cloud expert catalog's reads and its use/summon actions: the
+      // surface is doubled above, so these only have to satisfy the page's
+      // contract.
       expertsCatalog={expertsCatalogDouble}
       onUseExpert={onUseExpert}
+      onSummonExpert={onSummonExpert}
       onUseTeam={onUseTeam}
       // The connector's panel source: present by default (the shipped
       // composition mounts the row), so the Connectors tab frames the page the
@@ -789,9 +817,13 @@ describe('MarketsPage', () => {
     expect(view.getByRole('searchbox', { name: 'search.experts' })).not.toBeNull()
     expect(view.getByRole('button', { name: 'mine.experts' })).not.toBeNull()
 
-    // The catalog's own use actions reach the page's handlers.
+    // The catalog's own use and summon actions reach the page's handlers. A
+    // summon hands over the expert alone: the task is typed in the conversation
+    // the pin opens.
     fireEvent.click(view.getByRole('button', { name: 'catalog.use.expert' }))
     expect(onUseExpert).toHaveBeenCalledWith({ slug: 'engineering-code-reviewer', name: '代码审查专家' })
+    fireEvent.click(view.getByRole('button', { name: 'catalog.summon.expert' }))
+    expect(onSummonExpert).toHaveBeenCalledWith({ slug: 'engineering-code-reviewer', name: '代码审查专家' })
     fireEvent.click(view.getByRole('button', { name: 'catalog.use.team' }))
     expect(onUseTeam).toHaveBeenCalledWith({ teamId: 'team-product', name: '产品评审团' })
 
@@ -1247,21 +1279,23 @@ describe('MarketsPage', () => {
     await waitFor(() => {
       expect(view.container.querySelector('[data-bundle-group]')).not.toBeNull()
     })
-    // The two groups follow the upstream predicates: `optional && !installed`
-    // is official, `installed || !optional` is installed. The built-in profile
-    // bundle is filtered out before either runs, so it is in neither.
+    // The groups follow what the deployment holds: a bundle it does not hold
+    // yet is official and offers Install; one it holds is installed. The
+    // built-in profile bundle is filtered out before either runs.
     expect(Array.from(view.container.querySelectorAll('[data-bundle-group]'))
       .map(group => group.getAttribute('data-bundle-group')))
       .toEqual(['official', 'bundles'])
     expect(bundleCardsOf(view, 'official').map(card => card.getAttribute('data-bundle')))
-      .toEqual(['shipped-bundle'])
+      .toEqual(['catalog-bundle', 'unsupported-bundle', 'shipped-bundle'])
     expect(bundleCardsOf(view, 'bundles').map(card => card.getAttribute('data-bundle')))
       .toEqual(['demo-bundle', 'locked-bundle'])
     expect(view.container.querySelector('[data-bundle="@deepseek-ai/dsh-base"]')).toBeNull()
-    // The heading carries the group's own count, not the surface total.
-    expect(view.container.querySelector('[data-bundle-group="official"] [data-bundle-group-count]')
-      ?.getAttribute('data-bundle-group-count') ?? '1').toBe('1')
-    expect(view.container.querySelector('[data-bundle-group="bundles"]')
+    // The heading carries the group's own count, not the surface total: the
+    // three bundles the deployment does not hold yet, plus the four
+    // configuration entries the same group lists beside them.
+    expect(view.container.querySelector('[data-bundle-group="official"][data-bundle-group-count]')
+      ?.getAttribute('data-bundle-group-count') ?? '1').toBe('7')
+    expect(view.container.querySelector('[data-bundle-group="bundles"][data-bundle-group-count]')
       ?.getAttribute('data-bundle-group-count')).toBe('2')
 
     const cards = bundleCardsOf(view, 'bundles')
@@ -1295,6 +1329,12 @@ describe('MarketsPage', () => {
     expect(card.textContent).toContain('shipped-bundle')
     expect(card.textContent).toContain('A bundle the installation ships')
     expect(card.textContent).not.toContain('@deepseek-ai/')
+    // The card the deployment does not hold yet offers exactly Install: no
+    // switch to flip and nothing to uninstall before there is anything there.
+    expect(card.querySelector('[data-bundle-install="shipped-bundle"]')).not.toBeNull()
+    expect(card.querySelector('[role="switch"]')).toBeNull()
+    expect(card.querySelector('[data-bundle-uninstall]')).toBeNull()
+    expect(card.querySelector('[data-installed="false"]')!.textContent).toBe('bundles.state.not-installed')
   })
 
   it('localizes an official package that carries copy of its own', async () => {
@@ -1330,13 +1370,14 @@ describe('MarketsPage', () => {
     const view = page()
     clickPluginSubTab(view, 'official')
     await awaitBundleGroups(view)
-    // The upstream Official group is the union of two sources: the bundles
-    // the installation ships for the person to switch on (`optional &&
-    // !installed`) and the plugins that registered a configuration page of
-    // their own. The second kind carries no switch — it is a configuration
-    // entry, not a bundle — but it belongs on the page, because that is where
-    // a person looks for it. Their order is the registrants' declared order.
-    const officialGroup = view.container.querySelector('[data-bundle-group="official"]') as HTMLElement
+    // The Official group is the union of two sources: the bundles the
+    // deployment does not hold yet and the plugins that registered a
+    // configuration page of their own. The second kind is not a bundle at all —
+    // it has nothing to install, enable, or remove — but it belongs on the
+    // page, because that is where a person looks for it. Their order is the
+    // registrants' declared order.
+    const officialGroup = view.container
+      .querySelector('section[data-bundle-group="official"]') as HTMLElement
     expect(Array.from(officialGroup.querySelectorAll('[data-plugin-item]'))
       .map(card => card.getAttribute('data-plugin-item')))
       .toEqual(['bash', 'agent-loop', 'subagent', 'web-search'])
@@ -1349,15 +1390,17 @@ describe('MarketsPage', () => {
     expect(cards[0].querySelector('span[aria-hidden="true"] svg')).not.toBeNull()
 
     // No switch, no uninstall: a host-plane configuration page has no
-    // enablement to flip and no dependency to remove.
+    // enablement to flip, nothing to install, and no dependency to remove.
     for (const card of cards) {
       expect(card.querySelector('[role="switch"]')).toBeNull()
       expect(card.querySelector('[data-bundle-uninstall]')).toBeNull()
+      expect(card.querySelector('[data-bundle-install]')).toBeNull()
       expect(card.querySelector('[data-bundle]')).toBeNull()
     }
 
-    // The heading count is the group's whole membership: bundles + entries.
-    expect(officialGroup.getAttribute('data-bundle-group-count')).toBe('5')
+    // The heading count is the group's whole membership: the three bundles the
+    // deployment does not hold yet, plus the four configuration entries.
+    expect(officialGroup.getAttribute('data-bundle-group-count')).toBe('7')
   })
 
   it('opens an official plugin configuration page from its card', async () => {
@@ -1585,11 +1628,16 @@ describe('MarketsPage', () => {
   })
 
   it('offers a bundle\'s own activation guidance once it is enabled, and retires it on dismiss', async () => {
-    const view = page()
+    // A bundle the profile only installed, not merely offers: its switch is the
+    // enable a person asks for, and the activation seat answers it.
+    const view = page({ bundles: [
+      {
+        name: 'shipped-bundle', version: '0.4.0', description: 'A bundle the installation ships',
+        enabled: false, installed: true, optional: true, removable: true, rows: [], overrides: [],
+      },
+    ] as never })
     clickPluginSubTab(view, 'official')
     await awaitBundleGroups(view)
-    // A disabled bundle's switch is the user-requested enable the activation
-    // seat answers; nothing is rendered before it.
     const disabledSwitch = view.container
       .querySelector('[data-bundle="shipped-bundle"] [role="switch"]') as HTMLElement
     expect(view.container.querySelector('[data-activation]')).toBeNull()
@@ -1631,6 +1679,69 @@ describe('MarketsPage', () => {
     await waitFor(() => {
       expect(storeDoubles.removeBundle).toHaveBeenCalledWith('demo-bundle')
     })
+  })
+
+  it('never offers Install for a bundle the profile already holds', async () => {
+    const view = page()
+    clickPluginSubTab(view, 'official')
+    await awaitBundleGroups(view)
+    // An installed bundle keeps its install target in the Host's record. The
+    // card must read that target as history, not as an invitation: the only
+    // way a second copy could land was the Install control the card drew.
+    for (const name of ['demo-bundle', 'locked-bundle']) {
+      const card = view.container.querySelector(`[data-bundle="${name}"]`) as HTMLElement
+      expect(card.querySelector('[data-bundle-install]')).toBeNull()
+      expect(card.getAttribute('data-installable')).toBe('false')
+      expect(card.querySelector('[data-installed="true"]')).not.toBeNull()
+      expect(card.querySelector('[data-installed="true"]')!.textContent).toBe('bundles.state.installed')
+    }
+    // The bundles that do offer Install are exactly the ones the profile does
+    // not hold; nothing the surface already holds draws that control.
+    expect(Array.from(view.container.querySelectorAll('[data-bundle-install]'))
+      .map(button => button.getAttribute('data-bundle-install')))
+      .toEqual(['catalog-bundle', 'unsupported-bundle', 'shipped-bundle'])
+  })
+
+  it('installs a bundle the profile does not hold from the target the Host offers', async () => {
+    const view = page()
+    clickPluginSubTab(view, 'official')
+    await awaitBundleGroups(view)
+    const install = view.container
+      .querySelector('[data-bundle="catalog-bundle"] [data-bundle-install]') as HTMLButtonElement
+    expect(install.disabled).toBe(false)
+    expect(install.getAttribute('title')).toBe('bundles.install.title')
+    fireEvent.click(install)
+    // The Host installs from a spec, so the card opens the one install dialog
+    // with that spec: every surface then reports the run the same way.
+    await waitFor(() => {
+      expect(view.baseElement.querySelector('[data-install-submit]')).not.toBeNull()
+    })
+    expect((view.baseElement.querySelector('input[type="text"]') as HTMLInputElement).value)
+      .toBe('catalog-bundle@0.9.0')
+  })
+
+  it('says a bundle has no install source instead of opening a dead dialog', async () => {
+    const view = page()
+    clickPluginSubTab(view, 'official')
+    await awaitBundleGroups(view)
+    const install = view.container
+      .querySelector('[data-bundle="unsupported-bundle"] [data-bundle-install]') as HTMLButtonElement
+    fireEvent.click(install)
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-bundle="unsupported-bundle"] [data-bundle-install]')!
+        .textContent).toBe('bundles.install.unavailable')
+    })
+    expect(view.baseElement.querySelector('[data-install-submit]')).toBeNull()
+  })
+
+  it('locks Install when the deployment exposes no plugin management', async () => {
+    const view = page({ managementAvailable: false })
+    clickPluginSubTab(view, 'official')
+    await awaitBundleGroups(view)
+    const install = view.container
+      .querySelector('[data-bundle="catalog-bundle"] [data-bundle-install]') as HTMLButtonElement
+    expect(install.disabled).toBe(true)
+    expect(install.getAttribute('title')).toBe('official.write.unavailable')
   })
 
   it('opens the install dialog from the panel head and keeps Install inert until a spec is typed', async () => {

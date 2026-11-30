@@ -83,9 +83,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
     /**
      * The New Session button area's quick entries: a list seat below the
      * brand row. Declared by this package's 'sidebar' entry; each entry
-     * receives the shell's startSession action plus the wide flag, and the
-     * shell renders its built-in New Session capsule as the empty-list
-     * fallback. Fork plugins replace that area without touching the shell.
+     * receives the shell's startSession action plus the wide flag and the
+     * live selection, and the shell renders its built-in New Session capsule
+     * as the empty-list fallback. Fork plugins replace that area without
+     * touching the shell.
      */
     'sidebar.actions': { kind: 'list'; scope: 'root'; owner: SidebarActionsOwnerProps }
     /**
@@ -237,6 +238,12 @@ export interface SidebarActionsOwnerProps {
   startSession: (workspaceId?: WorkspaceId) => void
   /** Whether the sidebar renders wide content (false = 56px rail). */
   wide: boolean
+  /**
+   * Whether this entry's surface is the one filling the center column, from
+   * the same selection the panel rows read: the entry owns the destination it
+   * opens, so it paints its own selection and the shell marks it current.
+   */
+  active: boolean
 }
 
 /** Owner share of an action rendered beside Settings at the sidebar foot. */
@@ -282,6 +289,12 @@ export type SidebarRootInjected = {
     entryPins: ObservableSnapshot<readonly string[]>
     /** Whether `sidebar.panellist.actions` has registrations. */
     entryActions: ObservableSnapshot<boolean>
+    /**
+     * The `sidebar.actions` entry id whose surface fills the center column, or
+     * null while none is selected; the shell hands each quick entry its own
+     * `active` fact from it.
+     */
+    entryActive: ObservableSnapshot<string | null>
   }
 }
 

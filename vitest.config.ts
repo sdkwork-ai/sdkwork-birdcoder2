@@ -82,10 +82,10 @@ for (const [name, targets] of Object.entries(tsconfigBase.compilerOptions?.paths
 
 // The three vendored framework packages resolve their lib faces through
 // pnpm's flat hoist (`node_modules/.pnpm/node_modules`) whenever a suite's
-// dependency graph carries an npm cordis copy — plugins/dsh-im pins
-// `@deepseek-ai/cordis` 4.0.1, whose built lib predates the rc.12 runtime
-// enums — giving Vitest a SECOND Cordis instance whose Service/Fiber classes
-// and enums split from the vendored source every in-repo importer compiles.
+// dependency graph carries an npm cordis copy whose built lib predates the
+// rc.12 runtime enums, giving Vitest a SECOND Cordis instance whose
+// Service/Fiber classes and enums split from the vendored source every
+// in-repo importer compiles.
 // These three packages have no separate lib behavior (the lib face is a build
 // of the same sources), so the specifiers pin to the vendored source for
 // module-singleton identity; unlike the dsh-* rows this cannot be left to
@@ -383,19 +383,9 @@ const generatedRemoteAliases = {
     '@deepseek-ai/dsh-client-ui-connectors/remote': fileURLToPath(new URL('./packages/experimental/client-ui-connectors/tests/generated-remote-stub.ts', import.meta.url)),
   },
 }
-// FORK DIVERGENCE: `@xmanrui/dsh-im` is the `plugins/dsh-im` git submodule, whose
-// `./client` export is a built ModuleLoader bundle that starts with
-// `window.__ModuleLoader__.load(...)` — an in-process assembly can neither import
-// it as a module nor execute it. The plugin ships that same browser half as ESM
-// under `plugin-src/`, so the assembled-client tier resolves the source, exactly
-// as it resolves every workspace package's `src` rather than its built `lib`.
-const forkTestingAliases = {
-  '@xmanrui/dsh-im/client': fileURLToPath(new URL('./plugins/dsh-im/plugin-src/client/index.js', import.meta.url)),
-}
 const testingAliasList = [
   ...claudeCodeTestingAliasList,
   ...Object.entries(generatedRemoteAliases).map(([find, replacement]) => ({ find, replacement })),
-  ...Object.entries(forkTestingAliases).map(([find, replacement]) => ({ find, replacement })),
 ]
 
 export default defineConfig({

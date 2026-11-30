@@ -109,14 +109,15 @@
 }
 
 /* One card, two densities. The card is a vertical stack: a top row of icon,
-   name and one-line summary beside the add action, then the install count
-   anchored to the bottom edge. */
+   name and the add action, a two-line summary, then the usage line anchored to
+   the bottom edge so a row of cards aligns. */
 .card {
   display: flex;
   min-width: 0;
-  min-height: 120px;
+  min-height: 132px;
   flex-direction: column;
-  padding: 18px;
+  gap: 8px;
+  padding: 16px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 16px;
   background: var(--dsw-alias-bg-base);
@@ -129,7 +130,7 @@
 }
 
 .featuredCard {
-  padding: 20px;
+  padding: 16px;
 }
 
 .cardTop {
@@ -151,6 +152,39 @@
   font-weight: 600;
   line-height: 1;
   letter-spacing: 0.01em;
+}
+
+/* The reference catalog colors each icon tile; a name hashes onto one of six
+   theme-derived washes so the row reads as distinct entries without introducing
+   literal colors. */
+.skillIcon[data-tone='0'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.skillIcon[data-tone='1'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 16%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.skillIcon[data-tone='2'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 18%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-warn-primary);
+}
+
+.skillIcon[data-tone='3'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 14%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.skillIcon[data-tone='4'] {
+  background: color-mix(in srgb, var(--dsw-alias-link) 14%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-link);
+}
+
+.skillIcon[data-tone='5'] {
+  background: color-mix(in srgb, var(--dsw-alias-label-secondary) 14%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-label-secondary);
 }
 
 .featuredCard .skillIcon {
@@ -197,18 +231,34 @@
 }
 
 .cardDescription {
+  display: -webkit-box;
   margin: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   line-height: 18px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .featuredCard .cardDescription {
-  font-size: 14px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* The curated shelf a featured card belongs to; only featured cards carry it. */
+.cardShelf {
+  display: inline-block;
+  max-width: 100%;
+  padding: 2px 6px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cardAction {
@@ -236,19 +286,75 @@
   cursor: default;
 }
 
-.cardActionInstalled {
-  color: var(--dsw-alias-state-success-primary);
+/* An installed card swaps the add button for the manage actions: enable or
+   disable, then uninstall (armed on the first click). */
+.cardInstalledActions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.cardMiniAction {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cardMiniAction:hover:not(:disabled) {
+  border-color: var(--dsw-alias-border-l3);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.cardMiniAction:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
+.cardMiniActionDanger {
+  border-color: var(--dsw-alias-state-error-primary);
+  color: var(--dsw-alias-state-error-primary);
 }
 
 .cardMeta {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 18px;
+  gap: 10px;
   margin-top: auto;
   padding-top: 14px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
   line-height: 16px;
+}
+
+/* The card states its installation: a green pill for a live local install and
+   a muted one while the skill is parked in the disabled root. */
+.cardInstalledBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dsw-alias-state-success-primary) 14%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-success-primary);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.cardInstalledBadge[data-state='disabled'] {
+  background: color-mix(in srgb, var(--dsw-alias-state-warn-primary) 16%, var(--dsw-alias-bg-base));
+  color: var(--dsw-alias-state-warn-primary);
 }
 
 .featuredCard .cardMeta {
@@ -261,6 +367,11 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.cardVersion {
+  margin-left: auto;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .categories {

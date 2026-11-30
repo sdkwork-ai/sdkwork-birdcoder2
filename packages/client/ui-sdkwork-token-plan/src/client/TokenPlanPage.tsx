@@ -6,15 +6,22 @@ import {
   SdkworkSubscriptionCatalogPage,
   type SdkworkSubscriptionCatalogTeamProps,
 } from '@sdkwork/membership-pc-subscription/catalog'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { EnvServiceLike, IamServiceLike } from './token-plan-service.ts'
 import { TokenPlanService } from './token-plan-service.ts'
 import { createTokenPlanAccountStore, useTokenPlanAccount } from './token-plan-account.ts'
 import { createTokenPlanCommerceComponents } from './commerce-components.tsx'
 import type { TokenPlanKey } from './locales.ts'
+import { TokenPlanCatalogTierCompare } from './TokenPlanCatalogTierCompare.tsx'
 import css from './TokenPlanPage.module.css'
 import './tokenPlan.css'
+
+/**
+ * Catalog components this page supplies in place of the shared ones: the
+ * tier-comparison section renders without the catalog's product mark.
+ */
+const PAGE_CATALOG_COMPONENTS = { tierCompare: TokenPlanCatalogTierCompare }
 
 /** Host color-scheme bridge consumed by the Token Plan page. */
 export interface TokenPlanTheme {
@@ -29,11 +36,15 @@ export interface TokenPlanPageInjected {
   env: EnvServiceLike
   iam: IamServiceLike
   theme: TokenPlanTheme
+  /** Answer the pending points purchase request the purchase entry queued. */
+  clearPointsPurchase: () => void
+  /** Whether the purchase entry is still waiting for the points dialog. */
+  hooks: { pointsPurchase: HostObservable<boolean> }
 }
 
 export type TokenPlanPageProps =
   PropsRuntime<'mode.page'>
-  & TokenPlanPageInjected
+  & InjectFace<TokenPlanPageInjected>
   & PropsLocale<'tokenPlan'>
 
 type NoticeTone = 'error' | 'info' | 'success'
@@ -53,10 +64,10 @@ const NOTICE_ICON = {
 /**
  * Render the SDKWork membership catalog inside the Agents Token Plan chrome,
  * following the host light/dark scheme through SdkworkThemeProvider.
- * @param props - mode id, environment, IAM, theme, and locale seat.
+ * @param props - mode id, environment, IAM, theme, the purchase-request lifecycle, and locale seat.
  * @returns the Token Plan page.
  */
-export function TokenPlanPage({ mode, env, iam, theme, t }: TokenPlanPageProps) {
+export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, usePointsPurchase, t }: TokenPlanPageProps) {
   // The service outlives a locale change; its sign-in notice reads the current
   // lookup through this ref instead of capturing the first one.
   const copyRef = useRef(t)
@@ -92,6 +103,9 @@ export function TokenPlanPage({ mode, env, iam, theme, t }: TokenPlanPageProps) 
     [accountStore, service],
   )
   useEffect(() => theme.subscribe(() => { setColorScheme(theme.getColorScheme()) }), [theme])
+  // A queued request belongs to this visit: closing the dialog or leaving the
+  // mode answers it, so it can never reopen the dialog on a later visit.
+  useEffect(() => clearPointsPurchase, [clearPointsPurchase])
   useLayoutEffect(() => {
     const root = document.documentElement
     const previousDark = root.classList.contains('dark')
@@ -108,6 +122,15 @@ export function TokenPlanPage({ mode, env, iam, theme, t }: TokenPlanPageProps) 
     }
   }, [colorScheme])
   const commerce = service.isConfigured() ? service.readCommerce() : undefined
+  const commerceComponents = commerce === undefined
+    ? undefined
+    : createTokenPlanCommerceComponents({
+      account: accountStore,
+      commerce,
+      onCompleted,
+      openSignIn: () => { service.openSignIn() },
+      t,
+    })
   // One port per gateway origin: the service caches it, so the shared team
   // surface re-bootstraps only when the deployment itself changes, not on a
   // locale or theme render.
@@ -132,6 +155,10 @@ export function TokenPlanPage({ mode, env, iam, theme, t }: TokenPlanPageProps) 
   // A guest has no Token Bank balance to show; a signed-in account forwards its
   // settled figure (or a stale one while a refresh is failing) to the dialogs.
   const currentPoints = account.status === 'signed-out' ? null : account.points
+  // The purchase entry queues the dialog only for an account that already holds
+  // a membership; every other visit keeps the subscription catalog unobstructed.
+  const pointsPurchaseRequested = usePointsPurchase(pending => pending)
+  const PointsPurchaseModal = commerceComponents?.pointsPurchaseModal
 
   return (
     <div className={css.page} data-mode={mode} data-mode-page={mode}>
@@ -150,22 +177,25 @@ export function TokenPlanPage({ mode, env, iam, theme, t }: TokenPlanPageProps) 
           }}
         >
           <div className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')} data-token-plan-catalog>
-            {service.isConfigured() && commerce !== undefined ? (
-              <SdkworkSubscriptionCatalogPage
-                checkoutPort={commerce.checkout}
-                components={createTokenPlanCommerceComponents({
-                  account: accountStore,
-                  commerce,
-                  onCompleted,
-                  openSignIn: () => { service.openSignIn() },
-                  t,
-                })}
-                currentPoints={currentPoints}
-                notifyOutlet={NotifyOutlet}
-                onLoginRequired={() => { service.openSignIn() }}
-                onNotify={onNotify}
-                team={team}
-              />
+            {commerceComponents !== undefined && commerce !== undefined ? (
+              <>
+                <SdkworkSubscriptionCatalogPage
+                  checkoutPort={commerce.checkout}
+                  components={{ ...commerceComponents, ...PAGE_CATALOG_COMPONENTS }}
+                  currentPoints={currentPoints}
+                  notifyOutlet={NotifyOutlet}
+                  onLoginRequired={() => { service.openSignIn() }}
+                  onNotify={onNotify}
+                  team={team}
+                />
+                {pointsPurchaseRequested && PointsPurchaseModal !== undefined ? (
+                  <PointsPurchaseModal
+                    currentPoints={currentPoints}
+                    isOpen
+                    onClose={clearPointsPurchase}
+                  />
+                ) : null}
+              </>
             ) : (
               <div className="flex h-full items-center justify-center px-6 py-12 text-sm text-zinc-500 dark:text-zinc-400">
                 <p>{t('page.unconfigured')}</p>

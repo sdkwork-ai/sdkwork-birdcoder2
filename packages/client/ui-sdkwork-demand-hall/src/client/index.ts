@@ -73,6 +73,9 @@ const NS = 'demand-hall'
 /** Services required by the Demand Hall plugin. */
 export const inject = ['slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sessions', 'workspaces']
 
+/** This plugin's `sidebar.actions` registration id, which the layout keys the row's selection by. */
+const SIDEBAR_ENTRY_ID = 'sdkwork-demand-hall'
+
 /**
  * Client plugin body: register the sidebar entry and the demands page, each
  * once its slot declaration is on the ledger.
@@ -116,7 +119,7 @@ export function apply(ctx: ClientContext): void {
 
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
-    id: 'sdkwork-demand-hall',
+    id: SIDEBAR_ENTRY_ID,
     // Below the market entry (order 40), last in the quick-entry stack.
     order: 51,
     // The Sidebar settings page lists this entry by this label; the row's own
@@ -124,14 +127,14 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('mode.demand-hall.label'),
     locale: NS,
     inject: (): DemandHallActionInjected => ({
-      // Open the page as an overlay inside the code surface: the rail
-      // selection stays `code`, so the code rail entry keeps its highlight
-      // while the demand hall renders in the center column. Reopening from the
-      // sidebar always lands on the hall home, even when this page is already
-      // open on a demand detail route.
+      // Open the page inside the code surface AND select this row: the rail
+      // selection stays `code` while the demand hall renders in the center
+      // column, and the entry that put it there is shown as current.
+      // Reopening from the sidebar always lands on the hall home, even when
+      // this page is already open on a demand detail route.
       setMode: () => {
         adapter.resetNavigation()
-        ctx.layout.openPanel('demand-hall')
+        ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'demand-hall')
       },
     }),
   }, DemandHallAction))

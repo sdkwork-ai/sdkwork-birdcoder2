@@ -142,4 +142,6 @@ export const zh = {
   'summary.total.one': '位专家',
   'summary.total.few': '位专家',
   'summary.total.other': '位专家',
+  'summon.remove': '取消召唤 {name}',
+  'summon.removeTitle': '取消召唤专家',
 } as const

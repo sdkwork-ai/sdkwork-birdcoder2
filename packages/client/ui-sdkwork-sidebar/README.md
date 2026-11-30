@@ -52,6 +52,8 @@ A registered page renders one row in the quick-entry stack, directly below the `
 
 Use `ctx.sdkworkSidebar` for a plain icon+title page. `sidebar.actions` and `sidebar.panellist` remain the seats for entries that draw bespoke chrome — shortcut chips, pin menus, live badges — and keep their contracts unchanged.
 
+A quick entry that owns a destination selects itself by opening its page through `ctx.layout.selectPanelSource(registrationId, mode)` rather than `openPanel(mode)`: the layout then publishes that entry id, the shell hands the matching entry `active: true`, and the column widens back to its expanded width while it is set. The entry draws its own selected chrome from `active` (and sets `aria-current`). A rail mode, a main panel, or the Conversation clears the selection, so no sidebar entry claims the column those surfaces own.
+
 ### Suppress a panel row you embed
 
 A plugin that draws another plugin's global panel inside its own surface owns that panel's navigation, so the panel's own row would be a second entry to the same page. Declare the panel as embedded and the column leaves its row out:

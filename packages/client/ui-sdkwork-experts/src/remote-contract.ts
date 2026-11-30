@@ -66,6 +66,14 @@ const sdkworkPersonaPayloadSchema = z.object({
 const sdkworkPersonaSyncResultSchema = z.object({
   count: z.number().int().min(0),
 })
+const summonedExpertSchema = z.object({
+  slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,127}$/u),
+  name: z.string().trim().min(1).max(64),
+}).strict()
+const summonBindingSnapshotSchema = z.object({
+  sessionId: z.string(),
+  experts: z.array(summonedExpertSchema).max(8),
+})
 const revisionParameter = jsonParameter('expectedRevision', 'number', z.number().int().min(0))
 const customSlugParameter = jsonParameter('slug', 'string', z.string().regex(CUSTOM_EXPERT_SLUG))
 
@@ -159,5 +167,26 @@ export const AGENCY_AGENTS_DESCRIPTORS = [
       jsonParameter('sessionId', 'string?', z.string().optional(), true),
     ],
     result: strictCodec('LatestProposalResult', latestProposalSchema),
+  },
+  {
+    id: '@deepseek-ai/dsh-client-ui-sdkwork-experts#agencyAgents/setSummoned',
+    service: 'agencyAgents',
+    namespace: 'agencyAgents',
+    method: 'setSummoned',
+    invocation: { kind: 'direct' },
+    parameters: [
+      jsonParameter('sessionId', 'string', z.string().trim().min(1).max(128)),
+      jsonParameter('experts', 'SummonedExpert[]', z.array(summonedExpertSchema).max(8)),
+    ],
+    result: strictCodec('SummonBindingSnapshot', summonBindingSnapshotSchema),
+  },
+  {
+    id: '@deepseek-ai/dsh-client-ui-sdkwork-experts#agencyAgents/getSummoned',
+    service: 'agencyAgents',
+    namespace: 'agencyAgents',
+    method: 'getSummoned',
+    invocation: { kind: 'direct' },
+    parameters: [jsonParameter('sessionId', 'string', z.string().trim().min(1).max(128))],
+    result: strictCodec('SummonBindingSnapshot', summonBindingSnapshotSchema),
   },
 ] as const satisfies readonly InvocationDescriptor[]

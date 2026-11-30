@@ -144,4 +144,6 @@ export const ja: Record<AgencyKey, string> = {
   'summary.total.one': '名のエキスパート',
   'summary.total.few': '名のエキスパート',
   'summary.total.other': '名のエキスパート',
+  'summon.remove': '{name} の召喚を解除',
+  'summon.removeTitle': '専門家の召喚を解除',
 }

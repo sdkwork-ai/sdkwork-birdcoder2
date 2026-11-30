@@ -1,9 +1,10 @@
 /**
  * The Pull Request sidebar entry: the git entry in the New Session button
  * area (the `sidebar.actions` list seat declared by the sidebar shell).
- * Clicking switches the frame to the `pull-request` mode through the layout
- * service — the same store channel the mode rail drives. Wide renders the
- * icon + label row; the collapsed rail renders the icon control.
+ * Clicking opens the review page in the center column AND selects this row
+ * through the layout service, so the entry stays lit for as long as its page
+ * is the surface the user is looking at. Wide renders the icon + label row;
+ * the collapsed rail renders the icon control.
  */
 import clsx from 'clsx'
 import { PullRequestIcon } from './icons.tsx'
@@ -14,7 +15,7 @@ import css from './PullRequestAction.module.css'
 
 /** Injected business face: the frame mode switch this entry drives. */
 export interface PullRequestActionInjected {
-  /** Switch the frame's active mode to this entry's mode. */
+  /** Show this entry's review page and select this row. */
   setMode: () => void
 }
 
@@ -29,12 +30,13 @@ export type PullRequestActionProps =
  * @param props - composed slot props (owner share + injected face + locale seat).
  * @returns the entry button element tree.
  */
-export function PullRequestAction({ setMode, wide, t }: PullRequestActionProps) {
+export function PullRequestAction({ setMode, wide, active, t }: PullRequestActionProps) {
   return (
     <button
       type="button"
-      className={clsx(css.action, wide ? css.wide : css.rail)}
+      className={clsx(css.action, wide ? css.wide : css.rail, active && css.active)}
       aria-label={t('mode.pullRequest.label')}
+      aria-current={active ? 'page' : undefined}
       onClick={() => { setMode() }}
     >
       <PullRequestIcon size={wide ? 16 : 18} />

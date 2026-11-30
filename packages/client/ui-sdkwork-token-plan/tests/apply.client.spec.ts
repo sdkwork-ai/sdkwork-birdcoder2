@@ -37,6 +37,7 @@ function createContext(session: null | { accessToken?: string }) {
   }
   const layout = { setMode: vi.fn() }
   const services: Record<string, unknown> = { env, iam, theme, layout }
+  const provided: Record<string, unknown> = {}
   return {
     context: {
       effect: (effect: () => unknown) => effect(),
@@ -44,8 +45,10 @@ function createContext(session: null | { accessToken?: string }) {
       slots,
       get: (key: string) => services[key],
       on: vi.fn(() => vi.fn()),
+      provide: (name: string, value: unknown) => { provided[name] = value; return vi.fn() },
     } as never,
     registrations,
+    provided,
   }
 }
 
@@ -88,14 +91,31 @@ describe('ui-sdkwork-token-plan apply', () => {
       mode: string
       env: unknown
       iam: unknown
+      clearPointsPurchase: () => void
+      hooks: { pointsPurchase: { getSnapshot: () => boolean } }
       theme: { getColorScheme: () => string; subscribe: (listener: () => void) => void }
     }
     expect(injected.mode).toBe('token-plan')
     expect(injected.env).toBe((context as { get: (key: string) => unknown }).get('env'))
     expect(injected.iam).toBe((context as { get: (key: string) => unknown }).get('iam'))
     expect(injected.theme.getColorScheme()).toBe('light')
+    // The page consumes the dialog request the purchase entry queues.
+    expect(typeof injected.clearPointsPurchase).toBe('function')
+    expect(injected.hooks.pointsPurchase.getSnapshot()).toBe(false)
     const listener = vi.fn()
     injected.theme.subscribe(listener)
     expect((context as { on: ReturnType<typeof vi.fn> }).on).toHaveBeenCalledWith('theme/change', listener)
+  })
+
+  it('provides the membership purchase entry the quota gestures open', () => {
+    const { context, provided } = createContext(null)
+    apply(context)
+    const purchase = provided.membershipPurchase as { open(): void }
+    expect(typeof purchase.open).toBe('function')
+    purchase.open()
+    // The page opens on the gesture; the membership read only decides whether
+    // the points dialog follows it.
+    expect((context as { get: (key: string) => { setMode: ReturnType<typeof vi.fn> } }).get('layout').setMode)
+      .toHaveBeenCalledWith('token-plan')
   })
 })

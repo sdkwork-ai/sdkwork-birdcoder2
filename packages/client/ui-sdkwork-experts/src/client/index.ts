@@ -35,6 +35,9 @@ import { EXPERT_AVATAR_URLS } from './avatars.js'
 import { ROSTER } from './roster.js'
 import { de, en, es, fr, ja, pt, ru, zh, NS, resolveSummaryTotalKey, type AgencyKey } from './locales.js'
 import { TYPERT_REMOTE, type AgencyAgentsEnabledState, type AgencyAgentsPrompt } from './remote.js'
+import type { AgencySummonRemote } from './remote.js'
+import { AGENCY_SUMMON_CLIENT_SERVICE, createSummonStore, type SummonedExpertView } from './summon-store.js'
+import { SummonChips } from './summon-chip.js'
 import { setupSidebarEntry } from './bundle-config.js'
 import { resolveApiUrl } from '../api-base.js'
 export { resolveApiUrl }
@@ -542,6 +545,9 @@ const EXPERT_MENU_NAME_STYLE = 'flex:1 1 auto;max-width:none;min-width:0'
 import { RecommendBar, resolveRecommendInputs } from './recommend-bar.js'
 
 export const COMPOSER_CSS = '.aag-btn-wrap{position:relative;order:1;display:inline-flex;flex:0 0 auto}.aag-btn-wrap button{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;font-weight:500;padding:0 4px 0 8px}.aag-btn-wrap button:hover:not(:disabled),.aag-btn-wrap button[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}.aag-btn-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aag-btn-chevron{display:inline-flex;flex:0 0 auto;color:var(--dsw-alias-label-caption);transition:transform 120ms ease}.aag-btn-chevron-open,.aag-btn-wrap button[aria-expanded="true"] .aag-btn-chevron{transform:rotate(180deg)}.aag-menu{position:absolute;bottom:calc(100% + 4px);left:0;box-sizing:border-box;padding:4px;display:flex;flex-direction:column;gap:0;width:300px;max-width:360px;max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:var(--dsw-radius-panel,16px);background:var(--dsw-alias-bg-layer-2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);z-index:10000}.aag-menu[data-placement="below"]{top:calc(100% + 4px);bottom:auto}.aag-menu-title{padding:8px 10px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.aag-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:8px 10px;border:none;border-radius:var(--dsw-radius-md,10px);background:transparent;cursor:pointer;text-align:left;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);box-sizing:border-box}.aag-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}.aag-menu-empty{padding:8px 10px;color:var(--dsw-alias-label-secondary);font-size:13px}'
+// 召唤 chip：工具行内、权限控件右侧的可移除专家标签；叉号在左，与参考稿一致。
+export const SUMMON_CSS = '.aag-summon-row{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;min-width:0;max-width:100%;order:0}.aag-summon-chip{display:inline-flex;align-items:center;gap:2px;box-sizing:border-box;max-width:200px;height:24px;padding:0 9px 0 2px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.aag-summon-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:20px;height:20px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-caption);font:inherit;font-size:14px;line-height:1;cursor:pointer}.aag-summon-remove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.aag-summon-remove:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:1px}.aag-summon-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+
 // 设置页版式对齐 dsh-skills-manager：工具栏 + 汇总条 + 分组卡片 + 行内启停按钮。
 export const SETTINGS_CSS = `
 .aag-section{box-sizing:border-box;display:flex;min-width:0;width:100%;flex-direction:column;gap:16px;padding:0 0 32px;color:var(--dsw-alias-label-primary)}
@@ -662,7 +668,7 @@ export const RECOMMEND_BAR_CSS = `
 
 import { PLUGIN_UI_CSS } from './plugin-ui.js'
 
-export const CSS = PLUGIN_UI_CSS + TEAM_CSS + COMPOSER_CSS + SETTINGS_CSS + CARD_SETTINGS_CSS + DISCOVERY_CSS
+export const CSS = PLUGIN_UI_CSS + TEAM_CSS + COMPOSER_CSS + SUMMON_CSS + SETTINGS_CSS + CARD_SETTINGS_CSS + DISCOVERY_CSS
   + BUNDLE_CONFIG_CSS + RECOMMEND_BAR_CSS + MENU_NAME_OVERRIDE + `{${EXPERT_MENU_NAME_STYLE}}`
 
 /** 本插件 Remote 命名空间的 client 侧 face（ctx.remote.agencyAgents 的形状）。 */
@@ -2107,6 +2113,17 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     return localeService?.getSnapshot?.()?.active ?? localeService?.snapshot?.active
   }
   const getActive = (): 'zh' | 'en' => getRawLocaleActive() === 'en' ? 'en' : 'zh'
+  // The settings panel's summary label selects a plural form with
+  // `Intl.PluralRules`, so it needs the host's own locale — including ru, ja, fr
+  // and de, which the agency locales (zh/en/pt/es) do not name. The fallback
+  // chain is the panel's own (`document.documentElement.lang`, then `en`) so an
+  // unanswered locale service reads exactly as it did while the prop was absent.
+  const getRawLocale = (): string => {
+    const active = getRawLocaleActive()
+    if (typeof active === 'string' && active !== '') return active
+    if (typeof document !== 'undefined' && document.documentElement.lang !== '') return document.documentElement.lang
+    return 'en'
+  }
   const getTeamLocale = (): TeamLocale => normalizeAgencyLocale(getRawLocaleActive())
   const teamLocaleProps = { getTeamLocale, subscribeTeamLocale: (listener: () => void) => ctx.locale.subscribe(listener) }
   installSettingsNavIcon(ctx)
@@ -2117,6 +2134,20 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   const disposeRemote = await ctx.remote.$mount(TYPERT_REMOTE)
   const remote = ctx.get('remote.agencyAgents') as AgencyAgentsRemoteApi | undefined
   if (remote === undefined) throw new Error(teamText(getTeamLocale(), 'agency-agents Remote 挂载后不可用'))
+
+  // 召唤 chip 的共享状态：市场卡片写入，工具行 chip 读取。Remote 名字面按调用时解析，
+  // 以兼容 Remote 行后挂载的组合。
+  const summonStore = createSummonStore(() => {
+    try {
+      return ctx.get('remote.agencyAgents') as AgencySummonRemote | undefined
+    } catch {
+      return undefined
+    }
+  })
+  ctx.reflect.provide(AGENCY_SUMMON_CLIENT_SERVICE, {
+    bind: (sessionId: string, expert: SummonedExpertView) => summonStore.bind(sessionId, [expert]),
+    snapshot: (sessionId: string) => summonStore.snapshot(sessionId),
+  })
 
   const callApi = async (path: string, options?: RequestInit): Promise<unknown> => {
     const url = resolveApiUrl(path)
@@ -2162,7 +2193,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
       t,
       getActive,
       ...teamLocaleProps,
-      getLocale: () => normalizeAgencyLocale(getRawLocaleActive()),
+      getLocale: getRawLocale,
       onEnabledChange: updateEnabledForMentions,
       prepareTeamSelection: deferredTeamSelection,
     }),
@@ -2172,7 +2203,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
       t,
       getActive,
       ...teamLocaleProps,
-      getLocale: () => normalizeAgencyLocale(getRawLocaleActive()),
+      getLocale: getRawLocale,
       onEnabledChange: updateEnabledForMentions,
       prepareTeamSelection: deferredTeamSelection,
     }),
@@ -2346,13 +2377,21 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     sidebarController.onLocationChange(() =>{  syncSettingsSection?.() })
   }
 
+  // The composer has no standing expert entry: the composer row stays clean
+  // until an expert is summoned, and the Experts tab is the summon surface.
+  // `AgentsButton` remains exported for a composition that wants the picker
+  // inline, but this product does not mount it.
+  //
+  // 召唤后的专家在工具行以可移除 chip 呈现：位置在权限控件右侧（同一工具行），
+  // 叉号即取消召唤。chip 只读 store，写操作经 Remote 落到 Host 的会话绑定。
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
     {
-      name: 'conversation.input.left', id: 'agency-agents', order: 0, locale: NS,
-      ...({ inject: bindExpertInsertion } as Record<string, unknown>),
+      name: 'conversation.input.left', id: 'agency-agents-summon', order: 2, locale: NS,
     },
-    props => React.createElement(AgentsButton, {
-      ...props, remote, getActive, ...teamLocaleProps, onEnabledChange: updateEnabledForMentions,
+    props => React.createElement(SummonChips, {
+      sessionId: props.sessionId,
+      summon: summonStore,
+      t: props.t,
     }),
   ))
 

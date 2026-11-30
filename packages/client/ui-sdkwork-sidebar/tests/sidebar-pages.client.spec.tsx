@@ -55,12 +55,14 @@ type ShellOptions = {
   hidden?: readonly string[]
   panels?: readonly SidebarPanelMetadata[]
   entryActions?: boolean
+  /** The quick entry whose surface fills the center column, as the layout reports it. */
+  activeEntry?: string
   /** Slot dispatcher override; the default draws one marker per seat. */
   renderSlot?: typeof renderStubbedSlot
 }
 
 /** The owner facts this stand-in reads across the seats it fills. */
-type SlotOwnerView = { wide?: boolean; entries?: readonly { id: string }[] }
+type SlotOwnerView = { wide?: boolean; active?: boolean; entries?: readonly { id: string }[] }
 
 /** Dispatch options this stand-in reads; it draws the seat, not the options. */
 type SlotRenderOptions = { fallback?: ReactNode; only?: string; hookContext?: unknown }
@@ -75,7 +77,9 @@ function renderStubbedSlot(
   if (key === 'sidebar.brand.name') return <span data-testid="brand-name">Fork</span>
   if (key === 'sidebar.toggle.badge') return null
   if (key === 'sidebar.actions') {
-    if (options?.only !== undefined) return <div data-testid={`quick-entry-${options.only}`} />
+    if (options?.only !== undefined) {
+      return <div data-testid={`quick-entry-${options.only}`} data-active={owner.active || undefined} />
+    }
     return options?.fallback === undefined || options.fallback === false
       ? null
       : <div data-testid="builtin-new-session" />
@@ -96,6 +100,7 @@ function mountShell({
   hidden = [],
   panels = [],
   entryActions = false,
+  activeEntry,
   renderSlot = renderStubbedSlot,
 }: ShellOptions = {}) {
   const openPage = vi.fn()
@@ -109,6 +114,7 @@ function mountShell({
       usePages={selector => selector(pages)}
       useLayout={selector => selector(layout)}
       useEntryPins={selector => selector([])} useEntryActions={selector => selector(entryActions)} setPinned={vi.fn()}
+      useEntryActive={selector => selector(activeEntry ?? null)}
       useShortcuts={selector => selector([])}
       useResource={useResource} useWorkspaces={neverHook} useContextMenu={contextMenuHook()}
       {...allowAllAccess}
@@ -178,6 +184,12 @@ describe('left sidebar layout preference', () => {
     // A stack the user hid entirely stays empty rather than resurrecting the
     // built-in capsule in place of their choice.
     expect(screen.queryByTestId('builtin-new-session')).toBeNull()
+  })
+
+  it('hands each quick entry its own selection fact and only that entry the active one', () => {
+    mountShell({ items: [actionItem('market', 40), actionItem('new-chat', 10)], activeEntry: 'market' })
+    expect(screen.getByTestId('quick-entry-market').getAttribute('data-active')).toBe('true')
+    expect(screen.getByTestId('quick-entry-new-chat').hasAttribute('data-active')).toBe(false)
   })
 
   it('drops a hidden page row and keeps the rest', () => {

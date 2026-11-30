@@ -48,7 +48,7 @@ const standard = {
 
 /** Props for one row render at a given sidebar width. */
 function actionProps(wide: boolean, open = vi.fn()) {
-  return { ...standard, wide, open, startSession: vi.fn(), t }
+  return { ...standard, wide, active: false, open, startSession: vi.fn(), t }
 }
 
 describe('AssistantAction', () => {

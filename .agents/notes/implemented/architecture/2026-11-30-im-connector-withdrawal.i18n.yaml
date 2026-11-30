@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-im-connector-withdrawal.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-30-im-connector-withdrawal.md
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin:
+  en: b9df869decc47024
+  zh: e807b283b5d26f3c
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin/problem:
+  en: 84285eb2656239a3
+  zh: e4247b4a5cd2b77b
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin/decision:
+  en: 61f3190dc96132b9
+  zh: c13c3c5434a5f661
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin/alternatives-considered:
+  en: 8009caed88e6ec46
+  zh: 2210d5b6b0dd3708
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin/consequences:
+  en: f25bd549c2a8cd65
+  zh: 7120db16d2da714f
+/agent-note-withdrawing-the-im-connector-and-the-linked-im-plugin/verification:
+  en: 563983f81a53dfb6
+  zh: e6974a7eb624406f

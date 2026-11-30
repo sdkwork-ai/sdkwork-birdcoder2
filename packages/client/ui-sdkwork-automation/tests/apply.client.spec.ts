@@ -65,7 +65,7 @@ async function bench() {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
-  const layout = { setMode: vi.fn(), openPanel: vi.fn(), closePanel: vi.fn() }
+  const layout = { setMode: vi.fn(), openPanel: vi.fn(), selectPanelSource: vi.fn(), closePanel: vi.fn() }
   ctx.provide('layout', layout)
   const catalog = vi.fn(async () => ({ ok: true, value: [record('task-1')] }))
   const remove = vi.fn(async (request: { readonly id: string }) => ({
@@ -141,10 +141,11 @@ describe('ui-sdkwork-automation apply', () => {
     expect(action?.locale).toBe('automation')
     const injected = (action.inject as unknown as () => AutomationActionInjected)()
     injected.setMode()
-    // The entry opens the module as a code-surface overlay: the rail selection
-    // stays `code` (the code rail entry keeps its highlight), so it drives
-    // openPanel rather than a mode switch.
-    expect(b.layout.openPanel).toHaveBeenCalledWith('automation')
+    // The entry opens the module inside the code surface (the rail selection
+    // stays `code`, so the code rail entry keeps its highlight) AND selects
+    // its own row, which is what keeps 定时任务 lit in the sidebar.
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-automation', 'automation')
+    expect(b.layout.openPanel).not.toHaveBeenCalled()
 
     const [page] = b.slots.entries(PAGE)
     expect(page?.options.key).toBe('automation')

@@ -98,6 +98,8 @@ export interface SkillhubInstalledSkill {
 /** GET installed response. */
 export interface SkillhubInstalledPayload {
   readonly skills: readonly SkillhubInstalledSkill[]
+  /** Live runtime registrations the running session holds right now. */
+  readonly live?: number
 }
 
 /** Install request body. */

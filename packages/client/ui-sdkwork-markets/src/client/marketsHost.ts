@@ -38,7 +38,7 @@ import { syncSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwor
 import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@deepseek-ai/dsh-plugin-manager/source'
 import type { PluginStore } from './pluginStore.ts'
 import type { MarketsKey } from './locales.ts'
-import { SkillsCatalogPage, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
+import { SkillsCatalogPage, type FeaturedShelvesList, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
 import {
   ExpertsCatalogPage,
   type ExpertRecord,
@@ -545,7 +545,16 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     listInstallations: (...args) => this.getSkillsCatalogClient().skills.skillInstallations.list(...args),
     listArtifacts: (...args) => this.getSkillsCatalogClient().skills.skillPackages.artifacts.list(...args),
     createInstallation: (...args) => this.getSkillsCatalogClient().skills.skillPackages.installations.create(...args),
-    listFeaturedShelves: (...args) => this.getSkillsCatalogClient().skills.featuredShelves.list(...args),
+    // The featured-shelves route is newer than the generated client this build
+    // links, so the method is read structurally at call time. A client without
+    // it answers an empty list, which makes the catalog fall back to `featured`.
+    listFeaturedShelves: (...args) => {
+      const skills = this.getSkillsCatalogClient().skills as unknown as {
+        featuredShelves?: { list: FeaturedShelvesList }
+      }
+      const shelves = skills.featuredShelves
+      return shelves === undefined ? Promise.resolve({ items: [] }) : shelves.list(...args)
+    },
   }
 
   constructor(private readonly options: ConfigureMarketsHostOptions) {}
@@ -1025,6 +1034,8 @@ export interface ExpertsCatalogSurfaceProps {
   onClearSearch?: () => void
   /** Hand one catalog expert to the conversation, enabling it first. */
   onUseExpert: (expert: ExpertRecord) => void
+  /** Summon one catalog expert, enabling it and pinning it to the conversation first. */
+  onSummonExpert: (expert: ExpertRecord) => void
   /** Assemble one catalog team in a fresh conversation. */
   onUseTeam: (team: ExpertTeamRecord) => void
   searchQuery?: string
@@ -1044,6 +1055,7 @@ export function ExpertsCatalogSurface({
   requestSignIn,
   onClearSearch,
   onUseExpert,
+  onSummonExpert,
   onUseTeam,
   searchQuery,
   t,
@@ -1063,6 +1075,7 @@ export function ExpertsCatalogSurface({
     t,
     ...(onClearSearch === undefined ? {} : { onClearSearch }),
     onUseExpert,
+    onSummonExpert,
     onUseTeam,
     onAuthRequired: () => { setAuthRequired(true) },
   })

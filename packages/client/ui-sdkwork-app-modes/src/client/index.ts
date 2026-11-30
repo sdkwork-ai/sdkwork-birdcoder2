@@ -3,7 +3,7 @@
  * the frame's `mode.rail` track (including the bottom-pinned
  * `mode.rail.settings` seat, occupied by ui-settings-general's trigger +
  * panel, and the `mode.rail.panel` shortcut seat above it, occupied by feature
- * packages such as ui-sdkwork-im-connector), the base rail entries into the
+ * packages such as ui-sdkwork-message-center), the base rail entries into the
  * keyed `mode.rail.entry` seat (later modes come from their own packages), the
  * placeholder pages into the keyed `mode.page` slot (one entry per non-code
  * base mode), the new-session hero's scene switcher into ui-conversation's

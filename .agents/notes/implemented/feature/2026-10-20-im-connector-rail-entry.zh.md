@@ -4,6 +4,8 @@ Status: implemented
 
 [English](2026-10-20-im-connector-rail-entry.md) | 中文
 
+已被 [IM 连接器撤除](../architecture/2026-11-30-im-connector-withdrawal.zh.md)取代：`ui-sdkwork-im-connector` 包、它的模式栏快捷入口与 `im` 模式页已随被链接的 IM 插件一同移除。
+
 ## 问题
 
 内嵌 IM 插件（`@xmanrui/dsh-im`）在产品导航里先是出现在侧边栏快捷入口栈的末尾、需求大厅下方，之后又以模式栏快捷入口的形式在代码表面打开插件的 `main` 面板。这两种位置都不适合这个表面：侧栏行与产品自己的导航重复，而代码表面面板会把工作区/会话侧栏留在 IM 管理界面旁边。

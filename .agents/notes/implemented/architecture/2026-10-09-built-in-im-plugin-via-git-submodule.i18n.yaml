@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-10-09-built-in-im-plugin-via-git-submodule.md
 /agent-note-built-in-im-channels-from-a-git-linked-third-party-plugin:
-  en: c992f3fd710b4806
-  zh: a96db9b999c69296
+  en: bb6e559f67d5452c
+  zh: 5eef7364ba29fa29
 /agent-note-built-in-im-channels-from-a-git-linked-third-party-plugin/problem:
   en: ac844f6d6c315b19
   zh: 64d76652b56d72ad

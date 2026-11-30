@@ -19,6 +19,7 @@ import {
   type SkillhubClient,
   type SkillhubCoordinate,
 } from './skillhub.ts'
+import { SKILL_INSTRUCTION_FILE, parseSkillFrontmatter } from './registry.ts'
 import type { SkillhubDetail, SkillhubFileInfo, SkillhubInstalledSkill } from './shared.ts'
 
 /** One managed install, as the ledger records it. */
@@ -52,7 +53,33 @@ export interface SkillhubInstallerOptions {
 
 const STAGING_PREFIX = '.staging-'
 const PREVIOUS_PREFIX = '.previous-'
-const DEFAULT_CONCURRENCY = 4
+const DEFAULT_CONCURRENCY = 6
+
+/**
+ * Validate the installed instruction file before the swap.
+ *
+ * The Harness registry only accepts a kebab-case name and a non-empty
+ * description; failing here keeps a broken package out of the skill root instead
+ * of leaving a directory that never shows up in a session.
+ * @param staging - the fully downloaded directory.
+ * @throws {SkillhubError} when `SKILL.md` is missing or unusable.
+ */
+async function assertInstallableManifest(staging: string): Promise<void> {
+  let content: string
+  try {
+    content = await readFile(join(staging, SKILL_INSTRUCTION_FILE), 'utf8')
+  } catch {
+    throw new SkillhubError('install-failed', 'the package has no SKILL.md at its root', 422)
+  }
+  const manifest = parseSkillFrontmatter(content)
+  if (manifest === undefined) {
+    throw new SkillhubError(
+      'install-failed',
+      'SKILL.md needs a kebab-case name (lowercase letters, digits and single hyphens) and a description; the Harness would not load this skill',
+      422,
+    )
+  }
+}
 
 function directoryId(namespace: string, slug: string): string {
   const safe = (value: string): string => value.replaceAll(/[^A-Za-z0-9._-]+/g, '_').slice(0, 96)
@@ -206,6 +233,11 @@ export class SkillhubInstaller {
     let bytes: number
     try {
       bytes = await this.#download(coord, manifest.version, manifest.files, staging)
+      // The registry validates a skill's name and description when it loads it,
+      // so a package whose SKILL.md is unusable would install "successfully" and
+      // then never appear. Reject it here, where the publisher's mistake is
+      // visible and the staged directory can be discarded.
+      await assertInstallableManifest(staging)
     } catch (error) {
       await rm(staging, { recursive: true, force: true })
       throw error
@@ -260,7 +292,7 @@ export class SkillhubInstaller {
     }
     const ledger = await this.#readLedger()
     if (ledger.skills[id] !== undefined) {
-      delete ledger.skills[id]
+      Reflect.deleteProperty(ledger.skills, id)
       await this.#writeLedger(ledger)
       removed = true
     }

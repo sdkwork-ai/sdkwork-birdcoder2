@@ -891,7 +891,7 @@ export interface SdkworkAccessTokenAccount {
 ## `@deepseek-ai/dsh-client-ui-sdkwork-experts`
 
 - `inject`: `tools` · `subagents` · `systemPrompt` · `settings` · `webServer`
-- `source`: [`packages/client/ui-sdkwork-experts/src/index.ts:218`](../packages/client/ui-sdkwork-experts/src/index.ts)
+- `source`: [`packages/client/ui-sdkwork-experts/src/index.ts:253`](../packages/client/ui-sdkwork-experts/src/index.ts)
 
 ```ts config-catalog
 /** Plugin config: the persona root, the subagent provider, and the divisions to scan. */
@@ -4584,7 +4584,7 @@ export interface SdkworkScaffoldInstallConfig {
 ## `@deepseek-ai/dsh-sdkwork-skillhub`
 
 - `inject`: `webServer`
-- `source`: [`packages/host/sdkwork-skillhub/src/index.ts:52`](../packages/host/sdkwork-skillhub/src/index.ts)
+- `source`: [`packages/host/sdkwork-skillhub/src/index.ts:53`](../packages/host/sdkwork-skillhub/src/index.ts)
 
 ```ts config-catalog
 /** SkillHub install host configuration. */
@@ -6889,7 +6889,6 @@ These load from a `cordis.yml` entry with no `config:` block; they declare no co
 | `@deepseek-ai/dsh-client-ui-sdkwork-iam` | — | [`packages/client/ui-sdkwork-iam/src/index.ts`](../packages/client/ui-sdkwork-iam/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-im` | — | [`packages/client/ui-sdkwork-im/src/index.ts`](../packages/client/ui-sdkwork-im/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-im-chat` | — | [`packages/client/ui-sdkwork-im-chat/src/index.ts`](../packages/client/ui-sdkwork-im-chat/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-sdkwork-im-connector` | — | [`packages/client/ui-sdkwork-im-connector/src/index.ts`](../packages/client/ui-sdkwork-im-connector/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-im-contacts` | — | [`packages/client/ui-sdkwork-im-contacts/src/index.ts`](../packages/client/ui-sdkwork-im-contacts/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-im-conversations` | — | [`packages/client/ui-sdkwork-im-conversations/src/index.ts`](../packages/client/ui-sdkwork-im-conversations/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-image-preview` | — | [`packages/client/ui-sdkwork-image-preview/src/index.ts`](../packages/client/ui-sdkwork-image-preview/src/index.ts) |

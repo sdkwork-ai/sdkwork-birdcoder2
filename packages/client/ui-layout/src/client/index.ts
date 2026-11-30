@@ -34,6 +34,7 @@ import { ThemePresenter } from './theme-presenter.ts'
 export { LayoutController } from './service.ts'
 export type { ILayout, MainPanelId, PanelInfo } from './service.ts'
 export { MODE_DEFAULT, type AppModeId } from './modes.ts'
+export type { PanelSource } from './stores.ts'
 export { MODE_RAIL_WIDTH } from './columns.ts'
 
 /** Selector hook over root-scoped panel selection. */

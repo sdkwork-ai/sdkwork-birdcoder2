@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-30-quota-top-up-opens-membership-purchase.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-11-30-quota-top-up-opens-membership-purchase.md
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page:
+  en: 4c877e528433eee2
+  zh: 4db29a4f17188c41
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page/problem:
+  en: 44dd0e40ccb310dc
+  zh: 9f64182fd389d3d9
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page/decision:
+  en: 97cce430c808fdc6
+  zh: 14f007b2fe452d67
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page/alternatives-considered:
+  en: 0c877bd230faeb5d
+  zh: b4f787ebc46faf71
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page/consequences:
+  en: 17bdbb909a355cfe
+  zh: 8cce7000a84c9977
+/agent-note-the-quota-top-up-gesture-opens-the-in-app-membership-page/related:
+  en: 0b73c2c328c88b00
+  zh: 15795b8e7bfca66e
