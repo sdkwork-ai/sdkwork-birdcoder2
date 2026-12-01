@@ -120,6 +120,30 @@
   }
 }
 
+/* Team plan heading: centered like the personal catalog hero above it.
+ *
+ * The shared team surface lays its heading out as a split row — title and
+ * subtitle on the left, the billing-cycle switch on the right — which reads as
+ * a toolbar rather than a page heading. The personal catalog centers its title,
+ * subtitle, and cycle switch on one axis, so center the team header's stack to
+ * present both audiences alike. */
+[data-token-plan-catalog] [data-team-plan-cards] > :first-child {
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+}
+
+[data-token-plan-catalog] [data-team-plan-cards] > :first-child > * {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+[data-token-plan-catalog] [data-team-plan-cards] > :first-child p {
+  margin-inline: auto;
+}
+
 /* Comparison-table group headers. The Membership table gives the header bar
  * `bg-zinc-100 dark:bg-zinc-800/50` and its heading `dark:text-white`. Two
  * other Tailwind sheets in the shell — the web shell's and another embedded
