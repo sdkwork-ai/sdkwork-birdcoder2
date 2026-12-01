@@ -148,9 +148,13 @@ it('contains acquisition, native command and release failures and keeps retry av
   expect(h.frame.getSnapshot().error).toBeDefined()
   h.frame.reload()
   expect(h.frame.getSnapshot().error).toBeUndefined()
+  // A native read that throws on a live page is not a browser failure: a real
+  // site can settle while the guest tears down, and the reader must keep the
+  // page instead of losing it to a phantom error.
   guest.getURL.mockImplementationOnce(() => { throw new Error('observation failed') })
   guest.emit('did-navigate')
-  expect(h.frame.getSnapshot().error).toBeDefined()
+  expect(h.frame.getSnapshot().error).toBeUndefined()
+  expect(h.frame.getSnapshot().target?.url).toBe(target.url)
   h.bridge.release.mockRejectedValueOnce(new Error('release failed'))
   await h.frame.dispose()
   expect(error.mock.calls.some(call => call[0] === 'Desktop browser guest release failed')).toBe(true)

@@ -51,7 +51,7 @@ function envOf(over: EnvOverrides = {}): EnvService {
   const current = {
     apiBaseUrl: 'https://api.birdcoder.com',
     appId: 'sdkwork-birdcoder',
-    cloudRouterUrl: 'https://router.sdkwork.com',
+    cloudRouterUrl: 'https://platform.birdcoder.com',
     environment: 'production' as const,
     ...over,
   }
@@ -245,7 +245,7 @@ describe('IamService profile snapshot', () => {
       tenantId: '100001',
       appId: 'sdkwork-birdcoder',
       environment: 'production',
-      managementCenterUrl: 'https://router.sdkwork.com',
+      managementCenterUrl: 'https://platform.birdcoder.com',
       signOutAvailable: true,
       signOutUrl: 'https://platform.birdcoder.com/oauth/sign-out',
     })

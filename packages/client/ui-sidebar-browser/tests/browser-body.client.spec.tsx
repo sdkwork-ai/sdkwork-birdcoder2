@@ -218,12 +218,13 @@ describe('BrowserBody', () => {
     expect(mounted.view.getByText(zh['address.changed'])).toBeDefined()
     expect(mounted.view.getByRole('button', { name: zh.back })).toHaveProperty('disabled', true)
     expect(mounted.view.getByRole('button', { name: zh.forward })).toHaveProperty('disabled', true)
+    // The browser never hands a page to the system browser: that action is
+    // gone from the chrome entirely.
     fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
-    expect(mounted.view.getByRole('menuitem', { name: zh.external })).toHaveProperty('disabled', true)
+    expect(mounted.view.queryByRole('menuitem', { name: zh.external })).toBeNull()
     expect(mounted.view.getByRole('button', { name: zh.reload })).toHaveProperty('disabled', false)
-    fireEvent.click(mounted.view.getByRole('menuitem', { name: zh.external }))
-    expect(open).not.toHaveBeenCalled()
     fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
+    expect(open).not.toHaveBeenCalled()
 
     fireEvent.click(mounted.view.getByRole('button', { name: zh.reload }))
     expect(mounted.store.getSnapshot().byTab[TAB]?.navigation).toEqual({ status: 'loading', revision: revision + 1 })
@@ -261,15 +262,27 @@ describe('BrowserBody', () => {
     expect(mounted.view.container.querySelector('iframe')?.getAttribute('src')).toBe('http://localhost:5173/')
   })
 
-  it('opens known Web targets externally and consumes an initial typed navigation', async () => {
+  it('consumes an initial typed navigation and keeps every page inside the browser', async () => {
     const open = vi.spyOn(window, 'open').mockImplementation(() => null)
     const mounted = mountBrowser({ url: 'https://initial.example/path' })
     const input = mounted.view.getByRole('textbox') as HTMLInputElement
     await waitFor(() => { expect(input.value).toBe('https://initial.example/path') })
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')).not.toBeNull() })
+    // Nothing in the chrome can send the page to another application.
     fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
-    fireEvent.click(mounted.view.getByRole('menuitem', { name: zh.external }))
-    expect(open).toHaveBeenCalledWith('https://initial.example/path', '_blank', 'noopener,noreferrer')
+    expect(mounted.view.queryByRole('menuitem', { name: zh.external })).toBeNull()
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('says plainly that this deployment has no browser carrier instead of pretending', () => {
+    const state = createSnapshotStore<BrowserFrameState>({ ...emptyBrowserFrame(), unsupported: true })
+    const mounted = mountBrowser(undefined, { createPage: () => ({
+      presentation: { mount: () => () => {} },
+      frame: { getSnapshot: () => state.getSnapshot(), subscribe: listener => state.subscribe(listener),
+        loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), dispose: async () => {} },
+    }) })
+    expect(mounted.view.getByText(zh['carrier.missing'])).toBeDefined()
+    expect(mounted.view.getByText(zh['carrier.missing.detail'])).toBeDefined()
   })
 
   it('keeps a rejected initial URL in the address input for editing', async () => {

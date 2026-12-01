@@ -14,7 +14,6 @@ import {
   IconLinkOutlineRegular,
   IconPlusOutlineRegular,
   IconRefreshOutlineRegular, Tooltip,
-  IconRightUpOutlineRegular,
   IconSearchOutlineRegular,
   IconShieldOutlineRegular,
   IconSpeakerOutlineRegular,
@@ -249,7 +248,6 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   }, [chrome.panel, tab.id, zoom, setZoom, setPanel, closeFind])
 
   const unknown = frame.address === 'unknown'
-  const externalUrl = unknown ? undefined : target?.url
   const sandboxed = frame.sandboxEnabled
   const failure = state?.addressFailure
   const error = frame.error
@@ -622,11 +620,6 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                 <span className={css.menuItemGlyph}><IconLinkOutlineRegular size={14} /></span>
                 {copied ? t('copied') : t('copyLink')}
               </button>
-              <button type="button" role="menuitem" className={css.menuItem} disabled={externalUrl === undefined}
-                onClick={() => { if (externalUrl !== undefined) window.open(externalUrl, '_blank', 'noopener,noreferrer') }}>
-                <span className={css.menuItemGlyph}><IconRightUpOutlineRegular size={14} /></span>
-                {t('external')}
-              </button>
               <div className={css.menuSeparator} />
               <button type="button" role="menuitem" className={css.menuItem} onClick={() => { reloadIgnoringCache(tab.id) }}>
                 <span className={css.menuItemGlyph}><IconRefreshOutlineRegular size={14} /></span>
@@ -697,13 +690,18 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
               <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={() => { reload(tab.id) }}>
                 {t('load.failed.retry')}
               </Button>
-              {externalUrl !== undefined && (
-                <Button size="sm" onClick={() => { window.open(externalUrl, '_blank', 'noopener,noreferrer') }}>
-                  {t('external')}
-                </Button>
-              )}
             </div>
             <p className={css.errorDetail}>{target?.url}</p>
+          </div>
+        )}
+        {/* A deployment without a browser carrier says so once, plainly: the
+            Web profile hosts pages in an iframe, which many sites refuse to be
+            framed in. */}
+        {frame.unsupported === true && error === undefined && restoreTarget === undefined && failure === undefined && (
+          <div className={css.errorPage} role="status">
+            <span className={css.errorGlyph}><IconGlobeOutlineRegular size={28} /></span>
+            <h2 className={css.errorTitle}>{t('carrier.missing')}</h2>
+            <p className={css.errorDetail}>{t('carrier.missing.detail')}</p>
           </div>
         )}
         {restoreTarget !== undefined && (

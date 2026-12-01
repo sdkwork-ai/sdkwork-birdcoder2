@@ -31,7 +31,7 @@ The `ui-sdkwork-env` settings namespace (host-side registration in this package'
 | `testing` | profile below | Testing/staging profile |
 | `production` | profile below | Production profile |
 
-Each profile defaults to the product gateway origin (`http://api-dev.birdcoder.com` for development, `https://api-test.birdcoder.com` for testing, `https://api.birdcoder.com` for production), the same tier domain as `imApiBaseUrl`, `appId: sdkwork-birdcoder`, `appKey: sdkwork-birdcoder`, an empty `accessToken`, an empty `imEmbedUrl`, and the tier's CloudRouter portal origin (`http://router-dev.sdkwork.com:3905`, `https://router-test.sdkwork.com`, `https://router.sdkwork.com`) as `cloudRouterUrl`. A deployment overrides the profile fields it needs; `imEmbedUrl` takes an absolute HTTP(S) URL or a root-relative path served by the deployment origin (the script runs with the page's privileges, so only trusted deployment URLs are accepted):
+Each profile defaults to the product gateway origin (`http://api-dev.birdcoder.com` for development, `https://api-test.birdcoder.com` for testing, `https://api.birdcoder.com` for production), the same tier domain as `imApiBaseUrl`, `appId: sdkwork-birdcoder`, `appKey: sdkwork-birdcoder`, an empty `accessToken`, an empty `imEmbedUrl`, and the tier's CloudRouter portal origin (`http://router-dev.sdkwork.com:3905`, `https://router-test.sdkwork.com`, `https://platform.birdcoder.com`) as `cloudRouterUrl`. A deployment overrides the profile fields it needs; `imEmbedUrl` takes an absolute HTTP(S) URL or a root-relative path served by the deployment origin (the script runs with the page's privileges, so only trusted deployment URLs are accepted):
 
 ```yaml
 ui-sdkwork-env:

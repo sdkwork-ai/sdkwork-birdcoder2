@@ -6,7 +6,16 @@ import type { BrowserPageOptions } from './BrowserPage.ts'
 import { BrowserNavigation } from './BrowserNavigation.ts'
 import type { BrowserTarget } from './url.ts'
 
-/** Owns iframe navigation; the view reports loads without reading cross-origin content. */
+/**
+ * Owns iframe navigation; the view reports loads without reading cross-origin content.
+ *
+ * An iframe is the Web profile's carrier, and a browser product cannot present
+ * web pages through one: sites that frame-bust (X-Frame-Options / CSP
+ * frame-ancestors) blank out, and a cross-origin document hides its own URL
+ * from this frame. The provider therefore reports `unsupported`, so the chrome
+ * says plainly that this deployment has no browser carrier instead of
+ * pretending to browse and failing per site.
+ */
 export class IframeImpl implements BrowserFrame {
   readonly sandbox: BrowserSandboxControl
 
@@ -23,7 +32,7 @@ export class IframeImpl implements BrowserFrame {
     // keeping it in sync with the frame state is the provider's job.
     const pending = () => this.getSnapshot().loading
     this.navigation = new BrowserNavigation(options.initial)
-    this.store = createSnapshotStore({ ...emptyBrowserFrame(), sandboxEnabled: this.sandboxed })
+    this.store = createSnapshotStore({ ...emptyBrowserFrame(), sandboxEnabled: this.sandboxed, unsupported: true })
     this.sandbox = {
       setEnabled: (enabled) => { this.setSandbox(enabled) },
       // An iframe has no start/stop channel: its current document is pending
@@ -104,7 +113,7 @@ export class IframeImpl implements BrowserFrame {
     return { target, address: target === undefined ? 'empty' : state.navigation.status === 'unknown' ? 'unknown' : 'requested',
       loading: state.navigation.status === 'loading' && this.error === undefined,
       canGoBack: this.navigation.canGoBack, canGoForward: this.navigation.canGoForward,
-      error: this.error, sandboxEnabled: this.sandboxed, canStop: false, stoppable: false }
+      error: this.error, sandboxEnabled: this.sandboxed, canStop: false, stoppable: false, unsupported: true }
   }
 
   private publish(): void {

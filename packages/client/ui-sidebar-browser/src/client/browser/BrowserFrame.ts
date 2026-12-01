@@ -22,6 +22,8 @@ export interface BrowserFrameState {
   readonly canStop?: boolean | undefined
   /** Provider-maintained page zoom in percent (100 = none); undefined when unsupported. */
   readonly zoomPercent?: number | undefined
+  /** Whether the carrier can render ordinary web pages at all (undefined means yes). */
+  readonly unsupported?: boolean | undefined
   /**
    * Whether the carrier can still abandon a load it started. False while a
    * settling page has reported loading but has nothing left to stop.

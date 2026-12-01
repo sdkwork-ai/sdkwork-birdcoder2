@@ -189,17 +189,24 @@ export class DesktopBrowserGuests {
       // The first document is an inert about:blank carrying the approved lease.
       // Bind on the main-process event before the renderer can navigate the ready guest.
       guest.once('dom-ready', () => {
-        const url = guest.getURL()
-        const id = (url.startsWith('about:blank#') ? url.slice('about:blank#'.length) : '') as DesktopBrowserLeaseId
-        const lease = this.leases.get(id)
-        if (lease === undefined || lease.owner !== owner || lease.guest !== undefined) {
+        try {
+          const url = guest.getURL()
+          const id = (url.startsWith('about:blank#') ? url.slice('about:blank#'.length) : '') as DesktopBrowserLeaseId
+          const lease = this.leases.get(id)
+          if (lease === undefined || lease.owner !== owner || lease.guest !== undefined) {
+            guest.close({ waitForBeforeUnload: false })
+            return
+          }
+          lease.guest = guest
+          attachedLease = id
+          lease.releaseInput = attachInput(guest, id)
+          guest.once('destroyed', () => { lease.releaseInput?.(); this.leases.delete(id) })
+        } catch (error) {
+          // A guest that cannot be bound is closed rather than left headless in
+          // the window: the renderer then reports the tab as unable to load.
+          console.error('desktop browser: cannot bind the guest', error)
           guest.close({ waitForBeforeUnload: false })
-          return
         }
-        lease.guest = guest
-        attachedLease = id
-        lease.releaseInput = attachInput(guest, id)
-        guest.once('destroyed', () => { lease.releaseInput?.(); this.leases.delete(id) })
       })
       guest.setWindowOpenHandler(({ url, postBody }) => {
         const lease = attachedLease === undefined ? undefined : this.leases.get(attachedLease)

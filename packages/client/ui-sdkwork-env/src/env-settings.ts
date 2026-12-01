@@ -126,7 +126,7 @@ const DEFAULT_IM_API_BASE_URL: Record<SdkworkEnvironment, string> = {
 const DEFAULT_CLOUD_ROUTER_URL: Record<SdkworkEnvironment, string> = {
   development: 'http://router-dev.sdkwork.com:3905',
   testing: 'https://router-test.sdkwork.com',
-  production: 'https://router.sdkwork.com',
+  production: 'https://platform.birdcoder.com',
 }
 
 function profileFields(

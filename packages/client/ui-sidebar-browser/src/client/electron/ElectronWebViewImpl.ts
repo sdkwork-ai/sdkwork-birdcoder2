@@ -313,26 +313,40 @@ export class ElectronWebViewImpl implements BrowserFrame {
 
   private observeReady(element: WebviewElement, committed: boolean): void {
     const current = this.store.getSnapshot()
-    const parsed = committed ? parseBrowserAddress(element.getURL()) : undefined
+    // A real site can settle at any moment, including while the guest is
+    // tearing down; every native read below is therefore best-effort. A thrown
+    // read must not surface as a failed browser operation on a page the reader
+    // is simply looking at.
+    /** Best-effort native read: a torn-down guest answers the fallback. */
+    const read = (value: () => string, fallback: string): string => {
+      try { return value() }
+      catch { return fallback }
+    }
+    /** Best-effort boolean native read, same contract. */
+    const readFlag = (value: () => boolean): boolean => {
+      try { return value() }
+      catch { return false }
+    }
+    const parsed = committed ? parseBrowserAddress(read(() => element.getURL(), '')) : undefined
     if (parsed?.ok && this.firstDocument) {
       // The lease-bearing bootstrap document is not a user history entry.
-      element.clearHistory()
+      try { element.clearHistory() } catch { /* the guest already left */ }
       this.firstDocument = false
     }
     let target = current.target
     let address = current.address
     if (parsed?.ok) {
-      target = { ...parsed.target, title: element.getTitle() || parsed.target.title }
+      target = { ...parsed.target, title: read(() => element.getTitle(), '') || parsed.target.title }
       address = 'observed'
       this.presentation.show(target.title)
-    } else if (committed && element.getURL().startsWith('file:')) {
+    } else if (committed && read(() => element.getURL(), '').startsWith('file:')) {
       // A local file the user picked has no HTTP(S) target; it still navigates.
       address = 'observed'
       this.presentation.show(element.getTitle())
     }
-    const loading = current.error === undefined && element.isLoading()
-    const canGoBack = element.canGoBack()
-    const canGoForward = element.canGoForward()
+    const loading = current.error === undefined && readFlag(() => element.isLoading())
+    const canGoBack = readFlag(() => element.canGoBack())
+    const canGoForward = readFlag(() => element.canGoForward())
     if (target?.url !== current.target?.url || target?.title !== current.target?.title || address !== current.address
       || loading !== current.loading || canGoBack !== current.canGoBack || canGoForward !== current.canGoForward) {
       this.store.set({ ...current, target, address, loading, canGoBack, canGoForward, canStop: loading })
