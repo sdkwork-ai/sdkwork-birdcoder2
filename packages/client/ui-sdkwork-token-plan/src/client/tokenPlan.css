@@ -99,6 +99,27 @@
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
 }
 
+/* Team plan cards: the same three/four-across treatment as the personal plan
+ * grid, stated the same way — a surface-scoped rule with `!important`.
+ *
+ * The shared team surface renders `grid grid-cols-1 gap-5 md:grid-cols-3`, and
+ * that is exactly right in a stylesheet that owns the `md` breakpoint. This
+ * bundle does not: the shell and three sibling plugins each ship their own
+ * Tailwind sheet, so `md:grid-cols-3` competes with several other `@media`
+ * blocks whose order the host does not control. The personal grid never had
+ * that problem because this sheet already pins it by class. Pin the team track
+ * the same way, keyed on the `data-team-plan-card` attribute the surface puts on
+ * every card, and keep the single-column fallback for a narrow window. */
+[data-token-plan-catalog] :where(.grid:has([data-team-plan-card])) {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+@media (max-width: 47.99rem) {
+  [data-token-plan-catalog] :where(.grid:has([data-team-plan-card])) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
 /* Comparison-table group headers. The Membership table gives the header bar
  * `bg-zinc-100 dark:bg-zinc-800/50` and its heading `dark:text-white`. Two
  * other Tailwind sheets in the shell — the web shell's and another embedded

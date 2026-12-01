@@ -225,6 +225,10 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('@import "tailwindcss/theme.css" layer(theme);')
     expect(css).toContain('@import "tailwindcss/utilities.css" layer(utilities);')
     expect(css).not.toContain('source(none)')
+    // The team plan row keeps the personal grid's pinned track on both sides of
+    // the md breakpoint, because several plugin sheets own that breakpoint.
+    expect(css).toContain(':where(.grid:has([data-team-plan-card]))')
+    expect(css).toContain('repeat(3, minmax(0, 1fr)) !important')
     for (const source of [
       'sdkwork-membership-pc-subscription/src',
       'sdkwork-order-pc-checkout/src',
