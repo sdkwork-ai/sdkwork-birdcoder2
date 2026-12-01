@@ -55,6 +55,15 @@ export interface IamServiceLike {
   }
   openSignIn(): void
   /**
+   * Raise the sign-in surface as an overlay over the caller's own page.
+   *
+   * Unlike `openSignIn`, this never switches the shell to the account mode, so
+   * the surface behind it survives the sign-in. A page that must resume the
+   * user's in-progress choice — a chosen plan, a seat count — uses this one.
+   * @returns nothing.
+   */
+  openSignInOverlay(): void
+  /**
    * Demand a session, raising the in-app sign-in overlay in place of the
    * desktop welcome page so the caller's own surface stays on screen.
    * @returns resolves once signed in; rejects when the user dismisses the surface.
@@ -333,6 +342,16 @@ export class TokenPlanService {
 
   /** Open BirdCoder's configured sign-in surface. */
   openSignIn(): void { this.iam.openSignIn() }
+
+  /**
+   * Open the sign-in surface without leaving the page behind it.
+   *
+   * The settings-menu gesture may be configured to render a full account page,
+   * which unmounts the catalog; a purchase handoff that resumed earlier must
+   * keep the catalog mounted instead.
+   * @returns nothing.
+   */
+  openSignInInPlace(): void { this.iam.openSignInOverlay() }
 
   /**
    * Hold a user-initiated commerce mutation until a session exists. The in-app

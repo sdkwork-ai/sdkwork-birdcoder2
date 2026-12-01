@@ -89,6 +89,7 @@ let configured = false
 let signedIn = false
 let serviceListener: (() => void) | undefined
 const openSignIn = vi.fn()
+const openSignInInPlace = vi.fn()
 const teamPort = { kind: 'token-plan-team-port' }
 const readTeamSubscriptionPort = vi.fn(() => teamPort)
 const readComputeAccount = vi.fn()
@@ -103,6 +104,7 @@ vi.mock('../src/client/token-plan-service.ts', () => ({
   TokenPlanService: class {
     isConfigured(): boolean { return configured }
     openSignIn(): void { openSignIn() }
+    openSignInInPlace(): void { openSignInInPlace() }
     readCommerce(): { checkout: object; membership: object } { return { checkout: {}, membership: {} } }
     readComputeAccount(): Promise<unknown> { return readComputeAccount() }
     readTeamSubscriptionPort(): object { return readTeamSubscriptionPort() }
@@ -177,6 +179,7 @@ describe('TokenPlanPage host chrome', () => {
     capturedTeam = undefined
     capturedCommerceOptions = undefined
     openSignIn.mockClear()
+    openSignInInPlace.mockClear()
     readTeamSubscriptionPort.mockClear()
     readComputeAccount.mockReset()
     readComputeAccount.mockResolvedValue(undefined)
@@ -236,6 +239,18 @@ describe('TokenPlanPage host chrome', () => {
       .filter(key => cjk.test(english[key] ?? ''))
     expect(untranslated).toEqual([])
   })
+  it('sends the catalog sign-in request through the in-place overlay', async () => {
+    configured = true
+    signedIn = false
+    const view = renderPage('light')
+    await waitFor(() => { expect(view.getByTestId('token-plan-catalog')).toBeTruthy() })
+    // A guest who buys must come back to this catalog with the choice the
+    // team surface kept, so the handoff may not switch the shell to a full
+    // account page.
+    fireEvent.click(view.getByText('login'))
+    expect(openSignInInPlace).toHaveBeenCalledTimes(1)
+    expect(openSignIn).not.toHaveBeenCalled()
+  })
   it('publishes the team catalog to a guest and marks the viewer signed out', async () => {
     configured = true
     signedIn = false
@@ -286,7 +301,8 @@ describe('TokenPlanPage host chrome', () => {
     expect(readTeamSubscriptionPort).toHaveBeenCalled()
     act(() => { serviceListener?.() })
     fireEvent.click(view.getByText('login'))
-    expect(openSignIn).toHaveBeenCalled()
+    // The catalog's own sign-in handoff stays in place so the buyer returns to it.
+    expect(openSignInInPlace).toHaveBeenCalled()
     await act(async () => { await capturedOnCompleted?.() })
     fireEvent.click(view.getByText('notify-success'))
     expect(view.getByRole('status').textContent).toContain('paid')

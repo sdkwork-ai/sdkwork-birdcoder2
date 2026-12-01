@@ -74,4 +74,6 @@ The team catalog is public; the team account is not. The page always hands the s
 
 The dictionary names every team-surface string the shared package asks for by key, in both locales: an unlisted key fell back to the package's Chinese default, so an English host rendered a Chinese team page. A client spec rejects any `token_plan.team.*` value whose English text still contains CJK.
 
+The catalog's sign-in handoff uses `openSignInOverlay`, not the settings-menu `openSignIn` gesture: that gesture can be configured to present a full account page, which unmounts the catalog and drops the plan a guest had chosen. The overlay keeps the catalog mounted, so a guest returns to the team page with their choice intact.
+
 </details>

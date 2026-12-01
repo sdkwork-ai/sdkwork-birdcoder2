@@ -211,7 +211,11 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
                   components={{ ...commerceComponents, ...PAGE_CATALOG_COMPONENTS }}
                   currentPoints={currentPoints}
                   notifyOutlet={NotifyOutlet}
-                  onLoginRequired={() => { service.openSignIn() }}
+                  // In-place: a guest who picks a team plan and is sent to sign
+                  // in comes back to the same catalog, with the choice the team
+                  // surface kept. The settings-menu gesture can be configured to
+                  // render a full account page, which would unmount it.
+                  onLoginRequired={() => { service.openSignInInPlace() }}
                   onNotify={onNotify}
                   team={team}
                 />
