@@ -120,15 +120,18 @@ describe('app-mode rail state', () => {
     expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
   })
 
-  it('selects a sidebar entry as the center column and clears the competing surfaces', () => {
+  it('selects a sidebar entry by showing its page in the center column', () => {
     const store = createLayoutStore()
     const state = store.create()
     state.actions.setMode('token-plan')
     state.actions.selectPanelSource({ id: 'sdkwork-automation', mode: 'automation' })
-    expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: undefined })
+    // The press must put the entry's own keyed page in the column; the rail
+    // returns to Code, which is where a sidebar-launched module lives.
+    expect(state.getSnapshot().layoutInfo).toMatchObject({ mode: 'code', panelMode: 'automation' })
     expect(state.getSnapshot().panelInfo).toEqual({ activePanelId: null, selectedEntryId: 'sdkwork-automation' })
     state.actions.selectPanelSource(null)
     expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
+    expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
   })
 
   it.each([
@@ -138,8 +141,10 @@ describe('app-mode rail state', () => {
   ])('drops the selected sidebar entry when %s takes the center column', (_label, take) => {
     const state = createLayoutStore().create()
     state.actions.selectPanelSource({ id: 'sdkwork-markets', mode: 'markets' })
+    expect(state.getSnapshot().layoutInfo.panelMode).toBe('markets')
     take(state.actions)
     expect(state.getSnapshot().panelInfo.selectedEntryId).toBeNull()
+    expect(state.getSnapshot().layoutInfo.panelMode).toBeUndefined()
   })
 
   it('returns the rail to Code when a main panel is selected from a mode page', () => {

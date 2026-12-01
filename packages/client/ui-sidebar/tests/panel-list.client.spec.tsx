@@ -284,7 +284,7 @@ describe('sidebar global panels', () => {
     const beta = within(navigation).getByRole('button', { name: 'Beta panel' })
     fireEvent.click(alpha)
     expect(layout.selectPanel).toHaveBeenLastCalledWith(ALPHA)
-    expect(runtime.panelInfo.getSnapshot()).toEqual({ activePanelId: ALPHA })
+    expect(runtime.panelInfo.getSnapshot()).toEqual({ activePanelId: ALPHA, selectedEntryId: null })
     expect(alpha.getAttribute('aria-current')).toBe('page')
     expect(beta.getAttribute('aria-current')).toBeNull()
     expect(within(alpha).getByTestId(`${ALPHA}-icon`).getAttribute('data-active')).toBe('true')
@@ -298,7 +298,7 @@ describe('sidebar global panels', () => {
 
     fireEvent.click(beta)
     expect(layout.selectPanel).toHaveBeenLastCalledWith(BETA)
-    expect(runtime.panelInfo.getSnapshot()).toEqual({ activePanelId: BETA })
+    expect(runtime.panelInfo.getSnapshot()).toEqual({ activePanelId: BETA, selectedEntryId: null })
     expect(alpha.getAttribute('aria-current')).toBeNull()
     expect(beta.getAttribute('aria-current')).toBe('page')
     expect(within(alpha).getByTestId(`${ALPHA}-icon`).getAttribute('data-active')).toBe('false')

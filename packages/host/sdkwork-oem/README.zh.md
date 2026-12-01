@@ -106,7 +106,7 @@ DeepSeek API Key vendor（`llm-deepseek`）刻意不在 OEM 配置范围内：�
 | `demo` | `https://platform-demo.birdcoder.com` | `https://api-demo.birdcoder.com` | `https://platform-demo.birdcoder.com` |
 | `production` | `https://platform.birdcoder.com` | `https://api.birdcoder.com` | `https://platform.birdcoder.com` |
 
-生命周期优先取 `SDKWORK_BIRDCODER_PROFILE_ID` / `SDKWORK_BIRDCODER_ENVIRONMENT`（其次无前缀的 `SDKWORK_*`），再回退到 `NODE_ENV=development` 或 `DSH_DESKTOP_DEV_APP=1`，最后为 production。只有 development 允许明文 HTTP；test、staging、production 必须 HTTPS。Messages、Search 与 Search/Fetch 基址由推理域名派生，因此同样跟随环境。
+生命周期优先取 `SDKWORK_BIRDCODER_PROFILE_ID` / `SDKWORK_BIRDCODER_ENVIRONMENT`（其次无前缀的 `SDKWORK_*`），再回退到 `NODE_ENV=development` 或 `DSH_DESKTOP_DEV_APP=1`，最后为 production。只有 development 允许明文 HTTP；test、staging、demo 与 production 必须 HTTPS。Messages、Search 与 Search/Fetch 基址由推理域名派生，因此同样跟随环境。
 
 `sdkwork.iamBaseUrl` 跟随所选 OEM 绑定（`etc/oem/<key>/oem.json`，见 `sdkwork-specs/OEM_DEPLOYMENT_SPEC.md`）物化进本次启动的部署：解析出的 app-api 网关（`SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL` / `SDKWORK_BIRDCODER_APP_API_BASE_URL`）或绑定的层级源（`SDKWORK_OEM_IAM_BASE_URL`），因此开发启动访问开发网关，生产启动访问 `https://api.birdcoder.com`。回环 HTTP 网关是本地开发服务器而非部署边缘，会被跳过。优先级为 `oem.json` → 绑定 → 出厂默认：显式的 profile 域名仍按运维选择胜出，而没有 `etc/oem` 的仓库继续使用出厂生产常量。非生产启动会拒绝显式的 BirdCoder 生产端点（`platform`、`api` 或 IAM 域名），而不是静默跨层访问：把生产值放进 `environments.production`，并为当前环境提供自己的 section。
 

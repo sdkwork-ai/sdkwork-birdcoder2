@@ -295,6 +295,7 @@
     "build:pc:prod:cloud": "node ../sdkwork-specs/tools/build-browser-client.mjs --root . --architecture pc --environment prod --deployment-profile cloud",
     "build:pc:prod": "node ../sdkwork-specs/tools/build-browser-client.mjs --root . --architecture pc --environment prod",
     "check:browser-build-scripts": "node ../sdkwork-specs/tools/check-browser-build-scripts.mjs --root .",
+    "check:browser-runtime-env": "node ../sdkwork-specs/tools/check-browser-runtime-env-standard.mjs --root .",
     "workflow:materialize-client-env": "node ../sdkwork-specs/tools/materialize-client-env.mjs --root .",
     "check:client-env": "node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --check",
     "workflow:oem:new": "node ../sdkwork-specs/tools/oem-scaffold.mjs --root .",

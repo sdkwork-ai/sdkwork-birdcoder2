@@ -214,11 +214,13 @@ export function createLayoutStore(): EngineStoreHandle<LayoutState, LayoutAction
         if (source !== undefined) d.layoutInfo.mode = MODE_DEFAULT
       },
       // A sidebar entry IS a destination, like a rail mode: selecting it owns
-      // the center column outright, so an open overlay or mode page gives way,
-      // and the Conversation cannot stay selected beside it.
+      // the center column outright, so an open mode page gives way and the
+      // Conversation cannot stay selected beside it. The entry's own keyed
+      // `mode.page` is what fills the column — the rail stays on `code` so the
+      // code rail entry keeps its highlight beside the shown page.
       selectPanelSource: (d, source: PanelSource | null) => {
         d.layoutInfo.mode = MODE_DEFAULT
-        d.layoutInfo.panelMode = undefined
+        d.layoutInfo.panelMode = source?.mode
         d.panelInfo.selectedEntryId = source?.id ?? null
         d.panelInfo.activePanelId = null
       },
