@@ -32,7 +32,7 @@ SDKWork 部署环境插件：共享的 `ui-sdkwork-env` 设置作用域（活动
 | `testing` | 见下 | 测试/预发环境 profile |
 | `production` | 见下 | 生产环境 profile |
 
-每个 profile 默认产品网关 origin（development 为 `http://api-dev.birdcoder.com`、testing 为 `https://api-test.birdcoder.com`、production 为 `https://api.birdcoder.com`），`imApiBaseUrl` 默认与同环境的网关域名一致，`appId: sdkwork-birdcoder`、`appKey: sdkwork-birdcoder`、`accessToken` 为空、`imEmbedUrl` 为空，`cloudRouterUrl` 默认为该层级的 CloudRouter 门户 origin（`http://router-dev.sdkwork.com:3905`、`https://router-test.sdkwork.com`、`https://platform.birdcoder.com`）。部署方按需覆盖 profile 字段；`imEmbedUrl` 接受绝对 HTTP(S) 地址或由部署源站提供的根相对路径（脚本以页面权限执行，因此只接受可信部署地址）：
+每个 profile 默认产品网关 origin（development 为 `http://api-dev.birdcoder.com`、testing 为 `https://api-test.birdcoder.com`、production 为 `https://api.birdcoder.com`），`imApiBaseUrl` 默认与同环境的网关域名一致，`appId: sdkwork-birdcoder`、`appKey: sdkwork-birdcoder`、`accessToken` 为空、`imEmbedUrl` 为空，`cloudRouterUrl` 默认为该层级的 CloudRouter 门户 origin（`http://platform-dev.birdcoder.com:3905`、`https://platform-test.birdcoder.com`、`https://platform.birdcoder.com`）。部署方按需覆盖 profile 字段；`imEmbedUrl` 接受绝对 HTTP(S) 地址或由部署源站提供的根相对路径（脚本以页面权限执行，因此只接受可信部署地址）：
 
 ```yaml
 ui-sdkwork-env:

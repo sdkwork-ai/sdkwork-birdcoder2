@@ -66,7 +66,7 @@ describe('ProfileSection', () => {
     expect(screen.getByText('user-1')).not.toBeNull()
     expect(screen.getByText('production')).not.toBeNull()
     expect(screen.getByText('BirdCoder')).not.toBeNull()
-    expect(screen.getByText('Cloud Router')).not.toBeNull()
+    expect(screen.getByText('平台')).not.toBeNull()
     fireEvent.click(screen.getByRole('button', { name: /前往管理中心/ }))
     expect(openExternal).toHaveBeenCalledWith('https://platform.birdcoder.com')
   })
@@ -103,7 +103,7 @@ describe('ProfileSection', () => {
   it('omits the management-center actions without a configured origin', () => {
     section({ profile: { ...PERSONAL, managementCenterUrl: undefined } })
     expect(screen.queryByRole('button', { name: /前往管理中心/ })).toBeNull()
-    expect(screen.queryByText('Cloud Router')).toBeNull()
+    expect(screen.queryByText('平台')).toBeNull()
   })
 })
 

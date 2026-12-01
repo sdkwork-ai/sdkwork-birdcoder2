@@ -193,7 +193,7 @@ export function ProfileSection(props: ProfileSectionComponentProps) {
                   <div className={css.linkedRow}>
                     <span className={css.linkedName}>
                       <IconGlobeOutlineRegular size={16} />
-                      {t('linked.cloudrouter')}
+                      {t('linked.platform')}
                     </span>
                     <span className={css.linkedMeta}>{t('linked.shared')}</span>
                     <button

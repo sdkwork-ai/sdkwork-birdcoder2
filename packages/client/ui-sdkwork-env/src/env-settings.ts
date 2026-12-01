@@ -124,8 +124,8 @@ const DEFAULT_IM_API_BASE_URL: Record<SdkworkEnvironment, string> = {
  * browser login and its sign-out page stay on one origin.
  */
 const DEFAULT_CLOUD_ROUTER_URL: Record<SdkworkEnvironment, string> = {
-  development: 'http://router-dev.sdkwork.com:3905',
-  testing: 'https://router-test.sdkwork.com',
+  development: 'http://platform-dev.birdcoder.com:3905',
+  testing: 'https://platform-test.birdcoder.com',
   production: 'https://platform.birdcoder.com',
 }
 
