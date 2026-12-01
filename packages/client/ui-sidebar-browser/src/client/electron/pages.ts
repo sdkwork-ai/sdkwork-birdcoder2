@@ -6,7 +6,7 @@ import { ElectronWebviewPresentation } from './ElectronWebviewPresentation.ts'
 
 /**
  * Assemble an idle Electron provider; guest creation waits for mounting and navigation.
- * @param options - checkpoint and source-tab callbacks.
+ * @param options - checkpoint, source-tab callbacks, notices, and search engine.
  * @param bridge - desktop-only transport.
  * @param workspace - storage account resolver.
  * @returns separate navigation and presentation faces.
@@ -18,5 +18,11 @@ export function createElectronPage(options: BrowserPageOptions, bridge: DesktopB
     unmounted: () => { frame.detach() },
   })
   const frame = new ElectronWebViewImpl(options, bridge, workspace, presentation)
-  return { frame, presentation }
+  return {
+    frame,
+    presentation,
+    // The controller reads the search engine at submit time through this
+    // option bag, so a preference change reaches the next search.
+    options,
+  }
 }

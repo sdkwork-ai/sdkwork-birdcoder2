@@ -1,15 +1,30 @@
 /** Main-process ownership and fixed isolation policy for Sidebar webview guests. */
 import { randomUUID } from 'node:crypto'
 import { app, session, type BrowserWindow, type Session, type WebContents } from 'electron'
-import type { DesktopBrowserLeaseId, DesktopBrowserOpenRequest, DesktopBrowserReservation } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
+import type {
+  DesktopBrowserFindRequest,
+  DesktopBrowserFindResult,
+  DesktopBrowserGuestNotice,
+  DesktopBrowserLeaseId,
+  DesktopBrowserOpenRequest,
+  DesktopBrowserReservation,
+} from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { DESKTOP_IPC } from './ipc.ts'
+
+/** Characters Electron's `findInPage` accepts; the renderer's query is bounded to this. */
+const MAX_FIND_LENGTH = 512
+
+/** One renderer notice pushed to its owning window; the copy key stays untranslated. */
+type GuestNotice = Omit<DesktopBrowserGuestNotice, 'lease'>
 
 interface GuestLease {
   readonly owner: WebContents
   readonly partition: string
   attached: boolean
-  guest?: WebContents
+  guest?: WebContents | undefined
   releaseInput?: () => void
+  /** Senders of the last blocked download, so repeats collapse into one notice. */
+  lastDownloadUrl?: string
 }
 
 /** Owns workspace storage partitions independently from individual tab guests. */
@@ -52,14 +67,92 @@ export class DesktopBrowserGuests {
     const lease = this.leases.get(key)
     if (lease === undefined) return
     if (lease.owner !== owner) throw new Error('desktop browser: guest belongs to another window')
-    lease.releaseInput?.()
     this.leases.delete(key)
-    const guest = lease.guest
-    if (guest !== undefined && !guest.isDestroyed()) {
-      const destroyed = new Promise<void>((resolve) => { guest.once('destroyed', resolve) })
-      guest.close({ waitForBeforeUnload: false })
-      await destroyed
+    lease.releaseInput?.()
+    await this.destroyGuest(lease)
+  }
+
+  /**
+   * Search the guest's document for bounded text, or clear its selection when the query is empty.
+   * @param owner - authenticated IPC sender.
+   * @param request - lease, query, and direction/step flags.
+   * @returns the settled match count.
+   */
+  async find(owner: WebContents, request: unknown): Promise<DesktopBrowserFindResult> {
+    const guest = this.guestOf(owner, request, 'find')
+    const input = request as Partial<DesktopBrowserFindRequest>
+    const text = typeof input.text === 'string' ? input.text.slice(0, MAX_FIND_LENGTH) : ''
+    if (text.trim() === '') {
+      guest.stopFindInPage('clearSelection')
+      return { activeMatchOrdinal: 0, matches: 0, final: true }
     }
+    return await new Promise<DesktopBrowserFindResult>((resolve) => {
+      let settled = false
+      const settle = (result: DesktopBrowserFindResult): void => {
+        if (settled) return
+        settled = true
+        guest.removeListener('found-in-page', listener)
+        resolve(result)
+      }
+      const listener = (_event: Electron.Event, result: Electron.FoundInPageResult): void => {
+        // `finalUpdate` marks the last result of one search; every intermediate
+        // update is reported so the counter fills in while the page scans.
+        settle({ activeMatchOrdinal: result.activeMatchOrdinal, matches: result.matches, final: result.finalUpdate })
+      }
+      guest.on('found-in-page', listener)
+      guest.once('destroyed', () => { settle({ activeMatchOrdinal: 0, matches: 0, final: true }) })
+      guest.findInPage(text, { forward: input.forward !== false, findNext: input.findNext === true })
+    })
+  }
+
+  /**
+   * Print the guest's current document through the system print dialog. The
+   * guest has no window of its own, so the product window hosts the dialog.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease.
+   */
+  print(owner: WebContents, request: unknown): void {
+    const guest = this.guestOf(owner, request, 'print')
+    guest.print({ silent: false, printBackground: true }, (success, reason) => {
+      if (!success && reason !== 'cancelled') console.error('desktop browser: print failed:', reason)
+    })
+  }
+
+  /**
+   * Enter or leave the guest's full-screen presentation.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease plus the requested state.
+   */
+  setFullscreen(owner: WebContents, request: unknown): void {
+    const guest = this.guestOf(owner, request, 'fullscreen')
+    guest.setAudioMuted(false)
+    const enabled = (request as { fullscreen?: unknown }).fullscreen === true
+    guest.executeJavaScript(
+      enabled
+        ? 'if (document.fullscreenElement === null) document.documentElement.requestFullscreen?.().catch(() => {})'
+        : 'if (document.fullscreenElement !== null) document.exitFullscreen?.().catch(() => {})',
+    ).catch((error: unknown) => { console.error('desktop browser: full-screen toggle failed', error) })
+  }
+
+  /**
+   * Stop the guest's current load.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease.
+   */
+  stop(owner: WebContents, request: unknown): void {
+    this.guestOf(owner, request, 'stop').stop()
+  }
+
+  /**
+   * Open the guest's own DevTools. Gated to unpackaged builds like the rest of
+   * the shell's development surfaces: a packaged product ships without them.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease.
+   */
+  openDevTools(owner: WebContents, request: unknown): void {
+    if (app.isPackaged) throw new Error('desktop browser: DevTools are unavailable in a packaged build')
+    const guest = this.guestOf(owner, request, 'devtools')
+    guest.openDevTools({ mode: 'detach', activate: true })
   }
 
   /**
@@ -114,6 +207,8 @@ export class DesktopBrowserGuests {
           && postBody === undefined && this.allowedNavigation(url)) {
           const request: DesktopBrowserOpenRequest = { lease: attachedLease, url: new URL(url).href }
           owner.send(DESKTOP_IPC.browserOpenRequested, request)
+        } else if (lease !== undefined) {
+          this.notify(lease, 'popup-blocked', 'popup-blocked', { url: url.slice(0, 2048) })
         }
         return { action: 'deny' }
       })
@@ -124,7 +219,24 @@ export class DesktopBrowserGuests {
         if (mainFrame && !this.allowedNavigation(url)) event.preventDefault()
       })
       guest.on('will-attach-webview', (event) => { event.preventDefault() })
-      guest.on('login', (event, _details, _authInfo, callback) => { event.preventDefault(); callback() })
+      // HTTP authentication has no credential prompt in the sidebar: keep the
+      // refusal explicit instead of failing silently.
+      guest.on('login', (event, _details, _authInfo, callback) => {
+        event.preventDefault()
+        callback()
+        if (attachedLease !== undefined) {
+          const lease = this.leases.get(attachedLease)
+          if (lease !== undefined) this.notify(lease, 'permission', 'auth-required', {})
+        }
+      })
+      guest.on('enter-html-full-screen', () => {
+        if (attachedLease === undefined || owner.isDestroyed()) return
+        owner.send(DESKTOP_IPC.browserFullscreen, { lease: attachedLease, fullscreen: true })
+      })
+      guest.on('leave-html-full-screen', () => {
+        if (attachedLease === undefined || owner.isDestroyed()) return
+        owner.send(DESKTOP_IPC.browserFullscreen, { lease: attachedLease, fullscreen: false })
+      })
     })
     const releaseAll = (): void => {
       for (const [id, lease] of this.leases) {
@@ -138,12 +250,64 @@ export class DesktopBrowserGuests {
     owner.once('destroyed', releaseAll)
   }
 
+  /**
+   * Resolve the guest behind one authenticated control request.
+   * @param owner - authenticated IPC sender.
+   * @param request - payload that must name a lease.
+   * @param operation - operation name, used in the refusal message.
+   * @returns the live guest, which may still be navigating.
+   * @throws when the sender does not own a live guest under that lease.
+   */
+  private guestOf(owner: WebContents, request: unknown, operation: string): WebContents {
+    const lease = typeof request === 'object' && request !== null
+      ? this.leases.get((request as { lease?: unknown }).lease as DesktopBrowserLeaseId)
+      : undefined
+    if (lease === undefined || lease.owner !== owner || lease.guest === undefined || lease.guest.isDestroyed()) {
+      throw new Error(`desktop browser: ${operation} was asked for a guest this window does not own`)
+    }
+    return lease.guest
+  }
+
+  /** Push one untranslated notice to the owning renderer. */
+  private notify(lease: GuestLease, kind: GuestNotice['kind'], copy: string, values: GuestNotice['values']): void {
+    if (lease.owner.isDestroyed()) return
+    const notice: GuestNotice = { kind, copy, values }
+    lease.owner.send(DESKTOP_IPC.browserGuestNotice, notice)
+  }
+
+  /** Destroy one lease's guest and wait for the process to go away. */
+  private async destroyGuest(lease: GuestLease): Promise<void> {
+    const guest = lease.guest
+    lease.guest = undefined
+    if (guest === undefined || guest.isDestroyed()) return
+    const destroyed = new Promise<void>((resolve) => { guest.once('destroyed', resolve) })
+    guest.close({ waitForBeforeUnload: false })
+    await destroyed
+  }
+
   private configureSession(browserSession: Session): void {
-    browserSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
+    // Every permission the guest asks for is refused, and the refusal is
+    // reported rather than left as a silent no-op: a page that needs a camera
+    // or a clipboard has to say so in the sidebar instead of doing nothing.
+    browserSession.setPermissionRequestHandler((_contents, permission, callback) => {
+      callback(false)
+      const lease = this.activeLeaseOf(browserSession)
+      if (lease !== undefined) this.notify(lease, 'permission', 'permission-denied', { permission })
+    })
     browserSession.setPermissionCheckHandler(() => false)
     browserSession.setDevicePermissionHandler(() => false)
     browserSession.setDisplayMediaRequestHandler((_request, callback) => { callback({}) })
-    browserSession.on('will-download', (event) => { event.preventDefault() })
+    browserSession.on('will-download', (event, item) => {
+      event.preventDefault()
+      const urls = item.getURLChain()
+      const url = urls.at(-1) ?? item.getURL()
+      // will-download carries no owner WebContents on every Electron line, so the
+      // active lease of this session is the reporting page.
+      const lease = this.activeLeaseOf(browserSession)
+      if (lease === undefined || lease.lastDownloadUrl === url) return
+      lease.lastDownloadUrl = url
+      this.notify(lease, 'download', 'download-blocked', { filename: item.getFilename().slice(0, 256) })
+    })
     browserSession.webRequest.onBeforeRequest((details, callback) => {
       const url = new URL(details.url)
       const network = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol)
@@ -151,6 +315,15 @@ export class DesktopBrowserGuests {
         ? url.username !== '' || url.password !== '' || this.isApplicationHost(url)
         : !['about:', 'data:', 'blob:'].includes(url.protocol) })
     })
+  }
+
+  /** The live lease our session stores its cookies under, when one exists. */
+  private activeLeaseOf(browserSession: Session): GuestLease | undefined {
+    for (const lease of this.leases.values()) {
+      if (lease.guest === undefined || lease.guest.isDestroyed()) continue
+      if (session.fromPartition(lease.partition) === browserSession) return lease
+    }
+    return undefined
   }
 
   private allowedNavigation(value: string): boolean {

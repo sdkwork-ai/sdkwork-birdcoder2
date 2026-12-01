@@ -119,24 +119,24 @@ describe('RailCustomizeDialog', () => {
     // Fixed rows render disabled: clicking them leaves the store alone.
     const codeCheck = rows[0].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(codeCheck.disabled).toBe(true)
-    // Assets sits at the end of the shipped order; it is a fixed mode too.
-    const assetsCheck = rows[10].querySelector('input[type="checkbox"]') as HTMLInputElement
+    // Assets is a fixed mode too; its row index follows the shipped order.
+    const assetsCheck = rows[CUSTOMIZABLE_MODES.indexOf('assets')].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(assetsCheck.disabled).toBe(true)
     // Show a hidden, hideable mode (Chat, row 2 just below the assistant cell).
     const chatCheck = rows[2].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(chatCheck.checked).toBe(false)
     fireEvent.click(chatCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'course', 'drive', 'search'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'course', 'drive', 'search'])
     expect((rows[2].querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true)
-    // Show another hidden one (Course, row 8).
-    const courseCheck = rows[8].querySelector('input[type="checkbox"]') as HTMLInputElement
+    // Show another hidden one (Course).
+    const courseCheck = rows[CUSTOMIZABLE_MODES.indexOf('course')].querySelector('input[type="checkbox"]') as HTMLInputElement
     fireEvent.click(courseCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'drive', 'search'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'drive', 'search'])
     // App Store ships checked but stays user-owned: unchecking it hides the row.
-    const appstoreCheck = rows[6].querySelector('input[type="checkbox"]') as HTMLInputElement
+    const appstoreCheck = rows[CUSTOMIZABLE_MODES.indexOf('appstore')].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(appstoreCheck.checked).toBe(true)
     fireEvent.click(appstoreCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'drive', 'search', 'appstore'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'drive', 'search', 'appstore'])
     // Reset puts everything back.
     fireEvent.click(screen.getByRole('button', { name: 'rail.customize.reset' }))
     expect(layout.get().order).toEqual(CUSTOMIZABLE_MODES)
@@ -159,13 +159,13 @@ describe('RailCustomizeDialog', () => {
       expect(chatRow.style.transform).toBe('translateY(205px)')
       expect(rows[5].getAttribute('data-drop-before')).toBe('')
       expect(chatRow.getAttribute('data-drop-before')).toBeNull()
-      expect(rows[11].hasAttribute('data-drop-after')).toBe(false)
+      expect(rows[rows.length - 1].hasAttribute('data-drop-after')).toBe(false)
       expect(layout.get().order).toEqual(CUSTOMIZABLE_MODES)
 
       fireEvent.pointerUp(chatRow, { pointerId: 1, clientY: 425 })
       expect(layout.get().order).toEqual([
-        'code', 'assistant', 'contacts', 'video', 'chat', 'image', 'appstore', 'knowledge', 'course', 'drive', 'assets',
-        'search',
+        'code', 'assistant', 'contacts', 'video', 'chat', 'image', 'browser', 'appstore', 'knowledge', 'course', 'drive',
+        'assets', 'search',
       ])
       expect(JSON.parse(localStorage.getItem('dsh.railLayout')!).order).toEqual(layout.get().order)
       // The gesture cleared: no lifted row, no indicator, committed order shown.
@@ -188,10 +188,13 @@ describe('RailCustomizeDialog', () => {
       const rows = stubRowRects()
       const chatRow = rows[2]
       fireEvent.pointerDown(chatRow, { pointerId: 1, button: 0, clientY: 220 })
-      fireEvent.pointerMove(chatRow, { pointerId: 1, clientY: 1200 })
-      // Past every candidate: the indicator sits below the last row (Search).
-      expect(rows[11].getAttribute('data-drop-after')).toBe('')
-      fireEvent.pointerUp(chatRow, { pointerId: 1, clientY: 1200 })
+      // Well past every row's midpoint but still inside the list box, so the
+      // gesture cannot trip the edge auto-scroll before it settles the slot.
+      const past = rows.length * 100 - 20
+      fireEvent.pointerMove(chatRow, { pointerId: 1, clientY: past })
+      // Past every candidate: the indicator sits below the last row.
+      expect(rows[rows.length - 1].getAttribute('data-drop-after')).toBe('')
+      fireEvent.pointerUp(chatRow, { pointerId: 1, clientY: past })
       expect(layout.get().order.at(-1)).toBe('chat')
       expect(document.body.querySelector('[data-drop-after]')).toBeNull()
     } finally {

@@ -8,7 +8,8 @@ import type { BrowserTarget } from './url.ts'
 
 /** Owns iframe navigation; the view reports loads without reading cross-origin content. */
 export class IframeImpl implements BrowserFrame {
-  readonly sandbox: BrowserSandboxControl = { setEnabled: (enabled) => { this.setSandbox(enabled) } }
+  readonly sandbox: BrowserSandboxControl
+
   private readonly navigation: BrowserNavigation
   private readonly store: SnapshotStore<BrowserFrameState>
   private sandboxed = true
@@ -18,8 +19,17 @@ export class IframeImpl implements BrowserFrame {
 
   /** @param options - initial checkpoint and persistence writer. @param presentation - iframe DOM adapter. */
   constructor(private readonly options: BrowserPageOptions, private readonly presentation: IframePresentation) {
+    // The chrome reads readiness through the sandbox control's inFlight;
+    // keeping it in sync with the frame state is the provider's job.
+    const pending = () => this.getSnapshot().loading
     this.navigation = new BrowserNavigation(options.initial)
     this.store = createSnapshotStore({ ...emptyBrowserFrame(), sandboxEnabled: this.sandboxed })
+    this.sandbox = {
+      setEnabled: (enabled) => { this.setSandbox(enabled) },
+      // An iframe has no start/stop channel: its current document is pending
+      // until the load event arrives.
+      get inFlight() { return pending() },
+    }
   }
 
   /**
@@ -94,7 +104,7 @@ export class IframeImpl implements BrowserFrame {
     return { target, address: target === undefined ? 'empty' : state.navigation.status === 'unknown' ? 'unknown' : 'requested',
       loading: state.navigation.status === 'loading' && this.error === undefined,
       canGoBack: this.navigation.canGoBack, canGoForward: this.navigation.canGoForward,
-      error: this.error, sandboxEnabled: this.sandboxed }
+      error: this.error, sandboxEnabled: this.sandboxed, canStop: false, stoppable: false }
   }
 
   private publish(): void {

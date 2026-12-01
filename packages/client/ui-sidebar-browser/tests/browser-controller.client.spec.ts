@@ -246,8 +246,68 @@ describe('BrowserController', () => {
     expect(store.getSnapshot().byTab[TAB]?.request?.revision).toBe(beforeToggle + 2)
   })
 
-  it('loads public HTTP without changing the sandbox policy', () => {
+  it('resolves free text to a web search and remembers what was typed', () => {
     const { face, mount } = harness()
+    const tabLifetime = lifetime()
+    mount(tabLifetime.signal)
+    const state = face.keyedHooks.browserState(TAB)!
+
+    face.loadUrl(TAB, 'deepseek harness docs')
+    expect(state.getSnapshot().frame.target?.url.startsWith('https://duckduckgo.com/?q=deepseek%20harness%20docs')).toBe(true)
+    expect(state.getSnapshot().suggestions).toEqual(['deepseek harness docs'])
+    face.loadUrl(TAB, 'example.test')
+    expect(state.getSnapshot().suggestions).toEqual(['example.test', 'deepseek harness docs'])
+  })
+
+  it('drives the overflow controls and the find bar through the frame controls', () => {
+    const { face, mount } = harness()
+    const tabLifetime = lifetime()
+    mount(tabLifetime.signal)
+    const state = face.keyedHooks.browserState(TAB)!
+    const chrome = face.keyedHooks.browserChrome(TAB)!
+
+    face.setPanel(TAB, 'find')
+    expect(chrome.getSnapshot().panel).toBe('find')
+    expect(state.getSnapshot().restoreTarget).toBeUndefined()
+    face.closeFind(TAB)
+    expect(chrome.getSnapshot().panel).toBeUndefined()
+
+    // The iframe carrier has no mute channel, so the chrome hides the toggle
+    // instead of claiming a state it cannot apply.
+    face.setPanel(TAB, 'menu')
+    expect(chrome.getSnapshot().panel).toBe('menu')
+    face.toggleMute(TAB)
+    expect(chrome.getSnapshot().muted).toBe(false)
+
+    // A hard reload is the same navigation with a different cache policy.
+    face.loadUrl(TAB, 'https://example.test/a')
+    face.reloadIgnoringCache(TAB)
+    expect(state.getSnapshot().frame.target?.url).toBe('https://example.test/a')
+  })
+
+  it('publishes a carrier notice on this page and clears it', () => {
+    const { face, mount } = harness()
+    const tabLifetime = lifetime()
+    mount(tabLifetime.signal)
+    const chrome = face.keyedHooks.browserChrome(TAB)!
+    face.setNotice(TAB, 'download-blocked')
+    expect(chrome.getSnapshot().notice).toBe('download-blocked')
+    face.setNotice(TAB, undefined)
+    expect(chrome.getSnapshot().notice).toBeUndefined()
+  })
+
+  it('loads a picked local file through the provider without the HTTP allowlist', () => {
+    const { face, mount } = harness()
+    const tabLifetime = lifetime()
+    mount(tabLifetime.signal)
+    const state = face.keyedHooks.browserState(TAB)!
+    face.loadFile(TAB, 'file:///home/reader/notes.html')
+    // The iframe carrier cannot host a file document, so it falls back to the
+    // allowlist and reports the refusal rather than loading it.
+    expect(state.getSnapshot().addressFailure).toBe('protocol')
+  })
+
+  it('loads public HTTP without changing the sandbox policy', () => {    const { face, mount } = harness()
     const tabLifetime = lifetime()
     mount(tabLifetime.signal)
 

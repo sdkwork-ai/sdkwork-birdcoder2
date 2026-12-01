@@ -8,6 +8,8 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { SidebarRightTabRegistry } from '@deepseek-ai/dsh-client-ui-sidebar-right/src/client/tab-registry.ts'
 import { BrowserBody } from '../src/client/view/BrowserBody.tsx'
 import { BrowserTitle } from '../src/client/view/BrowserTitle.tsx'
+import { BrowserRailEntry } from '../src/client/mode/RailEntry.tsx'
+import { BrowserPage } from '../src/client/mode/BrowserPage.tsx'
 import type { BrowserInjected } from '../src/client/browser/BrowserController.ts'
 import { BROWSER_ID, BROWSER_KIND } from '../src/client/definition.tsx'
 import { apply, inject } from '../src/client/index.ts'
@@ -17,6 +19,9 @@ import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { DesktopBrowserBridge, DesktopBrowserLeaseId } from '../src/types.ts'
 
 const contexts: Context[] = []
+
+/** The app-mode id the rail entry and the mode page are keyed by. */
+const BROWSER_MODE = 'browser'
 
 afterEach(async () => {
   await Promise.all(contexts.splice(0).map(ctx => ctx.fiber.dispose()))
@@ -127,12 +132,15 @@ describe('ui-sidebar-browser apply', () => {
       .toEqual([[30, 'guide.title', 'guide.description']])
     expect(dictionaries.get('sidebarBrowser')).toEqual({ zh, en, ja, es, fr, de, ru, pt })
     expect(dictionaries.get('sidebarBrowser')).toMatchObject({
-      zh: { 'guide.description': '浏览网页' },
-      en: { 'guide.description': 'Browse web pages' },
+      zh: { 'guide.description': '内置浏览器：标签页、书签、历史、查找' },
+      en: { 'guide.description': 'Built-in browser: tabs, bookmarks, history and find' },
     })
     expect(registered.map(entry => [entry.name, entry.key, entry.locale, entry.component])).toEqual([
       ['sidebar.right.pane.tab', BROWSER_ID, 'sidebarBrowser', BrowserBody],
       ['sidebar.right.pane.tab.title', BROWSER_ID, undefined, BrowserTitle],
+      // The left mode rail's icon and the center column's page.
+      ['mode.rail.entry', BROWSER_MODE, 'sidebarBrowser', BrowserRailEntry],
+      ['mode.page', BROWSER_MODE, 'sidebarBrowser', BrowserPage],
     ])
     expect(registered[0]?.store).toBeDefined()
     expect(registered[0]?.inject).toBeTypeOf('function')

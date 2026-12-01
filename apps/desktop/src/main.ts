@@ -1176,6 +1176,26 @@ async function main(): Promise<void> {
     assertProductSender(event)
     return browserGuests.release(event.sender, lease)
   })
+  ipcMain.handle(DESKTOP_IPC.browserFind, (event, request: unknown) => {
+    assertProductSender(event)
+    return browserGuests.find(event.sender, request)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserPrint, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.print(event.sender, request)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserFullscreen, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.setFullscreen(event.sender, request)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserStop, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.stop(event.sender, request)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserDevTools, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.openDevTools(event.sender, request)
+  })
 
   // FORK DIVERGENCE (AGENTS.md, "OEM profile"): the SDKWork IAM PC login returns
   // through the standard `sdkwork:deepLinks:*` bridge, so the hosted authorize

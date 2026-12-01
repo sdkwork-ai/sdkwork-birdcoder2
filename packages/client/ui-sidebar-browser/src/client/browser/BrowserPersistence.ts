@@ -21,6 +21,25 @@ export interface BrowserTabState {
   readonly request: { readonly revision: number; readonly target: BrowserTarget } | undefined
   readonly navigation: BrowserNavigationStatus
   readonly failure: BrowserFailure | undefined
+  /** Last page zoom in percent; absent means the browser default (100). */
+  readonly zoomPercent?: number
+  /** Address-bar query history, most recent first. */
+  readonly suggestions?: readonly string[]
+}
+
+/** Upper bound on one tab's address-bar suggestion history. */
+export const MAX_ADDRESS_SUGGESTIONS = 20
+
+/**
+ * Remember one typed address-bar value.
+ * @param list - the current suggestion list.
+ * @param input - what the user submitted.
+ * @returns the new list, most recent first, deduplicated and bounded.
+ */
+export function rememberSuggestion(list: readonly string[] | undefined, input: string): string[] {
+  const value = input.trim().slice(0, 2048)
+  if (value === '') return [...(list ?? [])]
+  return [value, ...(list ?? []).filter(entry => entry !== value)].slice(0, MAX_ADDRESS_SUGGESTIONS)
 }
 
 /**

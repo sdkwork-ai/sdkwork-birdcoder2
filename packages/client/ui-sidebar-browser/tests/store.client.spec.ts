@@ -18,4 +18,20 @@ describe('Browser persistence store', () => {
     expect(store.getSnapshot().byTab[TAB]).toBeUndefined()
     expect(store.getSnapshot().byTab[other]).toBeDefined()
   })
+
+  it('lists open pages in strip order and tracks the committed title', () => {
+    const store = createBrowserStore().create()
+    const other = 'second-tab' as TabId
+    store.actions.welcome(TAB)
+    store.actions.welcome(TAB)
+    expect(store.getSnapshot().openTabs).toEqual([{ tabId: TAB, title: '' }])
+    const page = new BrowserNavigation()
+    page.navigate({ kind: 'https', url: 'https://example.test/docs', title: 'Docs' })
+    store.actions.replace(TAB, page.snapshot)
+    expect(store.getSnapshot().openTabs).toEqual([{ tabId: TAB, title: 'Docs', url: 'https://example.test/docs' }])
+    store.actions.replace(other, page.snapshot)
+    expect(store.getSnapshot().openTabs?.map(entry => entry.tabId)).toEqual([TAB, other])
+    store.actions.forget(TAB)
+    expect(store.getSnapshot().openTabs?.map(entry => entry.tabId)).toEqual([other])
+  })
 })

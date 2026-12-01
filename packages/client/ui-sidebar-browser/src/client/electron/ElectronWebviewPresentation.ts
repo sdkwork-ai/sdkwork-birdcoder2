@@ -14,7 +14,16 @@ export interface WebviewElement extends HTMLElement {
   goBack(): void
   goForward(): void
   reload(): void
+  reloadIgnoringCache(): void
+  stop(): void
   isLoading(): boolean
+  /** Page zoom as a factor; optional so an older guest runtime degrades quietly. */
+  setZoomFactor?(factor: number): void
+  setAudioMuted?(muted: boolean): void
+  findInPage(text: string, options?: { forward?: boolean; findNext?: boolean }): number
+  stopFindInPage(action: 'clearSelection' | 'keepSelection' | 'activateSelection'): void
+  isDevToolsOpened?(): boolean
+  openDevTools?(): void
 }
 
 /** Physical attachment notifications; hiding a retained Sidebar body emits neither. */
@@ -51,7 +60,7 @@ export class ElectronWebviewPresentation implements BrowserPresentation {
    */
   createElement(reservation: DesktopBrowserReservation): WebviewElement {
     const element = document.createElement('webview') as WebviewElement
-    element.className = css.webview as string
+    element.className = css.webview
     element.dataset.sidebarBrowserFrame = 'webview'
     element.setAttribute('name', reservation.lease)
     element.setAttribute('partition', reservation.partition)

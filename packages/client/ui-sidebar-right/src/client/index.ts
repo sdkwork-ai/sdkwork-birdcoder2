@@ -48,7 +48,7 @@ import { SidebarRightTabRegistry } from './tab-registry.ts'
 import { createSidebarRightStore } from './stores.ts'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
 import { GUIDE_ID, guideDefinition } from './tabs/guide/definition.ts'
-import { createGuidePins } from './tabs/guide/guide-pins.ts'
+import { createGuidePins, readGuidePinStorage } from './tabs/guide/guide-pins.ts'
 import { guideTabInfoFactory, tabInfoFactory } from './tab-info.ts'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import { defaultSeed } from './contract/seed.ts'
@@ -56,6 +56,7 @@ import { defaultSeed } from './contract/seed.ts'
 export type { SidebarRightTarget } from './focus.ts'
 export type { RightbarSeatProps, SidebarRightInjected, SidebarRightPresentation } from './shell/SidebarRight.tsx'
 export type { GuideBodyProps, GuideInjected } from './tabs/guide/GuideBody.tsx'
+export type { GuidePins } from './tabs/guide/guide-pins.ts'
 export type { ExpandButtonProps } from './shell/ExpandButton.tsx'
 export type { SidebarRightState, SurfaceState } from './stores.ts'
 export type {
@@ -184,6 +185,11 @@ export function apply(ctx: ClientContext): void {
   }, 'ui-sidebar-right: on-screen Session')
   const disposeRegistry = ctx.reflect.provide('sidebarRightTabs', tabs)
   const disposeService = ctx.reflect.provide('sidebarRight', controller)
+  // Guide-card pin state outlives the guide body, so a tab provider can name
+  // the cards that start hidden whether or not the start page was drawn yet.
+  // The reader's own choices persist through device-local storage.
+  const guidePins = createGuidePins(readGuidePinStorage())
+  const disposePins = ctx.reflect.provide('sidebarRightGuidePins', guidePins)
   // Registered first, so it tears down last: the faces outlive every seat and
   // type that reaches for them. provide()'s disposer settles asynchronously;
   // teardown is synchronous fire-and-forget, matching ui-layout's root entry.
@@ -192,6 +198,7 @@ export function apply(ctx: ClientContext): void {
     controller.tabDomain.dispose()
     void disposeService()
     void disposeRegistry()
+    void disposePins()
   }, 'ui-sidebar-right: service faces')
 
   ctx.effect(() => ctx.locale.register(NS, { zh, en, ja, es, fr, de, ru, pt }), 'ui-sidebar-right: dictionaries')
@@ -277,7 +284,6 @@ export function apply(ctx: ClientContext): void {
     }, ExpandButton))
     // Stage two for the guide: it declares the chain child it hosts and reads
     // the registry's entry boxes, which an ordinary type has no reason to do.
-    const guidePins = createGuidePins()
     const guideInjected: GuideInjected = {
       hooks: {
         shortcuts: ctx.shortcuts.catalog,

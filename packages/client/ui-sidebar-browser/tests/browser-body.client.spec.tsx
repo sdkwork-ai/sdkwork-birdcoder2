@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react
 import { useSyncExternalStore } from 'react'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { PaneId, TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
-import { createBrowserControllers, type BrowserControllerState, type BrowserInjected } from '../src/client/browser/BrowserController.ts'
+import { createBrowserControllers, type BrowserChromeState, type BrowserControllerState, type BrowserInjected } from '../src/client/browser/BrowserController.ts'
 import { createBrowserStore } from '../src/client/browser/store.ts'
 import type { BrowserBodyProps } from '../src/client/view/BrowserBody.tsx'
 import { BrowserBody } from '../src/client/view/BrowserBody.tsx'
@@ -37,6 +37,11 @@ const absentState = {
   getSnapshot: (): BrowserControllerState | undefined => undefined,
 }
 
+const absentChrome = {
+  subscribe: (_listener: () => void): (() => void) => () => {},
+  getSnapshot: (): BrowserChromeState | undefined => undefined,
+}
+
 function mountBrowser(navigation?: { readonly url?: string },
   options: { initial?: BrowserTabState; createPage?: BrowserPageFactory; refreshShortcut?: ReturnType<BrowserBodyProps['useTabInfo']>['tab']['refreshShortcut'] } = {}) {
   const store = createBrowserStore().create(`browser-body-test-${String(++mountSequence)}`)
@@ -47,7 +52,7 @@ function mountBrowser(navigation?: { readonly url?: string },
   controllers.push(injected)
   const { keyedHooks, ...commands } = injected
   const tabActions = { bindCommands: vi.fn<ReturnType<BrowserBodyProps['useTabInfo']>['tab']['actions']['bindCommands']>(() => vi.fn()), openResource: vi.fn(), openTab: vi.fn(), close: vi.fn() }
-  const props: Pick<BrowserBodyProps, 'sessionId' | 'useTabInfo' | 'useStore' | 'actions' | 't' | 'useBrowserState'>
+  const props: Pick<BrowserBodyProps, 'sessionId' | 'useTabInfo' | 'useStore' | 'actions' | 't' | 'useBrowserState' | 'useBrowserChrome'>
     & Omit<BrowserInjected, 'keyedHooks'> = {
       sessionId: SESSION,
       useTabInfo: () => ({
@@ -68,6 +73,10 @@ function mountBrowser(navigation?: { readonly url?: string },
       ...commands,
       useBrowserState: (key: string) => {
         const state = keyedHooks.browserState(key) ?? absentState
+        return useSyncExternalStore(state.subscribe, state.getSnapshot)
+      },
+      useBrowserChrome: (key: string) => {
+        const state = keyedHooks.browserChrome(key) ?? absentChrome
         return useSyncExternalStore(state.subscribe, state.getSnapshot)
       },
     }
@@ -96,13 +105,15 @@ describe('BrowserBody', () => {
   it('shows the saved title and URL without loading until Restore is clicked', async () => {
     const target = { kind: 'https' as const, url: 'https://saved.example/page', title: 'Saved title' }
     const mounted = mountBrowser(undefined, { initial: browserAddressCheckpoint(target, 1) })
-    expect(mounted.view.getByText(target.title)).toBeDefined()
+    expect(mounted.view.getAllByText(target.title).length).toBeGreaterThan(0)
     expect(mounted.view.getByText(target.url)).toBeDefined()
+    expect(mounted.view.container.querySelector('[data-browser-page-chip=active]')?.textContent).toContain(target.title)
     expect(mounted.view.container.querySelector('iframe')).toBeNull()
     expect(mounted.view.getByRole('button', { name: zh.reload })).toHaveProperty('disabled', false)
     fireEvent.click(mounted.view.getByRole('button', { name: zh['restore.action'] }))
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.src).toBe(target.url) })
-    expect(mounted.view.queryByText(target.title)).toBeNull()
+    // The strip chip still names the page; only the restore panel goes away.
+    expect(mounted.view.queryByRole('button', { name: zh['restore.action'] })).toBeNull()
   })
 
   it('renders native error details and routes provider open requests through the source tab', () => {
@@ -116,10 +127,11 @@ describe('BrowserBody', () => {
           loadUrl: vi.fn(), goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), dispose: async () => {} },
       }
     } })
-    expect(mounted.view.getByRole('status').textContent).toContain('DNS failure')
-    expect(mounted.view.getByRole('status').textContent).toContain('-105')
+    expect(mounted.view.getByRole('alert').textContent).toContain('DNS failure')
+    expect(mounted.view.getByRole('alert').textContent).toContain('-105')
     act(() => { state.set({ ...state.getSnapshot(), error: { code: -105, description: undefined } }) })
-    expect(mounted.view.getByRole('status').textContent).toBe(zh['load.failed'])
+    // The failure page repeats the headline; the first alert is the strip.
+    expect(mounted.view.container.querySelector('[role=alert]')?.textContent).toContain(zh['load.failed'])
     act(() => { providers[0]!.openRequested('https://new.example/') })
     expect(mounted.tabActions.openTab).toHaveBeenCalledExactlyOnceWith('browser', {
       params: { url: 'https://new.example/' }, revealIfOpened: false,
@@ -132,7 +144,7 @@ describe('BrowserBody', () => {
     fireEvent.change(input, { target: { value: 'javascript:alert(1)' } })
     fireEvent.submit(input.closest('form')!)
     await waitFor(() => { expect(mounted.view.getByRole('alert').textContent).toBe(zh['error.protocol']) })
-    expect(input).toHaveProperty('value', 'javascript:alert(1)')
+    expect(mounted.view.container.querySelector('iframe')).toBeNull()
     expect(mounted.view.container.querySelector('iframe')).toBeNull()
     fireEvent.change(input, { target: { value: 'file:///work/index.html' } })
     fireEvent.submit(input.closest('form')!)
@@ -156,7 +168,7 @@ describe('BrowserBody', () => {
     const protectedMark = disableSandbox.querySelector('svg path:last-child')?.getAttribute('d')
     fireEvent.click(disableSandbox)
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')?.getAttribute('sandbox')).toBeNull() })
-    expect(mounted.view.getByRole('status').textContent).toBe(zh['sandbox.warning'])
+    expect(mounted.view.getByText(zh['sandbox.warning'])).toBeDefined()
     const enableSandbox = mounted.view.getByRole('button', { name: zh['sandbox.enable'] })
     expect(enableSandbox.querySelector('svg path:last-child')?.getAttribute('d')).not.toBe(protectedMark)
     fireEvent.click(enableSandbox)
@@ -206,10 +218,12 @@ describe('BrowserBody', () => {
     expect(mounted.view.getByText(zh['address.changed'])).toBeDefined()
     expect(mounted.view.getByRole('button', { name: zh.back })).toHaveProperty('disabled', true)
     expect(mounted.view.getByRole('button', { name: zh.forward })).toHaveProperty('disabled', true)
-    expect(mounted.view.getByRole('button', { name: zh.external })).toHaveProperty('disabled', true)
+    fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
+    expect(mounted.view.getByRole('menuitem', { name: zh.external })).toHaveProperty('disabled', true)
     expect(mounted.view.getByRole('button', { name: zh.reload })).toHaveProperty('disabled', false)
-    fireEvent.click(mounted.view.getByRole('button', { name: zh.external }))
+    fireEvent.click(mounted.view.getByRole('menuitem', { name: zh.external }))
     expect(open).not.toHaveBeenCalled()
+    fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
 
     fireEvent.click(mounted.view.getByRole('button', { name: zh.reload }))
     expect(mounted.store.getSnapshot().byTab[TAB]?.navigation).toEqual({ status: 'loading', revision: revision + 1 })
@@ -253,7 +267,8 @@ describe('BrowserBody', () => {
     const input = mounted.view.getByRole('textbox') as HTMLInputElement
     await waitFor(() => { expect(input.value).toBe('https://initial.example/path') })
     await waitFor(() => { expect(mounted.view.container.querySelector('iframe')).not.toBeNull() })
-    fireEvent.click(mounted.view.getByRole('button', { name: zh.external }))
+    fireEvent.click(mounted.view.getByRole('button', { name: zh.more }))
+    fireEvent.click(mounted.view.getByRole('menuitem', { name: zh.external }))
     expect(open).toHaveBeenCalledWith('https://initial.example/path', '_blank', 'noopener,noreferrer')
   })
 

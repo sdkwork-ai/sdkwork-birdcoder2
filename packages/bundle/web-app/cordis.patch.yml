@@ -963,11 +963,13 @@
       name: '@deepseek-ai/dsh-client-ui-sdkwork-docx-preview'
 
     # The right Sidebar's workspace file tree tab type.
-    # Sandboxed HTTP(S) Browser tabs, including loopback targets.
-    # Web profiles opt in; Desktop retains sandboxed HTTP(S) Browser tabs.
+    # Sandboxed HTTP(S) Browser tabs, including loopback targets, plus the
+    # Browser mode in the left mode rail. Every web-profile deployment gets
+    # the plugin: on Desktop the carrier is Electron's guest webview, and on a
+    # plain Web profile it is the sandboxed iframe carrier, so the same plugin
+    # serves both without a second implementation.
     - id: ui-sidebar-browser
       name: '@deepseek-ai/dsh-client-ui-sidebar-browser'
-      disabled: !!js "ctx.get('profileContext')?.name !== 'desktop'"
 
     - id: ui-sidebar-terminal
       name: '@deepseek-ai/dsh-client-ui-sidebar-terminal'
