@@ -223,6 +223,19 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toMatch(teamColumns)
   })
 
+  it('translates every team surface string for an English host', async () => {
+    const locale = await import('../src/client/locales.ts')
+    const english: Record<string, string> = locale.en
+    // `en` is typed as the complete key set, so this checks the value side: a
+    // team string that still carries the Chinese default renders Chinese copy
+    // on an English host, which is what the shared surface's untranslated keys
+    // did before this dictionary named them.
+    const cjk = /[\u3400-\u9fff]/u
+    const untranslated = Object.keys(english)
+      .filter(key => key.startsWith('token_plan.team.'))
+      .filter(key => cjk.test(english[key] ?? ''))
+    expect(untranslated).toEqual([])
+  })
   it('publishes the team catalog to a guest and marks the viewer signed out', async () => {
     configured = true
     signedIn = false
