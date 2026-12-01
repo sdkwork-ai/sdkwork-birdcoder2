@@ -5,12 +5,14 @@
     "outDir": "lib/types",
     "tsBuildInfoFile": "lib/tsconfig.host.tsbuildinfo"
   },
-  "files": [
+  "include": [
     "src/index.ts",
-    "src/types.ts"
+    "src/types.ts",
+    "src/browser-cdp"
   ],
   "references": [
     { "path": "../../../vendor/cordis" },
-    { "path": "../../util/brand" }
+    { "path": "../../util/brand" },
+    { "path": "../../host/webserver" }
   ]
 }

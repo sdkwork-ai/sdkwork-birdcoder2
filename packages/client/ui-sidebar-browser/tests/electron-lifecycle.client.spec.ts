@@ -131,8 +131,7 @@ it('recreates the guest after physical remount or crash without resolving Worksp
   expect(h.frame.getSnapshot().error).toBeDefined()
 })
 
-it('contains acquisition, native command and release failures and keeps retry available', async () => {
-  const h = fixture()
+it('contains acquisition, native command and release failures and keeps retry available', async () => {  const h = fixture()
   const error = vi.spyOn(console, 'error').mockImplementation(() => {})
   h.bridge.acquire.mockRejectedValueOnce(new Error('acquire failed'))
   h.mount()
@@ -158,6 +157,32 @@ it('contains acquisition, native command and release failures and keeps retry av
   h.bridge.release.mockRejectedValueOnce(new Error('release failed'))
   await h.frame.dispose()
   expect(error.mock.calls.some(call => call[0] === 'Desktop browser guest release failed')).toBe(true)
+})
+
+it('keeps the page when a guest event handler itself throws', async () => {
+  const h = fixture()
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  h.mount()
+  h.frame.loadUrl(target)
+  const guest = await h.guest()
+  guest.state.url = target.url
+  guest.emit('dom-ready')
+  // A live site settles in combinations the carrier does not control: a
+  // listener that throws must be reported, and the loaded page must survive.
+  guest.emit('did-navigate')
+  const loaded = h.frame.getSnapshot()
+  expect(loaded.target?.url).toBe(target.url)
+  const failing = ['did-navigate-in-page', 'did-stop-loading', 'page-title-updated', 'did-navigate']
+  for (const name of failing) {
+    guest.getTitle.mockImplementationOnce(() => { throw new Error('throw inside the observer') })
+    guest.emit(name, { isMainFrame: true })
+  }
+  expect(h.frame.getSnapshot().error).toBeUndefined()
+  expect(h.frame.getSnapshot().target?.url).toBe(target.url)
+  // The page survived; the observer's failure is reported, never fatal.
+  expect(h.frame.getSnapshot().loading).toBe(true)
+  expect(error.mock.calls.every(call => String(call[0]).startsWith('Desktop browser'))).toBe(true)
+  await h.frame.dispose()
 })
 
 it('ignores superseded and aborted load promises, but publishes an active navigation rejection', async () => {

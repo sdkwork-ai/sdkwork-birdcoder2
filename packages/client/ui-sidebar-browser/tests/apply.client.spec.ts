@@ -102,7 +102,9 @@ describe('ui-sidebar-browser apply', () => {
       expect(replacementStore.getSnapshot().byTab[tabId]).toBeDefined()
       expect(firstStore.getSnapshot().byTab[tabId]).toBeUndefined()
       if (protocolVersion === 1) await vi.waitFor(() => { expect(acquire).toHaveBeenCalledWith('session:session') })
-      else expect(host.querySelector('iframe')).not.toBeNull()
+      // A Web deployment mounts the host-streamed surface, not an iframe: the
+      // page is real Chromium on the Host.
+      else expect(host.querySelector('[data-browser-remote-surface]')).not.toBeNull()
       h.openTabs.set([{ sessionId: 'other', tabId }, { sessionId: 'session', tabId: 'other-tab' as TabId }])
       signal.abort()
       expect(replacementStore.getSnapshot().byTab[tabId]).toBeUndefined()

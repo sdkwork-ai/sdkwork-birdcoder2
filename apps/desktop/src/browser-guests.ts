@@ -219,12 +219,22 @@ export class DesktopBrowserGuests {
         }
         return { action: 'deny' }
       })
-      guest.on('will-frame-navigate', (event) => {
-        if (event.isMainFrame && !this.allowedNavigation(event.url)) event.preventDefault()
-      })
-      guest.on('will-redirect', (event, url, _inPlace, mainFrame) => {
-        if (mainFrame && !this.allowedNavigation(url)) event.preventDefault()
-      })
+      // Every guest observer is contained: a listener that throws must not end
+      // the navigation it was watching, because the renderer would then show a
+      // load failure for a page the guest is actually still loading.
+      const guard = (phase: string, handler: (event: Electron.Event, ...args: unknown[]) => void) =>
+        (event: Electron.Event, ...args: unknown[]): void => {
+          try { handler(event, ...args) }
+          catch (error) { console.error(`desktop browser: ${phase} failed:`, error) }
+        }
+      guest.on('will-frame-navigate', guard('will-frame-navigate', (event) => {
+        const navigation = event as Electron.Event & { readonly isMainFrame: boolean; readonly url: string }
+        if (navigation.isMainFrame && !this.allowedNavigation(navigation.url)) event.preventDefault()
+      }))
+      guest.on('will-redirect', guard('will-redirect', (event, url) => {
+        const redirect = event as Electron.Event & { readonly isMainFrame: boolean }
+        if (redirect.isMainFrame && typeof url === 'string' && !this.allowedNavigation(url)) event.preventDefault()
+      }))
       guest.on('will-attach-webview', (event) => { event.preventDefault() })
       // HTTP authentication has no credential prompt in the sidebar: keep the
       // refusal explicit instead of failing silently.

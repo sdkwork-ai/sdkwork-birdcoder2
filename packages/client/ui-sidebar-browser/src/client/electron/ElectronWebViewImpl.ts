@@ -251,40 +251,55 @@ export class ElectronWebViewImpl implements BrowserFrame {
       })
       signal.addEventListener('abort', unsubscribeNotice, { once: true })
     }
-    element.addEventListener('dom-ready', () => {
+    /**
+     * Attach one guest listener under a containment boundary. A DOM listener
+     * that throws does not fail the navigation it observed — it propagates out
+     * of the event dispatch and surfaces as an uncaught error, which is what
+     * made a loading page report "browser operation failed". Every handler
+     * below therefore runs through this one boundary.
+     * @param name - the guest event name.
+     * @param handler - the observer; may read native state freely.
+     */
+    const listen = (name: string, handler: (event: Event) => void): void => {
+      element.addEventListener(name, (event) => {
+        try { handler(event) }
+        catch (error) { this.reportFailure(`guest event ${name}`, error) }
+      }, { signal })
+    }
+    listen('dom-ready', () => {
       this.ready = true
       this.applyChromeState()
       this.observe(this.store.getSnapshot().address !== 'requested')
       this.loadPending()
-    }, { signal })
-    element.addEventListener('did-navigate', () => { this.observe(true) }, { signal })
-    element.addEventListener('did-navigate-in-page', (event) => {
+    })
+    listen('did-navigate', () => { this.observe(true) })
+    listen('did-navigate-in-page', (event) => {
       if ((event as NavigationEvent).isMainFrame) this.observe(true)
-    }, { signal })
-    element.addEventListener('did-start-navigation', (event) => {
+    })
+    listen('did-start-navigation', (event) => {
       if ((event as NavigationEvent).isMainFrame) {
         this.store.set({ ...this.store.getSnapshot(), loading: true, error: undefined })
       }
-    }, { signal })
+    })
     for (const name of ['did-start-loading', 'did-stop-loading', 'page-title-updated']) {
-      element.addEventListener(name, () => {
+      listen(name, () => {
         this.observe(name === 'page-title-updated' && this.store.getSnapshot().address === 'observed')
-      }, { signal })
+      })
     }
-    element.addEventListener('zoom-changed', (event) => {
+    listen('zoom-changed', (event) => {
       const zoom = (event as ZoomEvent).zoomFactor
       if (!Number.isFinite(zoom)) return
       this.applyZoom(Math.round(zoom * 100))
-    }, { signal })
-    element.addEventListener('did-fail-load', (event) => {
+    })
+    listen('did-fail-load', (event) => {
       const failure = event as LoadFailureEvent
       // -3 (ERR_ABORTED) is a superseded navigation, not a failure.
       if (failure.isMainFrame && failure.errorCode !== -3) {
         this.failed({ code: failure.errorCode, description: failure.errorDescription })
       }
-    }, { signal })
+    })
     for (const name of ['render-process-gone', 'destroyed']) {
-      element.addEventListener(name, () => { void this.dropGuest(); this.failed() }, { signal })
+      listen(name, () => { void this.dropGuest(); this.failed() })
     }
     this.applyChromeState()
     this.presentation.present(element)
@@ -368,8 +383,20 @@ export class ElectronWebViewImpl implements BrowserFrame {
   }
 
   private commandFailed(error: unknown): void {
-    console.error('Desktop browser operation failed', error)
+    this.reportFailure('operation', error)
     this.failed()
+  }
+
+  /**
+   * Report one contained failure with its cause. The page stays usable: an
+   * observer that cannot read the guest, or a native command the guest
+   * refused, is not the same thing as a page that failed to load, and the
+   * reader must keep the document they are looking at.
+   * @param phase - what was being observed or run.
+   * @param error - the thrown value, reported verbatim.
+   */
+  private reportFailure(phase: string, error: unknown): void {
+    console.error(`Desktop browser ${phase} failed:`, error)
   }
 
   private async find(query: string, options: { readonly forward: boolean; readonly findNext: boolean }): Promise<BrowserFindState> {

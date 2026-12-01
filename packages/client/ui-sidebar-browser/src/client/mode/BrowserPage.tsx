@@ -17,7 +17,7 @@ import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { createBrowserControllers } from '../browser/BrowserController.ts'
 import { createBrowserStore } from '../browser/store.ts'
 import { createElectronPage } from '../electron/pages.ts'
-import { createIframePage } from '../pages.ts'
+import { browserPageFactory } from '../carrier.ts'
 import { readLocalStorage, readSearchEnginePreference } from '../preferences.ts'
 import type { BrowserBodyProps } from '../view/BrowserBody.tsx'
 import { BrowserBody } from '../view/BrowserBody.tsx'
@@ -109,7 +109,7 @@ function controllersFor(bridge: DesktopBrowserBridge | undefined, scope: string)
   const controllers = createBrowserControllers(
     store.actions,
     options => bridge === undefined
-      ? createIframePage(options)
+      ? browserPageFactory(options)
       : createElectronPage({
         ...options,
         searchEngine: () => readSearchEnginePreference(readLocalStorage()),

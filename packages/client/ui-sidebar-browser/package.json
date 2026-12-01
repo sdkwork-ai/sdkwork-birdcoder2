@@ -72,5 +72,8 @@
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",
     "src"
-  ]
+  ],
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
 }

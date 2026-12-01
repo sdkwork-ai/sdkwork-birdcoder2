@@ -10,7 +10,7 @@ import { BrowserBody, type BrowserBodyProps } from './view/BrowserBody.tsx'
 import { BrowserTitle } from './view/BrowserTitle.tsx'
 import { createBrowserControllers } from './browser/BrowserController.ts'
 import type { BrowserInjected } from './browser/BrowserController.ts'
-import { createIframePage } from './pages.ts'
+import { browserPageFactory } from './carrier.ts'
 import { createElectronPage } from './electron/pages.ts'
 import type { DesktopBrowserBridge } from '../types.ts'
 import { browserWorkspace } from './electron/workspace.ts'
@@ -142,8 +142,12 @@ export function apply(ctx: Context): void {
       },
     }, BrowserBody)), 'ui-sidebar-browser.body')
   }
-  if (desktop === undefined) installFrames(ctx, () => createIframePage)
-  else {
+  if (desktop === undefined) {
+    // No Electron shell: the host streams a real Chromium page. Registration
+    // stays synchronous; a deployment without an engine reports that through
+    // the page's own error state.
+    installFrames(ctx, () => browserPageFactory)
+  } else {
     // The address bar resolves free text with the reader's own engine choice,
     // read at submit time so a change reaches the next search.
     ctx.inject(['workspaces'], (scope) => {
