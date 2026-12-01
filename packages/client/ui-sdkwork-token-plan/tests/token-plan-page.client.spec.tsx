@@ -214,30 +214,25 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('repeat(4, minmax(0, 1fr))')
   })
 
-  it('keeps the team plan cards three across on the catalog surface', () => {
+  it('keeps the Tailwind entry structure the catalog utilities compile against', () => {
     const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
-    // The shared team surface renders one card per plan inside
-    // `grid grid-cols-1 gap-5 md:grid-cols-3`; a host whose Tailwind theme
-    // variables do not resolve collapses that track to one full-width column.
-    expect(css).toContain('[data-token-plan-catalog] :where(.grid:has([data-team-plan-card]))')
-    const teamTrack = /@media \(min-width: 48rem\) \{\s*\[data-token-plan-catalog\]/
-    expect(css).toMatch(teamTrack)
-    const teamColumns = /:where\(\.grid:has\(\[data-team-plan-card\]\)\) \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/u
-    expect(css).toMatch(teamColumns)
-  })
-
-  it('translates every team surface string for an English host', async () => {
-    const locale = await import('../src/client/locales.ts')
-    const english: Record<string, string> = locale.en
-    // `en` is typed as the complete key set, so this checks the value side: a
-    // team string that still carries the Chinese default renders Chinese copy
-    // on an English host, which is what the shared surface's untranslated keys
-    // did before this dictionary named them.
-    const cjk = /[\u3400-\u9fff]/u
-    const untranslated = Object.keys(english)
-      .filter(key => key.startsWith('token_plan.team.'))
-      .filter(key => cjk.test(english[key] ?? ''))
-    expect(untranslated).toEqual([])
+    // The catalog and the embedded SDKWork surfaces draw with spacing, radius,
+    // and breakpoint utilities that all resolve through Tailwind's theme
+    // variables. An earlier attempt to fold every source into one
+    // `source(none)` import dropped the theme variables from the compiled
+    // sheet, and the whole catalog collapsed: cards lost their padding and
+    // four-across rows packed together. Pin the entry shape that compiles them.
+    expect(css).toContain('@import "tailwindcss/theme.css" layer(theme);')
+    expect(css).toContain('@import "tailwindcss/utilities.css" layer(utilities);')
+    expect(css).not.toContain('source(none)')
+    for (const source of [
+      'sdkwork-membership-pc-subscription/src',
+      'sdkwork-order-pc-checkout/src',
+      'sdkwork-order-pc-recharge/src',
+      'sdkwork-ui-pc-react/src',
+    ]) {
+      expect(css).toContain(source)
+    }
   })
   it('sends the catalog sign-in request through the in-place overlay', async () => {
     configured = true

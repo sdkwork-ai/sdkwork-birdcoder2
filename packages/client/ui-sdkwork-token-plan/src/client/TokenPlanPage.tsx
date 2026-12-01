@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import clsx from 'clsx'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
 import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
@@ -184,26 +183,7 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
             color: 'var(--sdk-color-text-primary)',
           }}
         >
-          {/*
-            The shared catalog and the order dialogs draw themselves with
-            Tailwind spacing and radius utilities (`--spacing`, `--radius-*`,
-            `--text-*`), and every compiled utility resolves through those
-            variables. The shell's own Tailwind sheet declares them, and this
-            plugin's stylesheet always arrives after it, so `initial` keeps the
-            inherited shell scale while giving one self-contained value when the
-            shell declares none. Without it the team card list lost its outer
-            padding and its `md:grid-cols-3` track sizing and collapsed to a
-            single full-width column.
-          */}
-          <div
-            className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')}
-            data-token-plan-catalog
-            style={{
-              '--radius-3xl': '1.5rem',
-              '--spacing': 'initial',
-              '--text-5xl': 'initial',
-            } as CSSProperties}
-          >
+          <div className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')} data-token-plan-catalog>
             {commerceComponents !== undefined && commerce !== undefined ? (
               <>
                 <SdkworkSubscriptionCatalogPage
