@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 import clsx from 'clsx'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
 import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
@@ -131,10 +132,20 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
       openSignIn: () => { service.openSignIn() },
       t,
     })
+  // The team surface is signed-in territory. Its bootstrap reads IAM
+  // memberships and the organization-scoped team subscription, so publishing
+  // the port for a guest produced the anonymous ledger view of the purchase
+  // card: the catalog answered with the platform public tenant's packages and a
+  // personal session with an empty overview. Without the `team` prop the shared
+  // page renders only the personal audience and every team request stays
+  // behind the sign-in surface.
+  const isSignedIn = account.status !== 'signed-out'
   // One port per gateway origin: the service caches it, so the shared team
   // surface re-bootstraps only when the deployment itself changes, not on a
   // locale or theme render.
-  const teamPort = service.isConfigured() ? service.readTeamSubscriptionPort() : undefined
+  const teamPort = service.isConfigured() && isSignedIn
+    ? service.readTeamSubscriptionPort()
+    : undefined
   // The shared team surface looks up `token_plan.*` keys; this host publishes the
   // organization/seat copy under the same keys, so the unbound purchase and the
   // organization bind step are localized instead of falling back to the shared
@@ -176,7 +187,26 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
             color: 'var(--sdk-color-text-primary)',
           }}
         >
-          <div className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')} data-token-plan-catalog>
+          {/*
+            The shared catalog and the order dialogs draw themselves with
+            Tailwind spacing and radius utilities (`--spacing`, `--radius-*`,
+            `--text-*`), and every compiled utility resolves through those
+            variables. The shell's own Tailwind sheet declares them, and this
+            plugin's stylesheet always arrives after it, so `initial` keeps the
+            inherited shell scale while giving one self-contained value when the
+            shell declares none. Without it the team card list lost its outer
+            padding and its `md:grid-cols-3` track sizing and collapsed to a
+            single full-width column.
+          */}
+          <div
+            className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')}
+            data-token-plan-catalog
+            style={{
+              '--radius-3xl': '1.5rem',
+              '--spacing': 'initial',
+              '--text-5xl': 'initial',
+            } as CSSProperties}
+          >
             {commerceComponents !== undefined && commerce !== undefined ? (
               <>
                 <SdkworkSubscriptionCatalogPage

@@ -1,12 +1,16 @@
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
-@import "tailwindcss/utilities.css" layer(utilities);
 
+/* Utilities come only from this plugin's own source. The `source(none)` import
+ * below compiles the embedded SDKWork surfaces' utilities without registering
+ * their folders as automatic sources, so this sheet never re-emits the theme
+ * variables the shell owns. One entry, so no duplicate utility declarations. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source ".";
 @source "../../../../../../sdkwork-membership/apps/sdkwork-membership-pc/packages/sdkwork-membership-pc-subscription/src";
 @source "../../../../../../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-checkout/src";
 @source "../../../../../../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-recharge/src";
 @source "../../../../../../sdkwork-ui/sdkwork-ui-pc-react/src";
-@source ".";
 
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -97,6 +101,31 @@
 [data-token-plan-catalog] .grid[class*="lg:grid-cols-4"],
 [data-token-plan-catalog] .grid[class*="md:grid-cols-2"][class*="lg:grid-cols-4"] {
   grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+}
+
+/* Team plan cards: one column per catalog plan beside each other, per the
+ * shared team surface's three-across card list (`grid grid-cols-1 gap-5
+ * md:grid-cols-3`).
+ *
+ * That grid normalizes to a single full-width column because every compiled
+ * spacing, radius, and breakpoint utility resolves through Tailwind theme
+ * variables, and a host whose sheets leave those variables unresolved (this
+ * plugin's own sheet loads after the shell's) collapses the `md:grid-cols-3`
+ * track, so each card fills the whole width. These rules name the card list by
+ * the `data-team-plan-card` attribute the shared surface renders on every card
+ * and restate the track on this surface alone; one column keeps the
+ * narrow-window behavior.
+ *
+ * Emitted outside `@layer utilities`, so they outrank the imported `grid-cols-*`
+ * utilities whatever order the build writes the layers in. */
+[data-token-plan-catalog] :where(.grid:has([data-team-plan-card])) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (min-width: 48rem) {
+  [data-token-plan-catalog] :where(.grid:has([data-team-plan-card])) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
 }
 
 /* Comparison-table group headers. The Membership table gives the header bar

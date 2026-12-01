@@ -211,9 +211,37 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('repeat(4, minmax(0, 1fr))')
   })
 
+  it('keeps the team plan cards three across on the catalog surface', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    // The shared team surface renders one card per plan inside
+    // `grid grid-cols-1 gap-5 md:grid-cols-3`; a host whose Tailwind theme
+    // variables do not resolve collapses that track to one full-width column.
+    expect(css).toContain('[data-token-plan-catalog] :where(.grid:has([data-team-plan-card]))')
+    const teamTrack = /@media \(min-width: 48rem\) \{\s*\[data-token-plan-catalog\]/
+    expect(css).toMatch(teamTrack)
+    const teamColumns = /:where\(\.grid:has\(\[data-team-plan-card\]\)\) \{\s*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\);/u
+    expect(css).toMatch(teamColumns)
+  })
+
+  it('keeps the team audience behind sign-in', async () => {
+    configured = true
+    signedIn = false
+    const view = renderPage('light')
+    await waitFor(() => {
+      expect(view.getByTestId('token-plan-catalog')).toBeTruthy()
+    })
+    // A guest has no organization and no team subscription, so the host hands
+    // the shared page no team port: only the personal audience renders and no
+    // team request leaves the page.
+    expect(view.queryByTestId('token-plan-team-port')).toBeNull()
+    expect(capturedTeam).toBeUndefined()
+    expect(readTeamSubscriptionPort).not.toHaveBeenCalled()
+  })
+
   it('applies the dark class and mounts checkout after sign-in and payment completion', async () => {
     vi.useFakeTimers()
     configured = true
+    signedIn = true
     const scheme = { current: 'dark' as 'light' | 'dark' }
     const view = renderPage('dark', scheme)
     const surface = view.container.querySelector('[data-token-plan-surface="sdkwork"]')!

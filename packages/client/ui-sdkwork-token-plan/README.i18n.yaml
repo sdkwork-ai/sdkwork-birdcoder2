@@ -12,14 +12,14 @@
   en: 44003aa9d0a7ac4d
   zh: 81c2096cd18a987d
 /token-plan/table-of-contents:
-  en: 01bed5d25fccc3b9
-  zh: 7107c7adb617d3b6
+  en: 819607127c72f0fa
+  zh: 3666e565c73871b9
 /token-plan/runtime-requirements:
   en: 87fb2d57dca8b35b
-  zh: 5c97010186f0e4ef
+  zh: 22e4ddfd38f152cb
 /token-plan/runtime-invariants:
   en: 98b6ee6172e312d7
-  zh: c8053f92fc407a9b
+  zh: b120a3f424c2ac1e
 /token-plan/understand-the-implementation:
   en: bb6bf2712ac4007b
   zh: 6474156ad8db1ed8
@@ -33,5 +33,5 @@
   en: 9f8ea93ab6a25c7a
   zh: 6441419d4834fc38
 /token-plan/known-limitations-and-deferred-work/dev-note:
-  en: 77935bf58b2bfefa
-  zh: 4b1b2442a42d1a83
+  en: fccc2c376401b8d3
+  zh: 0ac6dd460e86f0fb

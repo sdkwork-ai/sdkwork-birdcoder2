@@ -14,6 +14,8 @@ kind: "package-reference"
 ## 目录
 
 - [运行要求](#runtime-requirements)
+- [运行时不变量](#runtime-invariants)
+- [理解实现](#understand-the-implementation)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [开发备注](#dev-note)
@@ -21,7 +23,7 @@ kind: "package-reference"
 <a id="runtime-requirements"></a>
 ## 运行要求
 
-插件依赖 `ctx.env`、`ctx.iam` 和 `ctx.theme`。它为当前 API 基础 URL 创建 SDKWork 客户端。IAM 会话令牌是已登录结账凭证；环境静态 access token 在 IAM 会话缺少 Access-Token 时补齐，未登录时作为匿名目录凭证。Membership 结账同时需要 Access-Token 和 authToken。环境和 IAM 订阅会刷新凭证，环境 URL 变化会使已组合的客户端失效。页面把 Membership/Order 的 Tailwind 工具类编进插件样式表，用宿主的 light/dark 方案挂上 `.dark` 和 `--sdk-color-*` 令牌，并沿用 Agents Token Plan 的布局（`max-w-7xl` 目录、套餐卡一行四列、深色画布 `#0e0e11`）。匿名用户可以浏览目录，需要账户的操作会打开 BirdCoder 已配置的登录界面。
+插件依赖 `ctx.env`、`ctx.iam` 和 `ctx.theme`。它为当前 API 基础 URL 创建 SDKWork 客户端。IAM 会话令牌是已登录结账凭证；环境静态 access token 在 IAM 会话缺少 Access-Token 时补齐，未登录时作为匿名目录凭证。Membership 结账同时需要 Access-Token 和 authToken。环境和 IAM 订阅会刷新凭证，环境 URL 变化会使已组合的客户端失效。页面把 Membership/Order 的 Tailwind 工具类编进插件样式表，用宿主的 light/dark 方案挂上 `.dark` 和 `--sdk-color-*` 令牌，并沿用 Agents Token Plan 的布局（`max-w-7xl` 目录、套餐卡一行四列、深色画布 `#0e0e11`）。匿名用户可以浏览目录，需要账户的操作会打开 BirdCoder 已配置的登录界面；团队订阅只对已登录账号开放。
 
 算力积分购买、积分余额和兑换三个对话框采用 BirdCoder 自己的模态外观。积分余额和兑换使用 ui-primitives `Modal`；Order 拥有的充值对话框保留原有行为，其 SDKWork 调色板在 `pointsRechargeTheme.css` 中改指向 `--dsw-*` 语义别名。这些别名随 `body[data-ds-dark-theme]` 翻转，因此三个对话框在两种配色下都跟随外观设置，无需 light/dark 分支。
 
@@ -35,10 +37,12 @@ Order 对话框的目录是平台固定 1 元 = 10 算力积分的档位表（10
 
 当前环境必须提供 API 基础 URL，页面才能发起目录或 commerce 请求。配置缺失时，页面会明确提示，而不会隐式选择其他部署。
 
+<a id="runtime-invariants"></a>
 ## 运行时不变量
 
 不发布运行时不变量伴随检查；token-plan 界面从所属控制器读取权威的用量与套餐事实并做无状态渲染；刷新一致性直接由本包的客户端行为规格测试覆盖。
 
+<a id="understand-the-implementation"></a>
 ## 理解实现
 
 `@deepseek-ai/dsh-client-ui-sdkwork-token-plan` 提供 `token-plan` 应用模式。其侧栏入口是最后一个模式入口，位于独立的 Settings 席位正上方。插件同时提供设置菜单的账号钱包卡（`settings.menu.plan`）：显示已登录账号的套餐名与 Token Bank 余额——套餐名取自页面读取的同一套 Membership 服务，余额取自购买弹窗充值的 Token Bank 资产账户并按「拥有总额」展示；升级套餐打开该模式，购买积分则打开算力积分购买弹窗（`settings.pointsRecharge`），不再跳转离开菜单。同一服务还支撑设置中心的「套餐与积分」分区（`settings.section` id `points`）：可用/冻结积分拆分、Token Bank 最近流水、概览进度条与升级入口。
@@ -67,5 +71,7 @@ Order 对话框的目录是平台固定 1 元 = 10 算力积分的档位表（10
 <summary>维护者的工作上下文——点击展开</summary>
 
 IAM 会话令牌是结账凭证；环境静态 access token 只在 IAM 会话缺少 Access-Token 时补齐，未登录时作为匿名目录凭证，而 Membership 结账同时需要 Access-Token 和 authToken。API 基础 URL 缺失时页面响亮失败，而不会隐式选择其他部署。
+
+团队订阅属于已登录范围。只有存在 IAM 会话时，页面才把团队端口（`team` 属性）交给共享目录页：团队界面启动时会读取 IAM 组织成员关系和按组织作用域的团队订阅，匿名读取该界面会拿平台公共租户的团队套餐、空组织和空订阅概览渲染出购买卡片。因此未登录访客只会看到个人订阅。
 
 </details>

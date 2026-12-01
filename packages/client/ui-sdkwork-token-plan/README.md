@@ -14,6 +14,8 @@ English | [中文](README.zh.md)
 ## Table of Contents
 
 - [Runtime requirements](#runtime-requirements)
+- [Runtime invariants](#runtime-invariants)
+- [Understand the implementation](#understand-the-implementation)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
 - [Dev Note](#dev-note)
@@ -67,5 +69,7 @@ None; this package neither assembles nor sends provider requests.
 <summary>Working context for maintainers — click to expand</summary>
 
 IAM session tokens are the checkout credentials; the static environment token only fills Access-Token when the IAM session omits it and is the anonymous catalog credential when signed out, while Membership checkout requires both Access-Token and authToken. The page fails loud on a missing API base URL rather than implicitly selecting another deployment.
+
+The team audience is signed-in territory. The page hands the shared catalog its team port (the `team` prop) only while an IAM session exists, because the team surface's bootstrap reads IAM organization memberships and the organization-scoped team subscription, and an anonymous read of that surface presented the purchase card from the platform public tenant's team catalog, an empty organization, and an empty subscription overview. A guest therefore sees only the personal audience.
 
 </details>
