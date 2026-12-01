@@ -141,3 +141,84 @@ describe('the engine a relay model declares reaches the wire', () => {
     expect((model!.compat as OpenAICompletionsCompat | undefined)?.maxTokensField).toBe('max_tokens')
   })
 })
+
+/**
+ * DeepSeek's thinking-mode tool-call rule.
+ *
+ * Every assistant message that carries `tool_calls` and is immediately followed
+ * by a `role: "tool"` message MUST travel back with a `reasoning_content` key,
+ * or the provider answers
+ * `400 invalid_request_error: The reasoning_content in the thinking mode must
+ * be passed back to the API.`  The relay route must be indistinguishable from
+ * the official endpoint on this point — that is the whole reason the relay
+ * declares a vendor dialect.
+ */
+describe('a DeepSeek tool-call replay satisfies the reasoning_content rule', () => {
+  function deepseekModel() {
+    const models = resolveProfiles({
+      birdcoder: { api: 'openai-completions', apiKeyEnv: KEY_ENV },
+    }).get('birdcoder')?.piProvider?.getModels() ?? []
+    const model = models.find(entry => entry.id === 'deepseek/deepseek-flash')
+    expect(model, 'deepseek/deepseek-flash is seeded').toBeDefined()
+    return model!
+  }
+
+  /** The assistant/tool pair a real agent session replays after a tool call. */
+  const toolCallHistory = [
+    { role: 'user' as const, content: 'read the file', timestamp: 1 },
+    {
+      role: 'assistant' as const,
+      // A tool call is a content block, which is where pi-ai reads it from.
+      content: [
+        { type: 'text', text: 'reading' },
+        { type: 'toolCall', id: 'call_1', name: 'read', arguments: { path: 'a.ts' } },
+      ],
+      // pi-ai estimates the remaining context from the last assistant usage.
+      usage: { input: 10, output: 5, cacheRead: 0, cacheWrite: 0, totalTokens: 15 },
+      timestamp: 2,
+    },
+    {
+      role: 'toolResult' as const,
+      toolCallId: 'call_1',
+      toolName: 'read',
+      isError: false,
+      content: [{ type: 'text', text: 'file contents' }],
+      timestamp: 3,
+    },
+  ]
+
+  it('replays reasoning_content on the assistant message that owns the tool call', async () => {
+    const captured = await capturePayload(deepseekModel(), 'high', 8192, toolCallHistory)
+    const { body } = captured
+    expect(captured.error, 'the probe reached the payload stage').toBeUndefined()
+    const messages = body['messages'] as Array<Record<string, unknown>>
+    expect(Array.isArray(messages), 'the probe produced a message list').toBe(true)
+
+    const toolCallIndex = messages.findIndex(message =>
+      message['role'] === 'assistant' && Array.isArray(message['tool_calls']))
+    expect(toolCallIndex, 'the tool-calling assistant message survived').toBeGreaterThanOrEqual(0)
+
+    const next = messages[toolCallIndex + 1]
+    expect(next?.['role'], 'the tool result still follows its call').toBe('tool')
+
+    // Without this key DeepSeek refuses the whole request with invalid_request_error.
+    expect(messages[toolCallIndex]).toHaveProperty('reasoning_content')
+    // DeepSeek documents the empty string as the accepted value when the adapter
+    // did not retain the original reasoning, so the key's presence is the rule.
+    expect(typeof messages[toolCallIndex]!['reasoning_content']).toBe('string')
+    // The call itself must still be on the wire: a `tool` message whose id no
+    // assistant message declares is rejected just as hard.
+    const toolCalls = messages[toolCallIndex]!['tool_calls'] as Array<Record<string, unknown>>
+    expect(toolCalls.map(call => call['id'])).toEqual(['call_1'])
+  })
+
+  it('keeps the vendor dialect wiring that drives the rule', () => {
+    const compat = deepseekModel().compat as OpenAICompletionsCompat | undefined
+    expect(compat?.thinkingFormat).toBe('deepseek')
+    // The relay must ask pi-ai for the field rather than hoping the vendor tolerates it.
+    expect(compat?.requiresReasoningContentOnAssistantMessages).toBe(true)
+    // pi-ai only appends `reasoning_content` while `model.reasoning` is true, so a
+    // seed that drops the flag silently disables the whole rule.
+    expect(deepseekModel().reasoning, 'the seed must declare reasoning').toBe(true)
+  })
+})

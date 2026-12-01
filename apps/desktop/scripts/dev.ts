@@ -29,6 +29,7 @@ import {
   writeLaneInstance,
 } from './development-lane-instance.ts'
 import { INSECURE_TLS_ELECTRON_SWITCH, ONLINE_REQUEST_LOG_VARIABLE, PRODUCTION_GATEWAY_URL, PRODUCTION_PROFILE_ID, insecureTlsLaunchEnvironment, onlineBuildEnvironment, onlineLaunchEnvironment } from './online-debug-launch.ts'
+import { assertOnlinePageBakesProduction } from './online-page-guard.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -421,6 +422,11 @@ async function launchDevelopment(
       await runPackageScript('build:artifacts', REPOSITORY_ROOT, {
         ...buildEnvironment,
         DSH_WEB_BUILD_MODE: online ? 'production' : 'development',
+        // The lanes launch the `standalone` profile (`standalone.development` /
+        // `standalone.production`), so the page must be built for the same
+        // profile id. The default build profile is `cloud`, which bakes a page
+        // whose tier can disagree with the launch identity.
+        DSH_WEB_DEPLOYMENT_PROFILE: 'standalone',
         ...gatewayOverride === undefined || gatewayOverride === ''
           ? {}
           : { DSH_WEB_SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: gatewayOverride },
@@ -436,6 +442,16 @@ async function launchDevelopment(
           console.warn(`desktop development: ${declaration.name} native addon not built: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
+    }
+    if (online) {
+      // The renderer's endpoints come from the built page, not from the launch
+      // environment. Refuse a development build — or a stale `--skip-build`
+      // artifact — instead of silently debugging against the development
+      // gateway while the Host talks to production.
+      assertOnlinePageBakesProduction({
+        html: readFileSync(join(REPOSITORY_ROOT, 'apps', 'web', 'dist', 'index.html'), 'utf8'),
+        expectedGateway: PRODUCTION_GATEWAY_URL,
+      })
     }
     for (const path of [
       join(APP_ROOT, 'lib', 'main.js'),

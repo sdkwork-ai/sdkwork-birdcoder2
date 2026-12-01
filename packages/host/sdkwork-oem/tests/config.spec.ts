@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   DEFAULT_APPLICATION_ORIGINS, DEFAULT_BRAND_NAME, DEFAULT_COMPANY_NAME, OEM_CONFIG_ENV,
   OFFICIAL_INFERENCE_ORIGIN, OFFICIAL_PLATFORM_ORIGIN,
-  defaultOemConfig, oemBootConfig, oemConfigPath, readOemConfig, resolveOemConfig, resolveOemEnvironment,
+  defaultOemConfig, oemBindingDefaults, oemBootConfig, oemConfigPath, readOemConfig, resolveOemConfig,
+  resolveOemEnvironment,
 } from '../src/config.ts'
 
 const directories: string[] = []
@@ -31,10 +32,19 @@ describe('resolveOemEnvironment', () => {
     expect(resolveOemEnvironment({})).toBe('production')
     expect(resolveOemEnvironment({ SDKWORK_BIRDCODER_ENVIRONMENT: 'development' })).toBe('development')
     expect(resolveOemEnvironment({ SDKWORK_PROFILE_ID: 'standalone.staging' })).toBe('staging')
+    expect(resolveOemEnvironment({ SDKWORK_PROFILE_ID: 'cloud.demo' })).toBe('demo')
     expect(resolveOemEnvironment({ SDKWORK_ENVIRONMENT: 'test' })).toBe('testing')
     expect(resolveOemEnvironment({ NODE_ENV: 'development' })).toBe('development')
     expect(resolveOemEnvironment({ DSH_DESKTOP_DEV_APP: '1' })).toBe('development')
     expect(resolveOemEnvironment({ SDKWORK_BIRDCODER_ENVIRONMENT: 'production', NODE_ENV: 'development' })).toBe('production')
+  })
+
+  it('follows the demo lifecycle domains instead of falling back to development or production', () => {
+    const demo = defaultOemConfig('demo')
+    expect(demo.environment).toBe('demo')
+    expect(demo.deepseek.platformOrigin).toBe('https://platform-demo.birdcoder.com')
+    expect(demo.deepseek.inferenceOrigin).toBe('https://api-demo.birdcoder.com')
+    expect(demo.sdkwork.iamAuthorizeBaseUrl).toBe('https://platform-demo.birdcoder.com')
   })
 })
 
@@ -503,5 +513,57 @@ describe('oemBootConfig', () => {
         iamLoopbackRedirect: false,
       },
     })
+  })
+})
+
+describe('the selected OEM binding supplies the deployment defaults', () => {
+  it('reads the brand and the app-api origin the binding materialized', () => {
+    expect(oemBindingDefaults({})).toEqual({})
+    expect(oemBindingDefaults({
+      SDKWORK_OEM_BRAND_NAME: ' BirdCoder ',
+      SDKWORK_OEM_VENDOR_NAME: 'SDKWork',
+      SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: 'https://api-dev.sdkwork.com;https://api-dev.birdcoder.com',
+    })).toEqual({
+      brandName: 'BirdCoder',
+      companyName: 'SDKWork',
+      iamBaseUrl: 'https://api-dev.sdkwork.com',
+    })
+  })
+
+  it('leaves the IAM edge alone when the launch selected the local gateway', () => {
+    // A developer's local gateway proxies IAM itself; the binding must not
+    // redirect login traffic to the deployed tier behind its back.
+    expect(oemBindingDefaults({
+      SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: 'http://127.0.0.1:3900',
+      SDKWORK_OEM_IAM_BASE_URL: 'https://api-dev.sdkwork.com',
+    })).toEqual({})
+    expect(oemBindingDefaults({
+      SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: 'http://localhost:3900',
+    })).toEqual({})
+    expect(oemBindingDefaults({ SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: '/' })).toEqual({})
+  })
+
+  it('derives the defaults from the binding instead of the production IAM host', () => {
+    const config = readOemConfig(undefined, 'development', undefined, undefined, {
+      SDKWORK_OEM_BRAND_NAME: 'BirdCoder',
+      SDKWORK_OEM_VENDOR_NAME: 'SDKWork',
+      SDKWORK_OEM_IAM_BASE_URL: 'https://api-dev.sdkwork.com',
+    })
+    expect(config.sdkwork.iamBaseUrl).toBe('https://api-dev.sdkwork.com')
+    expect(config.sdkwork.iamAuthorizeBaseUrl).toBe('http://platform-dev.birdcoder.com')
+    expect(config.brand.name).toBe('BirdCoder')
+  })
+
+  it('lets an OEM profile file override a binding field', () => {
+    const config = resolveOemConfig(
+      { sdkwork: { iamBaseUrl: 'https://iam.acme.test' } },
+      'profile',
+      'production',
+      undefined,
+      undefined,
+      { iamBaseUrl: 'https://api.birdcoder.com', brandName: 'Acme' },
+    )
+    expect(config.sdkwork.iamBaseUrl).toBe('https://iam.acme.test')
+    expect(config.brand.name).toBe('Acme')
   })
 })

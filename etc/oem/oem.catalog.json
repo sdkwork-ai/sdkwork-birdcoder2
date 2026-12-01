@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.oem.catalog",
+  "default": "birdcoder",
+  "oems": {
+    "birdcoder": { "label": "BirdCoder", "binding": "birdcoder/oem.json" }
+  }
+}

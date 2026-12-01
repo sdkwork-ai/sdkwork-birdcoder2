@@ -6,9 +6,13 @@
   "SDKWORK_BIRDCODER_ENVIRONMENT": "staging",
   "SDKWORK_BIRDCODER_PROFILE_ID": "standalone.staging",
   "SDKWORK_BIRDCODER_RUNTIME_TARGET": "mini-program",
+  "SDKWORK_BRAND_NAME": "BirdCoder",
   "SDKWORK_DEPLOYMENT_PROFILE": "standalone",
   "SDKWORK_ENVIRONMENT": "staging",
+  "SDKWORK_OEM": "birdcoder",
+  "SDKWORK_PRIMARY_DOMAIN": "birdcoder.com",
   "SDKWORK_PROFILE_ID": "standalone.staging",
   "SDKWORK_RUNTIME_TARGET": "mini-program",
-  "SDKWORK_SURFACE": "mini-program"
+  "SDKWORK_SURFACE": "mini-program",
+  "SDKWORK_VENDOR_NAME": "SDKWork"
 }

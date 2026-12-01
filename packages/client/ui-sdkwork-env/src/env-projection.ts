@@ -81,6 +81,8 @@ export function resolveUiEnvEnvironment(env: LaunchEnvironmentSnapshot): Sdkwork
     case 'test':
     case 'staging':
       return 'testing'
+    case 'demo':
+      return 'demo'
     case 'production':
     case 'prod':
       return 'production'

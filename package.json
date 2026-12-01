@@ -297,6 +297,10 @@
     "check:browser-build-scripts": "node ../sdkwork-specs/tools/check-browser-build-scripts.mjs --root .",
     "workflow:materialize-client-env": "node ../sdkwork-specs/tools/materialize-client-env.mjs --root .",
     "check:client-env": "node ../sdkwork-specs/tools/materialize-client-env.mjs --root . --check",
+    "workflow:oem:new": "node ../sdkwork-specs/tools/oem-scaffold.mjs --root .",
+    "check:oem-binding": "node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized",
+    "workflow:align-brand-domains": "node ../sdkwork-specs/tools/align-brand-domains.mjs --root . --write",
+    "check:brand-domains": "node ../sdkwork-specs/tools/check-brand-domains.mjs --root .",
     "purge:latest": "pnpm --filter @deepseek-ai/dsh-desktop run purge:latest",
     "verify-plugin-entry-exports": "tsx scripts/verify-plugin-entry-exports.ts",
     "check:release-access-token:require-anchor": "node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --require-anchor"

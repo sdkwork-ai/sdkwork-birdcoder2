@@ -78,6 +78,7 @@ describe('readOemIamBaseUrl', () => {
   it('reads the resolved lifecycle and rejects unknown values', () => {
     expect(readOemEnvironment({ environment: 'development' })).toBe('development')
     expect(readOemEnvironment({ environment: 'staging' })).toBe('staging')
+    expect(readOemEnvironment({ environment: 'demo' })).toBe('demo')
     expect(readOemEnvironment({ environment: 'preview' })).toBeUndefined()
     expect(readOemEnvironment({})).toBeUndefined()
   })

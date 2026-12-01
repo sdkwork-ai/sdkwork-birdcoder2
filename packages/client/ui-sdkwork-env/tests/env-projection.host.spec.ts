@@ -67,6 +67,21 @@ describe('projectSdkworkEnvBase', () => {
     })
   })
 
+  it('projects the demo lifecycle into its own slot instead of falling back', () => {
+    expect(resolveUiEnvEnvironment(snapshot({ SDKWORK_ENVIRONMENT: 'demo' }))).toBe('demo')
+    expect(projectSdkworkEnvBase(snapshot({
+      SDKWORK_PROFILE_ID: 'cloud.demo',
+      SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: 'https://api-demo.sdkwork.com',
+      SDKWORK_ACCESS_TOKEN: 'jwt.demo',
+    }))).toEqual({
+      environment: 'demo',
+      demo: {
+        apiBaseUrl: 'https://api-demo.sdkwork.com',
+        accessToken: 'jwt.demo',
+      },
+    })
+  })
+
   it('resolves the base URL by priority: gateway, app-api, application ingress', () => {
     expect(projectSdkworkEnvBase(snapshot({
       SDKWORK_PROFILE_ID: 'standalone.development',

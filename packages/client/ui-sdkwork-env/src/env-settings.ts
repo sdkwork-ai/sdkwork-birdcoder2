@@ -6,7 +6,7 @@ import z from '@deepseek-ai/schemastery'
 export const UI_ENV_NAMESPACE = 'ui-sdkwork-env'
 
 /** The deployment environments every sdkwork integration profile belongs to. */
-export type SdkworkEnvironment = 'development' | 'testing' | 'production'
+export type SdkworkEnvironment = 'development' | 'testing' | 'demo' | 'production'
 
 /** Field selecting the active environment. */
 export const UI_ENV_ENVIRONMENT_FIELD = 'environment'
@@ -74,6 +74,7 @@ export interface UiEnvSettings {
   environment: SdkworkEnvironment
   development: SdkworkEnvProfile
   testing: SdkworkEnvProfile
+  demo: SdkworkEnvProfile
   production: SdkworkEnvProfile
 }
 
@@ -98,6 +99,7 @@ function resolveLocalGatewayUrl(): string | undefined {
 const DEFAULT_API_BASE_URL: Record<SdkworkEnvironment, string> = {
   development: resolveLocalGatewayUrl() ?? 'http://api-dev.birdcoder.com',
   testing: 'https://api-test.birdcoder.com',
+  demo: 'https://api-demo.birdcoder.com',
   production: 'https://api.birdcoder.com',
 }
 
@@ -111,6 +113,7 @@ const DEFAULT_API_BASE_URL: Record<SdkworkEnvironment, string> = {
 const DEFAULT_IM_API_BASE_URL: Record<SdkworkEnvironment, string> = {
   development: 'http://api-dev.birdcoder.com',
   testing: 'https://api-test.birdcoder.com',
+  demo: 'https://api-demo.birdcoder.com',
   production: 'https://api.birdcoder.com',
 }
 
@@ -126,6 +129,7 @@ const DEFAULT_IM_API_BASE_URL: Record<SdkworkEnvironment, string> = {
 const DEFAULT_CLOUD_ROUTER_URL: Record<SdkworkEnvironment, string> = {
   development: 'http://platform-dev.birdcoder.com:3905',
   testing: 'https://platform-test.birdcoder.com',
+  demo: 'https://platform-demo.birdcoder.com',
   production: 'https://platform.birdcoder.com',
 }
 
@@ -151,17 +155,20 @@ function profileFields(
  * volatile so the browser scope can read them) and the wire envelope below.
  */
 export const UiEnvSettingsFields = {
-  [UI_ENV_ENVIRONMENT_FIELD]: z.union([z.const('development'), z.const('testing'), z.const('production')]).default('development'),
+  [UI_ENV_ENVIRONMENT_FIELD]: z.union([
+    z.const('development'), z.const('testing'), z.const('demo'), z.const('production'),
+  ]).default('development'),
   development: profileFields(DEFAULT_API_BASE_URL.development, DEFAULT_IM_API_BASE_URL.development, DEFAULT_CLOUD_ROUTER_URL.development),
   testing: profileFields(DEFAULT_API_BASE_URL.testing, DEFAULT_IM_API_BASE_URL.testing, DEFAULT_CLOUD_ROUTER_URL.testing),
+  demo: profileFields(DEFAULT_API_BASE_URL.demo, DEFAULT_IM_API_BASE_URL.demo, DEFAULT_CLOUD_ROUTER_URL.demo),
   production: profileFields(DEFAULT_API_BASE_URL.production, DEFAULT_IM_API_BASE_URL.production, DEFAULT_CLOUD_ROUTER_URL.production),
 }
 
 /** Durable ui-sdkwork-env schema; also the wire envelope the browser scope validates against. */
 export const UiEnvSettingsSchema: z<UiEnvSettings> = z.object(UiEnvSettingsFields)
 
-/** The three profile slots, in declaration order. */
-export const ENV_PROFILE_KEYS = ['development', 'testing', 'production'] as const
+/** The profile slots, in declaration order. */
+export const ENV_PROFILE_KEYS = ['development', 'testing', 'demo', 'production'] as const
 
 /**
  * The schema defaults, for reads before the settings scope resolves.
@@ -177,6 +184,7 @@ export const DEFAULT_UI_ENV_SETTINGS: UiEnvSettings = {
   [UI_ENV_ENVIRONMENT_FIELD]: 'development',
   development: { apiBaseUrl: DEFAULT_API_BASE_URL.development, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.development, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.development, officialAccountServerIps: '' },
   testing: { apiBaseUrl: DEFAULT_API_BASE_URL.testing, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.testing, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.testing, officialAccountServerIps: '' },
+  demo: { apiBaseUrl: DEFAULT_API_BASE_URL.demo, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.demo, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.demo, officialAccountServerIps: '' },
   production: { apiBaseUrl: DEFAULT_API_BASE_URL.production, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.production, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.production, officialAccountServerIps: '' },
 }
 

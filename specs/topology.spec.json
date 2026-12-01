@@ -82,6 +82,7 @@
         "development": {
           "httpHosts": [
             "birdcoder2-dev.sdkwork.com",
+            "harness-dev.sdkwork.com",
             "birdcoder2-dev.birdcoder.com",
             "birdcoder2-dev.dtupay.com",
             "birdcoder2-dev.noaper.com",
@@ -96,13 +97,13 @@
             "birdcoder2-dev.offer86.com",
             "birdcoder2-dev.offer86.cn",
             "birdcoder2-dev.86offer.com",
-            "birdcoder2-dev.86offer.cn",
-            "harness-dev.sdkwork.com"
+            "birdcoder2-dev.86offer.cn"
           ]
         },
         "test": {
           "httpHosts": [
             "birdcoder2-test.sdkwork.com",
+            "harness-test.sdkwork.com",
             "birdcoder2-test.birdcoder.com",
             "birdcoder2-test.dtupay.com",
             "birdcoder2-test.noaper.com",
@@ -117,13 +118,13 @@
             "birdcoder2-test.offer86.com",
             "birdcoder2-test.offer86.cn",
             "birdcoder2-test.86offer.com",
-            "birdcoder2-test.86offer.cn",
-            "harness-test.sdkwork.com"
+            "birdcoder2-test.86offer.cn"
           ]
         },
         "staging": {
           "httpHosts": [
             "birdcoder2-staging.sdkwork.com",
+            "harness-staging.sdkwork.com",
             "birdcoder2-staging.birdcoder.com",
             "birdcoder2-staging.dtupay.com",
             "birdcoder2-staging.noaper.com",
@@ -138,13 +139,13 @@
             "birdcoder2-staging.offer86.com",
             "birdcoder2-staging.offer86.cn",
             "birdcoder2-staging.86offer.com",
-            "birdcoder2-staging.86offer.cn",
-            "harness-staging.sdkwork.com"
+            "birdcoder2-staging.86offer.cn"
           ]
         },
         "demo": {
           "httpHosts": [
             "birdcoder2-demo.sdkwork.com",
+            "harness-demo.sdkwork.com",
             "birdcoder2-demo.birdcoder.com",
             "birdcoder2-demo.dtupay.com",
             "birdcoder2-demo.noaper.com",
@@ -159,14 +160,14 @@
             "birdcoder2-demo.offer86.com",
             "birdcoder2-demo.offer86.cn",
             "birdcoder2-demo.86offer.com",
-            "birdcoder2-demo.86offer.cn",
-            "harness-demo.sdkwork.com"
+            "birdcoder2-demo.86offer.cn"
           ]
         }
       },
       "httpHosts": [
-        "birdcoder2.sdkwork.com",
         "birdcoder2.birdcoder.com",
+        "birdcoder2.sdkwork.com",
+        "harness.sdkwork.com",
         "birdcoder2.dtupay.com",
         "birdcoder2.noaper.com",
         "birdcoder2.sdkwork.cn",
@@ -180,8 +181,7 @@
         "birdcoder2.offer86.com",
         "birdcoder2.offer86.cn",
         "birdcoder2.86offer.com",
-        "birdcoder2.86offer.cn",
-        "harness.sdkwork.com"
+        "birdcoder2.86offer.cn"
       ]
     },
     "platform.api-gateway": {
@@ -269,8 +269,8 @@
         }
       },
       "httpHosts": [
-        "api.sdkwork.com",
         "api.birdcoder.com",
+        "api.sdkwork.com",
         "api.dtupay.com",
         "api.noaper.com",
         "api.sdkwork.cn",

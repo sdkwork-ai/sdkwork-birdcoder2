@@ -102,6 +102,7 @@ export function apply(ctx: Context, config: Config): void {
     environment,
     process.env[BRAND_PROTOCOL_ENV],
     process.env[BRAND_APP_ID_ENV],
+    process.env,
   ))
   ctx.provide('oem', service)
   ctx.on('webserver/index-inject', (table: IndexInjection[]) => {

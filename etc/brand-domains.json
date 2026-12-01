@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.brand-domains",
+  "primary": "birdcoder.com",
+  "bases": [
+    "birdcoder.com",
+    "sdkwork.com",
+    "dtupay.com",
+    "noaper.com",
+    "sdkwork.cn",
+    "birdcoder.cn",
+    "dtupay.cn",
+    "noaper.cn",
+    "skubc.com",
+    "skubc.cn",
+    "zowalk.com",
+    "zowalk.cn",
+    "offer86.com",
+    "offer86.cn",
+    "86offer.com",
+    "86offer.cn"
+  ],
+  "environments": {
+    "development": { "primary": "sdkwork.com" },
+    "test": { "primary": "sdkwork.com" },
+    "staging": { "primary": "sdkwork.com" },
+    "demo": { "primary": "sdkwork.com" }
+  }
+}

@@ -27,7 +27,7 @@ export const DEFAULT_IAM_REDIRECT_URI = 'birdcoder://auth/callback'
 const IAM_CLIENT_ID_PATTERN = /^[a-z][a-z0-9._-]{0,63}$/u
 
 /** Lifecycle the page projection carries. */
-export type OemPageEnvironment = 'development' | 'testing' | 'staging' | 'production'
+export type OemPageEnvironment = 'development' | 'testing' | 'staging' | 'demo' | 'production'
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -141,7 +141,8 @@ export function readOemEnvironment(
 ): OemPageEnvironment | undefined {
   if (!record(source)) return undefined
   const value = source.environment
-  return value === 'development' || value === 'testing' || value === 'staging' || value === 'production'
+  return value === 'development' || value === 'testing' || value === 'staging' || value === 'demo'
+    || value === 'production'
     ? value
     : undefined
 }

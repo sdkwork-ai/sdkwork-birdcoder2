@@ -42,7 +42,7 @@ export const OFFICIAL_PLATFORM_ORIGIN = 'https://platform.deepseek.com'
 /** Official model, file, and model-listing origin a deployment can explicitly restore. */
 export const OFFICIAL_INFERENCE_ORIGIN = 'https://api.deepseek.com'
 /** Deployment lifecycle whose domains the shipped profile follows. */
-export type OemEnvironment = 'development' | 'testing' | 'staging' | 'production'
+export type OemEnvironment = 'development' | 'testing' | 'staging' | 'demo' | 'production'
 
 /** Login and account origin shipped for production. */
 export const DEFAULT_PLATFORM_ORIGIN = 'https://platform.birdcoder.com'
@@ -91,6 +91,11 @@ const ENVIRONMENT_ORIGINS: Readonly<Record<OemEnvironment, {
     inference: 'https://api-staging.birdcoder.com',
     iamAuthorize: 'https://platform-staging.birdcoder.com',
   }),
+  demo: Object.freeze({
+    platform: 'https://platform-demo.birdcoder.com',
+    inference: 'https://api-demo.birdcoder.com',
+    iamAuthorize: 'https://platform-demo.birdcoder.com',
+  }),
   production: Object.freeze({
     platform: DEFAULT_PLATFORM_ORIGIN,
     inference: DEFAULT_INFERENCE_ORIGIN,
@@ -109,6 +114,8 @@ function normalizedEnvironment(value: string | undefined): OemEnvironment | unde
     case 'staging':
     case 'stage':
       return 'staging'
+    case 'demo':
+      return 'demo'
     case 'production':
     case 'prod':
       return 'production'
@@ -263,18 +270,106 @@ export interface OemConfigFile extends OemEnvironmentOverride {
 }
 
 /**
+ * Deployment values the selected OEM binding (`etc/oem/<key>/oem.json`)
+ * materialized into the launch environment. They are the deployment's own
+ * servers, so they replace the shipped default for each field they name, while
+ * an OEM profile file still overrides them per field.
+ */
+export interface OemBindingDefaults {
+  /** Display brand the binding names (`SDKWORK_OEM_BRAND_NAME`). */
+  readonly brandName?: string
+  /** Vendor the binding names (`SDKWORK_OEM_VENDOR_NAME`). */
+  readonly companyName?: string
+  /** IAM app-api origin the launch resolves (`SDKWORK_OEM_IAM_BASE_URL` or the launch gateway). */
+  readonly iamBaseUrl?: string
+}
+
+/** Launch keys carrying the deployment's IAM app-api origin, most specific first. */
+const BINDING_IAM_BASE_KEYS = [
+  'SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL',
+  'SDKWORK_BIRDCODER_APP_API_BASE_URL',
+  'SDKWORK_OEM_IAM_BASE_URL',
+] as const
+
+/** First absolute HTTPS origin of a launch value (a `;` list names candidates). */
+function bindingHttpsOrigin(value: string | undefined): string | undefined {
+  const first = (value ?? '').split(';')[0]?.trim() ?? ''
+  if (first === '' || first === '/') return undefined
+  try {
+    const url = new URL(first)
+    return url.protocol === 'https:' ? url.origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** Whether a launch value names a loopback HTTP server, not a deployment edge. */
+function bindingLoopbackHttp(value: string | undefined): boolean {
+  const first = (value ?? '').split(';')[0]?.trim() ?? ''
+  if (first === '' || first === '/') return false
+  try {
+    const url = new URL(first)
+    return url.protocol === 'http:'
+      && (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]' || url.hostname === '::1')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Read the deployment the selected OEM binding projected into a launch.
+ * An empty repository (`etc/oem` absent) contributes nothing, so the shipped
+ * defaults and the OEM profile file keep deciding.
+ * @param env - launch environment carrying the materialized binding keys.
+ * @returns the binding values this launch carries; absent keys stay absent.
+ */
+export function oemBindingDefaults(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): OemBindingDefaults {
+  const brandName = env.SDKWORK_OEM_BRAND_NAME?.trim()
+  const companyName = env.SDKWORK_OEM_VENDOR_NAME?.trim()
+  // A launch that selected the local development gateway keeps its own tier:
+  // overriding the IAM edge would route a developer's login traffic at the
+  // deployed development server behind the local gateway's back.
+  const localGateway = bindingLoopbackHttp(env.SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL)
+  const iamBaseUrl = localGateway
+    ? undefined
+    : BINDING_IAM_BASE_KEYS
+      .map(key => bindingHttpsOrigin(env[key]))
+      .find(value => value !== undefined)
+  return {
+    ...brandName === undefined || brandName === '' ? {} : { brandName },
+    ...companyName === undefined || companyName === '' ? {} : { companyName },
+    ...iamBaseUrl === undefined ? {} : { iamBaseUrl },
+  }
+}
+
+/**
  * Create a detached copy of the shipped profile for one lifecycle.
  * @param environment - SDKWork lifecycle whose service domains the defaults follow.
+ * @param binding - deployment values the selected OEM binding materialized into
+ *   the launch environment; they replace the shipped default for the fields they
+ *   name, and a profile file still overrides them per field.
  * @returns a fresh copy of the shipped OEM defaults.
  */
-export function defaultOemConfig(environment: OemEnvironment = 'production'): OemConfig {
+export function defaultOemConfig(
+  environment: OemEnvironment = 'production',
+  binding: OemBindingDefaults = {},
+): OemConfig {
   const origins = ENVIRONMENT_ORIGINS[environment]
   return {
     environment,
-    brand: { name: DEFAULT_BRAND_NAME, companyName: DEFAULT_COMPANY_NAME, showApiKeyEntry: false },
+    brand: {
+      name: binding.brandName ?? DEFAULT_BRAND_NAME,
+      companyName: binding.companyName ?? DEFAULT_COMPANY_NAME,
+      showApiKeyEntry: false,
+    },
     application: { origins: [...DEFAULT_APPLICATION_ORIGINS] },
     sdkwork: {
-      iamBaseUrl: DEFAULT_IAM_BASE_URL,
+      // The IAM app-api origin follows the deployment's API edge, not a fixed
+      // production host: a `cloud.development` launch talks to the development
+      // gateway, and only a launch with no binding falls back to production.
+      iamBaseUrl: binding.iamBaseUrl ?? DEFAULT_IAM_BASE_URL,
       iamAuthorizeBaseUrl: origins.iamAuthorize,
       iamClientId: DEFAULT_IAM_CLIENT_ID,
       iamRedirectUri: DEFAULT_IAM_REDIRECT_URI,
@@ -526,6 +621,9 @@ function originList(value: unknown, where: string, allowLoopbackHttp: boolean, a
  *   shipped brand's scheme decides.
  * @param reportedBrandAppId - reverse-domain application id the desktop shell
  *   reports (`DSH_BRAND_APP_ID`); the callback may use it as its scheme.
+ * @param binding - deployment values the selected OEM binding materialized into
+ *   the launch (see {@link oemBindingDefaults}); they are the fallback layer
+ *   under the profile.
  * @returns the validated profile.
  * @throws Error when a field is malformed, the origin pairing is unsafe, or the
  *   OAuth client and callback do not belong to this application's brand.
@@ -536,8 +634,9 @@ export function resolveOemConfig(
   environment: OemEnvironment = 'production',
   reportedBrandProtocol?: string,
   reportedBrandAppId?: string,
+  binding: OemBindingDefaults = {},
 ): OemConfig {
-  const defaults = defaultOemConfig(environment)
+  const defaults = defaultOemConfig(environment, binding)
   const root = raw === undefined ? {} : record(raw, source)
   const environments = optionalRecord(root.environments, 'environments')
   for (const key of Object.keys(environments)) {
@@ -645,9 +744,12 @@ export function resolveOemConfig(
   return {
     environment,
     brand: {
-      name: brandText(optionalString(brand, 'name', 'brand.name'), 'brand.name', DEFAULT_BRAND_NAME),
+      // `defaults.brand` already carries the selected OEM binding's display
+      // brand, so an omitted profile field names the deployment, not the
+      // shipped constant.
+      name: brandText(optionalString(brand, 'name', 'brand.name'), 'brand.name', defaults.brand.name),
       companyName: brandText(
-        optionalString(brand, 'companyName', 'brand.companyName'), 'brand.companyName', DEFAULT_COMPANY_NAME,
+        optionalString(brand, 'companyName', 'brand.companyName'), 'brand.companyName', defaults.brand.companyName,
       ),
       showApiKeyEntry: optionalBoolean(brand, 'showApiKeyEntry', 'brand.showApiKeyEntry')
         ?? defaults.brand.showApiKeyEntry,
@@ -701,6 +803,8 @@ export function resolveOemConfig(
  *   brand it runs as; omitted outside a packaged launch.
  * @param reportedBrandAppId - reverse-domain application id the desktop shell
  *   reports; the callback may use it as its scheme.
+ * @param env - launch environment carrying the selected OEM binding's
+ *   materialized values; they become the profile defaults under the file.
  * @returns the validated profile.
  * @throws Error when the file exists but cannot be read, parsed, or validated.
  */
@@ -709,16 +813,18 @@ export function readOemConfig(
   environment: OemEnvironment = 'production',
   reportedBrandProtocol?: string,
   reportedBrandAppId?: string,
+  env: Readonly<Record<string, string | undefined>> = process.env,
 ): OemConfig {
+  const binding = oemBindingDefaults(env)
   if (filename === undefined || filename.trim() === '') {
-    return resolveOemConfig(undefined, 'oem defaults', environment, reportedBrandProtocol, reportedBrandAppId)
+    return resolveOemConfig(undefined, 'oem defaults', environment, reportedBrandProtocol, reportedBrandAppId, binding)
   }
   let text: string
   try {
     text = readFileSync(filename, 'utf8')
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return resolveOemConfig(undefined, filename, environment, reportedBrandProtocol, reportedBrandAppId)
+      return resolveOemConfig(undefined, filename, environment, reportedBrandProtocol, reportedBrandAppId, binding)
     }
     throw new Error(`oem: cannot read ${filename}: ${String(error)}`, { cause: error })
   }
@@ -728,7 +834,7 @@ export function readOemConfig(
   } catch (error) {
     throw new Error(`oem: ${filename} is not valid JSON`, { cause: error })
   }
-  return resolveOemConfig(raw, filename, environment, reportedBrandProtocol, reportedBrandAppId)
+  return resolveOemConfig(raw, filename, environment, reportedBrandProtocol, reportedBrandAppId, binding)
 }
 
 /**
