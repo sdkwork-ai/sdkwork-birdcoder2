@@ -70,6 +70,6 @@ None; this package neither assembles nor sends provider requests.
 
 IAM session tokens are the checkout credentials; the static environment token only fills Access-Token when the IAM session omits it and is the anonymous catalog credential when signed out, while Membership checkout requires both Access-Token and authToken. The page fails loud on a missing API base URL rather than implicitly selecting another deployment.
 
-The team audience is signed-in territory. The page hands the shared catalog its team port (the `team` prop) only while an IAM session exists, because the team surface's bootstrap reads IAM organization memberships and the organization-scoped team subscription, and an anonymous read of that surface presented the purchase card from the platform public tenant's team catalog, an empty organization, and an empty subscription overview. A guest therefore sees only the personal audience.
+The team catalog is public; the team account is not. The page always hands the shared catalog its team port (the `team` prop) and adds `signedIn`, so a guest sees the same plan cards, per-seat prices, discount labels, seat steppers, and totals a signed-in buyer sees — those come from the public `packages` and `package_groups` reads. The surface never requests `team/subscription` or the IAM membership list for a guest (both answer 401), and a guest's purchase hands off to the sign-in surface instead of the order service, because an order needs an owner. The plan button reads `登录后订阅` in that state.
 
 </details>

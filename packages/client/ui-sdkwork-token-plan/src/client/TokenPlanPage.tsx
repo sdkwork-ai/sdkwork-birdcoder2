@@ -132,20 +132,15 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
       openSignIn: () => { service.openSignIn() },
       t,
     })
-  // The team surface is signed-in territory. Its bootstrap reads IAM
-  // memberships and the organization-scoped team subscription, so publishing
-  // the port for a guest produced the anonymous ledger view of the purchase
-  // card: the catalog answered with the platform public tenant's packages and a
-  // personal session with an empty overview. Without the `team` prop the shared
-  // page renders only the personal audience and every team request stays
-  // behind the sign-in surface.
   const isSignedIn = account.status !== 'signed-out'
+  // The team catalog is public: a guest prices plans and picks seats exactly
+  // like a signed-in buyer, and `signedIn` tells the shared surface which reads
+  // it may make. Only the purchase and the organization-scoped overview need an
+  // owner, so the surface hands a guest's purchase to the sign-in overlay.
   // One port per gateway origin: the service caches it, so the shared team
   // surface re-bootstraps only when the deployment itself changes, not on a
   // locale or theme render.
-  const teamPort = service.isConfigured() && isSignedIn
-    ? service.readTeamSubscriptionPort()
-    : undefined
+  const teamPort = service.isConfigured() ? service.readTeamSubscriptionPort() : undefined
   // The shared team surface looks up `token_plan.*` keys; this host publishes the
   // organization/seat copy under the same keys, so the unbound purchase and the
   // organization bind step are localized instead of falling back to the shared
@@ -160,8 +155,10 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
     [t],
   )
   const team = useMemo<SdkworkSubscriptionCatalogTeamProps | undefined>(
-    () => (teamPort === undefined ? undefined : { port: teamPort, translate: teamTranslate }),
-    [teamPort, teamTranslate],
+    () => (teamPort === undefined
+      ? undefined
+      : { port: teamPort, signedIn: isSignedIn, translate: teamTranslate }),
+    [isSignedIn, teamPort, teamTranslate],
   )
   // A guest has no Token Bank balance to show; a signed-in account forwards its
   // settled figure (or a stale one while a refresh is failing) to the dialogs.

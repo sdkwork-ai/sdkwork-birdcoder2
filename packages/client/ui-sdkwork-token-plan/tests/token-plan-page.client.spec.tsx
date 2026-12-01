@@ -223,19 +223,35 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toMatch(teamColumns)
   })
 
-  it('keeps the team audience behind sign-in', async () => {
+  it('publishes the team catalog to a guest and marks the viewer signed out', async () => {
     configured = true
     signedIn = false
     const view = renderPage('light')
     await waitFor(() => {
       expect(view.getByTestId('token-plan-catalog')).toBeTruthy()
     })
-    // A guest has no organization and no team subscription, so the host hands
-    // the shared page no team port: only the personal audience renders and no
-    // team request leaves the page.
-    expect(view.queryByTestId('token-plan-team-port')).toBeNull()
-    expect(capturedTeam).toBeUndefined()
-    expect(readTeamSubscriptionPort).not.toHaveBeenCalled()
+    // The team catalog is public: a guest prices plans and picks seats exactly
+    // like a signed-in buyer, and the surface decides which reads it may make
+    // from this flag.
+    expect(view.getByTestId('token-plan-team-port')).toBeTruthy()
+    expect(capturedTeam?.port).toBe(teamPort)
+    expect(capturedTeam?.signedIn).toBe(false)
+  })
+
+  it('marks a signed-in viewer on the team catalog', async () => {
+    configured = true
+    signedIn = true
+    readComputeAccount.mockResolvedValue({
+      assetType: 'token_bank',
+      available: 1,
+      frozen: 0,
+      pending: 0,
+    })
+    const view = renderPage('light')
+    await waitFor(() => {
+      expect(capturedTeam?.signedIn).toBe(true)
+    })
+    expect(view.getByTestId('token-plan-team-port')).toBeTruthy()
   })
 
   it('applies the dark class and mounts checkout after sign-in and payment completion', async () => {
