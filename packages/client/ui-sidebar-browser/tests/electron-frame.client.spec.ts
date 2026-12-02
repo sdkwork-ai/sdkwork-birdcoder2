@@ -10,7 +10,8 @@ it('clears a failed load when the main page retries without a toolbar command', 
   const element: WebviewElement = Object.assign(document.createElement('div'), {
     loadURL: vi.fn(async () => {}), getURL: () => url, getTitle: () => 'Recovered',
     canGoBack: () => false, canGoForward: () => false, clearHistory: vi.fn(),
-    goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), isLoading: () => loading,
+    goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), reloadIgnoringCache: vi.fn(),
+    stop: vi.fn(), isLoading: () => loading, findInPage: () => 0, stopFindInPage: vi.fn(),
   })
   const bridge: DesktopBrowserBridge = {
     acquire: vi.fn(async () => ({ lease: 'lease' as DesktopBrowserLeaseId, partition: 'partition' })),

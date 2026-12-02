@@ -5,7 +5,7 @@
 // cannot drift into two different stories.
 import { streamSimple } from '@earendil-works/pi-ai/api/openai-completions'
 import { normalizeContext } from '@earendil-works/pi-ai/utils/transcript'
-import type { Api, Model, ThinkingLevel } from '@earendil-works/pi-ai'
+import type { Api, Message, Model, ThinkingLevel } from '@earendil-works/pi-ai'
 
 /** One vendor's published contract on the OpenAI-compatible Chat Completions door. */
 export interface VendorContract {
@@ -109,7 +109,11 @@ export async function capturePayload(
     // Every model this helper probes was resolved on its OpenAI-compatible
     // face, so narrowing to that transport is what the relay actually dials.
     for await (const _event of streamSimple(model as Model<'openai-completions'>, normalizeContext({
-      messages: messages ?? [{ role: 'user', content: 'hi', timestamp: Date.now() }],
+      // The probe carries the fields pi-ai actually reads (role, content, usage,
+      // tool ids) instead of the strict `Message` union, whose assistant arm also
+      // demands api/provider/model that a vendor fixture has no reason to name;
+      // hand the normalizer a mutable copy of that shape, not the readonly list.
+      messages: [...messages ?? [{ role: 'user', content: 'hi', timestamp: Date.now() }]] as Message[],
     }), {
       apiKey: 'probe',
       maxTokens,

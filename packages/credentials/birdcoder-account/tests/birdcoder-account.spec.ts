@@ -48,6 +48,8 @@ interface Harness {
   writeRelaySession(value: unknown): Promise<void>
   removeSession(): Promise<void>
   marker(): AccountMarker
+  /** Replace the settings layer's value, standing in for a file an earlier build wrote. */
+  resetSettings(value: unknown): void
 }
 
 const cleanups: Array<() => Promise<void>> = []

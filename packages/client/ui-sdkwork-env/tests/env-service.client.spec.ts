@@ -23,6 +23,7 @@ function scopeOf(initial: SdkworkEnvProjection = {}): {
     ...declared,
     development: { ...DEFAULT_UI_ENV_SETTINGS.development, ...declared.development },
     testing: { ...DEFAULT_UI_ENV_SETTINGS.testing, ...declared.testing },
+    demo: { ...DEFAULT_UI_ENV_SETTINGS.demo, ...declared.demo },
     production: { ...DEFAULT_UI_ENV_SETTINGS.production, ...declared.production },
   })
   const listeners = new Set<() => void>()

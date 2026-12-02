@@ -22,6 +22,7 @@ const MODE_TITLE_KEYS: Record<WindowTitleMode, AppHeaderKey> = {
   markets: 'mode.markets',
   im: 'mode.im',
   assets: 'mode.assets',
+  browser: 'mode.browser',
   search: 'mode.search',
   account: 'mode.account',
   'token-plan': 'mode.tokenPlan',
