@@ -86,17 +86,17 @@
 * **App SDK 生成子路径内联源码**：`plugins/sdkwork-mcp-connector` 原先让 `@sdkwork/mcp-app-sdk/generated` 指向兄弟仓的 `generated/server-openapi/dist`，而该目录被兄弟仓 `.gitignore` 排除——干净检出（CI）没有这份产物，`build:official` 的 `sdkwork-catalog.js still imports @sdkwork/*` 门禁因此红。构建脚本现在探测 `<sdk>/generated/server-openapi/src/index.ts`（committed TS 源）并经 `DSH_SDKWORK_MCP_SDK_GENERATED_SOURCE` 交给 tsdown 别名，产物含真实代码而非外部 import。
 * **插件输入集补齐 `@xmanrui/dsh-im`**：`plugins/dsh-im` 子模块已前移到 v5.11.0，而 npm 上仍只到 5.10.0；`packages/bundle/web-app` 的 `workspace:*` 在打包后写成 `5.11.0`，`release:verify-packed-install` 安装 tarball 时向 registry 请求该版本即报 `ETARGET`。按仓库既有的「registry 不服务该版本就打进输入集」模式（`@kenz1117/dsh-ui-usage-billing`、`@sdkwork/dsh-mcp-connector` 同处），把它并入 `pack-assistant-plugin` 的 `FORK_PLUGINS`，验证不再依赖一个尚未发布的 registry 版本。
 
-### 同版本重建（2026-12-01，tag 前移到 `fcc08f5d78`）
+### 同版本重建（2026-12-02，tag 前移到 `92bd6a313b`）
 
-本版在 `0.2.3-alpha.3` 这个版本号内重建：`birdcoder-v0.2.3-alpha.3` 原指向 `736628f2b7`，本轮随 8 个新提交前移到 `fcc08f5d78`，六个桌面目标与两个容器镜像全部重打，Release 的 31 个资产按同版本整体替换。
+本版仍在 `0.2.3-alpha.3` 这个版本号内重建：`birdcoder-v0.2.3-alpha.3` 原指向 `5e89cf370f`，本轮随 14 个新提交前移到 `92bd6a313b`，六个桌面目标与两个容器镜像全部重打，Release 的 31 个资产按同版本整体替换；`11-30` 那批（专家召唤线 8 提交）仍包含在同版本内，见上一段。
 
-* **专家召唤与配额**：新增专家召唤 chip 与绑定、按专家选择模型、市场页召唤动作、Token 套餐目录对比与会员购买路径、技能市场注册表加载（`feat(birdcoder2): add expert summon, per-expert model selection and membership-backed quota top-up`）。
-* **市场页台账刷新**：页面重新获得焦点或可见性变化时重读本地安装台账，卡片不再为另一个标签页或 CLI 已删除的安装做展示（`feat(markets): refresh the installed-skill ledger when the page regains focus`）。
-* **撤回内置 IM 连接器**：删除 `ui-sdkwork-im-connector` 包、`plugins/dsh-im` 子模块与其 bundle 行，出厂构建不再挂 IM 连接器栏位与第三方 IM 设置页（`refactor(birdcoder2): withdraw the built-in IM connector plugin`）；`pack-assistant-plugin` 的输入集同步移除该插件，不打已撤回的包。
-* **面板与代码面一致性**：选中主面板或打开面板浮层后侧栏回到 Code 面（两者只在代码面内渲染），需求大厅启动器可关闭承载它的任一面（`fix(ui-layout,demand-hall): keep the code surface selected when opening panels`）。
-* **测试与文档收口**：skillhub 注册 mock 改为 rest 参数签名、客户端测试 fixture 带上 `selectedEntryId` 与面板来源、补「按指定版本安装已装技能」用例；IAM bootstrap 文档改用最终表名 `iam_application_installation`。
-* **submodule 前移**：`plugins/dsh-better-sidebar` 前移到远端 `dev` 的 `f2fe2467`（在 v0.34.0-alpha.2 之上的 git 提交建议路由修复）；`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-deepseekbot` 已在各自远端最新不动。
-* **依赖规范**：本地仍走 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout，遵循 sdkwork-specs；本次未前移任何 sibling pin。
-* **本地验证**：Windows x64 本地打包通过（`PACKAGE_EXIT=0`，产物 `BirdCoder-0.2.3-alpha.3-win-x64.exe` / `.zip`），运行时冒烟含 CLI 离线插件装卸、打包 Office 技能加载与 DOCX/XLSX/PPTX 转换、`dsh web` 启动均通过。
+* **Token 套餐团队目录**（5 个提交）：游客可先看到团队套餐卡片、席位步进与合计，账号作用域读取一律跳过，购买交给登录浮层；登录过程目录不再被卸载，所选的套餐与周期在登录后保留；团队标题与个人目录同轴居中，团队卡片行与个人栅格一样钉成三列，不再取决于哪张 Tailwind 表最后安装；恢复目录依赖的 Tailwind 主题层（`--spacing` / `--radius-*`），并用用例钉住入口形态。
+* **侧栏浏览器**（3 个提交）：新增书签、集合、历史与模式偏好；新增 CDP 远端界面客户端与 carrier 抽象；加固游客绑定，补 carrier 缺失时的引导，生产 CloudRouter 指向平台源。
+* **品牌域名族与 OEM 绑定**（3 个提交）：部署 profile 全面改用品牌域名族与 OEM 绑定（`VITE_SDKWORK_BRAND_NAME` / `OEM` / `PRIMARY_DOMAIN` / `VENDOR_NAME`），平台网关统一指向 `api.birdcoder.com`；各环境层指向平台管理中心并对被关联平台使用通用表述；侧栏补入口选中态，运行时 env 示例对齐 OEM 宿主。
+* **新增应用面**：新增 `apps/sdkwork-birdcoder2-h5|pc|pad|mini-program|flutter-mobile` 与 `apps/sdkwork-birdcoder2-common`，各自带 `cloud` / `standalone` × 环境 profile。
+* **中继模型目录**：扩展 relay 适配器与生成的模型目录，刷新账号凭据插件及其用例，对齐 bundle patch 元数据。
+* **依赖策略修复**：新包 `ui-sidebar-browser` 引用了 `@deepseek-ai/dsh-client-ui-layout`、`@deepseek-ai/dsh-client-ui-sdkwork-app-modes`、`@deepseek-ai/dsh-host-webserver` 却未声明，被 `verify-package-dependencies` 判为违规；三条按「运行时导出 → devDependencies-only」规则补成 `workspace:*`，`pnpm-lock.yaml` 的 importer 块手工同步（不跑全仓 install，避免 catalog 与 peer 后缀噪音）。
+* **submodule 与依赖规范**：四个子模块（`dsh-better-sidebar`、`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-deepseekbot`）均已在各自远端分支最新，无需前移；本地仍走 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout。
+* **本地验证**：Windows x64 本地打包通过（`PACKAGE_EXIT=0`，产物 `BirdCoder-0.2.3-alpha.3-win-x64.exe` 约 488 MB / `.zip` 约 486 MB），运行时冒烟含 CLI 离线插件装卸、打包 Office 技能加载与 DOCX/XLSX/PPTX 转换、`dsh web` 启动均通过；`pnpm install --frozen-lockfile`、`build:artifacts`（11 项构件门禁）、`verify-package-dependencies`、`verify:container` 均通过。
 
 本文件只保留当前版本一节；往期条目随各自版本的提交留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 就是本节内容。
