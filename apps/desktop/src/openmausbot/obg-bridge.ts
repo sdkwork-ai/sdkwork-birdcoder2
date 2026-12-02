@@ -7,7 +7,9 @@
  * so a missing capability is never a broken control.
  */
 import { basename } from 'node:path'
+import { homedir } from 'node:os'
 import {
+  app,
   clipboard,
   dialog,
   ipcMain,
@@ -21,6 +23,8 @@ import {
 export interface DesktopBridgeOptions {
   /** The window file dialogs and permission prompts belong to. */
   readonly owner: () => BrowserWindow | undefined
+  /** Whether this computer is currently granted to the embedded server. */
+  readonly thisComputer?: () => boolean
 }
 
 /**
@@ -32,14 +36,24 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
   const handlers: Array<[string, (event: IpcMainInvokeEvent, payload?: unknown) => unknown]> = [
     // A page may only claim the capabilities answered here; everything absent is
     // treated as unsupported by the page itself.
+    // The shape the page reads (`electron/capabilities.cjs`). A group this
+    // integration does not drive is reported unavailable, never claimed.
     ['desktop:capabilities', () => ({
-      desktop: true,
-      openExternal: true,
-      clipboard: true,
-      files: true,
-      folderPicker: true,
-      fileSave: true,
-      microphone: true,
+      remote: false,
+      host: {
+        platform: process.platform,
+        label: process.platform === 'darwin' ? 'macOS' : process.platform === 'win32' ? 'Windows' : 'Linux',
+        session: process.platform === 'win32' ? 'windows' : 'desktop',
+        packaged: app.isPackaged,
+        homeDir: homedir(),
+      },
+      windowChrome: 'native',
+      windowFrame: true,
+      screenPreview: { available: false, interaction: 'none', reasonCode: 'not-integrated' },
+      dictation: { available: false, engine: 'none', onDevice: false, reasonCode: 'not-integrated' },
+      localComputer: (options.thisComputer?.() ?? false)
+        ? { available: true, support: 'supported' }
+        : { available: false, support: 'unsupported', reasonCode: 'driver-missing' },
     })],
     ['desktop:open-external', async (_event, url): Promise<void> => {
       const text = typeof url === 'string' ? url.trim() : ''

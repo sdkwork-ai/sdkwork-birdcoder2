@@ -101,6 +101,8 @@ export class OpenMausBotRuntime {
   private readonly applicationResources: string | undefined
   /** Diagnostic sink, shared by every part of the module. */
   private readonly report: (message: string) => void
+  /** Whether the last grant attempt handed this computer to the server. */
+  private thisComputerGranted = false
   private shown = false
 
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
@@ -149,7 +151,7 @@ export class OpenMausBotRuntime {
    */
   registerIpc(ipcMain: IpcMain, assertSender: (event: IpcMainInvokeEvent) => BrowserWindow): void {
     // The page's desktop bridge, answered by this shell.
-    registerDesktopBridge({ owner: this.ownerWindow })
+    registerDesktopBridge({ owner: this.ownerWindow, thisComputer: () => this.thisComputerGranted })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
       const server = this.server
