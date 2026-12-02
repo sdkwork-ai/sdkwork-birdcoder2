@@ -115,7 +115,7 @@ export class OpenMausBotRuntime {
       if (server === undefined) throw new Error('openmausbot: this build carries no application')
       // Before the child starts: the application reads its providers at boot.
       if (this.dataDirectory !== undefined) {
-        seedBirdCoderProvider({
+        await seedBirdCoderProvider({
           dataDirectory: this.dataDirectory,
           environment: this.environment,
           report: this.report,

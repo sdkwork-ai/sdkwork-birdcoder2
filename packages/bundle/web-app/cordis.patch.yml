@@ -41,7 +41,7 @@
 - id: agent-default-model
   config:
     provider: birdcoder
-    model: deepseek/deepseek-v4-pro
+    model: deepseek/deepseek-flash
 
 # Full-text session search is opt-in (the base row's `openAt: never`). This
 # restatement keeps the Web values on one ephemeral in-memory index; a
