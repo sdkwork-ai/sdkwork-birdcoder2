@@ -29,6 +29,15 @@ const SIDECAR_DIRECTORY = 'openmausbot'
 /** Environment variable carrying the packaged OpenMausBot application directory. */
 export const OPENMAUSBOT_APP_ENV = 'DSH_DESKTOP_OPENMAUSBOT_APP'
 
+/**
+ * Environment variable naming a built UI to ship instead of the payload's own.
+ *
+ * A build that carries this fork's UI changes (the mailbox provider picker, for
+ * one) supplies the fork's `dist` here; the payload's `ui/` is replaced by it, so
+ * the shipped application serves the shell's build rather than an older copy.
+ */
+export const OPENMAUSBOT_UI_ENV = 'DSH_DESKTOP_OPENMAUSBOT_UI_SOURCE'
+
 /** What `sidecar.json` records about one staged payload. */
 export interface OpenMausBotSidecarManifest {
   readonly formatVersion: number
@@ -176,6 +185,17 @@ export function prepareOpenMausBotSidecar(environment: NodeJS.ProcessEnv = proce
   const platform = target.startsWith('mac-') ? 'darwin' : target.startsWith('win-') ? 'win32' : 'linux'
   const { executable, args } = resolvePayloadExecutable(appDirectory, platform)
   cpSync(appDirectory, destination, { recursive: true, dereference: true })
+  const ui = environment[OPENMAUSBOT_UI_ENV]?.trim()
+  if (ui !== undefined && ui !== '') {
+    const uiSource = resolve(ui)
+    if (!existsSync(uiSource) || !statSync(uiSource).isDirectory()) {
+      throw new Error(`prepare-openmausbot-sidecar: ${OPENMAUSBOT_UI_ENV} is not a directory: ${uiSource}`)
+    }
+    const staged = join(destination, 'resources', 'ui')
+    rmSync(staged, { recursive: true, force: true })
+    cpSync(uiSource, staged, { recursive: true, dereference: true })
+    console.log(`prepare-openmausbot-sidecar: shipped the supplied UI from ${uiSource}`)
+  }
   const manifest: OpenMausBotSidecarManifest = {
     formatVersion: SIDECAR_FORMAT,
     version: payloadVersion(appDirectory),

@@ -115,4 +115,29 @@ describe('prepareOpenMausBotSidecar', () => {
       DSH_DESKTOP_TARGET_ARCH: 'x64',
     })).toThrow('no executable')
   })
+
+  it('ships a supplied UI in place of the payload\'s own', () => {
+    const source = payloadRoot('OpenMausBot.exe', join('resources', 'ui', 'index.html'))
+    writeFileSync(join(source, 'resources', 'ui', 'index.html'), 'payload ui')
+    const ui = mkdtempSync(join(tmpdir(), 'dsh-openmausbot-ui-'))
+    created.push(ui)
+    writeFileSync(join(ui, 'index.html'), 'fork ui')
+    const staged = prepareOpenMausBotSidecar({
+      DSH_DESKTOP_OPENMAUSBOT_APP: source,
+      DSH_DESKTOP_OPENMAUSBOT_UI_SOURCE: ui,
+      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+    }) as string
+    expect(readFileSync(join(staged, 'resources', 'ui', 'index.html'), 'utf8')).toBe('fork ui')
+  })
+
+  it('refuses a UI source that is not a directory', () => {
+    const source = payloadRoot('OpenMausBot.exe')
+    expect(() => prepareOpenMausBotSidecar({
+      DSH_DESKTOP_OPENMAUSBOT_APP: source,
+      DSH_DESKTOP_OPENMAUSBOT_UI_SOURCE: join(source, 'nope'),
+      DSH_DESKTOP_TARGET_PLATFORM: 'win32',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+    })).toThrow('is not a directory')
+  })
 })
