@@ -16,7 +16,6 @@ import {
   shell,
   systemPreferences,
   type BrowserWindow,
-  type IpcMainInvokeEvent,
 } from 'electron'
 
 /** Options the shell supplies when it registers the bridge. */
@@ -31,6 +30,10 @@ export interface DesktopBridgeOptions {
   readonly disableThisComputer?: () => Promise<void>
   /** The page's own URL, when it asks to be opened in a window of its own. */
   readonly ownPage?: () => string | undefined
+  /** Save one provider key the page received; resolves when it is stored. */
+  readonly saveKey?: (slot: string, value: string) => boolean
+  /** Forget every saved provider key. */
+  readonly resetKeys?: () => number
 }
 
 /**
@@ -39,7 +42,7 @@ export interface DesktopBridgeOptions {
  * @returns a disposer that removes every channel.
  */
 export function registerDesktopBridge(options: DesktopBridgeOptions): () => void {
-  const handlers: Array<[string, (event: IpcMainInvokeEvent, payload?: unknown) => unknown]> = [
+  const handlers: Array<[string, (...args: unknown[]) => unknown]> = [
     // A page may only claim the capabilities answered here; everything absent is
     // treated as unsupported by the page itself.
     // The shape the page reads (`electron/capabilities.cjs`). A group this
@@ -113,6 +116,11 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['local-control:disable', async () => { await options.disableThisComputer?.() }],
     ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
     ['desktop:own-page', () => options.ownPage?.() ?? ''],
+    ['credential:set', (_event, name, value) => ({
+      ok: typeof name === 'string' && typeof value === 'string' ? (options.saveKey?.(name, value) ?? false) : false,
+    })],
+    ['credential-store:unreadable', () => []],
+    ['credential-store:reset', () => ({ cleared: options.resetKeys?.() ?? 0 })],
   ]
   for (const [channel, handler] of handlers) ipcMain.handle(channel, handler)
   return () => {

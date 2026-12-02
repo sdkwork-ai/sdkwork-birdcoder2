@@ -27,6 +27,7 @@ import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
 import { useOwnBrowserForLocalBots } from './bot-settings.ts'
 import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './cua.ts'
+import { clearProviderKeys, instanceForSlot, saveProviderKey } from './credentials.ts'
 import { registerDesktopBridge } from './obg-bridge.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
@@ -159,6 +160,8 @@ export class OpenMausBotRuntime {
       enableThisComputer: () => this.grantThisComputer(),
       disableThisComputer: () => this.withdrawThisComputer(),
       ownPage: () => this.panelUrl,
+      saveKey: (slot, value) => this.saveProviderKey(slot, value),
+      resetKeys: () => this.resetProviderKeys(),
     })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
@@ -264,5 +267,33 @@ export class OpenMausBotRuntime {
     await stopLocalComputer()
     this.thisComputerGranted = false
     this.server?.post({ type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: 'turned off by the person' } })
+  }
+
+  /**
+   * Save one provider key the page received.
+   * @param slot - the instance the page named.
+   * @param value - the key as entered.
+   * @returns whether the key was stored.
+   */
+  private saveProviderKey(slot: string, value: string): boolean {
+    const dataDirectory = this.dataDirectory
+    const instance = instanceForSlot(slot)
+    if (dataDirectory === undefined || instance === undefined) return false
+    const saved = saveProviderKey(dataDirectory, instance, value)
+    // The application reads its instances at boot; the key applies on the next open.
+    if (saved) this.server?.stop()
+    return saved
+  }
+
+  /**
+   * Forget every saved provider key.
+   * @returns how many instances were cleared.
+   */
+  private resetProviderKeys(): number {
+    const dataDirectory = this.dataDirectory
+    if (dataDirectory === undefined) return 0
+    const cleared = clearProviderKeys(dataDirectory)
+    if (cleared > 0) this.server?.stop()
+    return cleared
   }
 }

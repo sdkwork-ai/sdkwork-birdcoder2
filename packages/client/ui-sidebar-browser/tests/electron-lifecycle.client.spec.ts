@@ -207,3 +207,32 @@ it('ignores superseded and aborted load promises, but publishes an active naviga
   await vi.waitFor(() => { expect(h.frame.getSnapshot().error).toBeDefined() })
   expect(error).toHaveBeenCalledOnce()
 })
+
+it('touches guest-only chrome commands only once the guest is ready', async () => {
+  const h = fixture()
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+  h.mount()
+  h.frame.loadUrl(target)
+  // Zoom and mute belong to the chrome, so a reader can set them before the
+  // document is ready; Electron refuses both commands on an unattached guest.
+  h.frame.controls.setZoom?.(150)
+  h.frame.controls.setMuted?.(true)
+  const guest = await h.guest()
+  // Creating the tag must not reach for a guest-only command: Electron throws
+  // before `dom-ready`, and the throw used to fail the tab instead of opening it.
+  expect(guest.setZoomFactor).not.toHaveBeenCalled()
+  expect(guest.setAudioMuted).not.toHaveBeenCalled()
+  // The find panel closes the same way, from a guest that is still attaching.
+  expect(() => { h.frame.controls.stopFind?.() }).not.toThrow()
+  expect(error).toHaveBeenCalled()
+  guest.emit('dom-ready')
+  expect(guest.setZoomFactor).toHaveBeenLastCalledWith(1.5)
+  expect(guest.setAudioMuted).toHaveBeenLastCalledWith(true)
+  expect(h.frame.getSnapshot().zoomPercent).toBe(150)
+  // A guest that refuses the command after it was ready costs the zoom change,
+  // never the page the reader is looking at.
+  guest.setZoomFactor.mockImplementationOnce(() => { throw new Error('guest went away') })
+  h.frame.controls.setZoom?.(125)
+  expect(h.frame.getSnapshot().zoomPercent).toBe(125)
+  expect(h.frame.getSnapshot().error).toBeUndefined()
+})

@@ -29,14 +29,26 @@ export function electronFixture(initial?: BrowserTabState) {
   const guests: ReturnType<typeof prepareGuest>[] = []
   function prepareGuest(approved: DesktopBrowserReservation) {
     const element = create(approved)
-    const state = { url: 'about:blank', title: '', loading: true, back: false, forward: false }
+    const state = { url: 'about:blank', title: '', loading: true, back: false, forward: false, ready: false }
+    // Electron refuses the guest-only commands until the tag is attached and
+    // `dom-ready` fired, so the fixture refuses them too.
+    const requireReady = (): void => {
+      if (!state.ready) {
+        throw new Error('The WebView must be attached to the DOM and the dom-ready event emitted before this method can be called.')
+      }
+    }
     const methods = {
       loadURL: vi.fn(async (_url: string) => {}), getURL: vi.fn(() => state.url), getTitle: vi.fn(() => state.title),
       canGoBack: () => state.back, canGoForward: () => state.forward, clearHistory: vi.fn(),
       goBack: vi.fn(), goForward: vi.fn(), reload: vi.fn(), isLoading: () => state.loading,
+      setZoomFactor: vi.fn((_factor: number) => { requireReady() }),
+      setAudioMuted: vi.fn((_muted: boolean) => { requireReady() }),
     }
     Object.assign(element, methods)
-    const emit = (type: string, fields: object = {}): void => { element.dispatchEvent(Object.assign(new Event(type), fields)) }
+    const emit = (type: string, fields: object = {}): void => {
+      if (type === 'dom-ready') state.ready = true
+      element.dispatchEvent(Object.assign(new Event(type), fields))
+    }
     return { element, state, emit, ...methods }
   }
   const createElement = vi.spyOn(presentation, 'createElement').mockImplementation((approved) => {

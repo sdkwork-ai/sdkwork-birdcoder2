@@ -26,6 +26,9 @@ const IPC = {
   localDisable: 'local-control:disable',
   localRetry: 'local-control:retry',
   ownPage: 'desktop:own-page',
+  credentialSet: 'credential:set',
+  credentialUnreadable: 'credential-store:unreadable',
+  credentialReset: 'credential-store:reset',
 } as const
 
 const bridge = {
@@ -33,6 +36,12 @@ const bridge = {
   app: {
     version: '',
     ownPage: (): Promise<string> => ipcRenderer.invoke(IPC.ownPage),
+  },
+  setCredential: (name: string, value: string, options?: unknown): Promise<unknown> =>
+    ipcRenderer.invoke(IPC.credentialSet, name, value, options),
+  credentialStore: {
+    unreadable: (): Promise<unknown> => ipcRenderer.invoke(IPC.credentialUnreadable),
+    reset: (): Promise<unknown> => ipcRenderer.invoke(IPC.credentialReset),
   },
   getCapabilities: (): Promise<unknown> => ipcRenderer.invoke(IPC.capabilities),
   onCapabilitiesChanged: (): (() => void) => () => {},

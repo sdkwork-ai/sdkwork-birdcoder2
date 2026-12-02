@@ -77,7 +77,7 @@ export class ElectronWebViewImpl implements BrowserFrame {
       openDevTools: () => { this.withLease(lease => this.bridge.guests?.openDevTools(lease)) },
       setFullscreen: (fullscreen) => { this.withLease(lease => this.bridge.guests?.setFullscreen(lease, fullscreen)) },
       find: async (query, findOptions) => this.find(query, findOptions),
-      stopFind: () => { this.element?.stopFindInPage('clearSelection') },
+      stopFind: () => { this.stopFind() },
       setZoom: (percent) => { this.applyZoom(percent) },
       setMuted: (muted) => { this.applyMuted(muted) },
     }
@@ -301,7 +301,6 @@ export class ElectronWebViewImpl implements BrowserFrame {
     for (const name of ['render-process-gone', 'destroyed']) {
       listen(name, () => { void this.dropGuest(); this.failed() })
     }
-    this.applyChromeState()
     this.presentation.present(element)
   }
 
@@ -412,12 +411,31 @@ export class ElectronWebViewImpl implements BrowserFrame {
     return { matches: result.matches, activeMatch: result.activeMatchOrdinal }
   }
 
-  /** Push zoom and mute onto the live guest and publish both in frame state. */
+  /**
+   * Push zoom and mute onto the live guest and publish both in frame state.
+   *
+   * A `<webview>` accepts these only once its `dom-ready` has fired: before
+   * that Electron throws, and a guest that is still attaching would fail the
+   * operation that created it instead of opening. The ready guest re-reads
+   * both from `dom-ready`, so nothing is lost by waiting.
+   */
   private applyChromeState(): void {
-    this.element?.setZoomFactor?.(this.zoom / 100)
-    this.element?.setAudioMuted?.(this.muted)
+    if (this.ready) {
+      try {
+        this.element?.setZoomFactor?.(this.zoom / 100)
+        this.element?.setAudioMuted?.(this.muted)
+      } catch (error) {
+        this.reportFailure('chrome state', error)
+      }
+    }
     const current = this.store.getSnapshot()
     if (current.zoomPercent !== this.zoom) this.store.set({ ...current, zoomPercent: this.zoom })
+  }
+
+  /** Clear the guest's find selection, ignoring one that is no longer live. */
+  private stopFind(): void {
+    try { this.element?.stopFindInPage('clearSelection') }
+    catch (error) { this.reportFailure('find', error) }
   }
 
   private applyZoom(percent: number): void {
