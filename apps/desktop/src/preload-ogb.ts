@@ -75,6 +75,14 @@ const bridge = {
   openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke(IPC.openFolder, folderPath),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   setUnreadCount: (count: number): Promise<unknown> => ipcRenderer.invoke(IPC.setUnread, count),
+  desktopNotifications: {
+    show: (note: unknown): Promise<unknown> => ipcRenderer.invoke('desktop-notifications:show', note),
+    onOpen: (callback: (note: unknown) => void): (() => void) => {
+      const listener = (_event: unknown, note: unknown): void => { callback(note) }
+      ipcRenderer.on('desktop-notifications:open', listener)
+      return () => { ipcRenderer.off('desktop-notifications:open', listener) }
+    },
+  },
   permStatus: (): Promise<unknown> => ipcRenderer.invoke(IPC.permStatus),
   permRequestMic: (): Promise<unknown> => ipcRenderer.invoke(IPC.permRequestMic),
   permOpenSettings: (): Promise<void> => ipcRenderer.invoke(IPC.permOpenSettings),

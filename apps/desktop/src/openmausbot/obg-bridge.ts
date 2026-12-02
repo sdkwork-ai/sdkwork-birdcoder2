@@ -13,6 +13,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  Notification as DesktopNotification,
   shell,
   systemPreferences,
   type BrowserWindow,
@@ -30,6 +31,8 @@ export interface DesktopBridgeOptions {
   readonly disableThisComputer?: () => Promise<void>
   /** The page's own URL, when it asks to be opened in a window of its own. */
   readonly ownPage?: () => string | undefined
+  /** Called when the person opens a notification the page asked the shell to show. */
+  readonly notifyOpened?: (note: Record<string, unknown>) => void
   /** Save one provider key the page received; resolves when it is stored. */
   readonly saveKey?: (slot: string, value: string) => boolean
   /** Forget every saved provider key. */
@@ -118,6 +121,17 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
     ['desktop:own-page', () => options.ownPage?.() ?? ''],
     // The page's unread count on the app icon, where the platform shows one.
+    // A bot's notification, shown by the shell so its click outlives the page.
+    ['desktop-notifications:show', (_event, note) => {
+      const record = note !== null && typeof note === 'object' ? note as Record<string, unknown> : {}
+      const title = typeof record.title === 'string' ? record.title : ''
+      const body = typeof record.body === 'string' ? record.body : ''
+      if (title === '') return { shown: false }
+      const shown = new DesktopNotification({ title, body })
+      shown.on('click', () => { options.notifyOpened?.(record) })
+      shown.show()
+      return { shown: true }
+    }],
     ['desktop:set-unread', (_event, count) => ({
       supported: app.setBadgeCount(typeof count === 'number' ? Math.max(0, Math.trunc(count)) : 0),
     })],

@@ -176,6 +176,7 @@ export class OpenMausBotRuntime {
       ownPage: () => this.panelUrl,
       saveKey: (slot, value) => this.saveProviderKey(slot, value),
       resetKeys: () => this.resetProviderKeys(),
+      notifyOpened: (note) => { this.view.send('desktop-notifications:open', note) },
     })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
