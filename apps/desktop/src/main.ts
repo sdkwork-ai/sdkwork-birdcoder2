@@ -13,7 +13,6 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -38,7 +37,7 @@ import { resolveDesktopPaths } from './paths.ts'
 import { resolveWindowIcon } from './app-icon.ts'
 import { applyDevToolsWindowIcon } from './devtools-icon.ts'
 import { DesktopProjectManager } from './project-manager.ts'
-import { OpenMausBotSidecar, resolveOpenMausBotSidecar } from './openmausbot-sidecar.ts'
+import { OpenMausBotRuntime } from './openmausbot/index.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -612,35 +611,17 @@ async function main(): Promise<void> {
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
   app.on('will-quit', () => { loginShellRead.abort() })
-  // FORK DIVERGENCE: OpenMausBot ships as its own application payload, not as a
-  // plugin (see openmausbot-sidecar.ts). A build without the payload resolves to
-  // undefined, which leaves this shell exactly as it was before the integration;
-  // a build that carries one launches it beside the Host so the bundled surface
-  // is reachable, with its own data directory so the two applications never share
-  // sessions, locks or update consent. `DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0`
-  // suppresses the launch for a build that only wants to ship the payload.
-  const openMausBotPayload = resolveOpenMausBotSidecar({
+  // FORK DIVERGENCE: the embedded OpenMausBot module owns its payload, server and
+  // view (see openmausbot/index.ts). It starts on the Bot mode's first open, so a
+  // session that never visits that mode pays nothing.
+  const openMausBot = new OpenMausBotRuntime({
     packaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
+    userData: app.getPath('userData'),
     environment: process.env,
+    owner: () => mainWindow,
+    report: (line) => { console.warn(line) },
   })
-  const openMausBot = openMausBotPayload === undefined
-    ? undefined
-    : new OpenMausBotSidecar({
-      descriptor: openMausBotPayload,
-      dataDirectory: join(app.getPath('userData'), 'openmausbot'),
-      environment: process.env,
-      // Windows leaves a grandchild behind a plain `kill`, so the payload's whole
-      // tree is terminated there through `taskkill`.
-      killTree: process.platform === 'win32'
-        ? (pid) => { spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' }) }
-        : undefined,
-      report: (line) => { console.warn(line) },
-    })
-  if (openMausBot !== undefined && process.env.DSH_DESKTOP_OPENMAUSBOT_AUTOSTART !== '0') {
-    openMausBot.start()
-  }
-  app.on('will-quit', () => { openMausBot?.stop() })
   const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
     signal: loginShellRead.signal,
   }).then((result) => {
@@ -1311,8 +1292,10 @@ async function main(): Promise<void> {
   })
   ipcMain.handle(IAM_LOOPBACK_BRIDGE.start, async (event) => {
     assertProductSender(event)
-    if (!loopbackEnabled()) throw new Error('loopback login is disabled')
-    return iamLoopback.start()
+    // A launch without loopback redirects answers `null`: the renderer falls back
+    // to the registered callback, and the expected configuration refusal never
+    // surfaces as a rejected handler (which Electron logs as a handler error).
+    return loopbackEnabled() ? iamLoopback.start() : null
   })
   // A reloaded page adopts the carrier the previous page started, and takes a
   // callback the shell accepted while no page could hear the event. Both reads
@@ -1393,6 +1376,9 @@ async function main(): Promise<void> {
     platformView.setBounds(platformBounds(bounds))
   })
   ipcMain.handle(PLATFORM_IPC.close, (event) => { assertMainApplication(event); platformView.close() })
+  // The embedded OpenMausBot module registers its own channels; the shell only
+  // supplies the sender policy every product-facing channel shares.
+  openMausBot.registerIpc(ipcMain, assertMainApplication)
   // Only the main window may synchronize its palette with the native material.
   ipcMain.on(DESKTOP_IPC.nativeThemeSet, (event, source: unknown) => {
     if (mainWindow === undefined || event.sender !== mainWindow.webContents
@@ -2197,6 +2183,7 @@ async function main(): Promise<void> {
         throw error
       }),
       platformView.dispose(),
+      Promise.resolve().then(() => { openMausBot.dispose() }),
       disposeFileDrag(),
     ].map(cleanup => cleanup.catch((error: unknown) => { console.error(error) })))
       .then(() => { app.quit() })
@@ -2212,6 +2199,7 @@ async function main(): Promise<void> {
       mandatoryUI?.dispose()
       // Installation preparation already awaited Platform storage cleanup.
       void platformView.dispose().catch((error: unknown) => { console.error(error) })
+      openMausBot.dispose()
       return
     }
     if (quitting) return

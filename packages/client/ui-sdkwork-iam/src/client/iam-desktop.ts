@@ -655,16 +655,19 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       lastCallbackDiagnostics = undefined
       const loopback = options.bridge.loopbackLogin
       if (loopback !== undefined) {
-        try {
-          const started = await loopback.start()
-          activeLoopback = loopback
-          replaceRuntime(started.redirectUri, loopbackHost(loopback))
-        } catch {
-          // The shell declined a listener (older build or a deployment that
-          // has not enabled loopback redirects): keep the registered callback.
+        // A shell that has not enabled loopback redirects resolves `null`; an
+        // older shell rejects. Both keep the registered callback, and neither is
+        // a failure: the authorization still completes through the custom scheme.
+        const started = await loopback.start().catch(() => null)
+        if (started === null) {
+          // The shell declined a listener (older build or a deployment that has
+          // not enabled loopback redirects): keep the registered callback.
           console.warn('[ui-sdkwork-iam] loopback redirect unavailable; using the registered callback')
           activeLoopback = undefined
           replaceRuntime(options.redirectUri, standardHost)
+        } else {
+          activeLoopback = loopback
+          replaceRuntime(started.redirectUri, loopbackHost(loopback))
         }
       }
       try {

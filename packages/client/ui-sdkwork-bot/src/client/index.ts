@@ -1,21 +1,20 @@
 /**
- * SDKWork bot plugin, browser half: the surface itself.
+ * SDKWork bot plugin, browser half: the Bot mode.
  *
- * The rail cell directly below Home and the sidebar quick entry both open this
- * package's own keyed `main` panel, whose body embeds OpenMausBot — a separate
- * application, not a module — in a frame (see `BotView.tsx`). Registering the
- * panel here is what makes the entries live: the frame shows the panel while it
- * is selected, so the mode rail and the sidebar keep their current layout and
- * the centre column swaps to the embedded application.
+ * The rail cell directly below Home selects this package's own `bot` mode page,
+ * which hosts the OpenMausBot application in the shell's native view — the
+ * application refuses framing, so the page owns a rectangle and the shell draws
+ * the application inside it. Registering a rail mode (not a code-surface panel)
+ * is what keeps the frame free of the workspace sidebar: only the code surface
+ * renders that column.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-// Type-only: pulls the layout service Context merge (ctx.layout) and the
-// AppModeId vocabulary.
+// Type-only: the layout service Context merge, the AppModeId vocabulary, and the
+// keyed `mode.page` seat this mode fills.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 // Type-only: pulls the rail's entry seat declaration (mode.rail.entry).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
-// Type-only: pulls the sidebar's Context merge (ctx.sdkworkSidebar) and the
-// `sidebar.actions` seat declaration.
+// Type-only: pulls the sidebar's Context merge and `sidebar.actions` seat.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-sidebar/client'
 // Type-only: pulls the locale plugin's Context merge (ctx.locale).
 import type {} from '@deepseek-ai/dsh-client-locale/client'
@@ -23,9 +22,7 @@ import { BotAction, type BotActionInjected } from './BotAction.tsx'
 import { BotRailEntry, type BotRailEntryInjected } from './BotRailEntry.tsx'
 import { BotView } from './BotView.tsx'
 import { en, zh } from './locales.ts'
-import { BOT_MODE, BOT_PANEL_ID } from './surface.ts'
-// Type-only: registers the `bot` locale namespace for every prop alias.
-import type {} from './types.ts'
+import { BOT_MODE } from './surface.ts'
 
 export type { BotActionInjected, BotActionProps } from './BotAction.tsx'
 export type { BotRailEntryInjected, BotRailEntryProps } from './BotRailEntry.tsx'
@@ -39,35 +36,31 @@ const NS = 'bot'
 export const inject = ['slots', 'locale', 'layout']
 
 /**
- * Client plugin body: register the dictionaries, the panel the entries open,
- * and both navigation entries.
+ * Client plugin body: register the dictionaries, the mode page that hosts the
+ * application, and the two entries that select the mode.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-sdkwork-bot: dictionaries')
 
-  // The surface: OpenMausBot's page in the centre column. The frame renders this
-  // keyed `main` entry while it is selected, exactly like the other panel pages,
-  // so the mode rail and the sidebar keep their layout.
-  ctx.slots.inject('main', () => ctx.slots.register({
-    name: 'main',
-    key: BOT_PANEL_ID,
+  // The surface: the application in the frame's centre column.
+  ctx.slots.inject('mode.page', () => ctx.slots.register({
+    name: 'mode.page',
+    key: BOT_MODE,
     locale: NS,
     inject: (): Record<never, never> => ({}),
   }, BotView))
 
-  // The rail cell directly below Home selects that panel. The frame never
-  // switches to this mode; the cell follows the main-panel selection.
+  // The rail cell directly below Home selects that mode.
   ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
     name: 'mode.rail.entry',
     key: BOT_MODE,
     locale: NS,
-    inject: (): BotRailEntryInjected => ({
-      open: () => { ctx.layout.selectPanel(BOT_PANEL_ID) },
-    }),
+    inject: (): BotRailEntryInjected => ({ mode: BOT_MODE }),
   }, BotRailEntry))
 
-  // The sidebar's quick entry, directly after the scheduled-tasks row.
+  // The sidebar's quick entry: a way into this mode from the code surface, where
+  // the sidebar exists. It selects the same mode, so the two entries agree.
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
     id: 'sdkwork-bot',
@@ -78,7 +71,7 @@ export function apply(ctx: ClientContext): void {
     label: () => ctx.locale.bind(NS)('entry.label'),
     locale: NS,
     inject: (): BotActionInjected => ({
-      open: () => { ctx.layout.selectPanel(BOT_PANEL_ID) },
+      open: () => { ctx.layout.setMode(BOT_MODE) },
     }),
   }, BotAction))
 }

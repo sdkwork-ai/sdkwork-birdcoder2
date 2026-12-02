@@ -292,7 +292,7 @@ Windows 与 Linux 窗口使用 BirdCoder 产品标志：`build/icon.{png,ico,icn
 
 ### 内置 OpenMausBot 应用
 
-提供 `DSH_DESKTOP_OPENMAUSBOT_APP` 的构建会把 OpenMausBot 作为独立应用随壳一同出货（见[运行时准备](packaging/README.zh.md#openmausbot-payload)）。壳在启动时拉起它，并为其指定独立的 `OMB_DATA_DIR` 与位于 Desktop 用户数据目录内的 Electron `--user-data-dir`，因此两个应用永不共享会话、单实例锁或更新同意记录；`DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0` 可只出货载荷而不启动。退出时停止该载荷，Windows 上并终止其整棵进程树。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
+Bot 模式通过一个自包含模块内嵌 OpenMausBot（[`src/openmausbot/`](src/openmausbot/index.ts)）：暂存了它的载荷的构建，或已安装它的机器，都能在框架中央列看到该应用。模块把应用的 server 作为一个 Electron utility process 启动——它是唯一具备 parent port、能把 server 信任的 owner 凭据交给它的子进程类型——让它使用应用自己的数据目录（`~/.openmausbot`，因此面板展示同一批机器人）与构建出的 `ui`，并在锁定该 origin 的原生视图里显示。首次打开 Bot 模式前不启动任何东西，因此从不访问它的会话没有任何开销；`DSH_DESKTOP_OPENMAUSBOT_RESOURCES` 可显式指定载荷，`DSH_DESKTOP_OPENMAUSBOT_DATA` 可改用已有的应用数据目录而非模块自有的目录。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
 
 <a id="windows-uninstall-rules"></a>
 

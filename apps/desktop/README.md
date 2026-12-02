@@ -292,7 +292,7 @@ This fork's packaging lanes keep their own identity and asset contract: artifact
 
 ### Bundled OpenMausBot application
 
-A build that supplies `DSH_DESKTOP_OPENMAUSBOT_APP` ships OpenMausBot as its own application beside the shell ([runtime preparation](packaging/README.md#openmausbot-payload)). The shell spawns it at launch with an isolated `OMB_DATA_DIR` and Electron `--user-data-dir` inside the Desktop user-data directory, so the two applications never share sessions, single-instance locks or update consent; `DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0` ships the payload without launching it. Quit stops the payload, terminating its whole process tree on Windows. A build without the payload resolves nothing and starts exactly as before.
+The Bot mode embeds OpenMausBot through one self-contained module ([`src/openmausbot/`](src/openmausbot/index.ts)): a build that stages its payload, or a machine that has it installed, gets the application inside the frame's centre column. The module starts the application's server as an Electron utility process — the only child kind whose parent port carries the owner capability the server trusts — points it at the application's own data directory (`~/.openmausbot`, so the panel shows the same bots) and its built `ui`, and shows it in a native view locked to that origin. Nothing starts until the Bot mode is first opened, so a session that never visits it pays nothing; `DSH_DESKTOP_OPENMAUSBOT_RESOURCES` names a payload explicitly, and `DSH_DESKTOP_OPENMAUSBOT_DATA` points at an existing application data directory instead of the module's own. A build that carries no payload resolves nothing and starts exactly as before.
 
 <a id="windows-uninstall-rules"></a>
 

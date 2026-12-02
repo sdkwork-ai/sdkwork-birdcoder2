@@ -1,5 +1,5 @@
 ---
-description: "SDKWork bot: the main panel that embeds OpenMausBot, and the rail cell and sidebar entry that open it."
+description: "SDKWork bot: the Bot mode page that hosts the embedded OpenMausBot application, and the entries that open it."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-The bot surface: the product's Bot tab. The mode rail carries one cell directly below Home and the sidebar carries one quick entry; both select this package's own keyed `main` panel, which fills the frame's centre column with the OpenMausBot application while the mode rail and the sidebar keep exactly their current layout. The application itself is a separate process, so the panel embeds its web UI in a frame rather than loading it as a module.
+The bot surface: the product's Bot tab. The mode rail carries one cell directly below Home and the sidebar carries one quick entry; both select the `bot` mode, whose page fills the frame's centre column with the OpenMausBot application. Because Bot is a rail mode rather than a code-surface panel, the frame shows only the mode rail and this page — the workspace sidebar belongs to the code surface and is not rendered here.
 
 ## Table of Contents
 
@@ -19,45 +19,41 @@ The bot surface: the product's Bot tab. The mode rail carries one cell directly 
 
 ## Understand the implementation
 
-OpenMausBot owns its Electron main process, its `window.ogb` preload bridge, its HTTP server and its windows. A module mount is impossible for the same reason a plugin mount is: the bridge's IPC belongs to that main process, and a view created by this shell would address the shell's main process instead, leaving every bridge call dead. The application's renderer does define a host mode for exactly that situation — `app-host-context.ts` reports `desktop` only when `window.ogb` exists and `web` otherwise — so a frame is a supported host, with the desktop-only capabilities (cloud accounts, computer lending, companion pairing, CUA, browser panes) hidden there.
+OpenMausBot is a React application, but not a component library: its modules read the `window.ogb` preload bridge and its own server's API, and its styles, assets and routes are served from its own origin. Importing them here would fork that whole application into this bundle, so the shell hosts it the way Electron hosts any second application — a native `WebContentsView` over this column — and this package owns only the mode, the column's rectangle, and the states around it.
 
-The panel therefore owns three things: which loopback origin answered, the frame that shows the application, and the copy that explains its absence. OpenMausBot serves its UI on the first free of `8799`, `18799` and `28799`, so the panel probes them in order with a `no-cors` request — the response is opaque, so the settlement of that request is the answer and no byte of the application is read — and renders the first origin that answers.
+Two facts decide that shape. The application's own document refuses framing (`Content-Security-Policy: frame-ancestors 'none'` plus `X-Frame-Options: DENY`), so an `<iframe>` can only ever show its pairing page or nothing. And its packaged server trusts exactly one client — the session carrying the owner capability its own main process hands it over IPC — while every other session is refused, which is what the pairing page is for. The desktop module therefore starts the application's server itself (`apps/desktop/src/openmausbot/`), which makes this shell the owner, and a self-hosted server trusts its loopback caller.
 
-The rail cell paints its selection from the main-panel selection (`usePanelInfo`) rather than from the rail's own `active` owner prop, because the frame's mode never changes: the cell is a navigation cell in the mode group and the panel is the surface.
-
-<a id="model-experience"></a>
+The page never names an origin: it calls the shell's bridge with the rectangle it occupies, the module answers with the origin it mounted, and a resize re-reports the rectangle so the native view stays on its column. A browser build has no shell to place a view, so the page says so instead of rendering nothing.
 
 ## Model Experience
 
-None, as the package is human-only navigation and embedding: opening the panel changes browser viewing state only, and nothing here reaches a model request.
+None, as the package is human-only navigation and hosting: opening the mode changes browser viewing state only, and nothing here reaches a model request.
 
 #### KV Cache effect
 
 None; this package neither assembles nor sends provider requests.
 
-<a id="known-limitations-and-deferred-work"></a>
-
 ## Known Limitations and Deferred Work
 
-- **The embedded application runs in its web host mode** — `window.ogb` is absent inside the frame, which is what its renderer expects outside Electron. Desktop-only capabilities therefore do not appear in this panel; a deployment that needs them opens OpenMausBot as its own application instead.
-- **The origins are a published port list** — the panel probes `8799`, `18799` and `28799`, the order OpenMausBot binds them in. A build that moves those ports needs this list updated; nothing negotiates them at runtime.
-- **A browser deployment has no application to embed** — the payload ships with the Desktop build, so the Web build shows the unavailable state instead of a surface. The state names the packaging variable rather than failing silently.
-- **The frame is not sandboxed** — OpenMausBot is a first-party loopback surface that needs its own origin and storage, so the panel does not sandbox it. Embedding third-party content here would need a different boundary.
-- **The application is not built here** — this repository stages the payload a packaging job produces ([runtime preparation](../../../apps/desktop/packaging/README.md#openmausbot-payload)); the panel only embeds what is already serving.
-
-<a id="dev-note"></a>
+- **The embedded application runs in its web host mode** — `window.ogb` is absent inside the native view, which is what its renderer expects outside its own Electron shell. Desktop-only capabilities therefore do not appear in this panel; the panel shows the application's own local surface.
+- **The mode is desktop-only** — the application ships with the Desktop build and runs as a child of it, so a Web build states that the page is desktop-hosted rather than showing an empty column.
+- **Product overlays conceal the view** — a native view always paints above the page, so a dialog opened over this column (the mobile pairing sheet, for one) would sit behind it. The page watches for `[role="dialog"]`, hides the view while one is open, and restores it — with its rectangle reapplied — once it closes.
+- **The surface opens in advanced mode** — the application keeps its interface mode in its own origin's `localStorage` (`omb-advanced-mode`). The shell writes the advanced value once per launch, so the person's toggle holds for their session and the next launch opens advanced again; `DSH_DESKTOP_OPENMAUSBOT_ADVANCED=0` leaves the application's own default in place.
+- **The embedded instance shares the application's data directory** — the module resolves the same `~/.openmausbot` the installed application uses, so the panel shows the person's own bots and sessions rather than an empty workspace. A data directory is leased to one running instance, so an already-running OpenMausBot owns it; the panel then says to quit it. `DSH_DESKTOP_OPENMAUSBOT_DATA` points the module elsewhere.
+- **The view is not the application's own window** — it is a separate session with sandboxed preferences and navigation locked to the application's origin; a window opened by the application itself opens in the OS browser instead.
+- **The application is not built here** — this repository stages a payload a packaging job produces ([runtime preparation](../../../apps/desktop/packaging/README.md#openmausbot-payload)); the module starts the server from that payload, or from an installed application.
 
 ### Dev Note
 
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The integration has three seams:
+The integration has three seams, and only the first lives in this package:
 
-1. **Payload** — the Desktop packaging job stages the application under `resources/runtime/openmausbot` and the shell launches it as its own process with an isolated `OMB_DATA_DIR`; the panel never starts it.
-2. **Discovery** — `BOT_ORIGIN_CANDIDATES` in `surface.ts` is the only place the port list lives; the probe treats a settled `no-cors` request as reachable and a rejection as absent.
-3. **Navigation** — `apply` registers the panel, the rail cell and the sidebar entry together; the entries call `ctx.layout.selectPanel(BOT_PANEL_ID)` and never `setMode`, which is what leaves the rail and the sidebar untouched.
+1. **Mode** — `apply` registers the `bot` mode page, the rail cell and the sidebar entry together. Both entries call `ctx.layout.setMode('bot')`; registering a rail mode (never a code-surface panel) is what keeps the workspace sidebar out of the frame.
+2. **Rectangle** — `BotView` measures its own box with `getBoundingClientRect()` and re-reports it on resize; the shell's view follows those reports.
+3. **Hosting** — `apps/desktop/src/openmausbot/` owns payload discovery, the server child, the native view and the IPC channels. This package knows none of it.
 
-Do not replace the frame with a module mount: the application's bridge cannot be served from this shell, and a module mount would silently lose every desktop capability instead of hiding it.
+Do not replace the native view with an `<iframe>` or a module mount: the application refuses framing, and its bridge cannot be served from this shell.
 
 </details>

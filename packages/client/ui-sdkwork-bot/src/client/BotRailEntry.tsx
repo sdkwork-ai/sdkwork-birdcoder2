@@ -1,11 +1,6 @@
 /**
- * The bot rail cell: one icon cell in the mode group, directly below
- * Home. Clicking it selects the linked persona-bot layer's main panel, which
- * takes the center column while the frame's mode stays `code`; the selection
- * therefore comes from `usePanelInfo` — the panel is the selected surface —
- * rather than from the owner's `active`, which the rail derives from the mode.
- * A composition without that plugin registers no cell (see the apply body), so
- * this component only ever renders against a live panel.
+ * The bot rail cell: one icon cell in the mode group, directly below Home.
+ * Clicking it selects the `bot` mode, whose page hosts the embedded application.
  */
 import clsx from 'clsx'
 import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
@@ -13,14 +8,14 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 // Type-only: pulls the rail's `mode.rail.entry` contract and the AppModeId
 // vocabulary this cell's key belongs to.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
+import type { AppModeId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import { BotIcon } from './BotIcon.tsx'
-import { BOT_PANEL_ID } from './surface.ts'
 import css from './BotRailEntry.module.css'
 
-/** Injected business face: the surface this cell opens. */
+/** Injected business face: the mode this cell selects. */
 export interface BotRailEntryInjected {
-  /** Select the bot main panel (the linked layer's whole interface). */
-  open: () => void
+  /** The keyed mode id owned by this entry. */
+  mode: AppModeId
 }
 
 /** Full component props: runtime share (owner + standard) + injected face + locale seat. */
@@ -31,11 +26,10 @@ export type BotRailEntryProps =
 
 /**
  * Render the bot rail cell.
- * @param props - composed slot props (runtime share + injected open action + locale seat).
+ * @param props - mode selection owner data, injected mode id, and locale seat.
  * @returns the rail cell button.
  */
-export function BotRailEntry({ open, usePanelInfo, t }: BotRailEntryProps) {
-  const active = usePanelInfo(info => info.activePanelId === BOT_PANEL_ID)
+export function BotRailEntry({ mode, active, setMode, t }: BotRailEntryProps) {
   return (
     <RailTooltip label={t('entry.label')} delayMs={500}>
       <button
@@ -43,7 +37,7 @@ export function BotRailEntry({ open, usePanelInfo, t }: BotRailEntryProps) {
         className={clsx(css.entry, active && css.active)}
         aria-label={t('entry.aria')}
         aria-pressed={active}
-        onClick={() => { open() }}
+        onClick={() => { setMode(mode) }}
       >
         <BotIcon size={24} filled={active} />
       </button>

@@ -1,0 +1,140 @@
+/**
+ * OpenMausBot, embedded as one self-contained module.
+ *
+ * The module owns everything the application needs to appear inside this shell:
+ * where its payload lives (`locate.ts`), its server child and the owner
+ * capability that makes the shell its owner (`server.ts`), the native view that
+ * shows its UI over the frame's centre column (`view.ts`), and the IPC the Bot
+ * mode page drives (`bridge.ts`). The shell only constructs this class, hands it
+ * one sender assertion, and disposes it on quit — no other file knows how
+ * OpenMausBot starts.
+ *
+ * Why a native view: the application refuses framing, so an `<iframe>` can only
+ * ever show its pairing page or nothing. Why the shell starts the server: the
+ * packaged application's server trusts exactly one client (the one carrying the
+ * owner capability from its own main process) and blocks every other session, so
+ * a view attached to somebody else's server stays unauthenticated. Running the
+ * server from here makes this shell the owner, and a self-hosted server trusts
+ * its loopback caller — the panel shows the application itself.
+ * @module @deepseek-ai/dsh-desktop/openmausbot
+ */
+
+import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
+import { BOT_PANEL_IPC, viewBounds, type BotPanelOpened } from './bridge.ts'
+import { resolveDataDirectory, resolveResources, serverEntryFor, staticDirectoryFor } from './locate.ts'
+import { OpenMausBotServer } from './server.ts'
+import { OpenMausBotView } from './view.ts'
+
+export { BOT_PANEL_IPC, viewBounds } from './bridge.ts'
+export type { BotPanelBridge, BotPanelOpened, ViewBounds } from './bridge.ts'
+export { OpenMausBotServer } from './server.ts'
+export type { ForkChild, OpenMausBotServerOptions, ServerChild } from './server.ts'
+export {
+  OPENMAUSBOT_DATA_ENV,
+  OPENMAUSBOT_RESOURCES_ENV,
+  resolveDataDirectory,
+  resolveResources,
+  serverEntryFor,
+  staticDirectoryFor,
+} from './locate.ts'
+
+/** Construction inputs the shell supplies once. */
+export interface OpenMausBotRuntimeOptions {
+  /** Whether this process is a packaged build. */
+  readonly packaged: boolean
+  /** `process.resourcesPath`, where a staged payload lives. */
+  readonly resourcesPath: string
+  /** Desktop user-data directory; the default data directory lives inside it. */
+  readonly userData: string
+  /** Launch environment. */
+  readonly environment: NodeJS.ProcessEnv
+  /** The primary application window the view belongs to. */
+  readonly owner: () => BrowserWindow | undefined
+  /** Diagnostics sink; defaults to the shell's stderr. */
+  readonly report?: ((line: string) => void) | undefined
+}
+
+/**
+ * The embedded application: one server, one view, one set of IPC channels.
+ *
+ * The module starts the server on first use rather than at launch: a session
+ * that never opens the Bot mode pays nothing, and the application's first start
+ * runs its own checks, which should not delay the shell's window.
+ */
+export class OpenMausBotRuntime {
+  private readonly server: OpenMausBotServer | undefined
+  private readonly view: OpenMausBotView
+  private shown = false
+
+  /** @param options - payload locations, data directory, owner window, and diagnostics. */
+  constructor(options: OpenMausBotRuntimeOptions) {
+    const resources = resolveResources({
+      packaged: options.packaged,
+      resourcesPath: options.resourcesPath,
+      environment: options.environment,
+    })
+    this.server = resources === undefined ? undefined : new OpenMausBotServer({
+      entry: serverEntryFor(resources),
+      staticDirectory: staticDirectoryFor(resources),
+      dataDirectory: resolveDataDirectory({ userData: options.userData, environment: options.environment }),
+      environment: options.environment,
+      report: options.report,
+    })
+    this.view = new OpenMausBotView(options.owner, options.environment)
+  }
+
+  /** Whether this installation carries an application to embed at all. */
+  get available(): boolean {
+    return this.server !== undefined
+  }
+
+  /**
+   * Register the module's IPC channels.
+   *
+   * Every channel is addressed to the shell's own product page; the caller
+   * supplies the assertion so this module never re-implements sender policy.
+   * @param ipcMain - process-wide IPC bus.
+   * @param assertSender - throws for a sender that is not the product page; returns its window.
+   */
+  registerIpc(ipcMain: IpcMain, assertSender: (event: IpcMainInvokeEvent) => BrowserWindow): void {
+    ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
+      assertSender(event)
+      const server = this.server
+      if (server === undefined) throw new Error('openmausbot: this build carries no application')
+      const url = await server.ensureStarted()
+      const token = server.token
+      if (token === undefined) throw new Error('openmausbot: the server holds no owner capability')
+      await this.view.open(new URL(url), viewBounds(bounds), token)
+      this.shown = true
+      return { url }
+    })
+    ipcMain.handle(BOT_PANEL_IPC.bounds, (event, bounds: unknown) => {
+      assertSender(event)
+      this.view.setBounds(viewBounds(bounds))
+    })
+    ipcMain.handle(BOT_PANEL_IPC.visible, (event, visible: unknown) => {
+      assertSender(event)
+      // A native view paints above the page, so the page conceals it while one
+      // of its own overlays is open and restores it afterwards.
+      this.view.setVisible(visible === true)
+    })
+    ipcMain.handle(BOT_PANEL_IPC.close, (event) => {
+      assertSender(event)
+      this.hide()
+    })
+  }
+
+  /** Remove the view; the server keeps running so the next visit is instant. */
+  hide(): void {
+    if (!this.shown) return
+    this.shown = false
+    this.view.close()
+  }
+
+  /** Release the view and the server from the shell's quit path. */
+  dispose(): void {
+    this.shown = false
+    this.view.dispose()
+    this.server?.dispose()
+  }
+}

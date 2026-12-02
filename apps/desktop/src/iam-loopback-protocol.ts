@@ -24,8 +24,14 @@ export interface IamLoopbackStartResult {
 
 /** Renderer-facing loopback login controls. */
 export interface IamLoopbackLoginBridge {
-  /** Start a listener; starting again replaces the previous one. */
-  start(): Promise<IamLoopbackStartResult>
+  /**
+   * Start a listener; starting again replaces the previous one.
+   *
+   * Resolves `null` when this launch does not present loopback redirects, so a
+   * deployment that keeps the registered callback is a configuration answer
+   * rather than a rejected IPC call the shell has to log as a handler error.
+   */
+  start(): Promise<IamLoopbackStartResult | null>
   /**
    * The live listener's redirect URI, or null when none waits. A reloaded page
    * adopts the carrier the previous page started.

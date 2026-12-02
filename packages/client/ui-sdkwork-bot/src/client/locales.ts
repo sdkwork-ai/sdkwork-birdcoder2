@@ -11,7 +11,8 @@ export const zh = {
   'entry.aria': '打开 Bot',
   'view.title': 'Bot',
   'view.probing': '正在连接 Bot 应用…',
-  'view.unavailable': '未检测到 Bot 应用。桌面版需随包提供 OpenMausBot（打包变量 DSH_DESKTOP_OPENMAUSBOT_APP），并确认它已启动；浏览器版无法内嵌该桌面应用。',
+  'view.unavailable': 'Bot 应用未能启动。若 OpenMausBot 正在运行，它会独占同一份数据目录——请先退出它，再回到这里重试。',
+  'view.desktopOnly': 'Bot 页面由桌面版承载：OpenMausBot 是独立应用，只能在 BirdCoder 桌面端内嵌显示。',
   'view.retry': '重试',
 } satisfies Record<string, string>
 
@@ -24,7 +25,8 @@ export const en = {
   'entry.aria': 'Open Bot',
   'view.title': 'Bot',
   'view.probing': 'Connecting to the Bot application…',
-  'view.unavailable': 'No Bot application answered. A desktop build must ship OpenMausBot (packaging variable DSH_DESKTOP_OPENMAUSBOT_APP) and have it running; a browser build cannot embed that desktop application.',
+  'view.unavailable': 'The Bot application could not start. If OpenMausBot is already running it owns the same data directory — quit it, then try again here.',
+  'view.desktopOnly': 'The Bot page is hosted by the desktop build: OpenMausBot is a separate application and can only be embedded inside BirdCoder Desktop.',
   'view.retry': 'Try again',
 } satisfies Record<BotKey, string>
 

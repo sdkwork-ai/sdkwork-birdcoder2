@@ -2,12 +2,13 @@
  * Stage the OpenMausBot application payload the Desktop shell launches as a child process.
  *
  * OpenMausBot is an independent Electron application, not a plugin: it owns its own
- * main process, preload bridge (`window.ogb`), HTTP server and windows. Running it
- * inside this shell's main process would mean merging two products, so the shell
- * carries its packaged application as opaque bytes and spawns it instead. Nothing
- * here builds OpenMausBot — the packaging job for the target platform produces its
- * application directory (electron-builder `--dir`) and passes the path in
- * `DSH_DESKTOP_OPENMAUSBOT_APP`.
+ * main process, preload bridge (`window.ogb`), HTTP server and windows. The shell
+ * embeds it through a self-contained module (`apps/desktop/src/openmausbot/`) that
+ * runs the application's server and shows its UI in a native view, so the payload
+ * staged here is what that module discovers — its `server/` entry and the built
+ * `ui/` the server serves. Nothing here builds OpenMausBot — the packaging job for
+ * the target platform produces its application directory (electron-builder `--dir`)
+ * and passes the path in `DSH_DESKTOP_OPENMAUSBOT_APP`.
  *
  * The payload lands in `resources/runtime/openmausbot`, beside the other runtime
  * directories `electron-builder-config.mjs` already ships through the `runtime`
