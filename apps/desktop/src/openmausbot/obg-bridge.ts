@@ -25,6 +25,12 @@ export interface DesktopBridgeOptions {
   readonly owner: () => BrowserWindow | undefined
   /** Whether this computer is currently granted to the embedded server. */
   readonly thisComputer?: () => boolean
+  /** Turn this computer on for the embedded server; resolves to its status. */
+  readonly enableThisComputer?: () => Promise<unknown>
+  /** Turn this computer off for the embedded server. */
+  readonly disableThisComputer?: () => Promise<void>
+  /** The page's own URL, when it asks to be opened in a window of its own. */
+  readonly ownPage?: () => string | undefined
 }
 
 /**
@@ -97,6 +103,16 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['perm:open-settings', async () => {
       await shell.openExternal('ms-settings:privacy-microphone')
     }],
+    // The person turning "this computer" on or off: the same grant the shell hands
+    // over when the panel opens, and its removal.
+    ['local-control:status', () => ({
+      available: options.thisComputer?.() ?? false,
+      support: 'supported',
+    })],
+    ['local-control:enable', async () => options.enableThisComputer?.() ?? { available: false }],
+    ['local-control:disable', async () => { await options.disableThisComputer?.() }],
+    ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
+    ['desktop:own-page', () => options.ownPage?.() ?? ''],
   ]
   for (const [channel, handler] of handlers) ipcMain.handle(channel, handler)
   return () => {

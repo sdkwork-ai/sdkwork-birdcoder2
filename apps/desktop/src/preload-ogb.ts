@@ -21,11 +21,19 @@ const IPC = {
   permStatus: 'perm:status',
   permRequestMic: 'perm:request-mic',
   permOpenSettings: 'perm:open-settings',
+  localStatus: 'local-control:status',
+  localEnable: 'local-control:enable',
+  localDisable: 'local-control:disable',
+  localRetry: 'local-control:retry',
+  ownPage: 'desktop:own-page',
 } as const
 
 const bridge = {
   platform: process.platform,
-  app: { version: '' },
+  app: {
+    version: '',
+    ownPage: (): Promise<string> => ipcRenderer.invoke(IPC.ownPage),
+  },
   getCapabilities: (): Promise<unknown> => ipcRenderer.invoke(IPC.capabilities),
   onCapabilitiesChanged: (): (() => void) => () => {},
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),
@@ -38,6 +46,12 @@ const bridge = {
   permStatus: (): Promise<unknown> => ipcRenderer.invoke(IPC.permStatus),
   permRequestMic: (): Promise<unknown> => ipcRenderer.invoke(IPC.permRequestMic),
   permOpenSettings: (): Promise<void> => ipcRenderer.invoke(IPC.permOpenSettings),
+  localControl: {
+    status: (): Promise<unknown> => ipcRenderer.invoke(IPC.localStatus),
+    enable: (): Promise<unknown> => ipcRenderer.invoke(IPC.localEnable),
+    disable: (): Promise<void> => ipcRenderer.invoke(IPC.localDisable),
+    retry: (): Promise<unknown> => ipcRenderer.invoke(IPC.localRetry),
+  },
 }
 
 contextBridge.exposeInMainWorld('ogb', bridge)

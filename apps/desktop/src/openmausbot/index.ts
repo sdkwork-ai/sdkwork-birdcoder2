@@ -101,6 +101,8 @@ export class OpenMausBotRuntime {
   private readonly applicationResources: string | undefined
   /** Diagnostic sink, shared by every part of the module. */
   private readonly report: (message: string) => void
+  /** The origin the panel currently shows, for pp.ownPage. */
+  private panelUrl: string | undefined
   /** Whether the last grant attempt handed this computer to the server. */
   private thisComputerGranted = false
   private shown = false
@@ -151,7 +153,13 @@ export class OpenMausBotRuntime {
    */
   registerIpc(ipcMain: IpcMain, assertSender: (event: IpcMainInvokeEvent) => BrowserWindow): void {
     // The page's desktop bridge, answered by this shell.
-    registerDesktopBridge({ owner: this.ownerWindow, thisComputer: () => this.thisComputerGranted })
+    registerDesktopBridge({
+      owner: this.ownerWindow,
+      thisComputer: () => this.thisComputerGranted,
+      enableThisComputer: () => this.grantThisComputer(),
+      disableThisComputer: () => this.withdrawThisComputer(),
+      ownPage: () => this.panelUrl,
+    })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
       const server = this.server
@@ -193,18 +201,8 @@ export class OpenMausBotRuntime {
       const url = await server.ensureStarted()
       const token = server.token
       if (token === undefined) throw new Error('openmausbot: the server holds no owner capability')
-      // This computer is granted only from the application's own desktop process;
-      // the shell takes that part so a bot may work here, and says why when it
-      // cannot rather than letting every turn fail later.
-      const resources = this.applicationResources
-      if (resources !== undefined) {
-        const granted = await startLocalComputer(resources, this.profile.key)
-        const delivered = server.post('connection' in granted
-          ? { type: LOCAL_COMPUTER_GRANT, connection: granted.connection }
-          : { type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: granted.reason } })
-        if (!delivered) this.report('openmausbot: this computer could not be handed to the server')
-        else if ('reason' in granted) this.report(`openmausbot: this computer is unavailable (${granted.reason})`)
-      }
+      await this.grantThisComputer()
+      this.panelUrl = url
       await this.view.open(new URL(url), viewBounds(bounds), token)
       this.shown = true
       return { url }
@@ -238,5 +236,33 @@ export class OpenMausBotRuntime {
     void stopLocalComputer()
     this.view.dispose()
     this.server?.dispose()
+  }
+
+  /**
+   * Hand this computer to the embedded server, the way the application's own
+   * desktop process does, and answer whether it is usable now.
+   * @returns the capability the page reports for this computer.
+   */
+  private async grantThisComputer(): Promise<{ available: boolean; reason?: string }> {
+    const resources = this.applicationResources
+    const server = this.server
+    if (resources === undefined || server === undefined) return { available: false, reason: 'no application payload' }
+    const granted = await startLocalComputer(resources, this.profile.key)
+    const delivered = server.post('connection' in granted
+      ? { type: LOCAL_COMPUTER_GRANT, connection: granted.connection }
+      : { type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: granted.reason } })
+    this.thisComputerGranted = delivered && 'connection' in granted
+    if (!delivered) this.report('openmausbot: this computer could not be handed to the server')
+    else if ('reason' in granted) this.report(`openmausbot: this computer is unavailable (${granted.reason})`)
+    return 'connection' in granted
+      ? { available: this.thisComputerGranted }
+      : { available: false, reason: granted.reason }
+  }
+
+  /** Take this computer back from the embedded server. */
+  private async withdrawThisComputer(): Promise<void> {
+    await stopLocalComputer()
+    this.thisComputerGranted = false
+    this.server?.post({ type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: 'turned off by the person' } })
   }
 }
