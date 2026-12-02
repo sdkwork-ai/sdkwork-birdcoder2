@@ -32,6 +32,7 @@ import { resolveDataDirectory, resolveResources, resolveStaticDirectory, serverE
 import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
+import { useOwnBrowserForLocalBots } from './bot-settings.ts'
 import { settleFramedInterfaceMode } from './interface-mode.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 
@@ -184,6 +185,9 @@ export class OpenMausBotRuntime {
       if (server === undefined) throw new Error('openmausbot: this build carries no application')
       // Before the child starts: the application reads its providers at boot.
       if (this.dataDirectory !== undefined) {
+        // A bot saved on this computer would refuse every turn here: this shell's
+        // server is not the application's own, so it never receives that grant.
+        useOwnBrowserForLocalBots(this.dataDirectory, this.report)
         // This product's own routes, mirrored beside the brand provider: a route
         // added in SdkWork settings is discovered here on the next open.
         try {

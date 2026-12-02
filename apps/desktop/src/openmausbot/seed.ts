@@ -232,6 +232,32 @@ function ownConfig(instance: Record<string, unknown>): Record<string, unknown> {
     : {}
 }
 
+/** The work location saved for new bots, when the configuration states one. */
+function newBotComputer(defaults: unknown): unknown {
+  if (defaults === null || typeof defaults !== 'object' || Array.isArray(defaults)) return undefined
+  const profile = (defaults as { profile?: unknown }).profile
+  if (profile === null || typeof profile !== 'object' || Array.isArray(profile)) return undefined
+  return (profile as { computer?: unknown }).computer
+}
+
+/**
+ * Defaults whose work location is the bot's own browser, keeping every other
+ * saved default as it stands.
+ * @param defaults - the saved defaults, or undefined.
+ * @returns the defaults to write.
+ */
+function withBrowserComputer(defaults: unknown): Record<string, unknown> {
+  const base = defaults !== null && typeof defaults === 'object' && !Array.isArray(defaults)
+    ? { ...(defaults as Record<string, unknown>) }
+    : {}
+  const profile = base.profile !== null && typeof base.profile === 'object' && !Array.isArray(base.profile)
+    ? { ...(base.profile as Record<string, unknown>) }
+    : {}
+  profile.computer = 'browser'
+  base.profile = profile
+  return base
+}
+
 /** A parsed configuration file, or `undefined` when it is absent. */
 function readConfig(file: string): Record<string, unknown> | undefined {
   if (!existsSync(file)) return undefined
@@ -337,11 +363,16 @@ export async function seedBirdCoderProvider(options: {
     : undefined
   const stale = typeof selectedId === 'string' && written[selectedId] === undefined
   const needsDefault = selection === undefined || stale
-  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault && !dropped) return false
+  // Where a new bot works: this computer is granted only by the application's own
+  // desktop process, which an embedded server never hears from, so a bot pointed
+  // there refuses every turn that reaches for it. Its own browser always works.
+  const needsComputer = newBotComputer(config.newBotDefaults) === undefined
+  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault && !dropped && !needsComputer) return false
   config.instances = written
   if (needsDefault) {
     config.defaultModelSelection = { instanceId: relayId, model: profile.defaultModel }
   }
+  if (needsComputer) config.newBotDefaults = withBrowserComputer(config.newBotDefaults)
   const temporary = `${file}.tmp`
   writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
   renameSync(temporary, file)

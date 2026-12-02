@@ -75,6 +75,8 @@ describe('seedBirdCoderProvider', () => {
     })
     const apiConfig = instances[relayInstanceId(BIRDCODER_BRAND)]?.config as { managedModels?: readonly string[] }
     expect(apiConfig.managedModels?.length).toBe(BIRDCODER_BRAND.models.length)
+    // A new bot works in its own browser: this computer is never granted here.
+    expect((config.newBotDefaults as { profile?: { computer?: string } }).profile?.computer).toBe('browser')
     expect(instances.grok).toEqual({ driver: 'grok' })
     expect(config.live).toEqual({ provider: 'custom' })
     expect(config.defaultModelSelection).toEqual({ instanceId: relayInstanceId(BIRDCODER_BRAND), model: BIRDCODER_BRAND.defaultModel })
@@ -138,6 +140,12 @@ describe('seedBirdCoderProvider', () => {
     })
     await seedBirdCoderProvider({ dataDirectory: data, environment: {}, home, report })
     expect((stored(data).instances as Record<string, unknown>)[agentInstanceId(BIRDCODER_BRAND)]).toBeUndefined()
+  })
+
+  it('keeps the work location a person chose for new bots', async () => {
+    const { data, home } = workspace({ newBotDefaults: { profile: { computer: 'off' }, memory: {}, skills: [], routines: [] } })
+    await seedBirdCoderProvider({ dataDirectory: data, environment: {}, home, report })
+    expect((stored(data).newBotDefaults as { profile: { computer: string } }).profile.computer).toBe('off')
   })
 
   it('leaves a configuration it cannot parse untouched', async () => {
