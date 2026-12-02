@@ -42,6 +42,7 @@ OpenMausBot 是 React 应用，但不是组件库：它的模块读取 `window.o
 - **BirdCoder 是它的一个提供方**——应用允许仅凭 `config.json` 接入自带引擎，因此模块写入一个位于首位、带本产品图标的 `birdcoder` 实例：中转 `https://api.birdcoder.com/v1`，凭据是用户添加的 API Key，未添加前用桌面外壳镜像的登录令牌——这正是该行开箱即就绪、而不是提示「尚未设置」的原因。ACP 代理路由（`dsh --profile acp`）仅在命令可解析时加入，因为无法启动的行会把已就绪的提供方挤进折叠区。新建机器人默认使用 `deepseek/deepseek-flash`；模型清单优先取中转自身返回，没有则用随包目录。
 - **所有名称与地址都来自品牌**——产品名、中转地址、图标、凭据变量名、home 目录与默认模型构成一个 `BotBrandProfile`，由外壳从自己的品牌清单与 OEM profile 传入；部署还可以用 `DSH_DESKTOP_OPENMAUSBOT_BRAND`（一个 JSON 对象）改写其中任意字段。因此第二个 OEM 只需一份清单，而不是一份 fork：本产品的任何取值都没有编译进模块。
 - **提供方列表镜像本产品自己的路由**——每次打开时，模块读取声明这些路由的组合层（`llm-pi-ai.providers`：出厂 bundle，再到当前 profile 的 `cordis.patch.yml`，模型设置页新增的提供方正是写在这里），为每条对话路由写入一个带品牌前缀的 `openai-compat` 实例。在 SdkWork 设置里新增提供方，下次打开 Bot 即可看到；移除后对应实例被删除，并重启内嵌服务让列表立即生效。应用无法驱动的协议（Anthropic Messages、Google、OpenAI Responses）会被如实报告，而不是半套映射。凭据按**变量名**穿透：环境变量里已有的 Key 原样生效，而只存在本产品凭据面里的 Key 仍需在 Bot 设置里填一次。
+- **可用自建 UI 替换安装版 UI**——`DSH_DESKTOP_OPENMAUSBOT_UI` 指定内嵌服务作为 `ui` 提供的目录。带上本 fork 改动（例如邮箱服务商选择器）的构建会被原样提供；不设置该变量则沿用已安装应用自带的 UI。
 - **内嵌实例与已安装应用共用同一份数据目录**——模块解析的是已安装应用所用的同一个 `~/.openmausbot`，因此面板展示的是你自己的机器人与会话，而不是空工作区。数据目录同一时间只租给一个运行中的实例，所以已在运行的 OpenMausBot 会占用它；此时面板会提示先退出它。用 `DSH_DESKTOP_OPENMAUSBOT_DATA` 可把模块指向别处。
 - **这层 iframe 不是应用自己的窗口**——它是产品页面里的跨源文档：应用里的 `window.open` 走壳自己的窗口打开策略，壳页面也读不到它的存储。
 - **本仓库不构建该应用**——本仓库只暂存打包任务产出的载荷（见[运行时准备](../../../apps/desktop/packaging/README.zh.md#openmausbot-payload)）；模块从该载荷或已安装应用中启动 server。

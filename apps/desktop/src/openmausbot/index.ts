@@ -28,7 +28,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
 import { BOT_PANEL_IPC, type BotPanelOpened } from './bridge.ts'
-import { resolveDataDirectory, resolveResources, serverEntryFor, staticDirectoryFor } from './locate.ts'
+import { resolveDataDirectory, resolveResources, resolveStaticDirectory, serverEntryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
@@ -80,6 +80,7 @@ export {
   resolveDataDirectory,
   resolveResources,
   serverEntryFor,
+  resolveStaticDirectory,
   staticDirectoryFor,
 } from './locate.ts'
 
@@ -155,7 +156,7 @@ export class OpenMausBotRuntime {
       : resolveDataDirectory({ userData: options.userData, environment: options.environment })
     this.server = resources === undefined || this.dataDirectory === undefined ? undefined : new OpenMausBotServer({
       entry: serverEntryFor(resources),
-      staticDirectory: staticDirectoryFor(resources),
+      staticDirectory: resolveStaticDirectory(resources, options.environment),
       dataDirectory: this.dataDirectory,
       ...(readPanelPort(this.panelPortFile) === undefined ? {} : { panelPort: readPanelPort(this.panelPortFile) }),
       environment: options.environment,

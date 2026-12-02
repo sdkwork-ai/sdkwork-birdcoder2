@@ -19,6 +19,14 @@ export const OPENMAUSBOT_RESOURCES_ENV = 'DSH_DESKTOP_OPENMAUSBOT_RESOURCES'
 export const OPENMAUSBOT_DATA_ENV = 'DSH_DESKTOP_OPENMAUSBOT_DATA'
 
 /**
+ * Environment variable naming the built UI the server serves.
+ *
+ * An installed application ships its own `ui`; a build that carries a patched
+ * one (this fork's, for instance) points the server at it with this variable.
+ */
+export const OPENMAUSBOT_UI_ENV = 'DSH_DESKTOP_OPENMAUSBOT_UI'
+
+/**
  * The server entry's path inside an OpenMausBot resources tree.
  *
  * An unpacked application directory holds it one level deeper, so both layouts
@@ -102,6 +110,17 @@ export function serverEntryFor(resources: string): string {
  */
 export function staticDirectoryFor(resources: string): string {
   return join(resources, 'ui')
+}
+
+/**
+ * The UI directory the server serves.
+ * @param resources - resources directory from {@link resolveResources}.
+ * @param environment - launch environment, which may name a built UI instead.
+ * @returns the absolute UI directory.
+ */
+export function resolveStaticDirectory(resources: string, environment: NodeJS.ProcessEnv): string {
+  const named = (environment[OPENMAUSBOT_UI_ENV] ?? '').trim()
+  return named === '' ? staticDirectoryFor(resources) : named
 }
 
 /**
