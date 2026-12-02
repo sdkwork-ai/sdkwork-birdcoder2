@@ -26,6 +26,7 @@ import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
 import { useOwnBrowserForLocalBots } from './bot-settings.ts'
+import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './cua.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
 
@@ -91,6 +92,8 @@ export class OpenMausBotRuntime {
   private readonly profile: BotBrandProfile
   /** Composition layers this product states its routes in, most specific last. */
   private readonly routeFiles: readonly string[]
+  /** The application's resources, where its own capability payloads live. */
+  private readonly applicationResources: string | undefined
   /** Diagnostic sink, shared by every part of the module. */
   private readonly report: (message: string) => void
   private shown = false
@@ -114,6 +117,7 @@ export class OpenMausBotRuntime {
     this.dataDirectory = resources === undefined
       ? undefined
       : resolveDataDirectory({ userData: options.userData, environment: options.environment })
+    this.applicationResources = resources
     this.server = resources === undefined || this.dataDirectory === undefined ? undefined : new OpenMausBotServer({
       entry: serverEntryFor(resources),
       staticDirectory: resolveStaticDirectory(resources, options.environment),
@@ -179,6 +183,18 @@ export class OpenMausBotRuntime {
       const url = await server.ensureStarted()
       const token = server.token
       if (token === undefined) throw new Error('openmausbot: the server holds no owner capability')
+      // This computer is granted only from the application's own desktop process;
+      // the shell takes that part so a bot may work here, and says why when it
+      // cannot rather than letting every turn fail later.
+      const resources = this.applicationResources
+      if (resources !== undefined) {
+        const granted = await startLocalComputer(resources, this.profile.key)
+        const delivered = server.post('connection' in granted
+          ? { type: LOCAL_COMPUTER_GRANT, connection: granted.connection }
+          : { type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: granted.reason } })
+        if (!delivered) this.report('openmausbot: this computer could not be handed to the server')
+        else if ('reason' in granted) this.report(`openmausbot: this computer is unavailable (${granted.reason})`)
+      }
       await this.view.open(new URL(url), viewBounds(bounds), token)
       this.shown = true
       return { url }
@@ -209,6 +225,7 @@ export class OpenMausBotRuntime {
   /** Release the view and the server from the shell's quit path. */
   dispose(): void {
     this.shown = false
+    void stopLocalComputer()
     this.view.dispose()
     this.server?.dispose()
   }

@@ -133,6 +133,25 @@ export class OpenMausBotServer {
   }
 
   /**
+   * Send one private message to the running server.
+   *
+   * The application reads this computer and its owner capability from the same
+   * port, so the shell posts here after the child is listening.
+   * @param message - the message to deliver; dropped while no child runs.
+   * @returns whether a child received it.
+   */
+  post(message: unknown): boolean {
+    const child = this.child
+    if (child === undefined) return false
+    try {
+      child.postMessage(message)
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /**
    * The owner capability the view must present, once the server is up.
    *
    * The application's server accepts exactly one client without a session: the
