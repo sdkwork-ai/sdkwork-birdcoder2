@@ -23,6 +23,7 @@ import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
 import { BOT_PANEL_IPC, viewBounds, type BotPanelOpened } from './bridge.ts'
 import { resolveDataDirectory, resolveResources, serverEntryFor, staticDirectoryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
+import { seedBirdCoderProvider } from './seed.ts'
 import { OpenMausBotView } from './view.ts'
 
 export { BOT_PANEL_IPC, viewBounds } from './bridge.ts'
@@ -64,19 +65,30 @@ export interface OpenMausBotRuntimeOptions {
 export class OpenMausBotRuntime {
   private readonly server: OpenMausBotServer | undefined
   private readonly view: OpenMausBotView
+  /** Where the application keeps its state; resolved once, shared by seeding and the server. */
+  private readonly dataDirectory: string | undefined
+  /** The launch environment, consulted when a provider command is resolved. */
+  private readonly environment: NodeJS.ProcessEnv
+  /** Diagnostic sink, shared by every part of the module. */
+  private readonly report: (message: string) => void
   private shown = false
 
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
   constructor(options: OpenMausBotRuntimeOptions) {
+    this.environment = options.environment
+    this.report = options.report ?? ((line: string) => { console.warn(line) })
     const resources = resolveResources({
       packaged: options.packaged,
       resourcesPath: options.resourcesPath,
       environment: options.environment,
     })
-    this.server = resources === undefined ? undefined : new OpenMausBotServer({
+    this.dataDirectory = resources === undefined
+      ? undefined
+      : resolveDataDirectory({ userData: options.userData, environment: options.environment })
+    this.server = resources === undefined || this.dataDirectory === undefined ? undefined : new OpenMausBotServer({
       entry: serverEntryFor(resources),
       staticDirectory: staticDirectoryFor(resources),
-      dataDirectory: resolveDataDirectory({ userData: options.userData, environment: options.environment }),
+      dataDirectory: this.dataDirectory,
       environment: options.environment,
       report: options.report,
     })
@@ -101,6 +113,14 @@ export class OpenMausBotRuntime {
       assertSender(event)
       const server = this.server
       if (server === undefined) throw new Error('openmausbot: this build carries no application')
+      // Before the child starts: the application reads its providers at boot.
+      if (this.dataDirectory !== undefined) {
+        seedBirdCoderProvider({
+          dataDirectory: this.dataDirectory,
+          environment: this.environment,
+          report: this.report,
+        })
+      }
       const url = await server.ensureStarted()
       const token = server.token
       if (token === undefined) throw new Error('openmausbot: the server holds no owner capability')
