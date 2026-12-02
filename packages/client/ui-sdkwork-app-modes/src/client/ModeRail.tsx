@@ -72,7 +72,7 @@ export function ModeRail({ mode, setMode, t, renderSlot, layout, registered, use
   const { order, hidden } = useSyncExternalStore(layout.subscribe, layout.get)
   const entryKeys = useSyncExternalStore(registered.subscribe, registered.getSnapshot)
   // A selected main panel owns the center column while `mode` stays `code`
-  // (the sidebar-launched panels and the assistant surface all work that way),
+  // (the sidebar-launched panels and the bot surface all work that way),
   // so no mode cell is lit while one is open. The panel's own shortcut or rail
   // cell paints the selection instead.
   const panelOpen = usePanelInfo(info => info.activePanelId !== null)

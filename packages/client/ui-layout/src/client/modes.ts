@@ -9,7 +9,7 @@
 /** The application surfaces the frame can show. */
 export type AppModeId =
   | 'code'
-  | 'assistant'
+  | 'bot'
   | 'chat'
   | 'contacts'
   | 'work'

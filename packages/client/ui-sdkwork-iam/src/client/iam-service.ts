@@ -22,7 +22,7 @@ import {
   readOemIamAuthorizeBaseUrl, readOemIamBaseUrl, readOemIamClientId, readOemIamRedirectUri,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { isSdkworkDesktopAuthError, type SdkworkDesktopAuthSession } from '@sdkwork/iam-desktop-auth'
-import { createIamDesktopLogin, readSdkworkDesktopBridge, readSdkworkDesktopIamSessionBridge, type IamDesktopLogin } from './iam-desktop.ts'
+import { createIamDesktopLogin, readSdkworkDesktopBridge, readSdkworkDesktopIamSessionBridge, type IamDesktopCallbackDiagnostics, type IamDesktopLogin } from './iam-desktop.ts'
 import { readServerFailureResponse, type IamServerFailureResponse } from './iam-server-failure.ts'
 import { buildOauthLogoutUrl, buildOauthSignOutUrl } from './oauth-session.ts'
 import { readDesktopSignInPage, type DesktopSignInPage } from './desktop-sign-in-page.ts'
@@ -136,6 +136,8 @@ export interface IamBrowserLoginFailure {
   detail?: string
   /** What the IAM server answered for the failed step, when the app saw that response itself. */
   response?: IamServerFailureResponse
+  /** What the login callback itself reported, when one reached the app. */
+  callback?: IamDesktopCallbackDiagnostics
 }
 
 /**
@@ -269,8 +271,9 @@ function isRejectedCredentialError(error: unknown): boolean {
 }
 
 /** Project one desktop auth failure onto the card's stable code and diagnostics. */
-function browserFailureOf(error: unknown): IamBrowserLoginFailure {
+function browserFailureOf(error: unknown, callback?: IamDesktopCallbackDiagnostics): IamBrowserLoginFailure {
   const response = readServerFailureResponse(error)
+  const reported = callback === undefined ? {} : { callback }
   if (isSdkworkDesktopAuthError(error)) {
     // The runtime prefixes its message with the error name and code; the card
     // only needs the reason, and diagnostics keep the raw `detail`.
@@ -280,6 +283,7 @@ function browserFailureOf(error: unknown): IamBrowserLoginFailure {
       ...(message === '' ? {} : { message }),
       ...(error.detail === undefined ? {} : { detail: error.detail }),
       ...(response === undefined ? {} : { response }),
+      ...reported,
     }
   }
   const message = error instanceof Error ? error.message : undefined
@@ -287,6 +291,7 @@ function browserFailureOf(error: unknown): IamBrowserLoginFailure {
     code: 'unexpected',
     ...(message === undefined ? {} : { message }),
     ...(response === undefined ? {} : { response }),
+    ...reported,
   }
 }
 
@@ -1606,7 +1611,10 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * @param error - the rejected step.
    */
   private reportBrowserFailure(error: unknown): void {
-    const failure = browserFailureOf(error)
+    // The callback is consumed before this point, so the host keeps what it
+    // named: a failed hosted completion answers through the deep link with the
+    // server's description and trace id that the runtime drops.
+    const failure = browserFailureOf(error, this.desktopLogin?.callbackDiagnostics())
     // The redeem runs inside the desktop auth runtime, which wraps a rejected
     // request into one message; the transport tap kept the server's own report
     // for the details view.

@@ -491,11 +491,16 @@ describe('deeplink login end to end', () => {
 
     await vi.waitFor(() => { expect(service.browserSignInFailed()).toBe(true) })
     expect(service.isSignedIn()).toBe(false)
-    // The card names the step instead of reporting "the browser did not open".
+    // The card names the step instead of reporting "the browser did not open",
+    // and the callback's own parameters stay available for the details view.
     expect(service.browserSignInFailure()).toEqual({
       code: 'provider-denied',
       message: 'The hosted authorization could not be started.',
       detail: 'server_error',
+      callback: {
+        error: 'server_error',
+        errorDescription: 'The hosted authorization could not be started.',
+      },
     })
     // A refused authorization leaves nothing behind: no durable record, no
     // credential in the shared manager, and no profile read.

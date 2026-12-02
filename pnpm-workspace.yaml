@@ -11,18 +11,15 @@ packages:
   # `plugins/*` stays outside tsdown's build globs (`vendor/*`, `packages/*/*`):
   # each plugin ships its own build, and its artifacts are committed upstream
   # rather than produced by this repository's build — except the entries whose
-  # upstreams gitignore them (`sdkwork-deepseekbot` and `dsh-better-sidebar`), which this repository builds on install and
-  # in the artifacts gate (see plugins/README.md).
+  # upstreams gitignore them (`dsh-better-sidebar`), which this repository
+  # builds on install and in the artifacts gate (see plugins/README.md).
   - "plugins/*"
-  # The assistant surface (助理 / Assistant): SDKWork's BotHarness mirror is a
-  # git submodule. Its runtime packages are members so the Web bundle, the
-  # Desktop runtime and the development project all resolve the plugin built
-  # from this checkout instead of a published npm version; its root is a member
-  # through `plugins/*` and supplies the build toolchain (`tsdown`, the StyleX
-  # Babel plugin) that `pnpm run build:deepseekbot` uses.
-  - "plugins/sdkwork-deepseekbot/packages/core"
-  - "plugins/sdkwork-deepseekbot/packages/client"
-  - "plugins/sdkwork-deepseekbot/packages/deepseekbot"
+  # `plugins/sdkwork-OpenMausBot` is the one submodule that is NOT a member.
+  # It is a self-contained Electron application repository with its own
+  # `pnpm-workspace.yaml` and its own `packageManager` pin, so it supplies its
+  # own install; joining this workspace would nest a second workspace root and
+  # pull its Electron/DuckDB toolchain into every install of this repository.
+  - "!plugins/sdkwork-OpenMausBot"
   - "native/system"
   - "native/system/packages/*"
   - "apps/*"

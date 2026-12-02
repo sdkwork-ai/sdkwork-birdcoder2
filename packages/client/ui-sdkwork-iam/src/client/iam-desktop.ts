@@ -270,6 +270,60 @@ export function readSdkworkDesktopIamSessionBridge(): SdkworkDesktopIamSessionPo
   }
 }
 
+/**
+ * What a login callback itself reported about a failure.
+ *
+ * The hosted authorization page returns a failed completion through the same
+ * deep link a successful one uses, and it can name the server's own failure
+ * there. The auth runtime reduces that callback to one error code, so the host
+ * keeps these query parameters for the failure card's details view: the trace
+ * id is the only handle that ties the attempt to the server log line.
+ */
+export interface IamDesktopCallbackDiagnostics {
+  /** RFC 6749 `error` value the callback carried. */
+  error?: string
+  /** `error_description`: the reason the authorization page reported. */
+  errorDescription?: string
+  /** Server trace id correlating the attempt with the IAM server's logs. */
+  traceId?: string
+  /** Server problem code the authorization page forwarded. */
+  errorCode?: string
+}
+
+/**
+ * Read the failure parameters of one callback URL.
+ *
+ * A callback also carries the one-time `code` and `state`; only the fields that
+ * explain a failure are kept, so nothing consumed or secret reaches the card.
+ * @param url - the deep-link or loopback URL the shell delivered.
+ * @returns the reported parameters, or undefined when it carried none.
+ */
+function readCallbackDiagnostics(url: string): IamDesktopCallbackDiagnostics | undefined {
+  let target: URL
+  try {
+    target = new URL(url)
+  } catch {
+    return undefined
+  }
+  const read = (name: string): string | undefined => {
+    const value = target.searchParams.get(name)?.trim() ?? ''
+    return value === '' ? undefined : value
+  }
+  const error = read('error')
+  const errorDescription = read('error_description')
+  const traceId = read('trace_id')
+  const errorCode = read('error_code')
+  if (error === undefined && errorDescription === undefined && traceId === undefined && errorCode === undefined) {
+    return undefined
+  }
+  return {
+    ...(error === undefined ? {} : { error }),
+    ...(errorDescription === undefined ? {} : { errorDescription }),
+    ...(traceId === undefined ? {} : { traceId }),
+    ...(errorCode === undefined ? {} : { errorCode }),
+  }
+}
+
 /** Identity, origins, and sinks the desktop browser-login flow needs. */
 export interface CreateIamDesktopLoginOptions {
   /** OAuth client id the hosted authorization receives as `client_id`. */
@@ -327,6 +381,16 @@ export interface IamDesktopLogin {
   authorizeUrl(): string | undefined
   subscribe(listener: () => void): () => void
   completePendingCallbackFromLaunch(): Promise<boolean>
+  /**
+   * The failure parameters of the last callback this attempt received.
+   *
+   * A callback is consumed before the app can inspect it, so the host keeps
+   * what it named — the OAuth error, the page's description, and the server
+   * trace id — for the failure card.
+   * @returns the reported parameters, or undefined when no callback arrived or
+   * it named no failure.
+   */
+  callbackDiagnostics(): IamDesktopCallbackDiagnostics | undefined
   dispose(): void
 }
 
@@ -356,6 +420,17 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
   /** The authorize URL last handed to the system browser, for the waiting card. */
   let authorizeUrl: string | undefined
   /**
+   * What the current attempt's callback reported, kept before the controller
+   * consumes the URL: the runtime collapses the callback into one error code,
+   * and the failure card needs the page's description and the server trace id.
+   */
+  let lastCallbackDiagnostics: IamDesktopCallbackDiagnostics | undefined
+  /** Remember the failure parameters of a callback about to be dispatched. */
+  const recordCallback = (url: string): void => {
+    const diagnostics = readCallbackDiagnostics(url)
+    if (diagnostics !== undefined) lastCallbackDiagnostics = diagnostics
+  }
+  /**
    * Hand one authorize URL to the system browser.
    *
    * The URL is captured here because it is the only place the flow holds it:
@@ -370,10 +445,17 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
   const standardHost: SdkworkDesktopAuthHostPort = {
     id: 'electron',
     async getInitialUrl() {
-      return options.bridge.deepLinks.getInitialUrl()
+      const url = await options.bridge.deepLinks.getInitialUrl()
+      // The runtime reads the shell's retained callback through this call, so
+      // its failure parameters are recorded before the controller consumes it.
+      if (typeof url === 'string') recordCallback(url)
+      return url
     },
     onOpenUrl(handler) {
-      return options.bridge.deepLinks.onOpenUrl(handler)
+      return options.bridge.deepLinks.onOpenUrl((url) => {
+        recordCallback(url)
+        handler(url)
+      })
     },
     openExternal: openAuthorizePage,
   }
@@ -388,8 +470,14 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       return null
     },
     onOpenUrl(handler) {
-      const offLoopback = port.onCallback(handler)
-      const offDeepLinks = options.bridge.deepLinks.onOpenUrl(handler)
+      const offLoopback = port.onCallback((url) => {
+        recordCallback(url)
+        handler(url)
+      })
+      const offDeepLinks = options.bridge.deepLinks.onOpenUrl((url) => {
+        recordCallback(url)
+        handler(url)
+      })
       return () => {
         offLoopback()
         offDeepLinks()
@@ -515,6 +603,7 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
     if (!isPending()) return
     if (typeof url === 'string' && url.trim() !== '') {
       try {
+        recordCallback(url)
         const session = await runtime.controller.handleOpenUrl(url)
         await deliverSession(session)
         return
@@ -562,6 +651,8 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       if (disposed) throw new Error('the desktop login has been disposed')
       stopPendingPoll()
       authorizeUrl = undefined
+      // A new attempt must not inherit the previous attempt's callback report.
+      lastCallbackDiagnostics = undefined
       const loopback = options.bridge.loopbackLogin
       if (loopback !== undefined) {
         try {
@@ -611,6 +702,7 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
         : await loopback.takeCallback().catch(() => null)
       if (retained === null) return true
       try {
+        recordCallback(retained)
         const session = await runtime.controller.handleOpenUrl(retained)
         await deliverSession(session)
       } catch (error) {
@@ -626,11 +718,13 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       return () => { listeners.delete(listener) }
     },
     completePendingCallbackFromLaunch: () => runtime.completePendingCallbackFromLaunch(),
+    callbackDiagnostics: () => lastCallbackDiagnostics,
     dispose: () => {
       disposed = true
       stopLoopback()
       stopPendingPoll()
       authorizeUrl = undefined
+      lastCallbackDiagnostics = undefined
       unsubscribeRuntime()
       runtime.dispose()
       listeners.clear()

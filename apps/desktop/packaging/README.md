@@ -296,6 +296,10 @@ Signed macOS packaging writes `Contents/Resources/app-update.yml` while assembli
 
 An unpacked artifact contains Electron, the materialized dsh production tree, pnpm, and the shell application. Installer size and filesystem size differ; release qualification measures both, plus the profile’s plugin storage and first-launch latency. The runtime trades more application files for eliminating core package installation on the user’s machine.
 
+`DSH_DESKTOP_OPENMAUSBOT_APP` optionally names a packaged OpenMausBot application directory — electron-builder’s `--dir` output, or the `.app` bundle on macOS. The `prepare:openmausbot` step copies it to `runtime/openmausbot` and writes `sidecar.json` recording its version, target, executable and leading arguments; the payload then rides inside the `runtime` extra resource. Omitting the variable stages nothing and deletes any payload a previous run left, so an ordinary build keeps its current shape. A supplied payload with no launchable executable for the selected target fails preparation instead of shipping something the shell cannot start. This repository does not build that payload: OpenMausBot keeps its own Electron version, native modules, preload bridge and server, and the shell only launches and stops it.
+
+<a id="openmausbot-payload"></a>
+
 <a id="verification"></a>
 
 ## Installation and release verification

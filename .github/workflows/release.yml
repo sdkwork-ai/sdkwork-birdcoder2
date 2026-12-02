@@ -179,7 +179,7 @@ jobs:
       # packages are private workspace members, so their tarballs join the
       # verification input set instead of the registry (nothing is published).
       - name: Pack the assistant plugin for verification
-        run: pnpm run release:pack:assistant --out dist/npm
+        run: pnpm run release:pack:fork-plugins --out dist/npm
 
       # The harness packages declare the vendored framework as a peer, and this
       # verification must not depend on the registry already carrying matching

@@ -118,6 +118,14 @@ function browserFailureReport(failure: IamBrowserLoginFailure, t: SignInOverlayP
       ? []
       : [`${failure.code === 'provider-denied' ? t('browser.details.oauthError') : t('browser.details.detail')}: ${failure.detail}`]),
   ]
+  const callback = failure.callback
+  if (callback !== undefined) {
+    lines.push(`${t('browser.details.callback')}:`)
+    if (callback.error !== undefined) lines.push(`  ${t('browser.details.oauthError')}: ${callback.error}`)
+    if (callback.errorDescription !== undefined) lines.push(`  ${t('browser.details.description')}: ${callback.errorDescription}`)
+    if (callback.traceId !== undefined) lines.push(`  ${t('browser.details.trace')}: ${callback.traceId}`)
+    if (callback.errorCode !== undefined) lines.push(`  ${t('browser.details.code')}: ${callback.errorCode}`)
+  }
   const response = failure.response
   if (response === undefined) return lines.join('\n')
   lines.push(`${t('browser.details.response')}:`)
@@ -147,6 +155,17 @@ function BrowserFailureDetails({ failure, t, expanded, onToggle }: {
   const detailsId = useId()
   const { copied, onCopy } = useClipboardCopy(browserFailureReport(failure, t))
   const response = failure.response
+  const callback = failure.callback
+  const callbackRows = callback === undefined
+    ? []
+    : [
+      ...(callback.error === undefined ? [] : [{ label: t('browser.details.oauthError'), value: callback.error }]),
+      ...(callback.errorDescription === undefined
+        ? []
+        : [{ label: t('browser.details.description'), value: callback.errorDescription }]),
+      ...(callback.traceId === undefined ? [] : [{ label: t('browser.details.trace'), value: callback.traceId }]),
+      ...(callback.errorCode === undefined ? [] : [{ label: t('browser.details.code'), value: callback.errorCode }]),
+    ]
   const runtimeRows = [
     { label: t('browser.details.step'), value: failure.code },
     ...(failure.message === undefined ? [] : [{ label: t('browser.details.message'), value: failure.message }]),
@@ -204,6 +223,32 @@ function BrowserFailureDetails({ failure, t, expanded, onToggle }: {
                   ))}
                 </dl>
               </section>
+              {/* The hosted page answers a failed completion through the deep
+                  link, and only it can name the server's trace id; those
+                  parameters reach the card here, next to the step they broke. */}
+              {callbackRows.length === 0
+                ? null
+                : (
+                  <section className={css.detailsSection}>
+                    <div className={css.detailsSectionLabel}>{t('browser.details.callback')}</div>
+                    <dl className={css.detailsList}>
+                      {callbackRows.map(row => (
+                        <div className={css.detailsRow} key={row.label}>
+                          <dt className={css.detailsLabel}>{row.label}</dt>
+                          <dd className={css.detailsValue}>{row.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </section>
+                )}
+              {/* A refused hosted start is the one failure where the app never
+                  sees a response of its own; saying so keeps the panel from
+                  reading as if nothing beyond `server_error` exists. A consent
+                  the user denied is fully explained by the callback itself. */}
+              {response === undefined && callbackRows.length === 0
+                  && failure.code === 'provider-denied' && failure.detail === 'server_error'
+                ? <div className={css.detailsMeta}>{t('browser.details.noResponse')}</div>
+                : null}
             </div>
             {/* The copy action sits under the report it copies, so the whole
                 block reads as one unit: expand, read, hand it to support. */}

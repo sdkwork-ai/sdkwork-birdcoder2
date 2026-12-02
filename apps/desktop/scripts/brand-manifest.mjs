@@ -132,6 +132,44 @@ function requiredString(source, key, where) {
 }
 
 /**
+ * Read one optional list of non-empty strings.
+ *
+ * An absent list means "follow no external host", which is the safe default: an
+ * empty allowlist would otherwise read as "allow anything" at the client's host
+ * check.
+ * @param {Record<string, unknown>} source - Manifest section carrying the list.
+ * @param {string} key - List name.
+ * @param {string} where - Description used in failures.
+ * @returns {readonly string[]} The entries, or an empty list when absent.
+ */
+function optionalStringList(source, key, where) {
+  const value = source[key]
+  if (value === undefined) return Object.freeze([])
+  if (!Array.isArray(value)) throw new Error(`brand: ${where} must be an array of strings`)
+  return Object.freeze(value.map((entry, index) => {
+    if (typeof entry !== 'string') throw new Error(`brand: ${where}[${index}] must be a string`)
+    const text = entry.trim()
+    if (text === '' || CONTROL_CHARACTERS.test(text)) {
+      throw new Error(`brand: ${where}[${index}] must be a non-empty single line`)
+    }
+    return text
+  }))
+}
+
+/**
+ * Read one optional trimmed string.
+ * @param {Record<string, unknown>} source - Manifest section carrying the value.
+ * @param {string} key - Field name.
+ * @param {string} where - Description used in failures.
+ * @returns {string | undefined} The trimmed value, or undefined when absent.
+ */
+function optionalString(source, key, where) {
+  const value = source[key]
+  if (value === undefined) return undefined
+  return requiredString(source, key, where)
+}
+
+/**
  * Read one required object section.
  * @param {Record<string, unknown>} source - Manifest root.
  * @param {string} key - Section name.
@@ -212,6 +250,33 @@ export function parseBrandManifest(raw, source = 'brand manifest') {
   const artifactPrefix = requiredString(desktop, 'artifactPrefix', 'desktop.artifactPrefix')
   matches(artifactPrefix, ARTIFACT_PREFIX_PATTERN, 'desktop.artifactPrefix', 'an artifact-name prefix')
 
+  // Deployments distribution. A brand that ships through a Deploy deployment
+  // declares where the client resolves its update facts, so an installed client
+  // is corrected by publishing rather than by shipping another release. Both
+  // fields are optional: a brand with no Deploy distribution keeps the packaged
+  // `app-update.yml` as its only update source.
+  //
+  // `updateProductKey` is the catalog `product_key` the Deploy side publishes
+  // under; it must match that row exactly or the target resolves to no platform.
+  const updateProductKey = optionalString(desktop, 'updateProductKey', 'desktop.updateProductKey')
+  if (updateProductKey !== undefined) {
+    matches(updateProductKey, /^[a-z0-9][a-z0-9.-]{0,63}$/u, 'desktop.updateProductKey', 'a lower-case product key')
+  }
+
+  const updateConfigUrl = optionalString(desktop, 'updateConfigUrl', 'desktop.updateConfigUrl')
+  if (updateConfigUrl !== undefined && (!updateConfigUrl.startsWith('https://') || /\s/u.test(updateConfigUrl))) {
+    throw new Error('brand: desktop.updateConfigUrl must be an absolute https URL')
+  }
+  if ((updateProductKey === undefined) !== (updateConfigUrl === undefined)) {
+    throw new Error(
+      'brand: desktop.updateProductKey and desktop.updateConfigUrl must be declared together, '
+      + 'or neither: a product key without an endpoint cannot resolve a target, and an endpoint '
+      + 'without a product key cannot name one',
+    )
+  }
+
+  const updateAllowedHosts = optionalStringList(desktop, 'updateAllowedHosts', 'desktop.updateAllowedHosts')
+
   return Object.freeze({
     schemaVersion: /** @type {1} */ (1),
     key,
@@ -221,6 +286,7 @@ export function parseBrandManifest(raw, source = 'brand manifest') {
     home: Object.freeze({ dirName }),
     desktop: Object.freeze({
       appId, productName, executableName, protocol, commandName, registryKey, updaterCacheDirName, artifactPrefix,
+      updateProductKey, updateConfigUrl, updateAllowedHosts,
     }),
   })
 }

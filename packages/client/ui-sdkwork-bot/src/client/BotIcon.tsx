@@ -1,18 +1,18 @@
 /**
- * The assistant surface glyph: a robot head on the 24px grid, drawn in two
+ * The bot surface glyph: a robot head on the 24px grid, drawn in two
  * weights like the rail's other mode cells. The outline set is the rail's idle
  * weight; the filled set is the selected weight — the rail swaps the glyph
- * along with the cell background, so an active assistant must not stay a
+ * along with the cell background, so an active bot must not stay a
  * stroked outline (it would be the only cell that does).
  *
- * The head reads as the persona-bot layer's assistant rather than as one more
+ * The head reads as the persona-bot layer's bot rather than as one more
  * app surface, and its two eyes plus the antenna distinguish it from every
  * neighbouring cell. The filled head is a solid plate with the face knocked
  * out, so the cell background shows through the eyes and mouth.
  */
 
 /** Square edge in px, matching the rail's 24px entry glyphs. */
-interface AssistantIconProps {
+interface BotIconProps {
   /** Requested square edge in pixels. */
   size?: number | undefined
   /** Solid selected weight instead of the idle outline. */
@@ -20,11 +20,11 @@ interface AssistantIconProps {
 }
 
 /**
- * Render the assistant glyph.
+ * Render the bot glyph.
  * @param props - square edge in px (default 24) and the filled selection weight.
  * @returns the icon element.
  */
-export function AssistantIcon({ size = 24, filled = false }: AssistantIconProps) {
+export function BotIcon({ size = 24, filled = false }: BotIconProps) {
   if (filled) {
     return (
       <svg

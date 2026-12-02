@@ -11,6 +11,7 @@ const desktop = {
   resumePendingLoopback: vi.fn(async () => false),
   subscribe: vi.fn(() => () => {}),
   completePendingCallbackFromLaunch: vi.fn(async () => false),
+  callbackDiagnostics: vi.fn((): IamDesktopCallbackDiagnostics | undefined => undefined),
   dispose: vi.fn(),
 }
 
@@ -51,6 +52,7 @@ vi.mock('@sdkwork/iam-app-sdk', () => ({
 
 import { IamService } from '../src/client/iam-service.ts'
 import { createIamDesktopLogin } from '../src/client/iam-desktop.ts'
+import type { IamDesktopCallbackDiagnostics } from '../src/client/iam-desktop.ts'
 import { createClient } from '@sdkwork/iam-app-sdk'
 import { DEFAULT_UI_IAM_SETTINGS, type UiIamSettings } from '../src/iam-settings.ts'
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client'
@@ -512,8 +514,44 @@ describe('IamService desktop browser login', () => {
     expect(desktop.begin).toHaveBeenCalledTimes(2)
   })
 
-  it('hydrates the account identity the in-app form also reads', async () => {
+  it('carries the failure parameters the login callback reported', async () => {
+    // The hosted authorization page answers a failed completion through the
+    // deep link, and only that callback can name the server trace id: the card's
+    // details view is useless without it.
     Reflect.set(globalThis, 'sdkworkDesktop', BRIDGE)
+    desktop.callbackDiagnostics.mockReturnValueOnce({
+      error: 'server_error',
+      errorDescription: 'load oauth authorizing session failed',
+      traceId: '222031c4-7c9b-4e00-a822-9dcbe5799ff8',
+      errorCode: '40001',
+    })
+    const service = new IamService(scopeOf({ signInMethod: 'browser' }), envOf('https://api.example'), layoutOf())
+    service.attachModal({ openEntry: vi.fn(), openLogin: vi.fn(), openBrowser: vi.fn(), close: vi.fn() })
+    service.startSignIn()
+    await vi.waitFor(() => { expect(desktop.begin).toHaveBeenCalledTimes(1) })
+
+    const options = vi.mocked(createIamDesktopLogin).mock.calls.at(-1)?.[0]
+    options?.onError?.(new SdkworkDesktopAuthError(
+      'provider-denied',
+      'The desktop authorization could not be completed. Start the login again.',
+      'server_error',
+    ))
+
+    await vi.waitFor(() => { expect(service.browserSignInFailed()).toBe(true) })
+    expect(service.browserSignInFailure()).toEqual({
+      code: 'provider-denied',
+      message: 'The desktop authorization could not be completed. Start the login again.',
+      detail: 'server_error',
+      callback: {
+        error: 'server_error',
+        errorDescription: 'load oauth authorizing session failed',
+        traceId: '222031c4-7c9b-4e00-a822-9dcbe5799ff8',
+        errorCode: '40001',
+      },
+    })
+  })
+
+  it('hydrates the account identity the in-app form also reads', async () => {    Reflect.set(globalThis, 'sdkworkDesktop', BRIDGE)
     const service = new IamService(scopeOf(), envOf('https://api.example'), layoutOf())
     await service.beginBrowserSignIn()
 

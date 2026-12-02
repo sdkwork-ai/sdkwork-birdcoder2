@@ -816,4 +816,89 @@ describe('createIamDesktopLogin', () => {
     await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
     expect(onServerFailure).not.toHaveBeenCalled()
   })
+
+  it('keeps the failure parameters its callback reported', async () => {
+    // The hosted authorization page answers a failed completion through the
+    // same deep link a success uses, and the trace id it carries is the only
+    // handle on the server log line.
+    let deliver: ((url: string) => void) | undefined
+    const retained = 'birdcoder://auth/callback?error=server_error&error_description=load+oauth+authorizing+session+failed&trace_id=trace-9&error_code=40001&state=s'
+    const getInitialUrl = vi.fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(retained)
+    const login = createIamDesktopLogin({
+      clientId: 'birdcoder',
+      redirectUri: 'birdcoder://auth/callback',
+      authorizeBaseUrl: 'https://platform.birdcoder.com',
+      baseUrl: 'https://api.birdcoder.com',
+      tokenManager,
+      bridge: {
+        deepLinks: {
+          getInitialUrl,
+          onOpenUrl: (handler) => { deliver = handler; return () => {} },
+        },
+        shellOpen: { open: async () => {} },
+      },
+      onSession: vi.fn(),
+    })
+    expect(login.callbackDiagnostics()).toBeUndefined()
+
+    const handled = vi.fn()
+    const host = vi.mocked(createSdkworkIamDesktopAuthRuntime).mock.calls.at(-1)![0].host
+    host.onOpenUrl(handled)
+    // A code-only callback names no failure, and a value that is not a URL
+    // cannot name one either.
+    deliver?.('birdcoder://auth/callback?code=c&state=s')
+    expect(login.callbackDiagnostics()).toBeUndefined()
+    deliver?.('::not a url')
+    expect(login.callbackDiagnostics()).toBeUndefined()
+    // One parameter alone is still a report.
+    deliver?.('birdcoder://auth/callback?trace_id=trace-partial&state=s')
+    expect(login.callbackDiagnostics()).toEqual({ traceId: 'trace-partial' })
+    expect(handled).toHaveBeenCalledTimes(3)
+
+    // The shell's retained callback is read through the same host call.
+    expect(await host.getInitialUrl()).toBeNull()
+    expect(login.callbackDiagnostics()).toEqual({ traceId: 'trace-partial' })
+    expect(await host.getInitialUrl()).toBe(retained)
+    expect(login.callbackDiagnostics()).toEqual({
+      error: 'server_error',
+      errorDescription: 'load oauth authorizing session failed',
+      traceId: 'trace-9',
+      errorCode: '40001',
+    })
+
+    // A new attempt must not inherit the previous attempt's report.
+    await login.begin()
+    expect(login.callbackDiagnostics()).toBeUndefined()
+    login.dispose()
+  })
+
+  it('keeps the failure parameters a loopback callback reported', async () => {
+    let deliver: ((url: string) => void) | undefined
+    const redirectUri = 'http://127.0.0.1:1234/auth/callback'
+    const login = createIamDesktopLogin({
+      clientId: 'birdcoder',
+      redirectUri: 'birdcoder://auth/callback',
+      authorizeBaseUrl: 'https://platform.birdcoder.com',
+      baseUrl: 'https://api.birdcoder.com',
+      tokenManager,
+      bridge: {
+        deepLinks: { getInitialUrl: async () => null, onOpenUrl: () => () => {} },
+        shellOpen: { open: async () => {} },
+        loopbackLogin: {
+          start: async () => ({ redirectUri }),
+          cancel: async () => {},
+          onCallback: (handler) => { deliver = handler; return () => {} },
+        },
+      },
+      onSession: vi.fn(),
+    })
+    await login.begin()
+    const host = vi.mocked(createSdkworkIamDesktopAuthRuntime).mock.calls.at(-1)![0].host
+    host.onOpenUrl(vi.fn())
+    deliver?.(`${redirectUri}?error=server_error&trace_id=trace-loop`)
+    expect(login.callbackDiagnostics()).toEqual({ error: 'server_error', traceId: 'trace-loop' })
+    login.dispose()
+  })
 })

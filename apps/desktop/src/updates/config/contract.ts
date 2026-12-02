@@ -12,9 +12,27 @@
 /** Version token the client accepts; bump together with the server constant. */
 export const UPDATE_CONFIG_SCHEMA_VERSION = '2026-11-10.sdkwork-download-update-config.v1'
 
+/**
+ * Version token of the application update-target document Deploy serves from
+ * `/app/v3/api/updates/config`.
+ *
+ * It is a different document, not a newer spelling of the one above: it is keyed
+ * by `(platform, architecture)` instead of catalog/item, carries the delivery
+ * standard and rollout state, and names its manifest directly. The client
+ * accepts both and normalizes the target document into the same internal shape,
+ * so a deployment can migrate without shipping a new build.
+ */
+export const UPDATE_TARGET_SCHEMA_VERSION = '2026-12-02.sdkwork-app-update-target.v1'
+
 export type UpdateProvider = 'deployments' | 'generic' | 'github' | 'none'
 
-export type UpdateChannel = 'nightly' | 'stable'
+/**
+ * Release channels, ordered `internal < nightly < beta < stable < ltc`.
+ *
+ * The client reads the channel Deploy publishes rather than assuming one; an
+ * operator adding a `beta` channel must not require a new build to receive it.
+ */
+export type UpdateChannel = 'internal' | 'nightly' | 'beta' | 'stable' | 'ltc'
 
 /** The update facts one installer publishes for desktop clients. */
 export interface PublicUpdateConfig {

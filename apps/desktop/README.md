@@ -290,6 +290,10 @@ Use the dedicated guides for build and release operations. Shared Windows runner
 
 This fork's packaging lanes keep their own identity and asset contract: artifacts are spelled `BirdCoder-<version>-<os>-<arch>.<ext>` with no `-unsigned` marker, so unsigned and signed runs stay apart by their `unsigned-artifacts/` and `artifacts/` directories while the release contract asserts those exact names; the shipped application ID is `com.sdkwork.birdcoder`, which the local unsigned macOS lane re-applies in place of upstream's `com.deepseek.harness`; and the shipped Windows installer targets every user of the machine (`DSH_DESKTOP_INSTALL_MODE=perMachine`, with `perUser` only for the native installer checks).
 
+### Bundled OpenMausBot application
+
+A build that supplies `DSH_DESKTOP_OPENMAUSBOT_APP` ships OpenMausBot as its own application beside the shell ([runtime preparation](packaging/README.md#openmausbot-payload)). The shell spawns it at launch with an isolated `OMB_DATA_DIR` and Electron `--user-data-dir` inside the Desktop user-data directory, so the two applications never share sessions, single-instance locks or update consent; `DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0` ships the payload without launching it. Quit stops the payload, terminating its whole process tree on Windows. A build without the payload resolves nothing and starts exactly as before.
+
 <a id="windows-uninstall-rules"></a>
 
 <a id="windows-installer-interface"></a>

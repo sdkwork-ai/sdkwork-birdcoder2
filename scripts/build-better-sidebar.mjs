@@ -5,12 +5,11 @@
  * runtime dependency walk resolves that name from the web-app bundle's
  * dependencies into the submodule — whose `lib/` is gitignored upstream. A
  * fresh checkout therefore boots with the plugin's import failing until this
- * script runs: `postinstall` and the `build:artifacts` gate invoke it beside
- * the assistant plugin build, and a no-op while the artifacts still match the
- * sources that produced them.
+ * script runs: `postinstall` and the `build:artifacts` gate invoke it, and it is
+ * a no-op while the artifacts still match the sources that produced them.
  *
  * Freshness is content-addressed rather than mtime-based, mirroring
- * `scripts/build-deepseekbot.mjs`. The bundle externalizes every
+ * `scripts/build-sdkwork-mcp-connector.mjs`. The bundle externalizes every
  * `@deepseek-ai/*` module (the runtime resolution supplies them from this
  * workspace), so the stamp hashes only the submodule's own sources and build
  * inputs — no workspace closure can age into the artifacts.

@@ -296,6 +296,10 @@ macOS 签名打包在组装 App 时、代码签名前写入 `Contents/Resources/
 
 未压缩产物包含 Electron、物化后的 dsh 生产依赖树、pnpm，以及壳应用。安装包大小与文件系统占用不同；发布验收需要测量两者，以及 profile 插件存储和首次启动耗时。此布局用更多应用内文件换取消除用户机器上的核心包安装过程。
 
+`DSH_DESKTOP_OPENMAUSBOT_APP` 可选地指向一个打包好的 OpenMausBot 应用目录——electron-builder 的 `--dir` 产物，或 macOS 上的 `.app` bundle。`prepare:openmausbot` 步骤把它复制到 `runtime/openmausbot`，并写出记录其版本、目标、可执行文件与前置参数的 `sidecar.json`；该载荷随 `runtime` 这项 extra resource 一同出货。省略该变量则不暂存任何内容，并删除上一轮遗留的载荷，因此普通构建的产物形态不变。若提供的载荷在所选目标上没有可启动的可执行文件，准备阶段即失败，而不是出货一个壳无法启动的东西。本仓库不构建该载荷：OpenMausBot 保有自己的 Electron 版本、原生模块、preload 桥与其服务端，壳只负责启动与停止它。
+
+<a id="openmausbot-payload"></a>
+
 <a id="verification"></a>
 
 ## 安装与发布验收

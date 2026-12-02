@@ -6868,7 +6868,7 @@ export interface Config {
 | `@deepseek-ai/dsh-client-ui-sdkwork-app-modes` | — | [`packages/client/ui-sdkwork-app-modes/src/index.ts`](../packages/client/ui-sdkwork-app-modes/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-appstore` | — | [`packages/client/ui-sdkwork-appstore/src/index.ts`](../packages/client/ui-sdkwork-appstore/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-assets` | — | [`packages/client/ui-sdkwork-assets/src/index.ts`](../packages/client/ui-sdkwork-assets/src/index.ts) |
-| `@deepseek-ai/dsh-client-ui-sdkwork-assistant` | — | [`packages/client/ui-sdkwork-assistant/src/index.ts`](../packages/client/ui-sdkwork-assistant/src/index.ts) |
+| `@deepseek-ai/dsh-client-ui-sdkwork-bot` | — | [`packages/client/ui-sdkwork-bot/src/index.ts`](../packages/client/ui-sdkwork-bot/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-audio-preview` | — | [`packages/client/ui-sdkwork-audio-preview/src/index.ts`](../packages/client/ui-sdkwork-audio-preview/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-automation` | — | [`packages/client/ui-sdkwork-automation/src/index.ts`](../packages/client/ui-sdkwork-automation/src/index.ts) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-capabilities` | — | [`packages/client/ui-sdkwork-capabilities/src/index.ts`](../packages/client/ui-sdkwork-capabilities/src/index.ts) |

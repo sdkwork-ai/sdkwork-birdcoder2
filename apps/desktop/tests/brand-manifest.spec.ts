@@ -61,6 +61,12 @@ it('ships the BirdCoder brand the fork builds today', () => {
     registryKey: 'BirdCoder',
     updaterCacheDirName: 'birdcoder-updater',
     artifactPrefix: 'BirdCoder',
+    // The shipped brand resolves its update facts from the fork's Deployments
+    // deployment, so an installed client is corrected by publishing a target
+    // rather than by shipping another release.
+    updateProductKey: 'birdcoder-desktop',
+    updateConfigUrl: 'https://api.birdcoder.com/app/v3/api/updates/config',
+    updateAllowedHosts: ['api.birdcoder.com', 'download.deepseek.com'],
   })
   expect(readBrandManifest(join(BRAND_DIRECTORY, 'birdcoder.json'))).toEqual(brand)
 })

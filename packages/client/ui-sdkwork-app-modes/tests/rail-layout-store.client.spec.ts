@@ -23,7 +23,7 @@ describe('createRailLayoutStore', () => {
     localStorage.clear()
     const layout = createRailLayoutStore()
     expect(layout.get()).toEqual(SHIPPED)
-    expect(DEFAULT_VISIBLE_MODES).toEqual(['code', 'assistant', 'video', 'image', 'appstore', 'knowledge', 'assets'])
+    expect(DEFAULT_VISIBLE_MODES).toEqual(['code', 'bot', 'video', 'image', 'appstore', 'knowledge', 'assets'])
     for (const mode of FIXED_MODES) {
       expect(layout.get().hidden).not.toContain(mode)
     }
@@ -92,14 +92,14 @@ describe('createRailLayoutStore', () => {
     const layout = createRailLayoutStore()
     layout.moveBefore('knowledge', 'video')
     expect(layout.get().order)
-      .toEqual(['code', 'assistant', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search'])
+      .toEqual(['code', 'bot', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search'])
     layout.moveBefore('code', undefined)
     expect(layout.get().order)
-      .toEqual(['assistant', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search', 'code'])
+      .toEqual(['bot', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search', 'code'])
     // An id outside the vocabulary names no row: the order stays.
     layout.moveBefore('drive', 'bogus' as never)
     expect(layout.get().order)
-      .toEqual(['assistant', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search', 'code'])
+      .toEqual(['bot', 'chat', 'contacts', 'knowledge', 'video', 'image', 'browser', 'appstore', 'course', 'drive', 'assets', 'search', 'code'])
     // Reordering keeps the hidden set.
     expect(layout.get().hidden).toEqual(SHIPPED.hidden)
   })
@@ -116,14 +116,14 @@ describe('createRailLayoutStore', () => {
 
   it('adopts a mode shipped after the stored layout beside its shipped neighbour', () => {
     localStorage.clear()
-    // A layout written before the assistant cell shipped: Home is first and the
+    // A layout written before the bot cell shipped: Home is first and the
     // rest keeps the shipped order.
     localStorage.setItem('dsh.railLayout', JSON.stringify({
       order: ['code', 'chat', 'contacts', 'video', 'image', 'appstore', 'knowledge', 'course', 'drive', 'assets', 'search'],
       hidden: ['chat'],
     }))
     const layout = createRailLayoutStore()
-    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'assistant', 'chat'])
+    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'bot', 'chat'])
   })
 
   it('normalizes a rehydrated blob: unknown ids drop, duplicates collapse, absent ids land beside their shipped neighbours, fixed hidden clamps', () => {
@@ -136,13 +136,13 @@ describe('createRailLayoutStore', () => {
     // Known ids keep their stored relative order; 'bogus' drops and the
     // duplicate image collapses. Every mode absent from the blob lands directly
     // after the nearest preceding shipped mode the blob already carries, so
-    // code opens the rail, assistant follows it, contacts follows chat, and
+    // code opens the rail, bot follows it, contacts follows chat, and
     // knowledge/course/drive stay beside appstore while image keeps its stored
     // slot. Hidden keeps only ids that exist; a fixed mode named there (code)
     // clamps back to visible while a hideable one (search) keeps the user's
     // choice, in rail order.
     expect(layout.get().order).toEqual([
-      'code', 'assistant', 'assets', 'search', 'appstore', 'knowledge', 'course', 'drive', 'image', 'browser', 'video',
+      'code', 'bot', 'assets', 'search', 'appstore', 'knowledge', 'course', 'drive', 'image', 'browser', 'video',
       'chat', 'contacts',
     ])
     expect(layout.get().hidden).toEqual(['search', 'chat', 'contacts'])

@@ -305,6 +305,12 @@ const packageFileExtras: Readonly<Record<string, readonly string[]>> = {
   // The headless entry and its startup row share the JSON projection code
   // through a hashed tsdown chunk; both import it by relative path.
   '@deepseek-ai/dsh-headless': ['lib/json-stream-*.js'],
+  // Both Node halves — the /api fallback provider and the desktop carrier the
+  // Electron main process mounts — import the shared gateway chunk by relative
+  // path. Without these the published package imports a file that is not in it,
+  // and the Loader answers the whole apiProxy domain (host.openTerminal,
+  // host.openPath, …) with 404 in the packaged release while source runs work.
+  '@deepseek-ai/dsh-sdkwork-api-gateway': ['lib/desktop.js', 'lib/api-gateway-*.js'],
 }
 
 function sameStringList(actual: readonly string[] | undefined, expected: readonly string[]): boolean {

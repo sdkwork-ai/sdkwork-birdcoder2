@@ -42,8 +42,8 @@
   en: 98cf848762482d48
   zh: 74f9100a39ec8c2f
 /birdcoder-desktop/develop:
-  en: f1623f480ba2e335
-  zh: dcfa0e0410c9f7ab
+  en: d72d542f144f3467
+  zh: 9e10f81b0f7d0a56
 /birdcoder-desktop/develop/startup-onboarding:
   en: cfa75f3a238ad6d6
   zh: 2571517e77daac34
@@ -51,8 +51,11 @@
   en: c2254969c1e96e93
   zh: 17feb772dabe5d2b
 /birdcoder-desktop/package:
-  en: 59a2cd66fab0d654
-  zh: 77d19467b2461faa
+  en: d6171ea916834d3f
+  zh: df220450e461b69e
+/birdcoder-desktop/package/bundled-openmausbot-application:
+  en: 33d17b9a823d5284
+  zh: 3a3e632b520fcf7d
 /birdcoder-desktop/windows-installer-interface:
   en: 52335cf0cfa537c2
   zh: de66643ea03dbe19

@@ -122,7 +122,7 @@ describe('RailCustomizeDialog', () => {
     // Assets is a fixed mode too; its row index follows the shipped order.
     const assetsCheck = rows[CUSTOMIZABLE_MODES.indexOf('assets')].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(assetsCheck.disabled).toBe(true)
-    // Show a hidden, hideable mode (Chat, row 2 just below the assistant cell).
+    // Show a hidden, hideable mode (Chat, row 2 just below the bot cell).
     const chatCheck = rows[2].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(chatCheck.checked).toBe(false)
     fireEvent.click(chatCheck)
@@ -164,7 +164,7 @@ describe('RailCustomizeDialog', () => {
 
       fireEvent.pointerUp(chatRow, { pointerId: 1, clientY: 425 })
       expect(layout.get().order).toEqual([
-        'code', 'assistant', 'contacts', 'video', 'chat', 'image', 'browser', 'appstore', 'knowledge', 'course', 'drive',
+        'code', 'bot', 'contacts', 'video', 'chat', 'image', 'browser', 'appstore', 'knowledge', 'course', 'drive',
         'assets', 'search',
       ])
       expect(JSON.parse(localStorage.getItem('dsh.railLayout')!).order).toEqual(layout.get().order)
@@ -305,14 +305,14 @@ describe('RailCustomizeDialog', () => {
     const rows = stubRowRects()
     const handle = rows[2].querySelector('button')!
     fireEvent.keyDown(handle, { key: 'ArrowUp' })
-    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'chat', 'assistant'])
+    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'chat', 'bot'])
     fireEvent.keyDown(handle, { key: 'ArrowUp' })
-    expect(layout.get().order.slice(0, 3)).toEqual(['chat', 'code', 'assistant'])
+    expect(layout.get().order.slice(0, 3)).toEqual(['chat', 'code', 'bot'])
     fireEvent.keyDown(handle, { key: 'ArrowUp' })
     // Already first: the boundary key is a no-op, not a wrap.
-    expect(layout.get().order.slice(0, 3)).toEqual(['chat', 'code', 'assistant'])
+    expect(layout.get().order.slice(0, 3)).toEqual(['chat', 'code', 'bot'])
     fireEvent.keyDown(handle, { key: 'ArrowDown' })
-    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'chat', 'assistant'])
+    expect(layout.get().order.slice(0, 3)).toEqual(['code', 'chat', 'bot'])
     fireEvent.keyDown(handle, { key: 'ArrowDown' })
     expect(layout.get().order).toEqual(CUSTOMIZABLE_MODES)
     fireEvent.keyDown(handle, { key: 'End' })

@@ -18,7 +18,6 @@
     "docs/i18n/translation-prompt.md",
     "docs/runbooks/",
     "sdks/sdkwork-birdcoder2-app-sdk/",
-    "plugins/README.md",
-    "plugins/sdkwork-deepseekbot/"
+    "plugins/README.md"
   ]
 }

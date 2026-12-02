@@ -13,6 +13,7 @@ import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { access, readFile, writeFile } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import {
   app,
@@ -37,6 +38,7 @@ import { resolveDesktopPaths } from './paths.ts'
 import { resolveWindowIcon } from './app-icon.ts'
 import { applyDevToolsWindowIcon } from './devtools-icon.ts'
 import { DesktopProjectManager } from './project-manager.ts'
+import { OpenMausBotSidecar, resolveOpenMausBotSidecar } from './openmausbot-sidecar.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
 import { DesktopPlatformView, PLATFORM_IPC, platformBounds } from './platform-view.ts'
@@ -610,6 +612,35 @@ async function main(): Promise<void> {
   const loginShellRead = new AbortController()
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
   app.on('will-quit', () => { loginShellRead.abort() })
+  // FORK DIVERGENCE: OpenMausBot ships as its own application payload, not as a
+  // plugin (see openmausbot-sidecar.ts). A build without the payload resolves to
+  // undefined, which leaves this shell exactly as it was before the integration;
+  // a build that carries one launches it beside the Host so the bundled surface
+  // is reachable, with its own data directory so the two applications never share
+  // sessions, locks or update consent. `DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0`
+  // suppresses the launch for a build that only wants to ship the payload.
+  const openMausBotPayload = resolveOpenMausBotSidecar({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    environment: process.env,
+  })
+  const openMausBot = openMausBotPayload === undefined
+    ? undefined
+    : new OpenMausBotSidecar({
+      descriptor: openMausBotPayload,
+      dataDirectory: join(app.getPath('userData'), 'openmausbot'),
+      environment: process.env,
+      // Windows leaves a grandchild behind a plain `kill`, so the payload's whole
+      // tree is terminated there through `taskkill`.
+      killTree: process.platform === 'win32'
+        ? (pid) => { spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' }) }
+        : undefined,
+      report: (line) => { console.warn(line) },
+    })
+  if (openMausBot !== undefined && process.env.DSH_DESKTOP_OPENMAUSBOT_AUTOSTART !== '0') {
+    openMausBot.start()
+  }
+  app.on('will-quit', () => { openMausBot?.stop() })
   const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
     signal: loginShellRead.signal,
   }).then((result) => {

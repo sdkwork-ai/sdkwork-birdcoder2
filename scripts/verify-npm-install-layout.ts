@@ -54,7 +54,7 @@ const SHARED_EXTERNAL_PACKAGE = 'zod'
  * default timeout.
  *
  * The rc.4 upstream merge grew the DSH family again (new `dsh-client-ui-*`
- * surfaces plus the BotHarness glue packages `@deepseek-ai/dsh-web-app`
+ * surfaces plus the git-linked plugin packages `@deepseek-ai/dsh-web-app`
  * publishes against). The glue edges are not counted by the formula — glue
  * packages are not DSH packages — but npm still re-checks them against every
  * peer target's incoming edges, so per-unit resolution cost rose as well: the
@@ -137,7 +137,7 @@ function cloneForVersion(manifest: object, version: string): MutableRegistryMani
  * Remove every DSH edge from a non-DSH ("glue") package.
  *
  * Glue packages — workspace members outside the DSH namespace, such as the
- * BotHarness packages `@deepseek-ai/dsh-web-app` publishes against, and the
+ * git-linked plugin packages `@deepseek-ai/dsh-web-app` publishes against, and the
  * plugin submodules that peer on a range of DSH versions — are the one part of
  * this graph the gate never reads: {@link assertDualDshInstallLayout} walks the
  * edges of DSH packages only. Their edges onto DSH packages therefore have to

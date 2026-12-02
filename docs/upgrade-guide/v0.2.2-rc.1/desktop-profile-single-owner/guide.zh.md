@@ -16,4 +16,4 @@ Desktop profile 现在只允许一个写入 Host。Electron 的单实例锁位�
 
 1. 退出占用同一 `DSH_HOME` 的多余 BirdCoder 实例：托盘的退出命令、另一个桌面窗口，或运行开发版的终端。
 2. 保持开发状态独立。运行 `pnpm run desktop:prod` 或 `pnpm run dev:desktop` 时不要继承 `DSH_HOME`，或传入专用目录（`DSH_HOME=/path/to/dev-home pnpm run desktop:prod`）。
-3. 确认迁移完成：应用窗口正常打开，助理不再显示 `Operational database is in recovery mode` 提示或 `botharness roster stream failed` 警告。
+3. 确认迁移完成：应用窗口正常打开，助理不再显示 `Operational database is in recovery mode` 提示或插件名册流警告。

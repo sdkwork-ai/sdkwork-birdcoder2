@@ -1,0 +1,31 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-bot/README.md
+/:
+  en: 790792fa386008e9
+  zh: 898c24745ba521d0
+/deepseek-ai-dsh-client-ui-sdkwork-bot:
+  en: e9b555721f5d3def
+  zh: 0d7fac5f9cd29c65
+/deepseek-ai-dsh-client-ui-sdkwork-bot/summary:
+  en: 30b1636a3e057af4
+  zh: 0c72a787bb1d220c
+/deepseek-ai-dsh-client-ui-sdkwork-bot/table-of-contents:
+  en: 638dd73bc5b9dc7a
+  zh: d8a5ad8572b886a2
+/deepseek-ai-dsh-client-ui-sdkwork-bot/understand-the-implementation:
+  en: d128150738f58cfb
+  zh: 47a4f94dfc9473ee
+/deepseek-ai-dsh-client-ui-sdkwork-bot/model-experience:
+  en: 8a042caa51fa2ec0
+  zh: c4281bbcc4026c70
+/deepseek-ai-dsh-client-ui-sdkwork-bot/model-experience/kv-cache-effect:
+  en: 40d4dea72be0b36e
+  zh: ac98c6edf72e7d4c
+/deepseek-ai-dsh-client-ui-sdkwork-bot/known-limitations-and-deferred-work:
+  en: b09b003548adba1c
+  zh: 9748681d47093ef7
+/deepseek-ai-dsh-client-ui-sdkwork-bot/known-limitations-and-deferred-work/dev-note:
+  en: 8a8c6c384569bcb5
+  zh: 2002b1a8998bf496

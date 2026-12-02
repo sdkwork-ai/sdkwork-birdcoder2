@@ -290,6 +290,10 @@ Windows 与 Linux 窗口使用 BirdCoder 产品标志：`build/icon.{png,ico,icn
 
 本分支的打包链路保有自己的标识与产物契约：产物拼写为 `BirdCoder-<version>-<os>-<arch>.<ext>`，不带 `-unsigned` 标记，未签名与已签名运行仅以输出目录（`unsigned-artifacts/` 与 `artifacts/`）区分，而发布契约校验的正是这些确切文件名；应用标识固定为 `com.sdkwork.birdcoder`，本地未签名 macOS 通道会重新写入它，而不是上游的 `com.deepseek.harness`；正式发布的 Windows 安装程序面向本机所有用户安装（`DSH_DESKTOP_INSTALL_MODE=perMachine`，仅原生安装检查选择 `perUser`）。
 
+### 内置 OpenMausBot 应用
+
+提供 `DSH_DESKTOP_OPENMAUSBOT_APP` 的构建会把 OpenMausBot 作为独立应用随壳一同出货（见[运行时准备](packaging/README.zh.md#openmausbot-payload)）。壳在启动时拉起它，并为其指定独立的 `OMB_DATA_DIR` 与位于 Desktop 用户数据目录内的 Electron `--user-data-dir`，因此两个应用永不共享会话、单实例锁或更新同意记录；`DSH_DESKTOP_OPENMAUSBOT_AUTOSTART=0` 可只出货载荷而不启动。退出时停止该载荷，Windows 上并终止其整棵进程树。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
+
 <a id="windows-uninstall-rules"></a>
 
 <a id="windows-installer-interface"></a>

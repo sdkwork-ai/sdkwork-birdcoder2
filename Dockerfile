@@ -104,7 +104,7 @@ ENV DSH_CLIENT_COMMIT_HASH=${DSH_CLIENT_COMMIT_HASH}
 # workspace peer dependencies as a complete standalone runtime.
 RUN mkdir -p /packs/dsh /packs/vendor /packs/landlock \
   && pnpm --config.verify-deps-before-run=false run release:pack --family dsh --out /packs/dsh \
-  && pnpm --config.verify-deps-before-run=false run release:pack:assistant --out /packs/dsh \
+  && pnpm --config.verify-deps-before-run=false run release:pack:fork-plugins --out /packs/dsh \
   && pnpm --config.verify-deps-before-run=false run release:pack --family vendor --out /packs/vendor \
   && pnpm --config.verify-deps-before-run=false --dir native/system run build:ts \
   && node native/system/scripts/pack-release.mjs /packs/landlock --current-platform-only

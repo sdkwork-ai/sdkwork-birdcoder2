@@ -5,7 +5,7 @@ import { existsSync, globSync, mkdirSync, readFileSync, renameSync, rmSync, writ
 import { parseArgs } from 'node:util'
 import { dirname, join, relative, resolve } from 'node:path'
 import { pnpmInvocation } from '../../../scripts/pnpm-invocation.ts'
-import { packAssistantPlugin } from '../../../scripts/release/pack-assistant-plugin.ts'
+import { packForkPlugins } from '../../../scripts/release/pack-fork-plugins.ts'
 import {
   desktopBuildRecordFilename,
   resolveDesktopAutoUpdateConfig,
@@ -676,16 +676,15 @@ export async function packageTarget(
     // only carry `@deepseek-ai` packages, so no `release:pack` call packs them.
     // They are packed beside the Desktop host into the same input set the package
     // closure reads; upstream has no `plugins/` directory, where this packs nothing.
-    // The assistant plugin's submodule root is a private build workspace: the
-    // bundles mount its three runtime packages, so those are the tarballs the
-    // package closure must see (the root has no runtime payload).
-    const assistantPlugin = join('plugins', 'sdkwork-deepseekbot')
+    // `plugins/sdkwork-OpenMausBot` is a whole application repository, not a
+    // mounted plugin row: it carries no bundle dependency and is skipped, since
+    // packing it would ship an unrelated Electron app inside the Desktop
+    // package set. The plugins the bundles actually mount are packed through
+    // `packForkPlugins` below, which owns their `workspace:*`-pinned tarballs.
+    const unmountedApplication = join('plugins', 'sdkwork-OpenMausBot')
     for (const manifest of globSync('plugins/*/package.json', { cwd: REPOSITORY_ROOT }).sort()) {
       const directory = join(REPOSITORY_ROOT, dirname(manifest))
-      if (relative(REPOSITORY_ROOT, directory) === assistantPlugin) {
-        packAssistantPlugin(REPOSITORY_ROOT, buildPaths.packedDsh)
-        continue
-      }
+      if (relative(REPOSITORY_ROOT, directory) === unmountedApplication) continue
       normalizePackedPluginShebangs(directory)
       await executePreparation(
         ['--dir', dirname(manifest), 'pack', '--pack-destination', buildPaths.packedDsh],
@@ -693,6 +692,7 @@ export async function packageTarget(
         REPOSITORY_ROOT,
       )
     }
+    packForkPlugins(REPOSITORY_ROOT, buildPaths.packedDsh)
     await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
     rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
     mkdirSync(buildPaths.packedLandlock, { recursive: true })

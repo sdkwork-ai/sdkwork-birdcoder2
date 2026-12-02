@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
- * Assistant sidebar entry spec: the quick-entry row in the New Session button
- * area renders the robot glyph and the 助理 label with the same geometry as the
+ * Bot sidebar entry spec: the quick-entry row in the New Session button
+ * area renders the robot glyph and the Bot label with the same geometry as the
  * scheduled-tasks entry, keeps no background behind the text, and opens the
  * linked layer's main panel on click.
  */
@@ -13,7 +13,7 @@ import { allowAllAccess, contextMenuHook, responsiveHooks, themeHooks } from '@d
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { AssistantAction, type AssistantActionProps } from '../src/client/AssistantAction.tsx'
+import { BotAction, type BotActionProps } from '../src/client/BotAction.tsx'
 
 const useSessionStatus: GlobalStandardProps['useSessionStatus'] = selector => selector(new Map())
 
@@ -32,7 +32,7 @@ function emptyWorkspaces() {
 }
 
 /** Locale seat stand-in: keys render verbatim so assertions read the contract. */
-const t = ((key: string) => key) as AssistantActionProps['t']
+const t = ((key: string) => key) as BotActionProps['t']
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
 const usePanelInfo: GlobalStandardProps['usePanelInfo'] = selector => selector({ activePanelId: null, selectedEntryId: null })
@@ -51,10 +51,10 @@ function actionProps(wide: boolean, open = vi.fn()) {
   return { ...standard, wide, active: false, open, startSession: vi.fn(), t }
 }
 
-describe('AssistantAction', () => {
+describe('BotAction', () => {
   it('renders the icon and label in the wide row without any artwork background', () => {
     const open = vi.fn()
-    const { container } = render(<AssistantAction {...actionProps(true, open)} />)
+    const { container } = render(<BotAction {...actionProps(true, open)} />)
     const button = container.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('entry.aria')
     expect(button.textContent).toBe('entry.label')
@@ -67,7 +67,7 @@ describe('AssistantAction', () => {
   })
 
   it('renders the icon-only control in the collapsed rail', () => {
-    const { container } = render(<AssistantAction {...actionProps(false)} />)
+    const { container } = render(<BotAction {...actionProps(false)} />)
     const button = container.querySelector('button')!
     expect(button.textContent).toBe('')
     expect(button.querySelectorAll('svg')).toHaveLength(1)

@@ -22,15 +22,18 @@
 	# (currently the fork's own `1.8.8-sdkwork.1` release commit, whose built
 	# `lib/` artifacts ship as committed).
 	branch = main
-[submodule "sdkwork-deepseekbot"]
-	path = plugins/sdkwork-deepseekbot
-	# SDKWork's BotHarness mirror, and the plugin's upstream for this fork: the
-	# assistant surface (Bot registry, memory, channels, the Bot-mode UI) is
-	# edited there, built from source here, and pinned by this gitlink. Unlike
-	# the read-only plugins above, its `lib/`/`dist/` are gitignored upstream,
-	# so this repository builds them (`pnpm run build:deepseekbot`) instead of
-	# running committed artifacts.
-	url = git@github.com:sdkwork-ai/sdkwork-deepseekbot.git
-	# Advance the pin with `git submodule update --remote plugins/sdkwork-deepseekbot`.
+[submodule "plugins/sdkwork-OpenMausBot"]
+	path = plugins/sdkwork-OpenMausBot
+	# SDKWork's fork of milind-soni/OpenMausBot: an independent Electron desktop
+	# chat application, and a CONSUMER of DeepSeek Harness over ACP rather than a
+	# plugin for it. It ships no `dsh.bundle.patch`, no cordis plugin manifest and
+	# no `@deepseek-ai/dsh` dependency, so this gitlink mounts nothing: no bundle
+	# row names it and no manifest depends on it. It is also the one `plugins/`
+	# entry that is NOT a pnpm workspace member, because it carries its own
+	# `pnpm-workspace.yaml` and its own `packageManager` pin, and joining this
+	# workspace would nest a second root and pull its Electron/DuckDB toolchain
+	# into every install here (see plugins/README.md).
+	url = https://github.com/sdkwork-ai/sdkwork-OpenMausBot.git
+	# Advance the pin with `git submodule update --remote plugins/sdkwork-OpenMausBot`.
 	branch = main
 	shallow = true

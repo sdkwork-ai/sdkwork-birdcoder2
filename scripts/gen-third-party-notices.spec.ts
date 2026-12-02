@@ -11,6 +11,7 @@ import {
   collectBundledPythonDependencies,
   isOwnerAuthorizedRuntime,
   isPermissive,
+  isExcludedMember,
   type Manifest,
   manifestPatterns,
   parsePyprojectRequirements,
@@ -510,5 +511,27 @@ describe('manifestPatterns', () => {
       'native/system/package.json',
       'native/system/packages/*/package.json',
     ])
+  })
+
+  it('declares no glob for a member the workspace excludes', () => {
+    expect(manifestPatterns(['plugins/*', '!plugins/sdkwork-OpenMausBot'])).toEqual([
+      'package.json',
+      'plugins/*/package.json',
+    ])
+  })
+})
+
+describe('isExcludedMember', () => {
+  const excluded = ['plugins/sdkwork-OpenMausBot']
+
+  it('matches the excluded member itself and everything below it', () => {
+    expect(isExcludedMember('plugins/sdkwork-OpenMausBot', excluded)).toBe(true)
+    expect(isExcludedMember('plugins/sdkwork-OpenMausBot/package.json', excluded)).toBe(true)
+    expect(isExcludedMember('plugins/sdkwork-OpenMausBot/packages/phone-protocol/package.json', excluded)).toBe(true)
+  })
+
+  it('keeps a sibling plugin whose path merely shares a prefix', () => {
+    expect(isExcludedMember('plugins/sdkwork-OpenMausBot-other/package.json', excluded)).toBe(false)
+    expect(isExcludedMember('plugins/sdkwork-mcp-connector/package.json', excluded)).toBe(false)
   })
 })

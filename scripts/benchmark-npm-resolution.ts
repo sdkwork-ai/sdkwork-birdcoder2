@@ -18,13 +18,6 @@ const WORKSPACE_MANIFEST_GLOBS = [
   'packages/*/*/package.json',
   'sdks/*/*/package.json',
   'plugins/*/package.json',
-  // FORK DIVERGENCE (upstream's plugins are flat): the sdkwork-deepseekbot
-  // plugin (a git submodule mounted as workspace members) ships runtime
-  // packages under `plugins/*/packages/*`, and `@deepseek-ai/dsh-web-app`
-  // declares `workspace:*` dependencies on them in its published
-  // `dependencies` field. Missing these members leaves those ranges
-  // unrewritten and npm dies with `Unsupported URL Type "workspace:"`.
-  'plugins/*/packages/*/package.json',
   'vendor/*/package.json',
   'vendor/im/*/package.json',
   'native/system/package.json',
@@ -329,10 +322,10 @@ function publishDependencyRange(
 
 // A registry packument cannot express a filesystem link, and npm aborts the
 // whole resolution with `Unsupported URL Type "link:"` when one escapes into a
-// served manifest. The sdkwork-deepseekbot plugin's private packages declare
-// `link:../sibling` dependencies on directories that are not workspace members
-// and never reach a registry, so the synthetic registry drops those edges
-// instead of serving them.
+// served manifest. A plugin's private packages can declare `link:../sibling`
+// dependencies on directories that are not workspace members and never reach a
+// registry, so the synthetic registry drops those edges instead of serving
+// them.
 const FILESYSTEM_RANGE = /^(?:link|file):/u
 
 function copyPublishedManifest(

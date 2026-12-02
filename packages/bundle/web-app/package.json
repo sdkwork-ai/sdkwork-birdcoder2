@@ -240,7 +240,7 @@
     "@deepseek-ai/dsh-client-ui-sdkwork-dns": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-certificate": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-app-modes": "workspace:*",
-    "@deepseek-ai/dsh-client-ui-sdkwork-assistant": "workspace:*",
+    "@deepseek-ai/dsh-client-ui-sdkwork-bot": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-appstore": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-assets": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sdkwork-automation": "workspace:*",
@@ -300,10 +300,7 @@
     "@montersy123/dsh-skill-market": "workspace:*",
     "dsh-better-sidebar": "workspace:*",
     "@sdkwork/dsh-mcp-connector": "workspace:*",
-    "@kenz1117/dsh-ui-usage-billing": "workspace:*",
-    "@botharness/core": "workspace:*",
-    "@botharness/ui": "workspace:*",
-    "deepseekbot": "workspace:*"
+    "@kenz1117/dsh-ui-usage-billing": "workspace:*"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~",

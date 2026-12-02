@@ -1,4 +1,4 @@
-/* The assistant rail cell: one 44px icon cell in the rail's mode group,
+/* The bot rail cell: one 44px icon cell in the rail's mode group,
    directly below Home, matching the neighbouring mode entries' geometry.
    The selected cell keeps the neutral selection background and paints its
    glyph in the brand tech-blue ink, the rail's one selection language. */

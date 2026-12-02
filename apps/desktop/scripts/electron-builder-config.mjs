@@ -324,20 +324,34 @@ export function createElectronBuilderConfig(
       productName: brand.desktop.productName,
       dshDesktopAppId: appId,
       // Deployments distribution: the update configuration endpoint and the
-      // feed hosts this build may follow. Absent values keep the packaged
-      // `app-update.yml` as the only update source.
-      ...(env.DSH_DESKTOP_PRODUCT_KEY === undefined || env.DSH_DESKTOP_UPDATE_CONFIG_URL === undefined
-        ? {}
-        : {
-            dshDesktopDistribution: {
-              productKey: env.DSH_DESKTOP_PRODUCT_KEY,
-              configUrl: env.DSH_DESKTOP_UPDATE_CONFIG_URL,
-              allowedHosts: (env.DSH_DESKTOP_UPDATE_ALLOWED_HOSTS ?? '')
-                .split(',')
-                .map(value => value.trim())
-                .filter(value => value !== ''),
-            },
-          }),
+      // feed hosts this build may follow.
+      //
+      // Every build carries the block: the shipped default points at the fork's
+      // own Deployments deployment, so an installed client resolves its update
+      // facts over the public anonymous surface instead of a packaged
+      // `app-update.yml` that can only be corrected by shipping a release. The
+      // environment still wins, so a qualification or a private deployment can
+      // point at its own instance without editing the tree.
+      ...(() => {
+        const productKey = env.DSH_DESKTOP_PRODUCT_KEY ?? brand.desktop.updateProductKey
+        const configUrl = env.DSH_DESKTOP_UPDATE_CONFIG_URL ?? brand.desktop.updateConfigUrl
+        // A brand with no Deploy distribution keeps the packaged
+        // `app-update.yml` as its only update source.
+        if (productKey === undefined || configUrl === undefined) return {}
+        return {
+          dshDesktopDistribution: {
+            productKey,
+            configUrl,
+            allowedHosts: (
+              env.DSH_DESKTOP_UPDATE_ALLOWED_HOSTS === undefined
+                ? brand.desktop.updateAllowedHosts
+                : env.DSH_DESKTOP_UPDATE_ALLOWED_HOSTS.split(',')
+            )
+              .map(value => value.trim())
+              .filter(value => value !== ''),
+          },
+        }
+      })(),
       // Read by `src/tls-trust.ts` before the first window: this release accepts
       // a gateway certificate it cannot verify.
       ...(insecureTls ? { dshDesktopInsecureTls: true } : {}),

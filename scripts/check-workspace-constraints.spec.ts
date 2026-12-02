@@ -365,6 +365,20 @@ describe('package payload constraints', () => {
     } })).toContainEqual(expect.stringContaining('exports["./pipeline"] must expose'))
   })
 
+  it('publishes the /api gateway halves and the runtime chunk both import', () => {
+    const dir = 'packages/host/sdkwork-api-gateway'
+    const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']
+    expect(checkWorkspaceManifest({ dir, manifest })).toEqual([])
+    // A published `lib/*.js` that imports a file left out of `files` still passes
+    // typecheck and source runs; only the packaged release fails, answering the
+    // whole apiProxy domain (host.openTerminal, …) with 404.
+    for (const omitted of ['lib/desktop.js', 'lib/api-gateway-*.js']) {
+      expect(checkWorkspaceManifest({ dir, manifest: {
+        ...manifest, files: manifest.files!.filter(file => file !== omitted),
+      } })).toEqual([expect.stringContaining('package.json files must be')])
+    }
+  })
+
   it('publishes the PTC registry from its single entry point', () => {
     const dir = 'packages/core/tool-registry-ptc'
     const manifest = JSON.parse(readFileSync(new URL(`../${dir}/package.json`, import.meta.url), 'utf8')) as WorkspaceManifest['manifest']

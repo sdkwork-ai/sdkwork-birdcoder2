@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-02-openmausbot-replaces-the-persona-bot-plugin.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/simplification/2026-12-02-openmausbot-replaces-the-persona-bot-plugin.md
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork:
+  en: 200db2a62c6c4e7e
+  zh: 494d3ad001bb89fc
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork/problem:
+  en: f7c0c5b3831afb7f
+  zh: d601da14d24fa785
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork/decision:
+  en: 4fff36823d11729f
+  zh: c18f29e46345ce20
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork/what-the-fork-still-ships:
+  en: 3ea1747625257c54
+  zh: 7b87226efcf3e1c7
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork/alternatives-considered:
+  en: 4324ec98db1e64f6
+  zh: fd8d6632371ed748
+/agent-note-the-persona-bot-plugin-and-its-assistant-surface-leave-the-fork/consequences:
+  en: c90bac5bd9c3a973
+  zh: 39969cf72e2b68b6

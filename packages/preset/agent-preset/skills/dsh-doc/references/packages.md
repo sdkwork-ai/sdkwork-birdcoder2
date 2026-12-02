@@ -125,7 +125,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-sdkwork-app-modes` | no | App-mode surface: the WeChat-desktop-style mode rail (Code/Work/Document/Video/Image/AppStore), placeholder pages for the non-code base modes, the new-session hero's scene switcher, and the sidebar-visibility preference row |
 | `@deepseek-ai/dsh-client-ui-sdkwork-appstore` | no | App Store app mode backed by the SDKWork App Store PC surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-assets` | no | Assets app mode: its mode-rail entry and placeholder page as an independent module |
-| `@deepseek-ai/dsh-client-ui-sdkwork-assistant` | no | SDKWork assistant: the rail cell below Home that opens the linked persona-bot surface |
+| `@deepseek-ai/dsh-client-ui-sdkwork-bot` | no | SDKWork bot: the rail cell below Home that opens the linked persona-bot surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-audio-preview` | no | Audio previews in the right Sidebar: container, codec, tag and cover-art reading from the bytes, a decoded waveform as the seek surface, and an actionable explanation when the platform cannot decode a file |
 | `@deepseek-ai/dsh-client-ui-sdkwork-automation` | no | SDKWork Scheduled tasks mode: the quick entry, the Host task catalog with search, status filter and deletion, the run-history view, the template catalog, and the add-task dialog that creates the task in a fresh conversation |
 | `@deepseek-ai/dsh-client-ui-sdkwork-capabilities` | no | Composer capability rows: pick a skill, an MCP server, or a knowledge base for the message being composed |

@@ -423,6 +423,75 @@ describe('SignInOverlay', () => {
     }
   })
 
+  it('shows the failure parameters the login callback reported', async () => {
+    // The hosted page answers a failed completion through the deep link, and
+    // its trace id is the only handle on the server log line; the panel must
+    // carry it next to the step it broke.
+    const writeText = vi.fn(async (_text: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+    try {
+      overlay({
+        open: true,
+        step: 'browser',
+        browserFailed: true,
+        browserFailure: {
+          code: 'provider-denied',
+          message: 'The desktop authorization could not be completed. Start the login again.',
+          detail: 'server_error',
+          callback: {
+            error: 'server_error',
+            errorDescription: 'load oauth authorizing session failed',
+            traceId: 'trace-9',
+            errorCode: '40001',
+          },
+        },
+      })
+      const dialog = screen.getByRole('dialog')
+      fireEvent.click(within(dialog).getByRole('button', { name: 'browser.details.show' }))
+      const details = within(dialog).getByTestId('iam-browser-details')
+      expect(details.textContent).toContain('browser.details.callback')
+      expect(details.textContent).toContain('browser.details.description')
+      expect(details.textContent).toContain('load oauth authorizing session failed')
+      expect(details.textContent).toContain('trace-9')
+      expect(details.textContent).toContain('40001')
+      // A callback that named the failure is not "nothing arrived".
+      expect(details.textContent).not.toContain('browser.details.noResponse')
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'browser.details.copy' }))
+      await vi.waitFor(() => { expect(writeText).toHaveBeenCalledOnce() })
+      const report = writeText.mock.calls[0]?.[0]
+      expect(report).toContain('browser.details.callback:')
+      expect(report).toContain('browser.details.trace: trace-9')
+      expect(report).toContain('browser.details.code: 40001')
+    } finally {
+      Reflect.deleteProperty(navigator, 'clipboard')
+    }
+  })
+
+  it('says when a refused hosted start carried no server detail', () => {
+    overlay({
+      open: true,
+      step: 'browser',
+      browserFailed: true,
+      browserFailure: {
+        code: 'provider-denied',
+        message: 'The desktop authorization could not be completed. Start the login again.',
+        detail: 'server_error',
+      },
+    })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'browser.details.show' }))
+    expect(within(screen.getByRole('dialog')).getByTestId('iam-browser-details').textContent)
+      .toContain('browser.details.noResponse')
+
+    cleanup()
+    // A consent the user denied is fully explained by the callback's own error
+    // value, so nothing is missing there.
+    overlay({ open: true, step: 'browser', browserFailed: true, browserFailure: { code: 'provider-denied', detail: 'access_denied' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'browser.details.show' }))
+    expect(within(screen.getByRole('dialog')).getByTestId('iam-browser-details').textContent)
+      .not.toContain('browser.details.noResponse')
+  })
+
   it('offers the in-app sign-in from a failed browser hand-off', () => {
     const { onStartInAppLogin } = overlay({ open: true, step: 'browser', browserFailed: true })
     const dialog = screen.getByRole('dialog')

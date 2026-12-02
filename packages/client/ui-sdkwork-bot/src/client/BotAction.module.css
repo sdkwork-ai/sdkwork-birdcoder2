@@ -1,4 +1,4 @@
-/* The assistant sidebar entry: the quick-entry row in the New Session button
+/* The bot sidebar entry: the quick-entry row in the New Session button
    area, carrying the same geometry and hover treatment as the scheduled-tasks
    entry. Wide renders the 34px row with the label; the collapsed rail renders
    the 36px round icon control. Paints the host appearance aliases. */

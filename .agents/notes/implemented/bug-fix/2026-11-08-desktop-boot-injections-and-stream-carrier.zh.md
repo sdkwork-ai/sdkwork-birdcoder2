@@ -32,9 +32,9 @@ HMR 浏览器半按文档所有者选择载体：优先外壳提供的传输（W
 
 `pnpm exec tsc -b packages/client/hmr/tsconfig.json packages/client/ui-conversation/tsconfig.json apps/desktop-host/tsconfig.json apps/desktop/tsconfig.json` 通过。
 
-对已发布 Web 组合的探针（`launchWebScaffold`，真实 Loader、真实 Chromium）显示 `POST /api/botharness/appearance-control` 返回 200 与客户端注册，因此与桌面故障一同报告的 appearance-control 404 是 Host 在页面轮询期间被替换的症状，而不是路由缺失；启动行新鲜度与流修复消除了该轮询无法恢复的状态。
+对已发布 Web 组合的探针（`launchWebScaffold`，真实 Loader、真实 Chromium）显示 appearance-control 路由返回 200 与客户端注册，因此与桌面故障一同报告的 appearance-control 404 是 Host 在页面轮询期间被替换的症状，而不是路由缺失；启动行新鲜度与流修复消除了该轮询无法恢复的状态。
 
-端到端验证：用重建后的外壳、Host 与客户端 bundle 重启 online 开发外壳，再在运行中的 DevTools 连接下重载。页面带着可用的 composer 完成启动，没有 `[data-slot-error]`、`[data-factory-error]` 或 `[data-composer-unavailable]` 节点，也没有请求失败；唯一的 `GET dsh-app://app/plugins/events` 经 fetch 载体提供（没有 `EventSource`/`net::ERR_FAILED` 记录），`POST dsh-app://app/api/botharness/appearance-control` 在插件轮询与探针中均返回 200。控制台仅剩 Electron 开发期 CSP 警告与两行 `[mcp-connector]` 信息日志。
+端到端验证：用重建后的外壳、Host 与客户端 bundle 重启 online 开发外壳，再在运行中的 DevTools 连接下重载。页面带着可用的 composer 完成启动，没有 `[data-slot-error]`、`[data-factory-error]` 或 `[data-composer-unavailable]` 节点，也没有请求失败；唯一的 `GET dsh-app://app/plugins/events` 经 fetch 载体提供（没有 `EventSource`/`net::ERR_FAILED` 记录），走应用协议的 appearance-control 路由在插件轮询与探针中均返回 200。控制台仅剩 Electron 开发期 CSP 警告与两行 `[mcp-connector]` 信息日志。
 
 ## Alternatives considered
 

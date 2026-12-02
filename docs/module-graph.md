@@ -220,9 +220,9 @@ flowchart TD
     pkg_client_ui_sdkwork_app_modes["client-ui-sdkwork-app-modes"]
     pkg_client_ui_sdkwork_appstore["client-ui-sdkwork-appstore"]
     pkg_client_ui_sdkwork_assets["client-ui-sdkwork-assets"]
-    pkg_client_ui_sdkwork_assistant["client-ui-sdkwork-assistant"]
     pkg_client_ui_sdkwork_audio_preview["client-ui-sdkwork-audio-preview"]
     pkg_client_ui_sdkwork_automation["client-ui-sdkwork-automation"]
+    pkg_client_ui_sdkwork_bot["client-ui-sdkwork-bot"]
     pkg_client_ui_sdkwork_capabilities["client-ui-sdkwork-capabilities"]
     pkg_client_ui_sdkwork_certificate["client-ui-sdkwork-certificate"]
     pkg_client_ui_sdkwork_common_app_header["client-ui-sdkwork-common-app-header"]
@@ -1935,9 +1935,9 @@ flowchart TD
 | [`client-ui-sdkwork-app-modes`](../packages/client/ui-sdkwork-app-modes) | `client` | — |
 | [`client-ui-sdkwork-appstore`](../packages/client/ui-sdkwork-appstore) | `client` | — |
 | [`client-ui-sdkwork-assets`](../packages/client/ui-sdkwork-assets) | `client` | — |
-| [`client-ui-sdkwork-assistant`](../packages/client/ui-sdkwork-assistant) | `client` | — |
 | [`client-ui-sdkwork-audio-preview`](../packages/client/ui-sdkwork-audio-preview) | `client` | — |
 | [`client-ui-sdkwork-automation`](../packages/client/ui-sdkwork-automation) | `client` | — |
+| [`client-ui-sdkwork-bot`](../packages/client/ui-sdkwork-bot) | `client` | — |
 | [`client-ui-sdkwork-capabilities`](../packages/client/ui-sdkwork-capabilities) | `client` | — |
 | [`client-ui-sdkwork-certificate`](../packages/client/ui-sdkwork-certificate) | `client` | — |
 | [`client-ui-sdkwork-common-app-header`](../packages/client/ui-sdkwork-common-app-header) | `client` | — |

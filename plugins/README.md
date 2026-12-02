@@ -19,13 +19,12 @@ pin bump; the [naming contract](../AGENTS.md#sdkwork-fork-naming-contract)
 applies to fork-authored packages, and these keep their upstream names on
 purpose so `git submodule update` stays a fast-forward.
 
-**Fork-owned exception.** `dsh-ui-usage-billing` and `sdkwork-deepseekbot` are
-the entries whose `url` points at an SDKWork-owned repository. That repository
-*is* the plugin's upstream: its source is edited there, built there, and pinned
-here, so the frozen-read-only rule and the "fix it upstream" workflow above
-describe the remaining entries, not these
-([usage billing](../.agents/notes/implemented/architecture/2026-11-08-forked-usage-billing-settings-card.md),
-[assistant](../.agents/notes/implemented/architecture/2026-11-08-deepseekbot-assistant-surface.md)).
+**Fork-owned exception.** `dsh-ui-usage-billing` is the entry whose `url` points
+at an SDKWork-owned repository. That repository *is* the plugin's upstream: its
+source is edited there, built there, and pinned here, so the frozen-read-only
+rule and the "fix it upstream" workflow above describe the remaining entries,
+not this one
+([usage billing](../.agents/notes/implemented/architecture/2026-11-08-forked-usage-billing-settings-card.md)).
 
 **The expert market left this directory.** `sdkwork-dsh-agents` (the
 `@michengai/dsh-agency-agents` mirror) was the third fork-owned entry until it
@@ -39,9 +38,13 @@ acceptance spec fails if `.gitmodules` or the working tree mentions it again).
 
 `plugins/*` is outside tsdown's build globs (`vendor/*`, `packages/*/*`): each
 plugin ships its own build, and its artifacts are committed upstream instead of
-being produced by this repository's build — except `sdkwork-deepseekbot` and
-`dsh-better-sidebar`, whose upstreams gitignore their artifacts and which this
-repository builds on install (see each section below).
+being produced by this repository's build — except `dsh-better-sidebar`, whose
+upstream gitignores its artifacts and which this repository builds on install
+(see its section below).
+
+**One entry is not a plugin.** `sdkwork-OpenMausBot` is a whole Electron
+application repository, so it is the single `plugins/` entry that is not a pnpm
+workspace member and mounts nothing (see [its section](#sdkwork-openmausbot--an-application-repository-not-a-plugin)).
 
 ## dsh-im — removed
 
@@ -445,64 +448,59 @@ command and every `/api/billing/*` route go with it; the ledger, snapshot,
 reconcile and task-queue files already written under `$DSH_HOME` stay on disk
 and are simply not read.
 
-## sdkwork-deepseekbot — the assistant (助理 / Assistant)
+## sdkwork-deepseekbot — removed
 
-[`sdkwork-deepseekbot`](https://github.com/sdkwork-ai/sdkwork-deepseekbot) is the
-BotHarness persona-bot layer this fork presents as the assistant. The assistant
-rail cell and the sidebar quick entry open its `botharness` main panel, which
-owns the Bot roster, channels, memory, the right-hand Dock panel tabs and the
-assistant (Bot) settings. It is a fork-owned entry, and the only one whose
-artifacts this repository produces: the upstream `.gitignore` excludes `lib/`
-and `dist/`, so `scripts/build-deepseekbot.mjs` runs the submodule's own
-`tsdown` toolchain after `pnpm install` and as a `build:artifacts` gate.
+`sdkwork-deepseekbot` ([mirror](https://github.com/sdkwork-ai/sdkwork-deepseekbot)
+of DeepSeekBot) was the persona-bot layer this fork once presented as the
+assistant: the Bot roster, channels, memory, the right-hand Dock panel tabs and
+the Bot settings behind its own main panel. Every trace of that implementation is
+gone — the third-party submodule, its three `cordis.patch.yml` rows, its
+workspace dependencies and members, the artifact build with its `build:artifacts`
+gate and `postinstall` step, the maintenance command, its acceptance spec, the
+remote stubs the test runtime carried for its bridge, and the disclosure rows only
+its install closure reached.
 
-**Pin.** The gitlink follows the mirror's `main`. A pin bump is also a plugin
-change for the product: the assistant naming, the Dock panel tabs and the
-Assistant settings rename ship from this checkout, so review the plugin's own
-changelog and ADRs (0304, 0305) with the bump.
+**What this leaves.** `packages/client/ui-sdkwork-bot` now owns its surface
+outright: it registers the `bot` main panel, which embeds OpenMausBot's web UI,
+plus the rail cell and the sidebar entry that select it. Nothing waits for a
+plugin that no longer exists. The removed plugin's data directory stays on disk
+under the home directory and is simply not read.
 
-**Update.** The gitlink tracks `main`, so advancing to the plugin's latest
-commit is one command — it moves the pin, relinks the workspace, rebuilds the
-artifacts and runs the composition's acceptance spec:
+**Do not re-add the submodule** without restoring the rows, the workspace
+members and the artifact build together: a bare gitlink ships nothing the bundle
+can mount, and `pnpm install` fails on the orphaned `workspace:*` ranges.
 
-```sh
-pnpm run update:deepseekbot
-```
+## sdkwork-OpenMausBot — an application repository, not a plugin
 
-Then commit the new gitlink together with `pnpm-lock.yaml` (and the plugin's own
-changes are already reviewed in its repository). The manual equivalent is:
+[`sdkwork-OpenMausBot`](https://github.com/sdkwork-ai/sdkwork-OpenMausBot) is a
+verbatim fork of [`milind-soni/OpenMausBot`](https://github.com/milind-soni/OpenMausBot)
+(Apache-2.0): a standalone Electron + React desktop chat application that runs a
+team of agents, not a DeepSeek Harness plugin. It ships no `dsh.bundle.patch`, no
+cordis plugin manifest and no `@deepseek-ai/dsh` dependency, and it consumes DSH
+rather than extending it — its `server/drivers/acp/` drives the Harness as an
+external ACP engine and writes the approval plugin it needs as a generated
+string (`DSH_APPROVAL_PLUGIN` in `server/drivers/acp/dsh-approval-plugin.ts`).
 
-```sh
-git submodule update --init --remote plugins/sdkwork-deepseekbot
-pnpm install
-pnpm run build:deepseekbot
-pnpm exec vitest run packages/bundle/web-app/tests/built-in-assistant.spec.ts
-```
+**It is pinned here and shipped as a Desktop payload, never mounted as a plugin.**
+No `packages/bundle/*` row names it and no bundle manifest depends on it: the
+Desktop shell carries its packaged application and launches it as its own process
+([packaging](../apps/desktop/packaging/README.md#desktop-runtime-preparation)),
+with an isolated data directory so the two applications share no sessions, locks
+or update consent. The gitlink only records the fork's commit; the payload comes
+from that checkout's own packaging job through `DSH_DESKTOP_OPENMAUSBOT_APP`, and
+a build that supplies none ships nothing extra.
 
-`postinstall` builds the plugin too, and skips with a message in a checkout that
-never initialized the submodule (lint-only and policy jobs do not load it).
+**It is the one non-member.** The repository carries its own
+`pnpm-workspace.yaml` and its own `packageManager` pin (`pnpm@10.33.0`, Node
+`>=24`), so joining this workspace would nest a second workspace root and pull
+its Electron/DuckDB toolchain into every install of this repository.
+`pnpm-workspace.yaml` therefore excludes it explicitly
+(`!plugins/sdkwork-OpenMausBot`), and `apps/desktop/scripts/package-target.ts`
+skips it when packing `plugins/*` so the Desktop package set never carries an
+unrelated application.
 
-**Composition.** The three runtime packages (`@botharness/core`,
-`@botharness/ui`, `deepseekbot`) are pnpm workspace members, and the web-app
-bundle declares them with `workspace:*`; the plugin's own `dsh.bundle.patch`
-stays out of the profile's bundle list because `cordis.patch.yml` mounts
-`botharness-core`, `botharness-client` and `preset-deepseekbot` as the single
-mount. The submodule root is a member for its build toolchain only; `puppeteer`
-(pulled by its documentation tooling) is denied in `allowBuilds`.
-
-**Release inputs.** `scripts/release/pack-assistant-plugin.ts` packs the three
-runtime packages beside the dsh family, so the Desktop package-set closure and
-`release:verify-packed-install` resolve the `0.0.0` dependency the packed
-web-app manifest carries. `sdkwork-deepseekbot`'s own tarball is re-packed with
-a manifest naming the two mounted packages instead of its `link:` sibling
-sources. Nothing is published to a registry. Packing also refuses a browser
-bundle whose bare `require()` names a module outside the Web module table (the
-platform seeds plus the bundle's declared `dsh.client.external`), so a stale
-bundle fails the release instead of dropping the plugin in the installed
-application.
-
-**Turning it off.** Disable the three rows from a later patch layer (or delete
-them from the web-app patch) and drop `packages/client/ui-sdkwork-assistant`
-from the composition; the rail cell and sidebar entry disappear with the panel,
-and the plugin's own `sidebar.panellist` row returns. The plugin's data under
-`$DSH_HOME/botharness` stays on disk.
+**To integrate it for real,** decide the direction first: either treat it as an
+external desktop application that talks to DSH over ACP (its own repository, no
+Harness change), or add a genuine DSH plugin package to it that publishes a
+mountable panel. Neither is a submodule rename, and neither can reuse the plugin
+package this fork removed.

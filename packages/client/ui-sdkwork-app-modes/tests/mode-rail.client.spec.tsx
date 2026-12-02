@@ -127,7 +127,7 @@ describe('ModeRail', () => {
     // stays pinned at the group's end.
     expect(record.map(r => r.key)).toEqual(
       [...DEFAULT_VISIBLE_MODES, PINNED_MODE, 'mode.rail.panel', 'mode.rail.settings'])
-    expect(DEFAULT_VISIBLE_MODES).toEqual(['code', 'assistant', 'video', 'image', 'appstore', 'knowledge', 'assets'])
+    expect(DEFAULT_VISIBLE_MODES).toEqual(['code', 'bot', 'video', 'image', 'appstore', 'knowledge', 'assets'])
     const group = container.querySelector('[role="group"]')!
     expect(group.getAttribute('aria-label')).toBe('rail.label')
     const tokenPlan = group.querySelector('[data-entry="token-plan"]')!
@@ -240,7 +240,7 @@ describe('ModeRail', () => {
     // naming the rail's own selection; no mode cell is the active surface while
     // one is open, and the panel's own entry paints the selection instead.
     const useSelectedPanel: GlobalStandardProps['usePanelInfo'] =
-      selector => selector({ activePanelId: 'botharness' as MainPanelId, selectedEntryId: null })
+      selector => selector({ activePanelId: 'bot' as MainPanelId, selectedEntryId: null })
     render(
       <ModeRail
         {...standard} usePanelInfo={useSelectedPanel} mode="code" setMode={() => {}} t={t}
