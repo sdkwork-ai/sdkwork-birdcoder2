@@ -18,6 +18,7 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:net'
 import { utilityProcess } from 'electron'
+import { OpenMausBotProxy } from './proxy.ts'
 
 /** Header the application's server reads as the desktop owner. */
 export const OWNER_HEADER = 'X-OpenMausBot-Desktop-Owner'
@@ -86,6 +87,11 @@ export interface OpenMausBotServerOptions {
   readonly forkChild?: ForkChild | undefined
   /** Free-port allocator; defaults to asking the operating system. */
   readonly allocatePort?: (() => Promise<number>) | undefined
+  /**
+   * Loopback port the panel's framed origin should use, so the application's
+   * storage under that origin survives a restart. Omitted asks for a free port.
+   */
+  readonly panelPort?: number | undefined
 }
 
 /**
@@ -119,17 +125,18 @@ async function operatingSystemPort(): Promise<number> {
 export class OpenMausBotServer {
   private child: ServerChild | undefined
   private starting: Promise<string> | undefined
-  private port: number | undefined
   private ownerToken: string | undefined
+  /** The hop the page frames; started with the child and closed with it. */
+  private proxy: OpenMausBotProxy | undefined
   /** First line that explains why the child refused to serve, when it did. */
   private refusal: string | undefined
 
   /** @param options - server entry, data directory, and the injected process facilities. */
   constructor(private readonly options: OpenMausBotServerOptions) {}
 
-  /** The origin the panel's view loads, once the server is up. */
+  /** The origin the Bot page frames, once the server and its hop are up. */
   get url(): string | undefined {
-    return this.port === undefined ? undefined : `http://127.0.0.1:${this.port}`
+    return this.proxy?.url
   }
 
   /**
@@ -152,7 +159,8 @@ export class OpenMausBotServer {
    * @throws If the server never answers before the deadline.
    */
   async ensureStarted(): Promise<string> {
-    if (this.port !== undefined) return `http://127.0.0.1:${this.port}`
+    const running = this.url
+    if (running !== undefined) return running
     this.starting ??= this.start()
     try {
       return await this.starting
@@ -166,8 +174,9 @@ export class OpenMausBotServer {
   stop(): void {
     const child = this.child
     this.child = undefined
-    this.port = undefined
     this.starting = undefined
+    this.proxy?.stop()
+    this.proxy = undefined
     if (child === undefined) return
     try {
       // The server supervises bots and helper processes; a Windows kill must
@@ -225,9 +234,10 @@ export class OpenMausBotServer {
     child.on('exit', (code) => {
       exited = true
       this.child = undefined
-      this.port = undefined
       this.ownerToken = undefined
       this.starting = undefined
+      this.proxy?.stop()
+      this.proxy = undefined
       this.report(`openmausbot: server exited (code ${String(code)})`)
     })
     const served = await this.waitUntilServing(port, () => exited || this.refusal !== undefined)
@@ -240,8 +250,18 @@ export class OpenMausBotServer {
       }
       throw new Error('openmausbot: the server did not answer in time')
     }
-    this.port = port
-    return `http://127.0.0.1:${port}`
+    // The page cannot frame the server's own origin: that server refuses framing
+    // and reads a framed browser as a foreign client. The hop owns the origin the
+    // page frames, so every request arrives as the desktop owner's.
+    const proxy = new OpenMausBotProxy({
+      upstream: new URL(`http://127.0.0.1:${String(port)}`),
+      ownerHeader: OWNER_HEADER,
+      ownerToken: this.ownerToken ?? '',
+      ...(this.options.panelPort === undefined ? {} : { port: this.options.panelPort }),
+      ...(this.options.report === undefined ? {} : { report: this.options.report }),
+    })
+    this.proxy = proxy
+    return await proxy.start()
   }
 
   /**

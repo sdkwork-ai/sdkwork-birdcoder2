@@ -2,11 +2,13 @@
  * SDKWork bot plugin, browser half: the Bot mode.
  *
  * The rail cell directly below Home selects this package's own `bot` mode page,
- * which hosts the OpenMausBot application in the shell's native view — the
- * application refuses framing, so the page owns a rectangle and the shell draws
- * the application inside it. Registering a rail mode (not a code-surface panel)
- * is what keeps the frame free of the workspace sidebar: only the code surface
- * renders that column.
+ * which frames the OpenMausBot application. The page never names its origin: the
+ * shell starts the application's server and answers through a loopback hop that
+ * presents this shell as the owner and drops the application's framing refusals.
+ * An iframe (rather than a native view) is what keeps the rail's own tooltips and
+ * popovers drawn over the application. Registering a rail mode (not a
+ * code-surface panel) is what keeps the frame free of the workspace sidebar: only
+ * the code surface renders that column.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: the layout service Context merge, the AppModeId vocabulary, and the

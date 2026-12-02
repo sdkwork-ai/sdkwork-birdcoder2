@@ -292,7 +292,7 @@ Windows 与 Linux 窗口使用 BirdCoder 产品标志：`build/icon.{png,ico,icn
 
 ### 内置 OpenMausBot 应用
 
-Bot 模式通过一个自包含模块内嵌 OpenMausBot（[`src/openmausbot/`](src/openmausbot/index.ts)）：暂存了它的载荷的构建，或已安装它的机器，都能在框架中央列看到该应用。模块把应用的 server 作为一个 Electron utility process 启动——它是唯一具备 parent port、能把 server 信任的 owner 凭据交给它的子进程类型——让它使用应用自己的数据目录（`~/.openmausbot`，因此面板展示同一批机器人）与构建出的 `ui`，并在锁定该 origin 的原生视图里显示。首次打开 Bot 模式前不启动任何东西，因此从不访问它的会话没有任何开销；`DSH_DESKTOP_OPENMAUSBOT_RESOURCES` 可显式指定载荷，`DSH_DESKTOP_OPENMAUSBOT_DATA` 可改用已有的应用数据目录而非模块自有的目录。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
+Bot 模式通过一个自包含模块内嵌 OpenMausBot（[`src/openmausbot/`](src/openmausbot/index.ts)）：暂存了它的载荷的构建，或已安装它的机器，都能在框架中央列看到该应用。模块把应用的 server 作为一个 Electron utility process 启动——它是唯一具备 parent port、能把 server 信任的 owner 凭据交给它的子进程类型——让它使用应用自己的数据目录（`~/.openmausbot`，因此面板展示同一批机器人）与构建出的 `ui`，并在它前面加一层回环中转。Bot 页面嵌入的是中转的 origin，而不是 server 自身的 origin：中转在每次请求上呈现 owner 凭据、去掉应用自带的两条拒绝嵌入的响应头（`frame-ancestors 'none'`、`X-Frame-Options: DENY`），并原样转发响应体与 WebSocket 升级。用 iframe 承载应用才能让壳自身的界面在它之上保持可读——原生视图永远绘制在页面之上，因此本列上打开的模式栏 tooltip、弹出菜单与对话框过去都被它盖住。首次打开 Bot 模式前不启动任何东西，因此从不访问它的会话没有任何开销；`DSH_DESKTOP_OPENMAUSBOT_RESOURCES` 可显式指定载荷，`DSH_DESKTOP_OPENMAUSBOT_DATA` 可改用已有的应用数据目录而非模块自有的目录。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
 
 <a id="windows-uninstall-rules"></a>
 

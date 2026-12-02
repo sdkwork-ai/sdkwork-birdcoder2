@@ -9,8 +9,8 @@
  * menu's About command announces itself there, and a page that mounted after the
  * click takes the pending request once.
  *
- * `botPanel` is the other product-owned addition: the Bot mode hosts a native
- * view of the embedded application, and only this bridge can place it.
+ * `botPanel` is the other product-owned addition: the Bot mode frames the
+ * embedded application, and only this bridge can start it and answer its origin.
  */
 
 import type { IpcRenderer } from 'electron'
@@ -112,22 +112,15 @@ export function exposeSdkworkDesktopBridge(contextBridge: IamPreloadContextBridg
         await ipcRenderer.invoke(SDKWORK_DESKTOP_BRIDGE.shellOpen, url)
       },
     },
-    // The Bot mode's centre column hosts the embedded application in a native
-    // view; the page reports where the column is and whether it still shows it.
-    // It never names the application's origin: the module owns discovery, so
-    // `open` answers with the origin it mounted.
+    // The Bot mode frames the embedded application; the module owns discovery and
+    // the hop that makes it framable, so `open` answers with the origin the page
+    // frames and the page never names it itself.
     botPanel: {
-      open: async (bounds: unknown): Promise<{ url: string }> => {
-        const value: unknown = await ipcRenderer.invoke(BOT_PANEL_IPC.open, bounds)
+      open: async (): Promise<{ url: string }> => {
+        const value: unknown = await ipcRenderer.invoke(BOT_PANEL_IPC.open)
         const url = typeof value === 'object' && value !== null ? (value as { url?: unknown }).url : undefined
         if (typeof url !== 'string' || url === '') throw new Error('the Bot panel returned no origin')
         return { url }
-      },
-      setBounds: async (bounds: unknown): Promise<void> => {
-        await ipcRenderer.invoke(BOT_PANEL_IPC.bounds, bounds)
-      },
-      setVisible: async (visible: boolean): Promise<void> => {
-        await ipcRenderer.invoke(BOT_PANEL_IPC.visible, visible)
       },
       close: async (): Promise<void> => {
         await ipcRenderer.invoke(BOT_PANEL_IPC.close)

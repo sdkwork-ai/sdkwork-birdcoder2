@@ -626,14 +626,13 @@ async function main(): Promise<void> {
   // The probe runs in its own process group, which outlives Desktop unless the read is aborted.
   app.on('will-quit', () => { loginShellRead.abort() })
   // FORK DIVERGENCE: the embedded OpenMausBot module owns its payload, server and
-  // view (see openmausbot/index.ts). It starts on the Bot mode's first open, so a
-  // session that never visits that mode pays nothing.
+  // the hop the Bot page frames (see openmausbot/index.ts). It starts on the Bot
+  // mode's first open, so a session that never visits that mode pays nothing.
   const openMausBot = new OpenMausBotRuntime({
     packaged: app.isPackaged,
     resourcesPath: process.resourcesPath,
     userData: app.getPath('userData'),
     environment: process.env,
-    owner: () => mainWindow,
     // The embedded provider presents this build's brand: its name, its home and
     // its own gateway, so a second OEM changes brand facts rather than code.
     brand: {
@@ -644,6 +643,11 @@ async function main(): Promise<void> {
       // its own host derives its relay from there instead of a constant.
       gatewayUrl: readDesktopPlatformOrigin(),
     },
+    // This product's model routes live in its composition; the profile patch is
+    // where the Models settings page writes a newly added provider.
+    routeFiles: [
+      join(paths.profile, 'cordis.patch.yml'),
+    ],
     report: (line) => { console.warn(line) },
   })
   const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {
