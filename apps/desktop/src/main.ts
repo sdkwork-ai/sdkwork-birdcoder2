@@ -633,6 +633,7 @@ async function main(): Promise<void> {
     resourcesPath: process.resourcesPath,
     userData: app.getPath('userData'),
     environment: process.env,
+    owner: () => mainWindow,
     // The embedded provider presents this build's brand: its name, its home and
     // its own gateway, so a second OEM changes brand facts rather than code.
     brand: {

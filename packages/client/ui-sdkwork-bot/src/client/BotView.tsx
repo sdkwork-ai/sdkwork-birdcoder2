@@ -1,24 +1,18 @@
 /**
- * The Bot mode page: the embedded application in the frame's centre column.
+ * The Bot mode page: a rectangle the shell draws the embedded application in.
  *
  * OpenMausBot is a React application, but not a component library: its modules
  * read the `window.ogb` preload bridge and its own server's API, and its styles
- * and assets are served from its own origin. Forking that into this bundle is not
- * an option, so the page frames the origin the shell answers with — a loopback
- * hop in front of the application's server, which presents this shell as the
- * owner and drops the application's framing refusals.
+ * and assets are served from its own origin. Mounting them in this tree would
+ * mean forking that whole application into this bundle, so the shell hosts it the
+ * way Electron hosts any second application — a native view over this column —
+ * and this page owns only the rectangle and the states around it.
  *
- * An iframe rather than a native view is what keeps the shell's own chrome
- * legible: a native view always paints above the page, so every rail tooltip,
- * popover and dialog opened over this column used to be drawn behind the
- * application. Page content stacks over an iframe the way it stacks over any
- * other mode page.
- *
- * The page never names the origin: the shell owns discovery, port allocation and
- * the server's lifetime, and a browser build has no shell to answer at all.
+ * The page never names the application's origin: the desktop module discovers a
+ * payload, starts the server and answers with the origin it mounted.
  * @module @deepseek-ai/dsh-client-ui-sdkwork-bot/client/BotView
  */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the layout service's keyed `mode.page` seat into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
@@ -26,9 +20,19 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from './locales.ts'
 import css from './BotView.module.css'
 
+/** Rectangle in window-content coordinates, as the native view expects it. */
+interface ViewBounds {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
 /** The shell's Bot panel controls, when this page runs inside the desktop shell. */
 interface BotPanelBridge {
-  open(): Promise<{ url: string }>
+  open(bounds: ViewBounds): Promise<{ url: string }>
+  setBounds(bounds: ViewBounds): Promise<void>
+  setVisible(visible: boolean): Promise<void>
   close(): Promise<void>
 }
 
@@ -49,18 +53,48 @@ export type BotViewProps =
 /** What the page is waiting on. */
 type Phase =
   | { readonly kind: 'opening' }
-  | { readonly kind: 'shown'; readonly url: string }
+  | { readonly kind: 'shown' }
   | { readonly kind: 'desktop-only' }
   | { readonly kind: 'unavailable' }
 
 /**
- * Render the framed application, or the state that explains its absence.
+ * Render the embedded application, or the state that explains its absence.
  * @param props - the runtime share (unused) and the locale seat.
  * @returns the mode page.
  */
 export function BotView({ t }: BotViewProps) {
+  const host = useRef<HTMLDivElement | null>(null)
   const [phase, setPhase] = useState<Phase>({ kind: 'opening' })
   const [attempt, setAttempt] = useState(0)
+
+  // A native view draws above the page, so any product overlay opened over this
+  // column — a dialog, the mobile pairing sheet — would sit behind it. Conceal
+  // the view while one is open and restore it once it closes.
+  useEffect(() => {
+    const bridge = botPanelBridge()
+    if (bridge === undefined || phase.kind !== 'shown') return () => {}
+    let concealed = false
+    const sync = (): void => {
+      const overlay = document.querySelector('[role="dialog"], dialog[open]') !== null
+      if (overlay === concealed) return
+      concealed = overlay
+      void bridge.setVisible(!overlay).catch(() => {})
+    }
+    const observer = new MutationObserver(() => { sync() })
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['open', 'role'],
+    })
+    sync()
+    return () => {
+      observer.disconnect()
+      // Leaving the mode removes the view entirely; a concealed one must not
+      // survive as an invisible overlay.
+      if (concealed) void bridge.setVisible(true).catch(() => {})
+    }
+  }, [phase.kind])
 
   useEffect(() => {
     const bridge = botPanelBridge()
@@ -72,37 +106,49 @@ export function BotView({ t }: BotViewProps) {
     // literal it was compared against, and the cleanup that sets it lives in
     // another closure, so every later read would be typed `false`.
     const lifecycle = { stopped: false }
+    const stopped = (): boolean => lifecycle.stopped
+    let shown = false
+    const element = host.current
+    const boundsOf = (): ViewBounds => {
+      const rect = element?.getBoundingClientRect()
+      return {
+        x: Math.max(0, Math.round(rect?.left ?? 0)),
+        y: Math.max(0, Math.round(rect?.top ?? 0)),
+        width: Math.max(0, Math.round(rect?.width ?? 0)),
+        height: Math.max(0, Math.round(rect?.height ?? 0)),
+      }
+    }
+    const sync = (): void => {
+      if (shown) void bridge.setBounds(boundsOf()).catch(() => {})
+    }
     setPhase({ kind: 'opening' })
     void (async () => {
       try {
-        const opened = await bridge.open()
-        if (lifecycle.stopped) return
-        setPhase({ kind: 'shown', url: opened.url })
+        await bridge.open(boundsOf())
+        if (stopped()) return
+        shown = true
+        setPhase({ kind: 'shown' })
       } catch {
-        if (!lifecycle.stopped) setPhase({ kind: 'unavailable' })
+        if (!stopped()) setPhase({ kind: 'unavailable' })
       }
     })()
+    // The centre column resizes with the window, the rail, and the right column;
+    // the native view has to follow every change or it drifts off its column.
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(sync)
+    if (observer !== undefined && element !== null) observer.observe(element)
+    window.addEventListener('resize', sync)
     return () => {
       lifecycle.stopped = true
-      // Leaving the mode releases the page's claim; the shell keeps the server
-      // running, so the next visit is instant.
+      observer?.disconnect()
+      window.removeEventListener('resize', sync)
+      // Leaving the mode hides the view; the embedded server keeps running.
       void bridge.close().catch(() => {})
     }
   }, [attempt])
 
   return (
-    <div className={css.host}>
-      {phase.kind === 'shown' ? (
-        <iframe
-          className={css.frame}
-          src={phase.url}
-          title={t('view.title')}
-          // The application reads its own origin's storage; anything beyond that
-          // (camera, geolocation, downloads) stays refused.
-          allow="clipboard-read; clipboard-write"
-          referrerPolicy="no-referrer"
-        />
-      ) : (
+    <div className={css.host} ref={host}>
+      {phase.kind === 'shown' ? null : (
         <div className={css.state}>
           <p className={css.heading}>{t('view.title')}</p>
           <p className={css.detail}>
