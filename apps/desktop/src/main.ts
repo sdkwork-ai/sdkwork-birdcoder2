@@ -37,6 +37,7 @@ import { resolveDesktopPaths } from './paths.ts'
 import { resolveWindowIcon } from './app-icon.ts'
 import { applyDevToolsWindowIcon } from './devtools-icon.ts'
 import { DesktopProjectManager } from './project-manager.ts'
+import { createUpdaterHost } from './openmausbot/updater-host.ts'
 import { OpenMausBotRuntime } from './openmausbot/index.ts'
 import { createDesktopSharedTextures } from './shared-texture/main.ts'
 import { DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError } from './host-process.ts'
@@ -111,6 +112,7 @@ import { readDesktopLocaleCache, writeDesktopLocaleCache } from './locale-cache.
 import { DesktopUpdateDialog, type UpdateDialogOptions } from './update-dialog.ts'
 import { readDesktopRuntime } from './runtime-tree.ts'
 import { DesktopBrowserGuests } from './browser-guests.ts'
+import { showGuestPageMenu } from './browser-menu.ts'
 import { installDesktopShortcuts } from './keyboard.ts'
 import { DesktopUpdateOverlays } from './update-overlay.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
@@ -760,7 +762,9 @@ async function main(): Promise<void> {
   const applicationUrl = `${SCHEME}://app/`
   let hostUrl: string | undefined
   let hostCookie: string | undefined
-  const browserGuests = new DesktopBrowserGuests(() => hostUrl)
+  const browserGuests = new DesktopBrowserGuests(() => hostUrl, (guest, owner, params) => {
+    showGuestPageMenu(guest, owner, params, currentDesktopLocale().messages)
+  })
   let injections: readonly unknown[] = []
   /** Ask the running Host for the current rows; undefined when the backend owns none. */
   let refreshBootInjections: (() => Promise<readonly unknown[]>) | undefined
@@ -1104,6 +1108,8 @@ async function main(): Promise<void> {
   )
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
+  // The panel's own update controls read the same coordinator state.
+  openMausBot.attachUpdater(createUpdaterHost(updates, join(app.getPath('userData'), 'openmausbot-update-prefs.json')).host)
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
     channelState = state
     for (const window of BrowserWindow.getAllWindows()) {

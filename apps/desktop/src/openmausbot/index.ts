@@ -30,6 +30,8 @@ import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './c
 import { clearProviderKeys, instanceForSlot, saveProviderKey } from './credentials.ts'
 import { registerDesktopBridge } from './obg-bridge.ts'
 import { registerUpdaterBridge, type UpdaterHost, type UpdaterState } from './updater-bridge.ts'
+export { createUpdaterHost, toUpdaterState } from './updater-host.ts'
+export type { UpdateCoordinatorLike } from './updater-host.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
 
@@ -99,8 +101,12 @@ export class OpenMausBotRuntime {
   private readonly profile: BotBrandProfile
   /** Composition layers this product states its routes in, most specific last. */
   private readonly routeFiles: readonly string[]
-  /** The shell's updater, when this build runs one. */
-  private readonly updater: UpdaterHost | undefined
+  /** IPC bus, kept so an updater attached later can register its channels. */
+  private ipcMain: IpcMain | undefined
+  /** Whether the page's update channels are registered. */
+  private updaterRegistered = false
+  /** The shell's updater, attached once the shell builds one. */
+  private updater: UpdaterHost | undefined
   /** The shell's primary window, which the bridge's dialogs belong to. */
   private readonly ownerWindow: () => BrowserWindow | undefined
   /** The application's resources, where its own capability payloads live. */
@@ -117,7 +123,7 @@ export class OpenMausBotRuntime {
   constructor(options: OpenMausBotRuntimeOptions) {
     this.environment = options.environment
     this.ownerWindow = options.owner
-    this.updater = options.updater
+
     this.resourcesPath = options.resourcesPath
     this.report = options.report ?? ((line: string) => { console.warn(line) })
     this.routeFiles = options.routeFiles ?? []
@@ -159,15 +165,9 @@ export class OpenMausBotRuntime {
    * @param assertSender - throws for a sender that is not the product page; returns its window.
    */
   registerIpc(ipcMain: IpcMain, assertSender: (event: IpcMainInvokeEvent) => BrowserWindow): void {
+    this.ipcMain = ipcMain
     // The page's desktop bridge, answered by this shell.
-    // The page's update controls exist only when this shell runs an updater.
-    if (this.updater !== undefined) {
-      registerUpdaterBridge({
-        host: this.updater,
-        handle: (channel: string, listener: Parameters<typeof ipcMain.handle>[1]) => { ipcMain.handle(channel, listener) },
-        remove: (channel: string) => { ipcMain.removeHandler(channel) },
-      })
-    }
+
     registerDesktopBridge({
       owner: this.ownerWindow,
       thisComputer: () => this.thisComputerGranted,
@@ -277,10 +277,27 @@ export class OpenMausBotRuntime {
   }
 
   /**
+   * Attach the shell's updater, so the page's update controls reach it.
+   * @param host - the coordinator, presented as the page's update host.
+   */
+  attachUpdater(host: UpdaterHost): void {
+    this.updater = host
+    const ipcMain = this.ipcMain
+    if (ipcMain === undefined || this.updaterRegistered) return
+    this.updaterRegistered = true
+    registerUpdaterBridge({
+      host,
+      handle: (channel: string, listener: Parameters<typeof ipcMain.handle>[1]) => { ipcMain.handle(channel, listener) },
+      remove: (channel: string) => { ipcMain.removeHandler(channel) },
+    })
+  }
+
+  /**
    * Show one update state in the panel.
    * @param state - what the shell's updater reports now.
    */
   showUpdateState(state: UpdaterState): void {
+    if (this.updater === undefined) return
     this.view.send('update:state', state)
   }
 
