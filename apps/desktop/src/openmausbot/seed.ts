@@ -27,11 +27,8 @@ import { BIRDCODER_PROVIDER_ICON } from './birdcoder-icon.ts'
 export { BIRDCODER_PROVIDER_ICON } from './birdcoder-icon.ts'
 export { BIRDCODER_MODEL_IDS } from './birdcoder-models.ts'
 
-/** Instance id of the relay API-key provider. */
+/** Instance id of the relay provider. */
 export const BIRDCODER_API_INSTANCE_ID = 'birdcoder'
-
-/** Instance id of the login-token provider. */
-export const BIRDCODER_LOGIN_INSTANCE_ID = 'birdcoder-login'
 
 /** Instance id of the agent (ACP) provider. */
 export const BIRDCODER_AGENT_INSTANCE_ID = 'birdcoder-agent'
@@ -79,8 +76,8 @@ export async function birdCoderInstances(options: {
   readonly fetch?: typeof fetch
 }): Promise<Record<string, unknown>> {
   const token = resolveLoginToken(options.environment, options.home)
-  const cli = (options.environment[BIRDCODER_CLI_ENV] ?? '').trim() || BIRDCODER_DEFAULT_CLI
   const models = await resolveBirdCoderModels(options)
+  const agent = resolveAgentLaunch(options)
   const api: Record<string, unknown> = {
     driver: 'openai-compat',
     displayName: 'BirdCoder',
@@ -94,32 +91,76 @@ export async function birdCoderInstances(options: {
       managedModels: [...models],
     },
   }
-  const login: Record<string, unknown> = {
-    driver: 'openai-compat',
-    displayName: 'BirdCoder（登录）',
-    icon: { kind: 'custom', dataUrl: BIRDCODER_PROVIDER_ICON },
-    access: 'api',
-    config: {
-      url: BIRDCODER_RELAY_URL,
-      apiKeyEnv: BIRDCODER_TOKEN_ENV,
-      managedModels: [...models],
-    },
-    // The token travels as the instance's own environment, so the application
-    // reads it as this provider's key without the person pasting it.
-    ...(token === undefined ? {} : { environment: { [BIRDCODER_TOKEN_ENV]: token } }),
-  }
-  const agent: Record<string, unknown> = {
+  // One provider, two ways in: a key the person adds is `config.key` and wins;
+  // until then the signed-in session token stands as this provider's key, so the
+  // row is ready out of the box instead of asking to be set up.
+  // The variable must be the one `apiKeyEnv` names: that is the only one the
+  // driver reads for this instance.
+  if (token !== undefined) api.environment = { [BIRDCODER_API_KEY_ENV]: token }
+  // The agent joins only when its command resolves: a row that cannot start would
+  // push the list's ready providers into the collapsed section.
+  const agentInstance: Record<string, unknown> | undefined = agent === undefined ? undefined : {
     driver: 'customAcp',
     displayName: 'BirdCoder（Agent）',
     icon: { kind: 'custom', dataUrl: BIRDCODER_PROVIDER_ICON },
     access: 'custom',
-    config: { cli },
+    config: { cli: agent.cli },
+    ...(agent.environment === undefined ? {} : { environment: agent.environment }),
   }
-  return {
-    [BIRDCODER_API_INSTANCE_ID]: api,
-    [BIRDCODER_LOGIN_INSTANCE_ID]: login,
-    [BIRDCODER_AGENT_INSTANCE_ID]: agent,
+  return agentInstance === undefined
+    ? { [BIRDCODER_API_INSTANCE_ID]: api }
+    : { [BIRDCODER_API_INSTANCE_ID]: api, [BIRDCODER_AGENT_INSTANCE_ID]: agentInstance }
+}
+
+/**
+ * The command the agent instance runs, and the environment it needs.
+ *
+ * A packaged build carries this product's own CLI inside the application
+ * archive, so the agent runs without anything installed on the person's PATH: the
+ * shell's own executable, started as Node, running that entry. Without one, the
+ * command is whatever the deployment named, else `dsh --profile acp`.
+ * @param options - launch environment naming the executable and resources root.
+ * @returns the command and, when the shell's executable runs it, its environment.
+ */
+export function resolveAgentLaunch(options: {
+  readonly environment: NodeJS.ProcessEnv
+}): { cli: string; environment?: Record<string, string> } | undefined {
+  const named = (options.environment[BIRDCODER_CLI_ENV] ?? '').trim()
+  if (named !== '') return { cli: named }
+  const executable = (options.environment.DSH_DESKTOP_EXEC_PATH ?? '').trim()
+  const archive = (options.environment.DSH_DESKTOP_RESOURCES_PATH ?? '').trim()
+  if (executable !== '' && archive !== '') {
+    const entry = join(archive, 'app.asar', 'dsh', 'apps', 'cli', 'bin.js')
+    if (existsSync(entry)) {
+      return {
+        cli: `"${executable}" "${entry}" --profile acp`,
+        // The shell's executable is Electron: this makes it run a script instead.
+        environment: { ELECTRON_RUN_AS_NODE: '1' },
+      }
+    }
   }
+  // Nothing resolvable: the agent row would only show a provider that cannot
+  // start, so it is not written. A build that ships the CLI names it through the
+  // environment, and a packaged shell resolves its own archive above.
+  return commandOnPath(options.environment, 'dsh') === undefined ? undefined : { cli: BIRDCODER_DEFAULT_CLI }
+}
+
+/**
+ * Whether the shell can find a command on the launch PATH.
+ * @param environment - launch environment holding PATH.
+ * @param name - the executable name, without a platform suffix.
+ * @returns the directory holding it, or `undefined`.
+ */
+function commandOnPath(environment: NodeJS.ProcessEnv, name: string): string | undefined {
+  const suffixes = process.platform === 'win32' ? ['.cmd', '.exe', '.bat', ''] : ['']
+  const separator = process.platform === 'win32' ? ';' : ':'
+  for (const directory of (environment.PATH ?? '').split(separator)) {
+    if (directory === '') continue
+    for (const suffix of suffixes) {
+      if (existsSync(join(directory, `${name}${suffix}`))) return directory
+    }
+  }
+  return undefined
 }
 
 /**
@@ -241,20 +282,31 @@ export async function seedBirdCoderProvider(options: {
   const existing = config.instances
   // The agent provider this module first wrote under the API provider's id.
   const instances: Record<string, unknown> = {}
+  let dropped = false
+  const wanted = await birdCoderInstances({
+    environment: options.environment,
+    ...(options.home === undefined ? {} : { home: options.home }),
+    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+  })
   if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
     for (const [id, instance] of Object.entries(existing as Record<string, unknown>)) {
       const legacyAgent = id === BIRDCODER_API_INSTANCE_ID
         && instance !== null
         && typeof instance === 'object'
         && (instance as { driver?: unknown }).driver === 'customAcp'
-      if (!legacyAgent) instances[id] = instance
+      // The login provider this module once wrote is the same relay row with the
+      // token as its key; it no longer exists as a separate instance.
+      const mergedLogin = id === 'birdcoder-login'
+      // An agent row whose command no longer resolves would sit in the collapsed
+      // section and push the ready providers there with it.
+      const staleAgent = id === BIRDCODER_AGENT_INSTANCE_ID && wanted[BIRDCODER_AGENT_INSTANCE_ID] === undefined
+      if (legacyAgent || mergedLogin || staleAgent) {
+        dropped = true
+        continue
+      }
+      instances[id] = instance
     }
   }
-  const wanted = await birdCoderInstances({
-    environment: options.environment,
-    ...(options.home === undefined ? {} : { home: options.home }),
-    ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-  })
   const missing: Record<string, unknown> = {}
   let upgraded = false
   for (const [id, instance] of Object.entries(wanted)) {
@@ -276,6 +328,9 @@ export async function seedBirdCoderProvider(options: {
       ...ours,
       ...before,
       config: { ...oursConfig, ...beforeConfig, managedModels: oursConfig.managedModels },
+      // The credential this module supplies follows the variable the driver reads,
+      // so a value it no longer sets is not left behind in the instance.
+      ...(ours.environment === undefined ? {} : { environment: ours.environment }),
     }
     if (JSON.stringify(next) === JSON.stringify(before)) continue
     instances[id] = next
@@ -284,12 +339,12 @@ export async function seedBirdCoderProvider(options: {
   // The provider and model a new bot starts on: this product's own default,
   // which is DeepSeek Flash on the relay. A selection the person made stays.
   const needsDefault = config.defaultModelSelection === undefined
-  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault) return false
+  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault && !dropped) return false
   // Our providers lead the list the application renders.
   config.instances = { ...missing, ...instances }
   if (needsDefault) {
     config.defaultModelSelection = {
-      instanceId: BIRDCODER_LOGIN_INSTANCE_ID,
+      instanceId: BIRDCODER_API_INSTANCE_ID,
       model: BIRDCODER_DEFAULT_MODEL,
     }
   }

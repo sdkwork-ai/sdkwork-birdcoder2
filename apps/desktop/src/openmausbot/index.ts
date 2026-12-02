@@ -69,6 +69,8 @@ export class OpenMausBotRuntime {
   private readonly dataDirectory: string | undefined
   /** The launch environment, consulted when a provider command is resolved. */
   private readonly environment: NodeJS.ProcessEnv
+  /** `process.resourcesPath`, where a packaged shell keeps its own CLI. */
+  private readonly resourcesPath: string
   /** Diagnostic sink, shared by every part of the module. */
   private readonly report: (message: string) => void
   private shown = false
@@ -76,6 +78,7 @@ export class OpenMausBotRuntime {
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
   constructor(options: OpenMausBotRuntimeOptions) {
     this.environment = options.environment
+    this.resourcesPath = options.resourcesPath
     this.report = options.report ?? ((line: string) => { console.warn(line) })
     const resources = resolveResources({
       packaged: options.packaged,
@@ -117,7 +120,13 @@ export class OpenMausBotRuntime {
       if (this.dataDirectory !== undefined) {
         await seedBirdCoderProvider({
           dataDirectory: this.dataDirectory,
-          environment: this.environment,
+          environment: {
+            ...this.environment,
+            // Where the packaged shell keeps its own CLI, so the agent provider
+            // resolves without anything installed on the person's PATH.
+            DSH_DESKTOP_EXEC_PATH: process.execPath,
+            DSH_DESKTOP_RESOURCES_PATH: this.resourcesPath,
+          },
           report: this.report,
         })
       }
