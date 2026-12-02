@@ -1336,13 +1336,35 @@ describe('harness-shipped relay routes', () => {
     expect(catalogProvider('birdcoder')?.auth.apiKey).toBeDefined()
     const seed = catalogModels('birdcoder')
     expect(seed.size).toBeGreaterThan(0)
-    expect([...seed.values()].every(model => model.baseUrl === 'https://api.birdcoder.com/anthropic')).toBe(true)
     expect([...seed.values()].every(model => model.provider === 'birdcoder')).toBe(true)
-    expect([...seed.values()].every(model => model.api === 'anthropic-messages')).toBe(true)
+    // A relay serves each vendor on the face that vendor publishes, so one
+    // route carries two protocols: the vendors with an Anthropic-compatible
+    // Messages endpoint are asked there, and the rest — OpenAI, Google, and
+    // xAI, which publish none — stay on Chat Completions.
+    const anthropic = [...seed.values()].filter(model => model.api === 'anthropic-messages')
+    const completions = [...seed.values()].filter(model => model.api === 'openai-completions')
+    expect(anthropic.length).toBeGreaterThan(0)
+    expect(completions.length).toBeGreaterThan(0)
+    expect(anthropic.length + completions.length).toBe(seed.size)
+    expect(anthropic.every(model => model.baseUrl === 'https://api.birdcoder.com/anthropic')).toBe(true)
+    expect(completions.every(model => model.baseUrl === 'https://api.birdcoder.com/v1')).toBe(true)
+    // A vendor is never split across the two faces.
+    for (const vendor of new Set([...seed.values()].map(model => model.id.slice(0, model.id.indexOf('/'))))) {
+      const onOneRoute = [...seed.values()].filter(model => model.id.startsWith(`${vendor}/`))
+      expect(new Set(onOneRoute.map(model => model.api)).size, `${vendor} speaks one face`).toBe(1)
+    }
     expect(catalogProvider('birdcoder')?.getModels()).toHaveLength(seed.size)
-    // The two routes ride the same seed; only their protocols and endpoints differ.
+    // The two routes ride the same seed. Each keeps the per-vendor protocol the
+    // catalog projects, and only the gateway each request is sent to differs.
     expect([...catalogModels('sdkwork').keys()]).toEqual([...seed.keys()])
-    expect([...catalogModels('sdkwork').values()].every(model => model.api === 'openai-completions')).toBe(true)
+    expect([...catalogModels('sdkwork').values()].map(model => model.api))
+      .toEqual([...seed.values()].map(model => model.api))
+    expect(
+      [...catalogModels('sdkwork').values()]
+        .every(model => model.baseUrl === (model.api === 'anthropic-messages'
+          ? 'https://api.sdkwork.com/anthropic'
+          : 'https://api.sdkwork.com/v1')),
+    ).toBe(true)
   })
 
   it('seeds every current catalog model in catalog order with the DeepSeek block first', () => {
@@ -1484,12 +1506,14 @@ describe('harness-shipped relay routes', () => {
     // A catalog model the installed pi-ai catalog does not describe (under any
     // spelling) still seeds — without borrowed dispatch facts, but with a
     // usable window.
-    const unborrowed = models.get('meituan/longcat-2.5-preview')
-    expect(unborrowed).toMatchObject({ name: 'Meituan: LongCat 2.5 Preview', reasoning: false })
+    const unborrowed = models.get('meituan/longcat-2.5')
+    expect(unborrowed).toMatchObject({ name: 'Meituan: LongCat 2.5', reasoning: false })
     expect(unborrowed?.contextWindow).toBeGreaterThan(0)
   })
 
   it('serves a relay route from its shipped catalog once a profile resolves', async () => {
+    // The vendor decides the face: Claude's vendor publishes Anthropic
+    // Messages, so the request goes there whatever credential shape arrives.
     const server = await mockServer([{ events: anthropicTextEvents }])
     const ctx = await harness({ providers: { birdcoder: { apiKeyEnv: KEY_ENV, baseURL: server.url } } })
 
@@ -1504,8 +1528,9 @@ describe('harness-shipped relay routes', () => {
 
     expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
     expect(result.finish).toEqual({ kind: 'stop' })
-    // Anthropic's SDK appends `/v1/messages` to the base the profile names.
     expect(server.paths).toEqual(['/v1/messages?beta=true'])
+    // The credential the vendor face accepted is the one it was handed; the
+    // adapter does not pre-emptively divert a non-`sk-` value.
     expect(server.headers[0]?.['x-api-key']).toBe('test-key')
   })
 
@@ -1825,5 +1850,162 @@ describe('harness-shipped relay routes', () => {
       contextWindow: 1_048_576,
       maxTokens: 393_216,
     })
+  })
+
+  it('asks each vendor on the face its catalog entry publishes', () => {
+    // The projection reads `vendor.json#/supportedProtocols`, so a vendor that
+    // publishes an Anthropic-compatible Messages endpoint is never left on Chat
+    // Completions, and one that publishes none is never claimed to have it.
+    // Anthropic Messages leads because it is the face every coding-agent vendor
+    // now ships and the one this product's gateway is built around.
+    const byVendor = new Map<string, string[]>()
+    for (const model of catalogModels('birdcoder').values()) {
+      const vendor = model.id.slice(0, model.id.indexOf('/'))
+      byVendor.set(vendor, [...(byVendor.get(vendor) ?? []), model.api])
+    }
+    // These vendors publish an Anthropic-compatible Messages face, so every
+    // model of theirs is asked there even though each also serves OpenAI.
+    for (const vendor of [
+      'anthropic', 'deepseek', 'alibaba', 'bytedance', 'moonshot', 'zhipu',
+      'tencent', 'stepfun', 'meituan', 'xiaomi', 'baidu',
+    ]) {
+      const apis = byVendor.get(vendor)
+      if (apis === undefined) continue
+      expect({ vendor, apis: [...new Set(apis)] }).toEqual({ vendor, apis: ['anthropic-messages'] })
+    }
+    // These publish no Anthropic-compatible Messages face — xAI documents its
+    // Anthropic compatibility as deprecated — so a request there would 404.
+    for (const vendor of ['openai', 'google', 'xai']) {
+      const apis = byVendor.get(vendor)
+      if (apis === undefined) continue
+      expect({ vendor, apis: [...new Set(apis)] }).toEqual({ vendor, apis: ['openai-completions'] })
+    }
+    // The seed carries both faces, so the route really is mixed-protocol.
+    expect(new Set([...byVendor.values()].flat())).toEqual(new Set(['anthropic-messages', 'openai-completions']))
+  })
+
+  it('dispatches each model on a mixed-protocol route to its own face', async () => {
+    // One route, two wire formats: the model — not the route — decides which
+    // endpoint and which request shape is used.
+    const prompt = [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })]
+
+    // Every vendor that publishes an Anthropic-compatible Messages face is
+    // asked there; a vendor that publishes none stays on Chat Completions.
+    const anthropicServer = await mockServer([{ events: anthropicTextEvents }, { events: textEvents }])
+    vi.stubEnv(KEY_ENV, 'sk-anthropic-key')
+    const anthropicCtx = await harness({
+      providers: { birdcoder: { apiKeyEnv: KEY_ENV, baseURL: anthropicServer.url } },
+    })
+    await assemble(anthropicCtx, { provider: 'birdcoder', model: 'deepseek/deepseek-flash', messages: prompt })
+    await assemble(anthropicCtx, { provider: 'birdcoder', model: 'openai/gpt-6-astra', messages: prompt })
+    expect(anthropicServer.paths[0]).toMatch(/\/v1\/messages/u)
+    expect(anthropicServer.paths[1]).toMatch(/\/chat\/completions$/u)
+    expect(anthropicServer.headers[0]?.['x-api-key']).toBe('sk-anthropic-key')
+    const anthropicBody = anthropicServer.requests[0] as Record<string, unknown>
+    expect(anthropicBody).toHaveProperty('max_tokens')
+    expect(anthropicBody).not.toHaveProperty('max_completion_tokens')
+    expect(anthropicBody['model']).toBe('deepseek/deepseek-flash')
+    expect((anthropicServer.requests[1] as Record<string, unknown>)['model']).toBe('openai/gpt-6-astra')
+  })
+
+  it('sends a signed-in IAM token straight to each vendor face, with no probe', async () => {
+    // The relay gateway accepts the IAM token on its Anthropic face exactly as
+    // it does an API key, so the credential's shape never diverts a vendor and
+    // costs no speculative request: the split is identical to the API-key case.
+    vi.stubEnv(KEY_ENV, 'iam-auth-token')
+    const server = await mockServer([{ events: anthropicTextEvents }, { events: textEvents }])
+    const ctx = await harness({
+      providers: { birdcoder: { apiKeyEnv: KEY_ENV, baseURL: server.url } },
+    })
+    const prompt = [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })]
+    await assemble(ctx, { provider: 'birdcoder', model: 'zhipu/glm-5.3', messages: prompt })
+    await assemble(ctx, { provider: 'birdcoder', model: 'google/gemini-3.8-flash', messages: prompt })
+
+    // Exactly one request per turn — the token was not tried anywhere first.
+    expect(server.paths).toHaveLength(2)
+    // The Anthropic vendor was asked on its own face with the token as given.
+    expect(server.paths[0]).toMatch(/\/v1\/messages/u)
+    expect(server.headers[0]?.['x-api-key']).toBe('iam-auth-token')
+    // The OpenAI-only vendor never touched the Anthropic face.
+    expect(server.paths[1]).toMatch(/\/chat\/completions$/u)
+  })
+
+  it('keeps the vendor declaration beside the derived protocol', () => {
+    // The two facts are recorded separately on purpose. `api` is the face the
+    // relay chose; `supportsAnthropicMessages` is the vendor's own declaration.
+    // A reader that only inspected the derived protocol could not tell a
+    // vendor that publishes an Anthropic face from one that never did.
+    const byKey = new Map(RELAY_MODEL_PRESETS.map(preset => [preset.catalogKey, preset]))
+    for (const preset of RELAY_MODEL_PRESETS) {
+      // Whatever the preference order produced, the declaration is the vendor's.
+      if (preset.api === 'anthropic-messages') {
+        expect({ key: preset.catalogKey, declared: preset.supportsAnthropicMessages })
+          .toEqual({ key: preset.catalogKey, declared: true })
+      }
+    }
+    // Vendors with no Anthropic-compatible Messages face declare none.
+    for (const key of ['openai/gpt-6-astra', 'google/gemini-3.8-flash']) {
+      if (!byKey.has(key)) continue
+      expect({ key, declared: byKey.get(key)?.supportsAnthropicMessages })
+        .toEqual({ key, declared: false })
+    }
+    // Every vendor the catalog ships is decided, one way or the other.
+    expect(RELAY_MODEL_PRESETS.every(preset => typeof preset.supportsAnthropicMessages === 'boolean'))
+      .toBe(true)
+  })
+
+  it('only sends a vendor that declares the Anthropic face to it', async () => {
+    // The declaration check is what admits a credential to `/anthropic`. An
+    // OpenAI-only vendor must never be asked there, whatever credential shape
+    // the request carries.
+    for (const token of ['sk-relay-key', 'iam-auth-token']) {
+      vi.stubEnv(KEY_ENV, token)
+      const server = await mockServer([{ events: textEvents }])
+      const ctx = await harness({
+        providers: { birdcoder: { apiKeyEnv: KEY_ENV, baseURL: server.url } },
+      })
+      await assemble(ctx, {
+        provider: 'birdcoder',
+        model: 'openai/gpt-6-astra',
+        messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })],
+      })
+      expect(server.paths).toHaveLength(1)
+      expect(server.paths[0]).toMatch(/\/chat\/completions$/u)
+      expect(server.paths[0]).not.toMatch(/messages/u)
+      vi.unstubAllEnvs()
+      vi.stubEnv('PI_TEST_KEY', token)
+    }
+  })
+
+  it('moves only the refused request to the sibling face, not the whole vendor', async () => {
+    // A gateway that refuses the credential on `/anthropic` must still let an
+    // Anthropic-featured vendor answer, so that one request retries on the
+    // sibling face — and nothing else changes.
+    vi.stubEnv(KEY_ENV, 'iam-auth-token')
+    // First request: the Anthropic face rejects the token. Second: the sibling
+    // face answers the same turn normally.
+    const server = await mockServer([
+      { status: 401, body: JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }) },
+      { events: textEvents },
+    ])
+    const ctx = await harness({
+      providers: { birdcoder: { apiKeyEnv: KEY_ENV, baseURL: server.url } },
+    })
+    const result = await assemble(ctx, {
+      provider: 'birdcoder',
+      model: 'deepseek/deepseek-flash',
+      messages: [createUserMessage({ content: [{ type: 'text', text: 'hi' }], source: { kind: 'user' } })],
+    })
+
+    expect(result.finish).toEqual({ kind: 'stop' })
+    expect(result.message.content).toEqual([{ type: 'text', text: 'hello' }])
+    // The Anthropic face was tried first and refused, then the sibling face
+    // served the same request.
+    expect(server.paths[0]).toMatch(/\/v1\/messages/u)
+    expect(server.paths[1]).toMatch(/\/chat\/completions$/u)
+    // The retry carries the vendor's own OpenAI dialect, not the Anthropic one.
+    const retried = server.requests[1] as Record<string, unknown>
+    expect(retried['model']).toBe('deepseek/deepseek-flash')
+    expect(retried).not.toHaveProperty('anthropic_version')
   })
 })

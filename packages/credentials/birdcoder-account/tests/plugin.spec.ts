@@ -66,7 +66,7 @@ describe('birdcoder-account plugin', () => {
     await fiber
     await vi.waitFor(() => { expect(stored).toEqual(['auth-token']) })
     expect(updates).toEqual([{
-      providers: { birdcoder: { api: 'openai-completions', apiKeyEnv: 'BIRDCODER_API_KEY' } },
+      providers: { birdcoder: { apiKeyEnv: 'BIRDCODER_API_KEY' } },
     }])
     await fiber.dispose()
   })

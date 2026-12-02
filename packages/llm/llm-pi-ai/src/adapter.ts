@@ -40,6 +40,7 @@ import type {
 import {
   attributionHeaders,
   contentHasImage,
+  isHarnessError,
   LlmAdapter,
   LlmError,
 } from '@deepseek-ai/dsh-llm'
@@ -62,7 +63,7 @@ import type { ResolvedPiAiProviderProfile } from './config.ts'
 import { requestImageTarget, toPiContext } from './context.ts'
 import { resolveImageRequestBudget } from './image-policy.ts'
 import { conversationUpdates, createModels, getSupportedThinkingLevels } from './models.ts'
-import { harnessRelay } from './relay.ts'
+import { harnessRelay, relayServesMessages, toOpenAiFace } from './relay.ts'
 import { toStreamChunks } from './stream.ts'
 import { bindThinkingToPrefix } from './prefix-binding.ts'
 import type { PrefixDigests } from './prefix-binding.ts'
@@ -305,6 +306,52 @@ function requestFailureText(failure: unknown): string {
 }
 
 /**
+ * Whether one chunk ends a stream because the face refused the credential.
+ *
+ * Only a refusal of the credential itself justifies retrying on a sibling
+ * face: it is the one failure that another face genuinely resolves, and it
+ * arrives before any content. Everything else — a rejected request, a dead
+ * upstream, an exhausted quota — fails the same way on either face, and
+ * repeating it would only double the latency and the bill.
+ * @param chunk - one stream chunk.
+ * @returns whether the stream failed on authentication or authorization.
+ */
+function refusesCredential(chunk: StreamChunk): boolean {
+  if (chunk.type !== 'finish' || chunk.reason.kind !== 'error') return false
+  const code = chunk.reason.failure.code
+  // The provider-neutral AUTH code, plus the bare HTTP statuses a relay returns
+  // when the face does not recognize the credential it was handed.
+  return code === 'AUTH' || code === 'INVALID_CREDENTIAL' || code === 'HTTP_401' || code === 'HTTP_403'
+}
+
+/**
+ * The thrown form of the same refusal. A transport that rejects the request
+ * before any event reaches the stream surfaces it as a failure rather than a
+ * `finish` chunk, and it resolves to the same sibling face.
+ * @param failure - the caught value.
+ * @returns whether the face refused the credential.
+ */
+function isCredentialRefusal(failure: unknown): boolean {
+  const code = isHarnessError(failure)
+    ? failure.code
+    : failure !== null && typeof failure === 'object' && 'code' in failure
+      ? (failure as { code?: unknown }).code
+      : undefined
+  return code === 'AUTH' || code === 'INVALID_CREDENTIAL' || code === 'HTTP_401' || code === 'HTTP_403'
+}
+
+/**
+ * Whether a chunk is bookkeeping rather than model output. Usage and reasoning
+ * progress carry no answer, so buffering them costs nothing; any other chunk
+ * means the request succeeded and must be delivered.
+ * @param chunk - one stream chunk.
+ * @returns whether the chunk can be held back before the outcome is known.
+ */
+function isBookkeepingChunk(chunk: StreamChunk): boolean {
+  return chunk.type === 'usage'
+}
+
+/**
  * pi-ai-backed multi-provider adapter. Each operation reads the current
  * profiles, so a configuration change reaches the next request without a
  * restart; model descriptors come from the collection those profiles built.
@@ -470,6 +517,74 @@ export class PiAiAdapter extends LlmAdapter {
     // the one it started with and the next call picks up the new one.
     const profile = this.profileOf(snapshot, options.provider)
     const model = this.modelOf(snapshot, options.provider, options.model)
+    const apiKey = await this.config.resolveApiKey(options.provider, profile)
+    // The vendor decides the face, not the credential — and the relay gateway
+    // accepts a signed-in IAM token on its Anthropic face exactly as it does an
+    // API key, so no request is diverted by the credential's shape. A model
+    // whose vendor publishes an Anthropic-compatible Messages endpoint is
+    // served there, and a vendor that publishes none stays where its seed put
+    // it.
+    const entry = relayServesMessages(model) ? harnessRelay(options.provider) : undefined
+    if (entry === undefined) {
+      yield* this.streamOn({ options, snapshot, profile, model, apiKey })
+      return
+    }
+    const messages = this.streamOn({ options, snapshot, profile, model, apiKey })
+    const iterator = messages[Symbol.asyncIterator]()
+    // Hold chunks until the outcome is known. A credential refusal arrives
+    // before any answer — a bookkeeping `usage` frame may precede it — and a
+    // retry after emitting anything would double-report the attempt, so nothing
+    // is yielded until real content or a terminal error appears.
+    const buffered: StreamChunk[] = []
+    let refused = false
+    let thrown: unknown
+    while (true) {
+      let step: IteratorResult<StreamChunk>
+      try {
+        step = await iterator.next()
+      } catch (error: unknown) {
+        thrown = error
+        refused = isCredentialRefusal(error)
+        break
+      }
+      if (step.done) break
+      buffered.push(step.value)
+      if (refusesCredential(step.value)) {
+        refused = true
+        break
+      }
+      // Content proves the credential was accepted; the rest streams live.
+      if (!isBookkeepingChunk(step.value)) break
+    }
+    if (refused) {
+      // Nothing durable was emitted, so the same turn is safe to serve on the
+      // sibling face.
+      await iterator.return?.(undefined).catch(() => {})
+      yield* this.streamOn({ options, snapshot, profile, model: toOpenAiFace(model, entry), apiKey })
+      return
+    }
+    for (const chunk of buffered) yield chunk
+    if (thrown !== undefined) throw thrown
+    while (true) {
+      const next = await iterator.next()
+      if (next.done) return
+      yield next.value
+    }
+  }
+
+  /**
+   * Serve one request on the model descriptor it is given.
+   * @param captured - the captured snapshot facts plus the face to dial.
+   * @returns this request's stream chunks.
+   */
+  private async * streamOn(captured: {
+    options: GenerateOptions
+    snapshot: PiAiSnapshot
+    profile: ResolvedPiAiProviderProfile
+    model: Model<Api>
+    apiKey: string | undefined
+  }): AsyncIterable<StreamChunk> {
+    const { options, snapshot, profile, model, apiKey } = captured
     let requestBody: string | undefined
     let requestFailureReported = false
     const reportRequestFailure = (failure: unknown): void => {
@@ -497,8 +612,6 @@ export class PiAiAdapter extends LlmAdapter {
       model,
       options.reasoningEffort ?? profile.reasoning,
     )
-    const apiKey = await this.config.resolveApiKey(options.provider, profile)
-
     const consumer = new AbortController()
     const upstream = options.signal === undefined
       ? consumer.signal

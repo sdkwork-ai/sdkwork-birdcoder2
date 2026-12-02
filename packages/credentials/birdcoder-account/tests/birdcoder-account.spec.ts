@@ -183,6 +183,12 @@ async function harness(options: {
       await rm(relaySessionFile, { force: true })
     },
     marker: () => readMarkerFile(stateFile, BIRDCODER_CREDENTIAL_REF),
+    /** Replace the settings layer's value, standing in for a file an earlier build wrote. */
+    resetSettings: (value: unknown) => {
+      settings.descriptors = settings.descriptors.map(current => current.ns === 'llm-pi-ai'
+        ? descriptor(value)
+        : current)
+    },
   }
 }
 
@@ -271,8 +277,11 @@ describe('BirdcoderAccountProvisioner', () => {
     await h.controller.refresh()
 
     expect(h.credentials.values.get(BIRDCODER_CREDENTIAL_REF)).toBe(TOKEN)
+    // The profile names only the credential: the wire protocol is a property
+    // of each model's vendor, so pinning one here would flatten every vendor
+    // onto a single face.
     expect(h.settings.updates).toEqual([{
-      providers: { birdcoder: { api: 'openai-completions', apiKeyEnv: BIRDCODER_CREDENTIAL_REF } },
+      providers: { birdcoder: { apiKeyEnv: BIRDCODER_CREDENTIAL_REF } },
     }])
     expect(h.selection.current).toEqual({ provider: 'birdcoder', model: 'deepseek/deepseek-v4-flash' })
     expect(h.marker()).toMatchObject({
@@ -330,6 +339,26 @@ describe('BirdcoderAccountProvisioner', () => {
     expect(h.credentials.values.get(BIRDCODER_CREDENTIAL_REF)).toBe('sk-user-key')
     expect(h.credentials.unsets).toEqual([])
     expect(h.settings.unsets).toEqual([])
+  })
+
+  it('removes the pinned profile an earlier sign-in wrote, on sign-out', async () => {
+    // A user who signed in before this controller stopped pinning a wire
+    // protocol still carries the pinned shape in their settings file, while
+    // their marker records that this controller provisioned it. Sign-out must
+    // remove that route rather than leave it unreferenced.
+    const h = await harness()
+    await h.writeSession({ authToken: TOKEN, accessToken: 'access' })
+    await h.controller.refresh()
+    expect(h.marker().profile).toBe('provisioned')
+    // Rewrite the settings layer to the shape the earlier build wrote, keeping
+    // the marker the controller owns.
+    h.resetSettings({
+      providers: { birdcoder: { api: 'openai-completions', apiKeyEnv: BIRDCODER_CREDENTIAL_REF } },
+    })
+    await h.removeSession()
+    await h.controller.refresh()
+
+    expect(h.settings.unsets).toEqual(['providers.birdcoder'])
   })
 
   it('keeps the provisioned profile for a key it never mirrored', async () => {

@@ -54,19 +54,24 @@ describe('BirdcoderAccountProvisioner settings integration', () => {
     const value = fixture.ctx.settings.describe().find(row => row.ns === 'first')?.value as {
       providers?: Record<string, unknown>
     }
-    expect(value.providers?.['birdcoder']).toEqual({
-      api: 'openai-completions',
-      apiKeyEnv: 'BIRDCODER_API_KEY',
-    })
+    // The profile names only its credential. A wire protocol here would
+    // flatten every vendor onto one face, so the route is left to each seed
+    // model's own projected protocol.
+    expect(value.providers?.['birdcoder']).toEqual({ apiKeyEnv: 'BIRDCODER_API_KEY' })
     expect(stored).toEqual(['auth-token'])
 
     // The written profile is not merely shape-valid: the real adapter resolves
     // it into a serviceable BirdCoder route with its shipped model catalog.
     const resolved = resolveProfiles(value.providers as Record<string, PiAiProviderProfile>)
     const relay = resolved.get('birdcoder')
-    expect(relay?.api).toBe('openai-completions')
+    expect(relay?.api).toBeUndefined()
     expect(relay?.apiKeyEnv).toBe('BIRDCODER_API_KEY')
     expect(relay?.catalogError).toBeUndefined()
-    expect(relay?.piProvider?.getModels().length).toBeGreaterThan(0)
+    const models = relay?.piProvider?.getModels() ?? []
+    expect(models.length).toBeGreaterThan(0)
+    // The resolved route really is mixed-protocol: this is what the unpinned
+    // profile buys, so the assertion fails if a pin creeps back in.
+    expect(new Set(models.map(model => model.api)))
+      .toEqual(new Set(['anthropic-messages', 'openai-completions']))
   })
 })

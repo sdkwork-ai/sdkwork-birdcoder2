@@ -33,7 +33,7 @@
 import { anthropicMessagesApi } from '@earendil-works/pi-ai/api/anthropic-messages.lazy'
 import { openAICompletionsApi } from '@earendil-works/pi-ai/api/openai-completions.lazy'
 import { getBuiltinModels } from '@earendil-works/pi-ai/providers/all'
-import type { Api, ApiKeyAuth, Model, ModelCost, OpenAICompletionsCompat, Provider } from '@earendil-works/pi-ai'
+import type { Api, ApiKeyAuth, Model, ModelCost, OpenAICompletionsCompat, Provider, ProviderStreams } from '@earendil-works/pi-ai'
 import { RELAY_MODEL_PRESETS } from './relay-models.generated.ts'
 import type { SdkworkRelayModelPreset } from './relay-models.generated.ts'
 import { relayCatalogPolicy } from './relay-catalog-policy.ts'
@@ -173,17 +173,17 @@ type CompatField = { compat: NonNullable<Model<Api>['compat']> }
 
 /**
  * The seed compat for one materialized relay model.
- * @param entry - the harness relay route.
+ * @param api - the model's own wire protocol, which decides whether a dialect applies at all.
  * @param vendorCode - the model's sdkwork-models vendor code, which decides the dialect.
  * @param borrowed - the installed entry the seed borrows from, when its compat applies.
  * @returns the `compat` field to spread in, or nothing.
  */
 function seedCompat(
-  entry: HarnessRelayEntry,
+  api: string,
   vendorCode: string,
   borrowed: Model<Api> | undefined,
 ): CompatField | Record<string, never> {
-  const relay = relayCompat(vendorCode, entry.api)
+  const relay = relayCompat(vendorCode, api)
   if (borrowed?.compat !== undefined) {
     return { compat: { ...borrowed.compat, ...relay } as CompatField['compat'] }
   }
@@ -285,6 +285,110 @@ function protocolBase(entry: HarnessRelayEntry, api: string): string {
 export function harnessRelayBase(provider: string, api: string): string | undefined {
   const entry = harnessRelay(provider)
   return entry === undefined ? undefined : protocolBase(entry, api)
+}
+
+/**
+ * Whether the gateway serves one relay model on its Anthropic face.
+ *
+ * The seed records two independent facts and both must agree: the protocol the
+ * relay chose for this model, and the vendor's own declaration in
+ * `vendor.json#/supportedProtocols`. Checking the declaration as well as the
+ * derived protocol keeps a credential off an Anthropic face the vendor never
+ * published — a model reached through an operator policy, an overridden
+ * profile, or a catalog row whose protocol was repointed still has to pass the
+ * vendor's own answer before anything is sent to `/anthropic`.
+ * @param model - the resolved relay model.
+ * @returns whether this model is served on Anthropic Messages.
+ */
+export function relayServesMessages(model: Model<Api>): boolean {
+  if (model.api !== MESSAGES_API) return false
+  const preset = relaySeedIndex().get(model.provider)?.get(model.id)
+  // A model the seed does not describe has no vendor declaration to check; the
+  // projected protocol is then the only answer available, and it already
+  // required the prefix at construction.
+  if (preset === undefined) return true
+  return vendorPresets().get(model.id)?.supportsAnthropicMessages === true
+}
+
+let vendorPresetIndex: Map<string, SdkworkRelayModelPreset> | undefined
+
+/**
+ * Every projected catalog row by key, read once, so the vendor-declaration
+ * check on a request path costs a map lookup rather than a scan.
+ * @returns the catalog rows indexed by key.
+ */
+function vendorPresets(): Map<string, SdkworkRelayModelPreset> {
+  vendorPresetIndex ??= new Map(RELAY_MODEL_PRESETS.map(preset => [preset.catalogKey, preset]))
+  return vendorPresetIndex
+}
+
+/**
+ * The protocols one relay request may present to the gateway, in the order the
+ * relay tries them.
+ *
+ * The vendor decides the face. A model whose vendor publishes an
+ * Anthropic-compatible Messages endpoint is asked there first; the only reason
+ * to ask elsewhere is the credential, and that reason applies per request
+ * rather than per route — an IAM token is not an API key, so a model that has
+ * an Anthropic face retries on the OpenAI face only after that face refused
+ * the credential, not pre-emptively.
+ *
+ * A model whose vendor publishes no Anthropic face has exactly one protocol.
+ * @param model - the resolved relay model.
+ * @returns the wire protocols to attempt, in order.
+ */
+export function relayProtocolChain(model: Model<Api>): readonly string[] {
+  return relayServesMessages(model) ? [MESSAGES_API, COMPLETIONS_API] : [model.api]
+}
+
+/**
+ * The same relay model on its OpenAI-compatible face.
+ *
+ * The OpenAI face carries none of the Anthropic compat block, so it needs the
+ * vendor dialect restated for the OpenAI spelling of this model. The endpoint
+ * is derived from the one the model already resolved to, never from the
+ * shipped gateway: a profile that repoints the route at another host — a
+ * staging gateway, a local mock, a self-hosted mirror — keeps that host, and
+ * only the face changes.
+ * @param model - the resolved relay model on its Anthropic face.
+ * @param entry - the harness relay route the model belongs to.
+ * @returns the model to retry on the OpenAI-compatible face.
+ */
+export function toOpenAiFace<E extends Model<Api>>(model: E, entry: HarnessRelayEntry): E {
+  const vendorCode = model.id.includes('/') ? model.id.slice(0, model.id.indexOf('/')) : ''
+  const compat = relayCompat(vendorCode, COMPLETIONS_API)
+  return {
+    ...model,
+    api: COMPLETIONS_API,
+    baseUrl: openAiFaceOf(model.baseUrl, entry),
+    ...Object.keys(compat).length === 0
+      ? { compat: undefined }
+      : { compat: compat as NonNullable<Model<Api>['compat']> },
+  } as E
+}
+
+/**
+ * The OpenAI-compatible face of the gateway one Anthropic base URL points at.
+ *
+ * The two faces are siblings on one host: the Anthropic base is the gateway
+ * prefix plus `/anthropic`, and the OpenAI base is the same prefix plus `/v1`.
+ * Deriving it keeps whatever host the profile configured instead of silently
+ * returning to the shipped gateway, and a base that is not the Anthropic face
+ * — a repoint at some other endpoint entirely — is returned unchanged rather
+ * than rewritten into a path it never had.
+ * @param anthropicBase - the base URL the model resolved to on the Anthropic face.
+ * @param entry - the harness relay route, whose shipped faces fall back only when the base carries no face.
+ * @returns the OpenAI-compatible base URL on the same gateway.
+ */
+function openAiFaceOf(anthropicBase: string, entry: HarnessRelayEntry): string {
+  const trimmed = anthropicBase.replace(/\/+$/u, '')
+  const shipped = entry.anthropicBaseUrl.replace(/\/+$/u, '')
+  const prefix = [.../^(.*)\/anthropic$/u.exec(trimmed) ?? /^(.*)\/apps\/anthropic$/u.exec(trimmed) ?? []][1]
+  if (prefix !== undefined) return `${prefix}/v1`
+  // The gateway states its own sibling; one that matches the shipped Anthropic
+  // face resolves to the shipped OpenAI face, so no path is invented.
+  if (trimmed === shipped) return entry.baseUrl
+  return trimmed
 }
 
 /**
@@ -433,14 +537,18 @@ function withoutCompat(model: Model<Api>): Omit<Model<Api>, 'compat'> {
  */
 function seedModel(provider: string, entry: HarnessRelayEntry, preset: SdkworkRelayModelPreset): Model<Api> {
   const borrowed = borrowedSeed(preset)
-  const compatApplies = borrowed !== undefined && borrowed.api === entry.api
+  // The model's own protocol, not the route's: a relay serves each vendor on
+  // the face that vendor publishes, so the seed decides what its request says
+  // and where it goes.
+  const api = preset.api
+  const compatApplies = borrowed !== undefined && borrowed.api === api
   return {
     ...(borrowed === undefined ? {} : compatApplies ? borrowed : withoutCompat(borrowed)),
     id: preset.catalogKey,
     name: `${preset.vendorName}: ${preset.displayName}`,
     provider,
-    baseUrl: protocolBase(entry, entry.api),
-    api: entry.api,
+    baseUrl: protocolBase(entry, api),
+    api,
     input: preset.input.length > 0 ? [...preset.input] : (borrowed?.input ?? ['text']),
     cost: NO_COST,
     reasoning: borrowed?.reasoning ?? false,
@@ -450,7 +558,7 @@ function seedModel(provider: string, entry: HarnessRelayEntry, preset: SdkworkRe
     maxTokens: preset.maxTokens > 0 ? preset.maxTokens : (borrowed?.maxTokens ?? FALLBACK_MAX_TOKENS),
     // A borrowed entry's compat describes OpenRouter's dialect, so the relay's
     // own vendor dialect is layered over it; a borrow from another protocol carries none.
-    ...seedCompat(entry, preset.vendorCode, compatApplies ? borrowed : undefined),
+    ...seedCompat(api, preset.vendorCode, compatApplies ? borrowed : undefined),
   }
 }
 
@@ -476,11 +584,13 @@ let relayIndex: Map<string, Provider> | undefined
  * One relay model for a catalog key the build-time seed does not describe.
  *
  * The operator can expose a model a vendor published after this build shipped,
- * so the runtime document may name an unknown key. A minimal OpenAI-compatible
- * entry keeps that model selectable and routable without pretending to know
+ * so the runtime document may name an unknown key. A minimal relay entry keeps
+ * that model selectable and routable without pretending to know
  * capacities nobody declared; the first request that exercises it fails with
  * the provider's own answer if the deployment does not serve it. Its catalog
  * key is `<vendorCode>/<modelId>`, so the vendor's wire dialect still applies.
+ * A key no seed describes also carries no projected protocol, so it takes the
+ * route's default face rather than inventing a vendor capability.
  * @param provider - harness relay route key.
  * @param entry - the harness relay route whose catalog is being materialized.
  * @param catalogKey - `<vendorCode>/<modelId>` key the document named.
@@ -499,7 +609,7 @@ function remoteSeedModel(provider: string, entry: HarnessRelayEntry, catalogKey:
     reasoning: false,
     contextWindow: FALLBACK_CONTEXT_WINDOW,
     maxTokens: FALLBACK_MAX_TOKENS,
-    ...seedCompat(entry, vendorCode, undefined),
+    ...seedCompat(entry.api, vendorCode, undefined),
   }
 }
 
@@ -530,6 +640,21 @@ function policyModels(
 }
 
 /**
+ * The stream implementation one relay model is dispatched to.
+ *
+ * A relay serves each vendor on the face that vendor publishes, so one route
+ * carries more than one protocol and the model — not the route — decides which
+ * implementation answers. An unrecognized protocol falls back to Chat
+ * Completions, the face this build can always describe, rather than failing the
+ * whole route: the vendor's own answer rejects a request it cannot serve.
+ * @param api - the model's wire protocol.
+ * @returns the pi-ai protocol implementation that speaks it.
+ */
+function relayStreams(api: string): ProviderStreams {
+  return api === MESSAGES_API ? anthropicMessagesApi() : openAICompletionsApi()
+}
+
+/**
  * The harness-shipped relay providers by route, constructed once. A harness
  * route is a catalog route for every downstream reader — provider construction
  * reuses this provider exactly as it reuses an installed one — so it mirrors
@@ -539,10 +664,10 @@ function policyModels(
  */
 function relayProviders(): Map<string, Provider> {
   relayIndex ??= new Map<string, Provider>(Object.entries(HARNESS_RELAYS).map(([provider, entry]) => {
-    // The default protocol decides the implementation; a profile repointing the
-    // route at another protocol is served by provider construction's protocol
-    // table instead of this reused provider.
-    const api = entry.api === MESSAGES_API ? anthropicMessagesApi() : openAICompletionsApi()
+    // pi-ai dispatches every request through the model's own `api`, so this
+    // provider must answer for whichever protocol that model names. A profile
+    // repointing the whole route at one protocol stays expressible: it rewrites
+    // each model's `api` before this provider is reached.
     return [provider, {
       id: provider,
       name: entry.displayName,
@@ -551,8 +676,8 @@ function relayProviders(): Map<string, Provider> {
       // Read through the policy seam on every call: the operator's exposure
       // document can change without rebuilding this provider.
       getModels: () => [...(harnessModels(provider)?.values() ?? [])],
-      stream: (model, context, options) => api.stream(model, context, options),
-      streamSimple: (model, context, options) => api.streamSimple(model, context, options),
+      stream: (model, context, options) => relayStreams(model.api).stream(model, context, options),
+      streamSimple: (model, context, options) => relayStreams(model.api).streamSimple(model, context, options),
     }]
   }))
   return relayIndex

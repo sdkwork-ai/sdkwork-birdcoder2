@@ -36,6 +36,64 @@ const LEADING_VENDOR = 'deepseek'
 /** Modalities pi-ai models can accept; every other catalog modality is dropped. */
 const INPUT_MODALITIES = new Set(['text', 'image'])
 
+/**
+ * The catalog protocol a relay model is served on, chosen preferred-first.
+ *
+ * A relay stands in for each vendor's own endpoint, so it must be asked in a
+ * protocol that endpoint publishes. Anthropic Messages leads because it is the
+ * one face every coding-agent vendor now ships and the one this product's
+ * gateway is built around; OpenAI Chat Completions is the fallback for the
+ * vendors that publish no Anthropic-compatible Messages face.
+ */
+const PROTOCOL_PREFERENCE = ['anthropic_messages', 'openai_compatible']
+
+/**
+ * The relay protocol for one catalog model, from the protocols its vendor
+ * declares in `vendor.json#/supportedProtocols`.
+ *
+ * The preference order is the product's; the availability is the vendor's. A
+ * vendor that publishes no Anthropic-compatible face is never claimed to have
+ * one, because the resulting `/v1/messages` request would 404 rather than
+ * degrade. A vendor declaring neither preferred protocol (an image, audio, or
+ * otherwise native-only vendor) is refused: the relay cannot serve it, and
+ * silently defaulting would invent a wire format.
+ * @param {string} vendorCode - the model's vendor code.
+ * @param {Map<string, object>} vendorFrontiers - each vendor's `vendor.json` by code.
+ * @returns {'anthropic-messages' | 'openai-completions'} the relay wire protocol.
+ */
+function relayProtocol(vendorCode, vendorFrontiers) {
+  const declared = vendorFrontiers.get(vendorCode)?.supportedProtocols ?? []
+  for (const protocolCode of PROTOCOL_PREFERENCE) {
+    if (declared.includes(protocolCode)) return PROTOCOL_WIRE[protocolCode]
+  }
+  throw new Error(
+    `vendor "${vendorCode}" declares ${declared.length === 0 ? 'no protocols' : declared.join('/')};`
+    + ` the relay serves a model only over ${PROTOCOL_PREFERENCE.join(' or ')}`,
+  )
+}
+
+/**
+ * Whether one vendor declares the Anthropic Messages face.
+ *
+ * Recorded next to the derived protocol rather than inferred from it, so a
+ * reader can tell "the vendor publishes this face" from "this is the face the
+ * relay happened to choose". A credential is admitted to an Anthropic face only
+ * where the vendor declares one, and that answer has to survive independently
+ * of the preference order above.
+ * @param {string} vendorCode - the model's vendor code.
+ * @param {Map<string, object>} vendorFrontiers - each vendor's `vendor.json` by code.
+ * @returns {boolean} whether the vendor lists `anthropic_messages`.
+ */
+function declaresAnthropicMessages(vendorCode, vendorFrontiers) {
+  return (vendorFrontiers.get(vendorCode)?.supportedProtocols ?? []).includes('anthropic_messages')
+}
+
+/** The pi-ai protocol id each catalog protocol code maps to. */
+const PROTOCOL_WIRE = {
+  anthropic_messages: 'anthropic-messages',
+  openai_compatible: 'openai-completions',
+}
+
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))
 }
@@ -194,7 +252,16 @@ function collectModels({ catalog, vendorEntries }) {
     || Number(right.model.rankScore ?? 0) - Number(left.model.rankScore ?? 0)
     || compareText(left.model.modelId, right.model.modelId)
   ))
-  return { models, excluded }
+  // The relay protocol is a property of the vendor's published faces, resolved
+  // once per row so the projection states which wire format serves it.
+  const shown = new Set(models.map(row => row.model.vendorCode))
+  const vendorFrontiers = new Map([...vendors].filter(([vendorCode]) => shown.has(vendorCode)))
+  const projected = models.map(row => ({
+    ...row,
+    api: relayProtocol(row.model.vendorCode, vendorFrontiers),
+    supportsAnthropicMessages: declaresAnthropicMessages(row.model.vendorCode, vendorFrontiers),
+  }))
+  return { models: projected, excluded }
 }
 
 /**
@@ -266,6 +333,8 @@ function renderModel(row) {
     `    displayName: ${js(model.displayName)},`,
     `    vendorCode: ${js(model.vendorCode)},`,
     `    vendorName: ${js(vendor?.displayName ?? model.vendorName ?? model.vendorCode)},`,
+    `    api: ${js(row.api)},`,
+    `    supportsAnthropicMessages: ${row.supportsAnthropicMessages},`,
     `    contextWindow: ${Number(model.contextTokens ?? 0)},`,
     `    maxTokens: ${Number(model.maxOutputTokens ?? 0)},`,
     `    input: [${input.map(js).join(', ')}],`,
@@ -297,6 +366,22 @@ export interface SdkworkRelayModelPreset {
   readonly vendorCode: string
   /** Vendor name as the catalog spells it. */
   readonly vendorName: string
+  /**
+   * Wire protocol the relay serves this model on: the vendor's
+   * \`anthropic_messages\` face when it declares one, otherwise its
+   * \`openai_compatible\` face. Projected from
+   * \`vendor.json#/supportedProtocols\`, so a vendor that publishes no
+   * Anthropic-compatible Messages endpoint is never asked for one.
+   */
+  readonly api: 'anthropic-messages' | 'openai-completions'
+  /**
+   * Whether this model's vendor declares the Anthropic Messages face in
+   * \`vendor.json#/supportedProtocols\`. The vendor's own answer, kept apart
+   * from {@link api}: a credential may be presented to an Anthropic face only
+   * where the vendor publishes one, and that check must not depend on the
+   * relay's protocol preference.
+   */
+  readonly supportsAnthropicMessages: boolean
   /** Context window in tokens; \`0\` when the catalog states none. */
   readonly contextWindow: number
   /** Maximum output tokens; \`0\` when the catalog states none. */

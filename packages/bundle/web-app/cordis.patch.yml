@@ -21,16 +21,16 @@
 
 # BirdCoder is this fork's default model provider. Ship its relay profile so
 # the route is registered — and therefore offered by the model picker — before
-# any settings write or sign-in. The profile speaks OpenAI Chat Completions
-# because BirdCoder's login-token channel resolves a non-`sk-` bearer value on
-# its `/v1` face; its Anthropic face accepts API keys only. The credential
-# arrives from the signed-in IAM session (birdcoder-account) or from a key the
-# user stores on the Models page.
+# any settings write or sign-in. The profile names no protocol: every seed
+# model carries the face its own vendor publishes, so the vendors with an
+# Anthropic-compatible Messages endpoint are asked there and the rest stay on
+# Chat Completions. The signing-in credential decides whether the Anthropic
+# faces are reachable; the credential arrives from the signed-in IAM session
+# (birdcoder-account) or from a key the user stores on the Models page.
 - id: llm-pi-ai
   config:
     providers:
       birdcoder:
-        api: openai-completions
         apiKeyEnv: BIRDCODER_API_KEY
 
 # Every session starts on the BirdCoder relay rather than the official DeepSeek

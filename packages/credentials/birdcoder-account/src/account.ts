@@ -96,14 +96,6 @@ export const BIRDCODER_SESSION_CREDENTIAL_REF = 'BIRDCODER_AUTH_TOKEN'
 /** The official DeepSeek route whose unauthenticated default this controller replaces. */
 const OFFICIAL_PROVIDER = 'deepseek-official'
 
-/**
- * Wire protocol the signed-in credential works on. BirdCoder's login-token
- * channel is its OpenAI-compatible `/v1` face, where a non-`sk-` bearer value is
- * resolved as an IAM auth token; its Anthropic `/anthropic` face accepts API
- * keys only. A user-configured profile keeps whatever protocol it named.
- */
-const RELAY_API = 'openai-completions'
-
 /** Model id fragment preferred when choosing the relay default. */
 const PREFERRED_MODEL = 'deepseek'
 
@@ -330,7 +322,7 @@ export class BirdcoderAccountProvisioner {
     if (relayProfile(descriptor.value) !== undefined) return { ...marker, profile: 'foreign' }
     try {
       await settings.update(this.options.settingsNs, {
-        providers: { [BIRDCODER_PROVIDER]: { api: RELAY_API, apiKeyEnv: this.options.credentialRef } },
+        providers: { [BIRDCODER_PROVIDER]: { apiKeyEnv: this.options.credentialRef } },
       })
     } catch (error: unknown) {
       this.warnOnce('provision', 'birdcoder-account: could not declare the BirdCoder provider profile', error)
@@ -413,7 +405,7 @@ export class BirdcoderAccountProvisioner {
     }
     if (descriptor === undefined) return
     const userProfile = relayProfile(descriptor.user)
-    if (!deepEqualJson(userProfile, { api: RELAY_API, apiKeyEnv: this.options.credentialRef })) return
+    if (!this.isProvisionedProfile(userProfile)) return
     try {
       await settings.mutate(this.options.settingsNs, [{
         op: 'unset',
@@ -422,6 +414,24 @@ export class BirdcoderAccountProvisioner {
     } catch (error: unknown) {
       this.warnOnce('remove-profile', 'birdcoder-account: could not remove the BirdCoder provider profile', error)
     }
+  }
+
+  /**
+   * Whether a stored relay profile is exactly one this controller wrote, and so
+   * may be removed on sign-out.
+   *
+   * A profile naming only the credential reference is the current shape. The
+   * shape that pinned `api: openai-completions` is still recognized because a
+   * user who signed in before that pin was removed carries it in their settings
+   * file; refusing to remove it would leave an unreferenced route behind after
+   * sign-out. Anything else is the user's own and is never touched.
+   * @param profile - the stored relay profile, when the settings file has one.
+   * @returns whether this controller declared it.
+   */
+  private isProvisionedProfile(profile: unknown): boolean {
+    if (profile === null || typeof profile !== 'object' || Array.isArray(profile)) return false
+    return deepEqualJson(profile, { apiKeyEnv: this.options.credentialRef })
+      || deepEqualJson(profile, { api: 'openai-completions', apiKeyEnv: this.options.credentialRef })
   }
 
   /** Whether any provider other than the relay resolves a configured credential reference. */
