@@ -86,9 +86,9 @@
 * **App SDK 生成子路径内联源码**：`plugins/sdkwork-mcp-connector` 原先让 `@sdkwork/mcp-app-sdk/generated` 指向兄弟仓的 `generated/server-openapi/dist`，而该目录被兄弟仓 `.gitignore` 排除——干净检出（CI）没有这份产物，`build:official` 的 `sdkwork-catalog.js still imports @sdkwork/*` 门禁因此红。构建脚本现在探测 `<sdk>/generated/server-openapi/src/index.ts`（committed TS 源）并经 `DSH_SDKWORK_MCP_SDK_GENERATED_SOURCE` 交给 tsdown 别名，产物含真实代码而非外部 import。
 * **插件输入集补齐 `@xmanrui/dsh-im`**：`plugins/dsh-im` 子模块已前移到 v5.11.0，而 npm 上仍只到 5.10.0；`packages/bundle/web-app` 的 `workspace:*` 在打包后写成 `5.11.0`，`release:verify-packed-install` 安装 tarball 时向 registry 请求该版本即报 `ETARGET`。按仓库既有的「registry 不服务该版本就打进输入集」模式（`@kenz1117/dsh-ui-usage-billing`、`@sdkwork/dsh-mcp-connector` 同处），把它并入 `pack-assistant-plugin` 的 `FORK_PLUGINS`，验证不再依赖一个尚未发布的 registry 版本。
 
-### 同版本重建（2026-12-02，tag 前移到 `92bd6a313b`）
+### 同版本重建（2026-12-02，tag 前移到 `0d6a840ae3`）
 
-本版仍在 `0.2.3-alpha.3` 这个版本号内重建：`birdcoder-v0.2.3-alpha.3` 原指向 `5e89cf370f`，本轮随 14 个新提交前移到 `92bd6a313b`，六个桌面目标与两个容器镜像全部重打，Release 的 31 个资产按同版本整体替换；`11-30` 那批（专家召唤线 8 提交）仍包含在同版本内，见上一段。
+本版仍在 `0.2.3-alpha.3` 这个版本号内重建：`birdcoder-v0.2.3-alpha.3` 原指向 `5e89cf370f`，本轮随 14 个新提交与两条打包前收口修复（`5c08276942` 依赖策略、`0d6a840ae3` 类型门禁）前移到 `0d6a840ae3`，六个桌面目标与两个容器镜像全部重打，Release 的 31 个资产按同版本整体替换；`11-30` 那批（专家召唤线 8 提交）仍包含在同版本内，见上一段。
 
 * **Token 套餐团队目录**（5 个提交）：游客可先看到团队套餐卡片、席位步进与合计，账号作用域读取一律跳过，购买交给登录浮层；登录过程目录不再被卸载，所选的套餐与周期在登录后保留；团队标题与个人目录同轴居中，团队卡片行与个人栅格一样钉成三列，不再取决于哪张 Tailwind 表最后安装；恢复目录依赖的 Tailwind 主题层（`--spacing` / `--radius-*`），并用用例钉住入口形态。
 * **侧栏浏览器**（3 个提交）：新增书签、集合、历史与模式偏好；新增 CDP 远端界面客户端与 carrier 抽象；加固游客绑定，补 carrier 缺失时的引导，生产 CloudRouter 指向平台源。
