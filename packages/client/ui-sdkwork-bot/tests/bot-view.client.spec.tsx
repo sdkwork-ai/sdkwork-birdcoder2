@@ -7,6 +7,12 @@
  */
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, waitFor } from '@testing-library/react'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
+import { allowAllAccess, contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type { GlobalStandardProps } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { BotView } from '../src/client/BotView.tsx'
 
 /** Locale seat stand-in: keys render verbatim so assertions read the contract. */
@@ -29,8 +35,27 @@ function clearBridge() {
   Reflect.deleteProperty(globalThis, 'sdkworkDesktop')
 }
 
-/** The page reads only its locale seat; the standard kit is inert here. */
-const renderPage = () => render(<BotView t={t as never} />)
+const useSessionStatus: GlobalStandardProps['useSessionStatus'] = selector => selector(new Map())
+const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
+const usePanelInfo = ((selector: (info: { activePanelId: null; selectedEntryId: null }) => unknown) =>
+  selector({ activePanelId: null, selectedEntryId: null })) as GlobalStandardProps['usePanelInfo']
+
+/** The page reads only its locale seat; the rest of the standard kit is inert. */
+const standard = {
+  ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
+  useContextMenu: contextMenuHook(),
+  useSessions: bindSnapshotSelector(createSnapshotStore<SessionListState>(
+    { ids: [], byId: {}, phase: 'ready', projectionsBySession: {} })),
+  useWorkspaces: bindSnapshotSelector(createSnapshotStore<WorkspaceSnapshot>(
+    { items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null })),
+  useSessionStatus,
+  useSessionRetainInfo: () => undefined,
+  useResource,
+  usePanelInfo,
+}
+
+/** Render the mode page with the standard kit and its own copy. */
+const renderPage = () => render(<BotView {...standard} t={t} />)
 
 describe('BotView', () => {
   it('asks the shell to cover its rectangle, and reports the column again when it resizes', async () => {

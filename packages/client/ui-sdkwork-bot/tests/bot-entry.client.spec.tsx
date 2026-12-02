@@ -35,6 +35,10 @@ const t = ((key: string) => key) as BotRailEntryProps['t']
 
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
 
+/** The frame's panel-selection seat; the cell reads only the mode selection. */
+const usePanelInfo = ((selector: (info: { activePanelId: null; selectedEntryId: null }) => unknown) =>
+  selector({ activePanelId: null, selectedEntryId: null })) as GlobalStandardProps['usePanelInfo']
+
 /** The rail's standard kit; the cell reads only the mode selection. */
 const standard = {
   ...allowAllAccess, ...responsiveHooks(), ...themeHooks(),
@@ -43,6 +47,7 @@ const standard = {
   useSessionStatus,
   useSessionRetainInfo: () => undefined,
   useResource,
+  usePanelInfo,
 }
 
 /** Props for one cell render with an explicit selection. */
