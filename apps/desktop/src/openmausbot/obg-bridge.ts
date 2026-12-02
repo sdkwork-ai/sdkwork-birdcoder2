@@ -121,6 +121,12 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     })],
     ['credential-store:unreadable', () => []],
     ['credential-store:reset', () => ({ cleared: options.resetKeys?.() ?? 0 })],
+    // The person's own start-at-login switch; Electron owns the platform records.
+    ['open-at-login:state', () => ({ openAtLogin: app.getLoginItemSettings().openAtLogin })],
+    ['open-at-login:set', (_event, on) => {
+      app.setLoginItemSettings({ openAtLogin: on === true })
+      return { openAtLogin: app.getLoginItemSettings().openAtLogin }
+    }],
   ]
   for (const [channel, handler] of handlers) ipcMain.handle(channel, handler)
   return () => {

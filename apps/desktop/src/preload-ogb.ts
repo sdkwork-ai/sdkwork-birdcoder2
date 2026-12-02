@@ -29,6 +29,8 @@ const IPC = {
   credentialSet: 'credential:set',
   credentialUnreadable: 'credential-store:unreadable',
   credentialReset: 'credential-store:reset',
+  openAtLoginState: 'open-at-login:state',
+  openAtLoginSet: 'open-at-login:set',
 } as const
 
 const bridge = {
@@ -42,6 +44,10 @@ const bridge = {
   credentialStore: {
     unreadable: (): Promise<unknown> => ipcRenderer.invoke(IPC.credentialUnreadable),
     reset: (): Promise<unknown> => ipcRenderer.invoke(IPC.credentialReset),
+  },
+  openAtLogin: {
+    state: (): Promise<unknown> => ipcRenderer.invoke(IPC.openAtLoginState),
+    set: (on: boolean): Promise<unknown> => ipcRenderer.invoke(IPC.openAtLoginSet, on),
   },
   getCapabilities: (): Promise<unknown> => ipcRenderer.invoke(IPC.capabilities),
   onCapabilitiesChanged: (): (() => void) => () => {},
