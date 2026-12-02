@@ -265,6 +265,20 @@ function desktopBrandName(): string {
   }
 }
 
+/**
+ * The OEM origin this build talks to for model requests.
+ * @returns that origin, or `undefined` when no profile states one.
+ */
+function readDesktopPlatformOrigin(): string | undefined {
+  try {
+    return oem().deepseek.inferenceOrigin
+  } catch {
+    // The OEM failure is reported where the profile is read; a brand without one
+    // keeps the integration's shipped relay.
+    return undefined
+  }
+}
+
 // Platform-conventional logs directory (macOS ~/Library/Logs/<name>, otherwise under userData);
 // set before ready so the first fatal report already resolves under it.
 app.setAppLogsPath()
@@ -620,6 +634,16 @@ async function main(): Promise<void> {
     userData: app.getPath('userData'),
     environment: process.env,
     owner: () => mainWindow,
+    // The embedded provider presents this build's brand: its name, its home and
+    // its own gateway, so a second OEM changes brand facts rather than code.
+    brand: {
+      key: brand.key,
+      displayName: brand.desktop.productName || brand.displayName,
+      homeDirName: brand.home.dirName,
+      // The OEM profile owns domains (`deepseek.platformOrigin`), so a brand on
+      // its own host derives its relay from there instead of a constant.
+      gatewayUrl: readDesktopPlatformOrigin(),
+    },
     report: (line) => { console.warn(line) },
   })
   const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {

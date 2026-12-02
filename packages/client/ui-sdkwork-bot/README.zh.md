@@ -40,6 +40,7 @@ OpenMausBot 是 React 应用，但不是组件库：它的模块读取 `window.o
 - **产品弹窗会临时隐去视图**——原生视图永远绘制在页面之上，因此在本列打开的任何弹窗（例如移动端配对面板）都会被它遮住。页面监听 `[role="dialog"]`，在弹窗打开期间隐藏视图、关闭后恢复并重新应用矩形。
 - **界面默认以高级模式打开**——应用把界面模式存在自己 origin 的 `localStorage`（`omb-advanced-mode`）。壳在每次启动时写入一次高级值，因此用户在本次会话内的切换会保持，下次启动仍为高级；`DSH_DESKTOP_OPENMAUSBOT_ADVANCED=0` 则保留应用自身的默认。
 - **BirdCoder 是它的一个提供方**——应用允许仅凭 `config.json` 接入自带引擎，因此模块写入一个位于首位、带本产品图标的 `birdcoder` 实例：中转 `https://api.birdcoder.com/v1`，凭据是用户添加的 API Key，未添加前用桌面外壳镜像的登录令牌——这正是该行开箱即就绪、而不是提示「尚未设置」的原因。ACP 代理路由（`dsh --profile acp`）仅在命令可解析时加入，因为无法启动的行会把已就绪的提供方挤进折叠区。新建机器人默认使用 `deepseek/deepseek-flash`；模型清单优先取中转自身返回，没有则用随包目录。
+- **所有名称与地址都来自品牌**——产品名、中转地址、图标、凭据变量名、home 目录与默认模型构成一个 `BotBrandProfile`，由外壳从自己的品牌清单与 OEM profile 传入；部署还可以用 `DSH_DESKTOP_OPENMAUSBOT_BRAND`（一个 JSON 对象）改写其中任意字段。因此第二个 OEM 只需一份清单，而不是一份 fork：本产品的任何取值都没有编译进模块。
 - **内嵌实例与已安装应用共用同一份数据目录**——模块解析的是已安装应用所用的同一个 `~/.openmausbot`，因此面板展示的是你自己的机器人与会话，而不是空工作区。数据目录同一时间只租给一个运行中的实例，所以已在运行的 OpenMausBot 会占用它；此时面板会提示先退出它。用 `DSH_DESKTOP_OPENMAUSBOT_DATA` 可把模块指向别处。
 - **该视图不是应用自己的窗口**——它是独立会话，启用 sandbox 偏好并把导航锁定在应用自身的 origin；应用自己打开的窗口改由系统浏览器打开。
 - **本仓库不构建该应用**——本仓库只暂存打包任务产出的载荷（见[运行时准备](../../../apps/desktop/packaging/README.zh.md#openmausbot-payload)）；模块从该载荷或已安装应用中启动 server。

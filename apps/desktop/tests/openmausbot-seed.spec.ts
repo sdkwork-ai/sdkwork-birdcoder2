@@ -3,20 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  BIRDCODER_AGENT_INSTANCE_ID,
-  BIRDCODER_API_INSTANCE_ID,
-  BIRDCODER_API_KEY_ENV,
-  BIRDCODER_CLI_ENV,
+  BIRDCODER_BRAND,
   BIRDCODER_DEFAULT_CLI,
-  BIRDCODER_DEFAULT_MODEL,
-  BIRDCODER_MODEL_IDS,
-  BIRDCODER_PROVIDER_ICON,
-  BIRDCODER_RELAY_URL,
-  BIRDCODER_TOKEN_ENV,
+  BOT_ACP_CLI_ENV,
+  BOT_BRAND_ENV,
+  agentInstanceId,
+  relayInstanceId,
   resolveAgentLaunch,
+  resolveBirdCoderModels,
+  resolveBotBrandProfile,
   resolveLoginToken,
   seedBirdCoderProvider,
 } from '../src/openmausbot/seed.ts'
+import type { BotBrandProfile } from '../src/openmausbot/seed.ts'
 
 const created: string[] = []
 
@@ -35,6 +34,19 @@ function stored(data: string): Record<string, unknown> {
   return JSON.parse(readFileSync(join(data, 'config.json'), 'utf8')) as Record<string, unknown>
 }
 
+/** A second OEM: another name, another relay, another home, its own icon and model. */
+const OTHER_BRAND: BotBrandProfile = {
+  key: 'acmebot',
+  displayName: 'AcmeBot',
+  relayUrl: 'https://relay.acme.example/v1',
+  iconDataUrl: 'data:image/png;base64,AAAA',
+  defaultModel: 'acme/standard',
+  homeDirName: '.acmebot',
+  credentialEnv: 'ACMEBOT_API_KEY',
+  tokenEnv: 'ACMEBOT_AUTH_TOKEN',
+  models: ['acme/standard', 'acme/pro'],
+}
+
 const reports: string[] = []
 const report = (message: string): void => { reports.push(message) }
 
@@ -44,70 +56,88 @@ afterEach(() => {
 })
 
 describe('seedBirdCoderProvider', () => {
-  it('writes the relay provider and the agent first, with this product\'s name and icon', async () => {
+  it('writes the relay provider and the agent first, from the brand profile', async () => {
     const { data, home } = workspace({ instances: { grok: { driver: 'grok' } }, live: { provider: 'custom' } })
-    expect(await seedBirdCoderProvider({ dataDirectory: data, environment: { [BIRDCODER_CLI_ENV]: 'dsh --profile acp' }, home, report })).toBe(true)
+    expect(await seedBirdCoderProvider({ dataDirectory: data, environment: { [BOT_ACP_CLI_ENV]: 'dsh --profile acp' }, home, report })).toBe(true)
     const config = stored(data)
     const instances = config.instances as Record<string, Record<string, unknown>>
-    expect(Object.keys(instances).slice(0, 2)).toEqual([BIRDCODER_API_INSTANCE_ID, BIRDCODER_AGENT_INSTANCE_ID])
-    expect(instances[BIRDCODER_API_INSTANCE_ID]).toMatchObject({
+    expect(Object.keys(instances).slice(0, 2)).toEqual([relayInstanceId(BIRDCODER_BRAND), agentInstanceId(BIRDCODER_BRAND)])
+    expect(instances[relayInstanceId(BIRDCODER_BRAND)]).toMatchObject({
       driver: 'openai-compat',
-      displayName: 'BirdCoder',
+      displayName: BIRDCODER_BRAND.displayName,
       access: 'api',
-      icon: { kind: 'custom', dataUrl: BIRDCODER_PROVIDER_ICON },
-      config: { url: BIRDCODER_RELAY_URL, apiKeyEnv: BIRDCODER_API_KEY_ENV },
+      icon: { kind: 'custom', dataUrl: BIRDCODER_BRAND.iconDataUrl },
+      config: { url: BIRDCODER_BRAND.relayUrl, apiKeyEnv: BIRDCODER_BRAND.credentialEnv },
     })
-    expect(instances[BIRDCODER_AGENT_INSTANCE_ID]).toMatchObject({
+    expect(instances[agentInstanceId(BIRDCODER_BRAND)]).toMatchObject({
       driver: 'customAcp',
       config: { cli: BIRDCODER_DEFAULT_CLI },
     })
-    // The relay serves no model list, so the provider carries the shipped catalog.
-    const apiConfig = instances[BIRDCODER_API_INSTANCE_ID]?.config as { managedModels?: readonly string[] }
-    expect(apiConfig.managedModels?.length).toBe(BIRDCODER_MODEL_IDS.length)
+    const apiConfig = instances[relayInstanceId(BIRDCODER_BRAND)]?.config as { managedModels?: readonly string[] }
+    expect(apiConfig.managedModels?.length).toBe(BIRDCODER_BRAND.models.length)
     expect(instances.grok).toEqual({ driver: 'grok' })
     expect(config.live).toEqual({ provider: 'custom' })
-    // A new bot starts on this product's own default model.
-    expect(config.defaultModelSelection).toEqual({ instanceId: BIRDCODER_API_INSTANCE_ID, model: BIRDCODER_DEFAULT_MODEL })
+    expect(config.defaultModelSelection).toEqual({ instanceId: relayInstanceId(BIRDCODER_BRAND), model: BIRDCODER_BRAND.defaultModel })
   })
 
-  it('gives the relay provider the mirrored session token as its own key', async () => {
+  it('writes a second brand entirely from its profile, and prunes the first brand\'s rows', async () => {
+    const { data, home } = workspace({
+      instances: {
+        [relayInstanceId(BIRDCODER_BRAND)]: { driver: 'openai-compat' },
+        'birdcoder-login': { driver: 'openai-compat' },
+      },
+    })
+    await seedBirdCoderProvider({ dataDirectory: data, profile: OTHER_BRAND, environment: {}, home, report })
+    const config = stored(data)
+    const instances = config.instances as Record<string, Record<string, unknown>>
+    expect(instances[BIRDCODER_BRAND.key]).toBeUndefined()
+    expect(instances['birdcoder-login']).toBeUndefined()
+    const relay = instances[relayInstanceId(OTHER_BRAND)]
+    expect(relay).toMatchObject({
+      displayName: 'AcmeBot',
+      icon: { kind: 'custom', dataUrl: OTHER_BRAND.iconDataUrl },
+      config: { url: OTHER_BRAND.relayUrl, apiKeyEnv: OTHER_BRAND.credentialEnv },
+    })
+    expect((relay?.config as { managedModels: readonly string[] }).managedModels).toEqual(OTHER_BRAND.models)
+    expect(config.defaultModelSelection).toEqual({ instanceId: relayInstanceId(OTHER_BRAND), model: OTHER_BRAND.defaultModel })
+  })
+
+  it('repairs a selection that names a provider this brand no longer writes', async () => {
+    const { data, home } = workspace({
+      instances: { 'birdcoder-login': { driver: 'openai-compat' } },
+      defaultModelSelection: { instanceId: 'birdcoder-login', model: 'deepseek/deepseek-flash' },
+    })
+    await seedBirdCoderProvider({ dataDirectory: data, environment: {}, home, report })
+    expect(stored(data).defaultModelSelection)
+      .toEqual({ instanceId: relayInstanceId(BIRDCODER_BRAND), model: BIRDCODER_BRAND.defaultModel })
+  })
+
+  it('gives the relay provider the mirrored session token under the variable its driver reads', async () => {
     const { data, home } = workspace()
-    const iam = join(home, '.birdcoder', 'iam')
+    const iam = join(home, OTHER_BRAND.homeDirName, 'iam')
     mkdirSync(iam, { recursive: true })
     writeFileSync(join(iam, 'relay-session.json'), JSON.stringify({ version: 1, authToken: 'session-token' }))
-    await seedBirdCoderProvider({ dataDirectory: data, environment: {}, home, report })
+    await seedBirdCoderProvider({ dataDirectory: data, profile: OTHER_BRAND, environment: {}, home, report })
     const instances = stored(data).instances as Record<string, { environment?: Record<string, string> }>
-    expect(instances[BIRDCODER_API_INSTANCE_ID]?.environment).toEqual({ [BIRDCODER_API_KEY_ENV]: 'session-token' })
+    expect(instances[relayInstanceId(OTHER_BRAND)]?.environment).toEqual({ [OTHER_BRAND.credentialEnv]: 'session-token' })
   })
 
   it('keeps a URL the person changed, and still adds the agent', async () => {
     const { data, home } = workspace({
-      instances: { [BIRDCODER_API_INSTANCE_ID]: { driver: 'openai-compat', config: { url: 'https://mine.example/v1' } } },
+      instances: { [relayInstanceId(BIRDCODER_BRAND)]: { driver: 'openai-compat', config: { url: 'https://mine.example/v1' } } },
     })
-    expect(await seedBirdCoderProvider({ dataDirectory: data, environment: { [BIRDCODER_CLI_ENV]: 'dsh --profile acp' }, home, report })).toBe(true)
+    expect(await seedBirdCoderProvider({ dataDirectory: data, environment: { [BOT_ACP_CLI_ENV]: 'dsh --profile acp' }, home, report })).toBe(true)
     const instances = stored(data).instances as Record<string, { config: { url: string } }>
-    expect(instances[BIRDCODER_API_INSTANCE_ID]?.config.url).toBe('https://mine.example/v1')
-    expect(instances[BIRDCODER_AGENT_INSTANCE_ID]).toBeDefined()
+    expect(instances[relayInstanceId(BIRDCODER_BRAND)]?.config.url).toBe('https://mine.example/v1')
+    expect(instances[agentInstanceId(BIRDCODER_BRAND)]).toBeDefined()
   })
 
-  it('replaces the agent an earlier version wrote, and drops the built-in login row', async () => {
+  it('drops an agent row whose command no longer resolves', async () => {
     const { data, home } = workspace({
-      instances: {
-        [BIRDCODER_API_INSTANCE_ID]: { driver: 'customAcp', config: { cli: 'old acp' } },
-        'birdcoder-login': { driver: 'openai-compat', config: { url: BIRDCODER_RELAY_URL } },
-      },
+      instances: { [agentInstanceId(BIRDCODER_BRAND)]: { driver: 'customAcp', config: { cli: 'gone acp' } } },
     })
     await seedBirdCoderProvider({ dataDirectory: data, environment: {}, home, report })
-    const instances = stored(data).instances as Record<string, { driver: string }>
-    expect(instances[BIRDCODER_API_INSTANCE_ID]?.driver).toBe('openai-compat')
-    expect(instances['birdcoder-login']).toBeUndefined()
-  })
-
-  it('takes the agent command from the environment', async () => {
-    const { data, home } = workspace()
-    await seedBirdCoderProvider({ dataDirectory: data, environment: { [BIRDCODER_CLI_ENV]: '  birdcoder acp  ' }, home, report })
-    const instances = stored(data).instances as Record<string, { config: { cli: string } }>
-    expect(instances[BIRDCODER_AGENT_INSTANCE_ID]?.config.cli).toBe('birdcoder acp')
+    expect((stored(data).instances as Record<string, unknown>)[agentInstanceId(BIRDCODER_BRAND)]).toBeUndefined()
   })
 
   it('leaves a configuration it cannot parse untouched', async () => {
@@ -119,18 +149,67 @@ describe('seedBirdCoderProvider', () => {
   })
 })
 
-describe('resolveLoginToken', () => {
-  it('prefers an explicit environment token', () => {
-    expect(resolveLoginToken({ [BIRDCODER_TOKEN_ENV]: ' from-env ' }, '/nowhere')).toBe('from-env')
+describe('resolveBotBrandProfile', () => {
+  it('takes the shell\'s brand facts, deriving the relay from its gateway', () => {
+    const profile = resolveBotBrandProfile({
+      environment: {},
+      shell: { key: 'acme', displayName: 'AcmeBot', homeDirName: '.acme', gatewayUrl: 'https://api.acme.example/app/v3/api/x' },
+    })
+    expect(profile).toMatchObject({
+      key: 'acme',
+      displayName: 'AcmeBot',
+      homeDirName: '.acme',
+      relayUrl: 'https://api.acme.example/v1',
+    })
+    // Values the shell did not state keep the shipped brand's.
+    expect(profile.defaultModel).toBe(BIRDCODER_BRAND.defaultModel)
+    expect(profile.iconDataUrl).toBe(BIRDCODER_BRAND.iconDataUrl)
   })
 
-  it('reads the mirrored session, and answers undefined without one', () => {
+  it('lets a deployment restate any field, and ignores a malformed restatement', () => {
+    const restated = resolveBotBrandProfile({
+      environment: { [BOT_BRAND_ENV]: JSON.stringify({ displayName: 'Restated', relayUrl: 'https://r.example/v1', models: ['r/one'] }) },
+      report,
+    })
+    expect(restated.displayName).toBe('Restated')
+    expect(restated.relayUrl).toBe('https://r.example/v1')
+    expect(restated.models).toEqual(['r/one'])
+    const broken = resolveBotBrandProfile({ environment: { [BOT_BRAND_ENV]: '{nope' }, report })
+    expect(broken.displayName).toBe(BIRDCODER_BRAND.displayName)
+    expect(reports.join(' ')).toContain('is not JSON')
+  })
+})
+
+describe('resolveBirdCoderModels', () => {
+  it('prefers the relay\'s answer and falls back to the brand catalog', async () => {
+    const { env } = { env: { [OTHER_BRAND.credentialEnv]: 'key' } }
+    const answered = await resolveBirdCoderModels({
+      profile: OTHER_BRAND, environment: env, home: '/nowhere',
+      fetch: async () => new Response(JSON.stringify({ data: [{ id: 'relay/one' }, { id: 'relay/two' }] }), { status: 200 }),
+    })
+    expect(answered).toEqual(['relay/one', 'relay/two'])
+    const empty = await resolveBirdCoderModels({
+      profile: OTHER_BRAND, environment: env, home: '/nowhere',
+      fetch: async () => new Response(JSON.stringify({ data: [] }), { status: 200 }),
+    })
+    expect(empty).toEqual(OTHER_BRAND.models)
+    const failing = await resolveBirdCoderModels({
+      profile: OTHER_BRAND, environment: env, home: '/nowhere',
+      fetch: async () => { throw new Error('offline') },
+    })
+    expect(failing).toEqual(OTHER_BRAND.models)
+  })
+})
+
+describe('resolveLoginToken', () => {
+  it('prefers an explicit token, then reads the mirrored session', () => {
+    expect(resolveLoginToken(OTHER_BRAND, { [OTHER_BRAND.tokenEnv]: ' from-env ' }, '/nowhere')).toBe('from-env')
     const { home } = workspace()
-    expect(resolveLoginToken({}, home)).toBeUndefined()
-    const iam = join(home, '.birdcoder', 'iam')
+    expect(resolveLoginToken(OTHER_BRAND, {}, home)).toBeUndefined()
+    const iam = join(home, OTHER_BRAND.homeDirName, 'iam')
     mkdirSync(iam, { recursive: true })
     writeFileSync(join(iam, 'relay-session.json'), JSON.stringify({ authToken: 'mirrored' }))
-    expect(resolveLoginToken({}, home)).toBe('mirrored')
+    expect(resolveLoginToken(OTHER_BRAND, {}, home)).toBe('mirrored')
   })
 })
 
@@ -141,21 +220,19 @@ describe('resolveAgentLaunch', () => {
     const entry = join(archive, 'app.asar', 'dsh', 'apps', 'cli', 'bin.js')
     mkdirSync(join(archive, 'app.asar', 'dsh', 'apps', 'cli'), { recursive: true })
     writeFileSync(entry, '')
-    const launch = resolveAgentLaunch({
-      environment: { DSH_DESKTOP_EXEC_PATH: 'C:\\app\\BirdCoder.exe', DSH_DESKTOP_RESOURCES_PATH: archive },
-    })
-    expect(launch?.cli).toContain('BirdCoder.exe')
+    const launch = resolveAgentLaunch({ DSH_DESKTOP_EXEC_PATH: 'C:\\app\\AcmeBot.exe', DSH_DESKTOP_RESOURCES_PATH: archive })
+    expect(launch?.cli).toContain('AcmeBot.exe')
     expect(launch?.cli).toContain('--profile acp')
     expect(launch?.environment).toEqual({ ELECTRON_RUN_AS_NODE: '1' })
   })
 
   it('prefers a named command, and needs one the shell can find', () => {
-    expect(resolveAgentLaunch({ environment: { [BIRDCODER_CLI_ENV]: 'my acp' } })).toEqual({ cli: 'my acp' })
-    expect(resolveAgentLaunch({ environment: {} })).toBeUndefined()
+    expect(resolveAgentLaunch({ [BOT_ACP_CLI_ENV]: 'my acp' })).toEqual({ cli: 'my acp' })
+    expect(resolveAgentLaunch({})).toBeUndefined()
     const { home } = workspace()
     const bin = join(home, 'bin')
     mkdirSync(bin, { recursive: true })
     writeFileSync(join(bin, process.platform === 'win32' ? 'dsh.cmd' : 'dsh'), '')
-    expect(resolveAgentLaunch({ environment: { PATH: bin } })).toEqual({ cli: BIRDCODER_DEFAULT_CLI })
+    expect(resolveAgentLaunch({ PATH: bin })).toEqual({ cli: BIRDCODER_DEFAULT_CLI })
   })
 })

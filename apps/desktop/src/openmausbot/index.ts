@@ -24,12 +24,15 @@ import { BOT_PANEL_IPC, viewBounds, type BotPanelOpened } from './bridge.ts'
 import { resolveDataDirectory, resolveResources, serverEntryFor, staticDirectoryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
+import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
 
 export { BOT_PANEL_IPC, viewBounds } from './bridge.ts'
 export type { BotPanelBridge, BotPanelOpened, ViewBounds } from './bridge.ts'
 export { OpenMausBotServer } from './server.ts'
 export type { ForkChild, OpenMausBotServerOptions, ServerChild } from './server.ts'
+export type { BotBrandProfile, ShellBrandFacts } from './profile.ts'
+export { resolveBotBrandProfile } from './profile.ts'
 export {
   OPENMAUSBOT_DATA_ENV,
   OPENMAUSBOT_RESOURCES_ENV,
@@ -51,6 +54,12 @@ export interface OpenMausBotRuntimeOptions {
   readonly environment: NodeJS.ProcessEnv
   /** The primary application window the view belongs to. */
   readonly owner: () => BrowserWindow | undefined
+  /**
+   * Brand facts from the shell's own manifest: product name, home directory, and
+   * the gateway. Everything the embedded provider presents derives from them, so
+   * a second OEM is configuration rather than code.
+   */
+  readonly brand?: ShellBrandFacts | undefined
   /** Diagnostics sink; defaults to the shell's stderr. */
   readonly report?: ((line: string) => void) | undefined
 }
@@ -71,6 +80,8 @@ export class OpenMausBotRuntime {
   private readonly environment: NodeJS.ProcessEnv
   /** `process.resourcesPath`, where a packaged shell keeps its own CLI. */
   private readonly resourcesPath: string
+  /** The brand this integration presents; the shell supplies its own facts. */
+  private readonly profile: BotBrandProfile
   /** Diagnostic sink, shared by every part of the module. */
   private readonly report: (message: string) => void
   private shown = false
@@ -80,6 +91,11 @@ export class OpenMausBotRuntime {
     this.environment = options.environment
     this.resourcesPath = options.resourcesPath
     this.report = options.report ?? ((line: string) => { console.warn(line) })
+    this.profile = resolveBotBrandProfile({
+      environment: options.environment,
+      ...(options.brand === undefined ? {} : { shell: options.brand }),
+      report: this.report,
+    })
     const resources = resolveResources({
       packaged: options.packaged,
       resourcesPath: options.resourcesPath,
@@ -120,6 +136,7 @@ export class OpenMausBotRuntime {
       if (this.dataDirectory !== undefined) {
         await seedBirdCoderProvider({
           dataDirectory: this.dataDirectory,
+          profile: this.profile,
           environment: {
             ...this.environment,
             // Where the packaged shell keeps its own CLI, so the agent provider

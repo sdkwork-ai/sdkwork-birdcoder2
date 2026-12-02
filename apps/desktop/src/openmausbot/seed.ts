@@ -1,134 +1,198 @@
 /**
- * BirdCoder as one of the embedded application's providers, in both of the ways
- * this product can be reached.
+ * BirdCoder as one of the embedded application's providers — written from a
+ * brand profile rather than from constants.
  *
- * BirdCoder's relay is an OpenAI-compatible service at
- * `https://api.birdcoder.com/v1` that accepts either an API key issued by the
- * relay or the signed-in IAM `authToken` as its bearer credential
- * (`packages/llm/llm-pi-ai/src/relay.ts`, `packages/credentials/birdcoder-account`).
- * The application takes a provider from its own configuration: an instance with
- * the `openai-compat` driver, a `url`, and the name of the environment variable
- * holding its key (`server/drivers/openai-compat.ts`). So both modes are written
- * as instances — one keyed by the relay API key, one by the login token — with
- * BirdCoder's own name and icon, ahead of everything else in the list.
+ * The application keeps its engine instances in `<data directory>/config.json`
+ * and accepts a provider from that file alone: an `openai-compat` instance names
+ * its relay URL, the variable holding its key, a display name, an icon and,
+ * optionally, a fixed model list (`server/config.ts` instance schema,
+ * `server/drivers/openai-compat.ts`). Every one of those values comes from the
+ * {@link BotBrandProfile} the integration supplies, so a second OEM renames the
+ * product, moves the relay and swaps the icon without touching this module.
  *
- * The agent engine is a third instance: the application also runs any ACP CLI,
- * which is how this product's own agent joins the same list.
+ * The relay is OpenAI-compatible and accepts either an API key issued by it or
+ * the signed-in session token as its bearer credential
+ * (`packages/llm/llm-pi-ai/src/relay.ts`, `packages/credentials/birdcoder-account`),
+ * so one provider covers both ways in: a key the person adds wins, and until then
+ * the mirrored login token stands as that provider's key.
+ *
+ * The agent route (any ACP CLI) joins only when its command resolves, because a
+ * row that cannot start would push the ready providers into the collapsed
+ * settings section.
  *
  * Entries are written once. An instance the person has since edited is left
- * alone, except an agent instance this module itself wrote in an earlier form.
+ * alone, except entries this module itself wrote in an earlier shape.
  */
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { BIRDCODER_MODEL_IDS } from './birdcoder-models.ts'
-import { BIRDCODER_PROVIDER_ICON } from './birdcoder-icon.ts'
+import {
+  BIRDCODER_BRAND,
+  BOT_ACP_CLI_ENV,
+  BOT_TOKEN_ENV,
+  type BotBrandProfile,
+} from './profile.ts'
 
-export { BIRDCODER_PROVIDER_ICON } from './birdcoder-icon.ts'
-export { BIRDCODER_MODEL_IDS } from './birdcoder-models.ts'
-
-/** Instance id of the relay provider. */
-export const BIRDCODER_API_INSTANCE_ID = 'birdcoder'
-
-/** Instance id of the agent (ACP) provider. */
-export const BIRDCODER_AGENT_INSTANCE_ID = 'birdcoder-agent'
+export type { BotBrandProfile } from './profile.ts'
+export {
+  BIRDCODER_BRAND,
+  BOT_ACP_CLI_ENV,
+  BOT_BRAND_ENV,
+  BOT_TOKEN_ENV,
+  relayFromGateway,
+  resolveBotBrandProfile,
+} from './profile.ts'
 
 /** How long model discovery may take before the shipped catalog answers instead. */
 const MODEL_DISCOVERY_TIMEOUT_MS = 4000
 
-/** The relay's OpenAI-compatible endpoint. */
-export const BIRDCODER_RELAY_URL = 'https://api.birdcoder.com/v1'
-
 /**
- * The model a new bot starts on.
- *
- * DeepSeek Flash is this product's own default selection (`web-app` patch), so
- * the embedded application opens on the same model rather than on whichever
- * provider it happens to find first.
- */
-export const BIRDCODER_DEFAULT_MODEL = 'deepseek/deepseek-flash'
-
-/** Environment variable holding a relay API key. */
-export const BIRDCODER_API_KEY_ENV = 'BIRDCODER_API_KEY'
-
-/** Environment variable holding the signed-in session token. */
-export const BIRDCODER_TOKEN_ENV = 'BIRDCODER_AUTH_TOKEN'
-
-/** Environment variable naming the ACP command the agent instance runs. */
-export const BIRDCODER_CLI_ENV = 'DSH_DESKTOP_OPENMAUSBOT_ACP_CLI'
-
-/**
- * The command the application runs for BirdCoder when nothing overrides it.
+ * The command the agent route runs when nothing overrides it.
  *
  * `dsh --profile acp` starts this product's own ACP server over stdio (see
  * `packages/acp/acp/README.md`); a deployment that ships a different launcher
- * names it with {@link BIRDCODER_CLI_ENV}.
+ * names it with {@link BOT_ACP_CLI_ENV}.
  */
 export const BIRDCODER_DEFAULT_CLI = 'dsh --profile acp'
 
-/** The application's own default home; the desktop shell mirrors the session there. */
-const BIRDCODER_HOME = '.birdcoder'
+/** Instance id of the relay provider for a brand key. */
+export function relayInstanceId(profile: BotBrandProfile): string {
+  return profile.key
+}
+
+/** Instance id of the agent provider for a brand key. */
+export function agentInstanceId(profile: BotBrandProfile): string {
+  return `${profile.key}-agent`
+}
 
 /** Every instance this module writes, in the order they lead the application's list. */
 export async function birdCoderInstances(options: {
+  readonly profile: BotBrandProfile
   readonly environment: NodeJS.ProcessEnv
   readonly home?: string
   readonly fetch?: typeof fetch
 }): Promise<Record<string, unknown>> {
-  const token = resolveLoginToken(options.environment, options.home)
+  const { profile } = options
+  const token = resolveLoginToken(profile, options.environment, options.home)
   const models = await resolveBirdCoderModels(options)
-  const agent = resolveAgentLaunch(options)
-  const api: Record<string, unknown> = {
+  const agent = resolveAgentLaunch(options.environment)
+  const relay: Record<string, unknown> = {
     driver: 'openai-compat',
-    displayName: 'BirdCoder',
-    icon: { kind: 'custom', dataUrl: BIRDCODER_PROVIDER_ICON },
+    displayName: profile.displayName,
+    icon: { kind: 'custom', dataUrl: profile.iconDataUrl },
     access: 'api',
     config: {
-      url: BIRDCODER_RELAY_URL,
-      apiKeyEnv: BIRDCODER_API_KEY_ENV,
+      url: profile.relayUrl,
+      apiKeyEnv: profile.credentialEnv,
       // The relay answers `/v1/models` with an empty list for a valid session, so
-      // the list this product ships stands in when discovery returns nothing.
+      // the catalog this brand ships stands in when discovery returns nothing.
       managedModels: [...models],
     },
   }
   // One provider, two ways in: a key the person adds is `config.key` and wins;
   // until then the signed-in session token stands as this provider's key, so the
-  // row is ready out of the box instead of asking to be set up.
-  // The variable must be the one `apiKeyEnv` names: that is the only one the
-  // driver reads for this instance.
-  if (token !== undefined) api.environment = { [BIRDCODER_API_KEY_ENV]: token }
-  // The agent joins only when its command resolves: a row that cannot start would
-  // push the list's ready providers into the collapsed section.
+  // row is ready out of the box instead of asking to be set up. The variable must
+  // be the one `apiKeyEnv` names: that is the only one the driver reads.
+  if (token !== undefined) relay.environment = { [profile.credentialEnv]: token }
   const agentInstance: Record<string, unknown> | undefined = agent === undefined ? undefined : {
     driver: 'customAcp',
-    displayName: 'BirdCoder（Agent）',
-    icon: { kind: 'custom', dataUrl: BIRDCODER_PROVIDER_ICON },
+    displayName: `${profile.displayName}（Agent）`,
+    icon: { kind: 'custom', dataUrl: profile.iconDataUrl },
     access: 'custom',
     config: { cli: agent.cli },
     ...(agent.environment === undefined ? {} : { environment: agent.environment }),
   }
   return agentInstance === undefined
-    ? { [BIRDCODER_API_INSTANCE_ID]: api }
-    : { [BIRDCODER_API_INSTANCE_ID]: api, [BIRDCODER_AGENT_INSTANCE_ID]: agentInstance }
+    ? { [relayInstanceId(profile)]: relay }
+    : { [relayInstanceId(profile)]: relay, [agentInstanceId(profile)]: agentInstance }
 }
 
 /**
- * The command the agent instance runs, and the environment it needs.
+ * The models the provider offers: the relay's own answer first, else the catalog.
+ *
+ * The catalog this product ships as `relay-models.generated.ts` is the projection
+ * of `sdkwork-models`; the relay currently answers `/v1/models` with an empty list,
+ * so the catalog is what keeps the picker useful.
+ * @param options - brand profile, launch environment, home directory, and an injectable fetch.
+ * @returns the model ids the provider should list, in picker order.
+ */
+export async function resolveBirdCoderModels(options: {
+  readonly profile: BotBrandProfile
+  readonly environment: NodeJS.ProcessEnv
+  readonly home?: string
+  readonly fetch?: typeof fetch
+}): Promise<readonly string[]> {
+  const { profile } = options
+  const credential = (options.environment[profile.credentialEnv] ?? '').trim()
+    || resolveLoginToken(profile, options.environment, options.home)
+  if (credential === undefined || credential === '') return profile.models
+  const send = options.fetch ?? fetch
+  try {
+    const response = await send(`${profile.relayUrl}/models`, {
+      headers: { authorization: `Bearer ${credential}` },
+      signal: AbortSignal.timeout(MODEL_DISCOVERY_TIMEOUT_MS),
+    })
+    if (!response.ok) return profile.models
+    const body: unknown = await response.json()
+    const data = (body as { data?: unknown }).data
+    if (!Array.isArray(data)) return profile.models
+    const ids = data
+      .map(entry => (entry !== null && typeof entry === 'object' ? (entry as { id?: unknown }).id : undefined))
+      .filter((id): id is string => typeof id === 'string' && id !== '')
+    return ids.length > 0 ? ids : profile.models
+  } catch {
+    // Unreachable or slow: the shipped catalog is the answer, not an error.
+    return profile.models
+  }
+}
+
+/**
+ * The signed-in session token, from the shell's plaintext projection.
+ *
+ * The desktop shell mirrors the IAM session to `<home>/<brand home>/iam/relay-session.json`
+ * beside its encrypted copy (`packages/credentials/birdcoder-account`), which is
+ * the only readable form outside the credential plane.
+ * @param profile - the brand whose home and token variable apply.
+ * @param environment - launch environment; an explicit token wins.
+ * @param home - the person's home directory; defaults to the OS home.
+ * @returns the token, or `undefined` when no session is mirrored.
+ */
+export function resolveLoginToken(profile: BotBrandProfile, environment: NodeJS.ProcessEnv, home?: string): string | undefined {
+  const explicit = (environment[profile.tokenEnv] ?? '').trim() || (environment[BOT_TOKEN_ENV] ?? '').trim()
+  if (explicit !== '') return explicit
+  const root = join(home ?? homedir(), profile.homeDirName)
+  for (const candidate of [root, join(home ?? homedir(), '.dsh')]) {
+    const file = join(candidate, 'iam', 'relay-session.json')
+    if (!existsSync(file)) continue
+    try {
+      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+      if (parsed === null || typeof parsed !== 'object') continue
+      const token = (parsed as { authToken?: unknown }).authToken
+      if (typeof token === 'string' && token.trim() !== '') return token.trim()
+    } catch {
+      // An unreadable mirror is treated as no session; the person can still
+      // paste the token into the provider the application shows.
+    }
+  }
+  return undefined
+}
+
+/**
+ * The command the agent route runs, and the environment it needs.
  *
  * A packaged build carries this product's own CLI inside the application
  * archive, so the agent runs without anything installed on the person's PATH: the
  * shell's own executable, started as Node, running that entry. Without one, the
- * command is whatever the deployment named, else `dsh --profile acp`.
- * @param options - launch environment naming the executable and resources root.
+ * command is whatever the deployment named, else `dsh --profile acp` when the
+ * shell can find it.
+ * @param environment - launch environment naming the executable, resources root and PATH.
  * @returns the command and, when the shell's executable runs it, its environment.
  */
-export function resolveAgentLaunch(options: {
-  readonly environment: NodeJS.ProcessEnv
-}): { cli: string; environment?: Record<string, string> } | undefined {
-  const named = (options.environment[BIRDCODER_CLI_ENV] ?? '').trim()
+export function resolveAgentLaunch(environment: NodeJS.ProcessEnv): { cli: string; environment?: Record<string, string> } | undefined {
+  const named = (environment[BOT_ACP_CLI_ENV] ?? '').trim()
   if (named !== '') return { cli: named }
-  const executable = (options.environment.DSH_DESKTOP_EXEC_PATH ?? '').trim()
-  const archive = (options.environment.DSH_DESKTOP_RESOURCES_PATH ?? '').trim()
+  const executable = (environment.DSH_DESKTOP_EXEC_PATH ?? '').trim()
+  const archive = (environment.DSH_DESKTOP_RESOURCES_PATH ?? '').trim()
   if (executable !== '' && archive !== '') {
     const entry = join(archive, 'app.asar', 'dsh', 'apps', 'cli', 'bin.js')
     if (existsSync(entry)) {
@@ -139,10 +203,7 @@ export function resolveAgentLaunch(options: {
       }
     }
   }
-  // Nothing resolvable: the agent row would only show a provider that cannot
-  // start, so it is not written. A build that ships the CLI names it through the
-  // environment, and a packaged shell resolves its own archive above.
-  return commandOnPath(options.environment, 'dsh') === undefined ? undefined : { cli: BIRDCODER_DEFAULT_CLI }
+  return commandOnPath(environment, 'dsh') === undefined ? undefined : { cli: BIRDCODER_DEFAULT_CLI }
 }
 
 /**
@@ -158,78 +219,6 @@ function commandOnPath(environment: NodeJS.ProcessEnv, name: string): string | u
     if (directory === '') continue
     for (const suffix of suffixes) {
       if (existsSync(join(directory, `${name}${suffix}`))) return directory
-    }
-  }
-  return undefined
-}
-
-/**
- * The models the provider offers: the relay's own answer first, else the catalog.
- *
- * `sdkwork-models` is the catalog this product ships as
- * `relay-models.generated.ts`; the relay currently answers `/v1/models` with an
- * empty list, so the catalog is what keeps the picker useful.
- * @param options - launch environment, home directory, and an injectable fetch.
- * @returns the model ids the provider should list, in picker order.
- */
-export async function resolveBirdCoderModels(options: {
-  readonly environment: NodeJS.ProcessEnv
-  readonly home?: string
-  readonly fetch?: typeof fetch
-}): Promise<readonly string[]> {
-  const credential = (options.environment[BIRDCODER_API_KEY_ENV] ?? '').trim()
-    || resolveLoginToken(options.environment, options.home)
-  if (credential === undefined || credential === '') return BIRDCODER_MODEL_IDS
-  const send = options.fetch ?? fetch
-  try {
-    const response = await send(`${BIRDCODER_RELAY_URL}/models`, {
-      headers: { authorization: `Bearer ${credential}` },
-      signal: AbortSignal.timeout(MODEL_DISCOVERY_TIMEOUT_MS),
-    })
-    if (!response.ok) return BIRDCODER_MODEL_IDS
-    const body: unknown = await response.json()
-    const data = (body as { data?: unknown }).data
-    if (!Array.isArray(data)) return BIRDCODER_MODEL_IDS
-    const ids = data
-      .map(entry => (entry !== null && typeof entry === 'object' ? (entry as { id?: unknown }).id : undefined))
-      .filter((id): id is string => typeof id === 'string' && id !== '')
-    return ids.length > 0 ? ids : BIRDCODER_MODEL_IDS
-  } catch {
-    // Unreachable or slow: the shipped catalog is the answer, not an error.
-    return BIRDCODER_MODEL_IDS
-  }
-}
-
-/**
- * The signed-in session token, from the shell's plaintext projection.
- *
- * The desktop shell mirrors the IAM session to `<home>/iam/relay-session.json`
- * beside its encrypted copy (`packages/credentials/birdcoder-account`), which is
- * the only readable form outside the credential plane.
- * @param environment - launch environment; an explicit token wins.
- * @param home - the person's home directory; defaults to the OS home.
- * @returns the token, or `undefined` when no session is mirrored.
- */
-export function resolveLoginToken(environment: NodeJS.ProcessEnv, home?: string): string | undefined {
-  const explicit = (environment[BIRDCODER_TOKEN_ENV] ?? '').trim()
-  if (explicit !== '') return explicit
-  const roots = [
-    (environment.DSH_HOME ?? '').trim(),
-    join(home ?? homedir(), BIRDCODER_HOME),
-    join(home ?? homedir(), '.dsh'),
-  ]
-  for (const root of roots) {
-    if (root === '') continue
-    const file = join(root, 'iam', 'relay-session.json')
-    if (!existsSync(file)) continue
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-      if (parsed === null || typeof parsed !== 'object') continue
-      const token = (parsed as { authToken?: unknown }).authToken
-      if (typeof token === 'string' && token.trim() !== '') return token.trim()
-    } catch {
-      // An unreadable mirror is treated as no session; the person can still
-      // paste the token into the provider the application shows.
     }
   }
   return undefined
@@ -253,22 +242,28 @@ function readConfig(file: string): Record<string, unknown> | undefined {
   return parsed as Record<string, unknown>
 }
 
+/** Instances an earlier version of this module wrote under fixed names. */
+const LEGACY_INSTANCE_IDS: readonly string[] = ['birdcoder', 'birdcoder-login', 'birdcoder-agent']
+
 /**
- * Write BirdCoder's providers into the application's list.
+ * Write the brand's providers into the application's list.
  *
  * Runs before the server starts, because the application reads its instances at
- * boot. An instance already present is kept, unless it is the agent entry an
- * earlier version of this module wrote as `birdcoder`.
- * @param options - data directory, launch environment, home directory, and the report channel.
+ * boot.
+ * @param options - data directory, brand profile, launch environment, home, and diagnostics.
  * @returns whether this call changed the configuration.
  */
 export async function seedBirdCoderProvider(options: {
   readonly dataDirectory: string
+  readonly profile?: BotBrandProfile
   readonly environment: NodeJS.ProcessEnv
   readonly home?: string
   readonly report: (message: string) => void
   readonly fetch?: typeof fetch
 }): Promise<boolean> {
+  const profile = options.profile ?? BIRDCODER_BRAND
+  const relayId = relayInstanceId(profile)
+  const agentId = agentInstanceId(profile)
   const file = join(options.dataDirectory, 'config.json')
   let config: Record<string, unknown>
   try {
@@ -279,28 +274,26 @@ export async function seedBirdCoderProvider(options: {
     options.report(`openmausbot: left config.json alone (${error instanceof Error ? error.message : String(error)})`)
     return false
   }
-  const existing = config.instances
-  // The agent provider this module first wrote under the API provider's id.
-  const instances: Record<string, unknown> = {}
-  let dropped = false
   const wanted = await birdCoderInstances({
+    profile,
     environment: options.environment,
     ...(options.home === undefined ? {} : { home: options.home }),
     ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
   })
+  const existing = config.instances
+  const instances: Record<string, unknown> = {}
+  let dropped = false
   if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
     for (const [id, instance] of Object.entries(existing as Record<string, unknown>)) {
-      const legacyAgent = id === BIRDCODER_API_INSTANCE_ID
+      // A relay entry this module wrote as an agent, an earlier fixed id, or an
+      // agent row whose command no longer resolves: each is ours to replace or drop.
+      const legacyAgent = id === relayId
         && instance !== null
         && typeof instance === 'object'
         && (instance as { driver?: unknown }).driver === 'customAcp'
-      // The login provider this module once wrote is the same relay row with the
-      // token as its key; it no longer exists as a separate instance.
-      const mergedLogin = id === 'birdcoder-login'
-      // An agent row whose command no longer resolves would sit in the collapsed
-      // section and push the ready providers there with it.
-      const staleAgent = id === BIRDCODER_AGENT_INSTANCE_ID && wanted[BIRDCODER_AGENT_INSTANCE_ID] === undefined
-      if (legacyAgent || mergedLogin || staleAgent) {
+      const superseded = id !== relayId && id !== agentId && LEGACY_INSTANCE_IDS.includes(id)
+      const staleAgent = id === agentId && wanted[agentId] === undefined
+      if (legacyAgent || superseded || staleAgent) {
         dropped = true
         continue
       }
@@ -316,18 +309,14 @@ export async function seedBirdCoderProvider(options: {
       continue
     }
     // Ours already, in an older shape: keep what the person set, take what this
-    // version adds (a fixed model list, for one), and never drop their key.
+    // version adds, and never drop their key.
     if (current === null || typeof current !== 'object' || Array.isArray(current)) continue
     const before = current as Record<string, unknown>
     const ours = instance as Record<string, unknown>
-    const oursConfig = ownConfig(ours)
-    const beforeConfig = ownConfig(before)
-    // The model list is this module's data and always refreshes; everything else
-    // the person may have changed — a URL, a key — stays theirs.
     const next: Record<string, unknown> = {
       ...ours,
       ...before,
-      config: { ...oursConfig, ...beforeConfig, managedModels: oursConfig.managedModels },
+      config: { ...ownConfig(ours), ...ownConfig(before), managedModels: ownConfig(ours).managedModels },
       // The credential this module supplies follows the variable the driver reads,
       // so a value it no longer sets is not left behind in the instance.
       ...(ours.environment === undefined ? {} : { environment: ours.environment }),
@@ -336,22 +325,28 @@ export async function seedBirdCoderProvider(options: {
     instances[id] = next
     upgraded = true
   }
-  // The provider and model a new bot starts on: this product's own default,
-  // which is DeepSeek Flash on the relay. A selection the person made stays.
-  const needsDefault = config.defaultModelSelection === undefined
-  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault && !dropped) return false
   // Our providers lead the list the application renders.
-  config.instances = { ...missing, ...instances }
+  const written: Record<string, unknown> = { ...missing, ...instances }
+  // The provider and model a new bot starts on: this brand's own default. A
+  // selection the person made stays, unless it names a provider that is gone —
+  // a brand switch renames its instances, and a stale id would leave new bots on
+  // a provider the application cannot find.
+  const selection = config.defaultModelSelection
+  const selectedId = selection !== null && typeof selection === 'object'
+    ? (selection as { instanceId?: unknown }).instanceId
+    : undefined
+  const stale = typeof selectedId === 'string' && written[selectedId] === undefined
+  const needsDefault = selection === undefined || stale
+  if (Object.keys(missing).length === 0 && !upgraded && !needsDefault && !dropped) return false
+  config.instances = written
   if (needsDefault) {
-    config.defaultModelSelection = {
-      instanceId: BIRDCODER_API_INSTANCE_ID,
-      model: BIRDCODER_DEFAULT_MODEL,
-    }
+    config.defaultModelSelection = { instanceId: relayId, model: profile.defaultModel }
   }
   const temporary = `${file}.tmp`
   writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
   renameSync(temporary, file)
-  const noted = [Object.keys(missing).join(', '), upgraded ? 'updated' : ''].filter(part => part !== '').join('; ')
-  options.report(`openmausbot: BirdCoder providers ${noted}`)
+  const noted = [Object.keys(missing).join(', '), upgraded ? 'updated' : '', dropped ? 'pruned' : '']
+    .filter(part => part !== '').join('; ')
+  options.report(`openmausbot: ${profile.displayName} providers ${noted}`)
   return true
 }
