@@ -27,6 +27,7 @@ import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
 import { useOwnBrowserForLocalBots } from './bot-settings.ts'
 import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './cua.ts'
+import { registerDesktopBridge } from './obg-bridge.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
 
@@ -68,6 +69,8 @@ export interface OpenMausBotRuntimeOptions {
    * (the shipped bundle, then the active profile's patch).
    */
   readonly routeFiles?: readonly string[] | undefined
+  /** Built desktop-bridge preload (preload-ogb.cjs), when the build carries one. */
+  readonly preload?: string | undefined
   /** Diagnostics sink; defaults to the shell's stderr. */
   readonly report?: ((line: string) => void) | undefined
 }
@@ -92,6 +95,8 @@ export class OpenMausBotRuntime {
   private readonly profile: BotBrandProfile
   /** Composition layers this product states its routes in, most specific last. */
   private readonly routeFiles: readonly string[]
+  /** The shell's primary window, which the bridge's dialogs belong to. */
+  private readonly ownerWindow: () => BrowserWindow | undefined
   /** The application's resources, where its own capability payloads live. */
   private readonly applicationResources: string | undefined
   /** Diagnostic sink, shared by every part of the module. */
@@ -101,6 +106,7 @@ export class OpenMausBotRuntime {
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
   constructor(options: OpenMausBotRuntimeOptions) {
     this.environment = options.environment
+    this.ownerWindow = options.owner
     this.resourcesPath = options.resourcesPath
     this.report = options.report ?? ((line: string) => { console.warn(line) })
     this.routeFiles = options.routeFiles ?? []
@@ -125,7 +131,7 @@ export class OpenMausBotRuntime {
       environment: options.environment,
       report: options.report,
     })
-    this.view = new OpenMausBotView(options.owner, options.environment)
+    this.view = new OpenMausBotView(options.owner, options.environment, options.preload)
   }
 
   /** Whether this installation carries an application to embed at all. */
@@ -142,6 +148,8 @@ export class OpenMausBotRuntime {
    * @param assertSender - throws for a sender that is not the product page; returns its window.
    */
   registerIpc(ipcMain: IpcMain, assertSender: (event: IpcMainInvokeEvent) => BrowserWindow): void {
+    // The page's desktop bridge, answered by this shell.
+    registerDesktopBridge({ owner: this.ownerWindow })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
       const server = this.server

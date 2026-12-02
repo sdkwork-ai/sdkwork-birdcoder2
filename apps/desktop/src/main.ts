@@ -649,6 +649,8 @@ async function main(): Promise<void> {
     routeFiles: [
       join(paths.profile, 'cordis.patch.yml'),
     ],
+    // The page's desktop bridge: the application expects window.ogb on a desktop.
+    preload: fileURLToPath(new URL('./preload-ogb.cjs', import.meta.url)),
     report: (line) => { console.warn(line) },
   })
   const loginShell = readDesktopLoginShellEnvironment(process.env, resolveDesktopLoginShellConfig(process.env), {

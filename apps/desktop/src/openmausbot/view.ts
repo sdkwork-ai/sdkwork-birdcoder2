@@ -66,6 +66,8 @@ export class OpenMausBotView {
   constructor(
     private readonly owner: ViewOwner,
     private readonly environment: NodeJS.ProcessEnv = process.env,
+    /** Built desktop-bridge preload; absent when the shell did not build one. */
+    private readonly preload?: string,
   ) {}
 
   /** Whether a view is currently attached. */
@@ -110,6 +112,8 @@ export class OpenMausBotView {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
+      // The desktop bridge the page expects; present only when the shell built it.
+      ...(this.preload === undefined ? {} : { preload: this.preload }),
     } })
     this.view = view
     // The application manages its own windows and links; anything leaving its

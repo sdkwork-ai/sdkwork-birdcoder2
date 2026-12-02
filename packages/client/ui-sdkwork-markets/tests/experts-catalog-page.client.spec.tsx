@@ -328,6 +328,17 @@ describe('ExpertsCatalogPage', () => {
     await waitFor(() => { expect(failing.listDivisions).toHaveBeenCalledTimes(2) })
   })
 
+  it('names an uninitialized catalog instead of a failed filter', async () => {
+    const catalog = actions({ divisions: [], experts: [], teams: [], collections: [] })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+    // No divisions and no experts is an initialization state, not "no match":
+    // the copy points at initialization and offers a retry.
+    await view.findByText('experts.catalog.empty.notInitialized.title')
+    expect(view.getByText('experts.catalog.empty.notInitialized.detail')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: 'experts.catalog.retry' }))
+    await waitFor(() => { expect(catalog.listDivisions).toHaveBeenCalledTimes(2) })
+  })
+
   it('offers to clear the filters when nothing matches', async () => {
     const onClearSearch = vi.fn()
     const catalog = actions()

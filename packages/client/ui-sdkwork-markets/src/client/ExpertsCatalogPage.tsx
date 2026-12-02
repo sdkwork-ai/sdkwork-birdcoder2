@@ -532,6 +532,9 @@ export function ExpertsCatalogPage({
   }, [catalog, division, expertBySlug, query, sort])
 
   const hasFilter = division !== '' || debouncedQuery !== ''
+  // The deployment's catalog may hold nothing at all: no divisions and no
+  // experts. That is an initialization state, not a failed query.
+  const catalogEmpty = divisions.length === 0 && (catalog?.experts.length ?? 0) === 0
   const clearFilters = (): void => {
     setDivision('')
     onClearSearch?.()
@@ -668,9 +671,26 @@ export function ExpertsCatalogPage({
           visibleExperts.length === 0 ? (
             <div className={css.statePanel}>
               <span className={css.stateIcon} aria-hidden="true"><SearchIcon size={28} /></span>
-              <h3 className={css.stateTitle}>{t('experts.catalog.empty.title')}</h3>
-              <p className={css.stateDescription}>{t('experts.catalog.empty.detail')}</p>
-              {hasFilter ? <Button variant="ghost" onClick={clearFilters}>{t('experts.catalog.clearFilters')}</Button> : null}
+              {/* An empty catalog and an empty filter result are different
+                  problems: the first one needs an operator (the deployment has
+                  not seeded the catalog), the second only needs another query. */}
+              <h3 className={css.stateTitle}>
+                {catalogEmpty && !hasFilter
+                  ? t('experts.catalog.empty.notInitialized.title')
+                  : t('experts.catalog.empty.title')}
+              </h3>
+              <p className={css.stateDescription}>
+                {catalogEmpty && !hasFilter
+                  ? t('experts.catalog.empty.notInitialized.detail')
+                  : t('experts.catalog.empty.detail')}
+              </p>
+              {hasFilter ? (
+                <Button variant="ghost" onClick={clearFilters}>{t('experts.catalog.clearFilters')}</Button>
+              ) : (
+                <Button variant="ghost" onClick={() => { setReloadNonce(nonce => nonce + 1) }}>
+                  {t('experts.catalog.retry')}
+                </Button>
+              )}
             </div>
           ) : (
             <div className={css.grid} data-experts-grid="">

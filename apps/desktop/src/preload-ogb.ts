@@ -1,0 +1,43 @@
+/**
+ * The desktop bridge the application's page expects (`window.ogb`).
+ *
+ * The application's own shell exposes ~260 paths on this object
+ * (`electron/bridge-contract.json`); the page hides whatever it does not find, so
+ * this bridge answers only what the integration actually implements and leaves
+ * the rest absent. A path added here must be implemented in `obg-bridge.ts`;
+ * claiming one that is not would turn a hidden feature into a broken button.
+ */
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
+
+/** Channels this shell answers; each one has a handler in `obg-bridge.ts`. */
+const IPC = {
+  capabilities: 'desktop:capabilities',
+  openExternal: 'desktop:open-external',
+  copyText: 'clipboard:write-text',
+  pickFolder: 'desktop:pick-folder',
+  saveFile: 'desktop:save-file',
+  revealFile: 'desktop:reveal-file',
+  openFolder: 'desktop:open-folder',
+  permStatus: 'perm:status',
+  permRequestMic: 'perm:request-mic',
+  permOpenSettings: 'perm:open-settings',
+} as const
+
+const bridge = {
+  platform: process.platform,
+  app: { version: '' },
+  getCapabilities: (): Promise<unknown> => ipcRenderer.invoke(IPC.capabilities),
+  onCapabilitiesChanged: (): (() => void) => () => {},
+  openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),
+  copyText: (text: string): Promise<void> => ipcRenderer.invoke(IPC.copyText, text),
+  pickFolder: (current?: string): Promise<unknown> => ipcRenderer.invoke(IPC.pickFolder, current),
+  saveFile: (filePath: string): Promise<unknown> => ipcRenderer.invoke(IPC.saveFile, filePath),
+  revealInFolder: (filePath: string): Promise<void> => ipcRenderer.invoke(IPC.revealFile, filePath),
+  openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke(IPC.openFolder, folderPath),
+  getPathForFile: (file: File): string => webUtils.getPathForFile(file),
+  permStatus: (): Promise<unknown> => ipcRenderer.invoke(IPC.permStatus),
+  permRequestMic: (): Promise<unknown> => ipcRenderer.invoke(IPC.permRequestMic),
+  permOpenSettings: (): Promise<void> => ipcRenderer.invoke(IPC.permOpenSettings),
+}
+
+contextBridge.exposeInMainWorld('ogb', bridge)
