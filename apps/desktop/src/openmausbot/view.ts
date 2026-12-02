@@ -70,6 +70,15 @@ export class OpenMausBotView {
     private readonly preload?: string,
   ) {}
 
+  /**
+   * Send one message to the application's page.
+   * @param channel - the channel the page listens on.
+   * @param payload - the message.
+   */
+  send(channel: string, payload: unknown): void {
+    this.view?.webContents.send(channel, payload)
+  }
+
   /** Whether a view is currently attached. */
   get visible(): boolean {
     return this.view !== undefined

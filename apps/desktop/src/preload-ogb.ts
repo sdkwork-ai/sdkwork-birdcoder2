@@ -52,6 +52,18 @@ const bridge = {
     state: (): Promise<unknown> => ipcRenderer.invoke(IPC.openAtLoginState),
     set: (on: boolean): Promise<unknown> => ipcRenderer.invoke(IPC.openAtLoginSet, on),
   },
+  updater: {
+    check: (): Promise<unknown> => ipcRenderer.invoke('update:check'),
+    install: (): Promise<unknown> => ipcRenderer.invoke('update:install'),
+    setAutomatic: (on: boolean): Promise<unknown> => ipcRenderer.invoke('update:set-automatic', on),
+    seen: (version: string): Promise<unknown> => ipcRenderer.invoke('update:seen', version),
+    state: (): Promise<unknown> => ipcRenderer.invoke('update:state'),
+    onState: (callback: (state: unknown) => void): (() => void) => {
+      const listener = (_event: unknown, state: unknown): void => { callback(state) }
+      ipcRenderer.on('update:state', listener)
+      return () => { ipcRenderer.off('update:state', listener) }
+    },
+  },
   getCapabilities: (): Promise<unknown> => ipcRenderer.invoke(IPC.capabilities),
   onCapabilitiesChanged: (): (() => void) => () => {},
   openExternal: (url: string): Promise<void> => ipcRenderer.invoke(IPC.openExternal, url),
