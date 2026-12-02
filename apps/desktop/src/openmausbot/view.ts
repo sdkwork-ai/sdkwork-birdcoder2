@@ -13,7 +13,7 @@
  * external link opens in the OS browser rather than replacing the panel.
  */
 
-import { session, shell, WebContentsView, type BrowserWindow } from 'electron'
+import { app, session, shell, WebContentsView, type BrowserWindow } from 'electron'
 import type { ViewBounds } from './bridge.ts'
 import { OWNER_HEADER } from './server.ts'
 
@@ -114,6 +114,8 @@ export class OpenMausBotView {
       webSecurity: true,
       // The desktop bridge the page expects; present only when the shell built it.
       ...(this.preload === undefined ? {} : { preload: this.preload }),
+      // A sandboxed preload cannot ask the shell for the version; it reads this.
+      additionalArguments: [`--dsh-app-version=${app.getVersion()}`],
     } })
     this.view = view
     // The application manages its own windows and links; anything leaving its

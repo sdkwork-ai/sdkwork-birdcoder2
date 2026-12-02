@@ -36,7 +36,10 @@ const IPC = {
 const bridge = {
   platform: process.platform,
   app: {
-    version: '',
+    get version(): string {
+      const argument = process.argv.find(value => value.startsWith('--dsh-app-version='))
+      return argument === undefined ? '' : argument.slice('--dsh-app-version='.length)
+    },
     ownPage: (): Promise<string> => ipcRenderer.invoke(IPC.ownPage),
   },
   setCredential: (name: string, value: string, options?: unknown): Promise<unknown> =>

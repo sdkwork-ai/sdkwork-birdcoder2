@@ -56,6 +56,7 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
         packaged: app.isPackaged,
         homeDir: homedir(),
       },
+      appVersion: app.getVersion(),
       windowChrome: 'native',
       windowFrame: true,
       screenPreview: { available: false, interaction: 'none', reasonCode: 'not-integrated' },
