@@ -117,6 +117,10 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['local-control:disable', async () => { await options.disableThisComputer?.() }],
     ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
     ['desktop:own-page', () => options.ownPage?.() ?? ''],
+    // The page's unread count on the app icon, where the platform shows one.
+    ['desktop:set-unread', (_event, count) => ({
+      supported: app.setBadgeCount(typeof count === 'number' ? Math.max(0, Math.trunc(count)) : 0),
+    })],
     ['credential:set', (_event, name, value) => ({
       ok: typeof name === 'string' && typeof value === 'string' ? (options.saveKey?.(name, value) ?? false) : false,
     })],
