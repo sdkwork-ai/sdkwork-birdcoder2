@@ -68,6 +68,14 @@ export interface AssistantActionOwnerProps {
   messageId: MessageId
 }
 
+/** Owner currency of controls rendered before the message copy control. */
+export interface MessageLeadingActionOwnerProps {
+  /** Durable message the control acts on. */
+  messageId: MessageId
+  /** Plain text of the message, exactly as the copy control would write it. */
+  text: string
+}
+
 /**
  * Owner currency of one repair seat inside a terminal Turn failure's copy. A
  * feature contributes the affordance its product offers (sign in, open the
@@ -535,6 +543,19 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      * shown only on hover or focus visible while its action runs.
      */
     'conversation.chat.assistant-actions': { kind: 'list'; scope: 'session'; owner: AssistantActionOwnerProps }
+    /**
+     * Leading actions rendered *before* the message copy control on one
+     * finalized assistant message. Each entry renders one control that acts on
+     * the message itself, such as saving it to a collection; a fresh `id` adds
+     * an entry and reusing one replaces that entry. The owner supplies the
+     * durable message id and the message's plain text, so a contribution never
+     * reads the Session log to recover them.
+     */
+    'conversation.chat.message.leading': {
+      kind: 'list'
+      scope: 'session'
+      owner: MessageLeadingActionOwnerProps
+    }
     /**
      * The in-sentence fix a terminal failure row offers for a missing model
      * credential: a feature makes the phrase the row already carries act as a

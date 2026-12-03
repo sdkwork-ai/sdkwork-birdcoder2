@@ -1,0 +1,69 @@
+# @deepseek-ai/dsh-client-ui-sdkwork-collections
+
+SDKWork Collections: a WeChat-style favorites surface for prompts, links,
+files, images, videos and documents, stored remotely by the
+[`sdkwork-collections`](https://github.com/sdkwork-ai/sdkwork-collections)
+service.
+
+## What it contributes
+
+| Surface | Seat | Behavior |
+| --- | --- | --- |
+| Collections page | `mode.page` (key `collections`) | Three-column browsing: category rail, item list, detail pane. |
+| New-collection dialog | the page's own `New` control | Creates any of the six kinds: prompt, link, file, image, video, document. |
+| Left-column row | `ctx.sdkworkSidebar.registerPage` | Opens the Collections mode. |
+| Message save control | `conversation.chat.message.leading` | Renders **before** the copy control on finalized assistant turns; bookmark outline → filled once saved, and reports a failed capture instead of swallowing it. |
+| Composer entry | `conversation.input.left` | **Hidden by default**; the Collections settings card enables it. |
+| Settings card | `settings.section` | Owns the composer-entry switch. |
+
+## Remote storage
+
+Every call goes through `CollectionsPort`, implemented by `RemoteCollectionsPort`
+over `@sdkwork/collections-app-sdk`. The adapter builds the generated client
+from `ctx.env` (`apiBaseUrl`, `accessToken`) and seeds the shared SDKWork token
+manager from `ctx.iam`, so the surface never mints an HTTP request or an auth
+header itself.
+
+The service API (`/app/v3/api/collections`) exposes `collections.list`,
+`collections.create`, `collections.retrieve`, `collections.update`,
+`collections.delete` and `collections.check`. A capture that repeats the same
+`sourceMessageId` returns the existing item, so a double-clicked save is
+idempotent.
+
+## Hidden by default
+
+The composer entry is the one surface that ships off: `readComposerPreference()`
+returns `true` only for an explicit stored `'true'`, so a fresh profile, a
+corrupt value and unavailable storage all resolve to hidden. The Collections
+settings card is where a user turns it on; the choice persists in
+`localStorage` under `dsh.ui-sdkwork-collections.composerEntry`.
+
+## Security
+
+The service enforces authentication and authorization on every route: the
+router is wrapped in the platform `WebFrameworkLayer`, so handlers receive a
+verified `WebRequestContext` and call `authenticated_actor(&ctx, permission)`.
+Caller-supplied scope headers are **never** trusted — a test proves a request
+carrying `x-sdkwork-tenant-id` and friends but no bearer token is refused.
+
+Permissions: `collections.items.read`, `collections.items.write`,
+`collections.items.delete`.
+
+## Model Experience
+
+This package contributes **no model-facing surface**: no tool, no system-prompt
+section, no session event. Saving an item writes one row to the remote service;
+it adds no tokens to any prompt and does not alter the KV cache.
+
+## Known Limitations and Deferred Work
+
+- **Binary kinds store references, not bytes.** File, image and video items
+  carry `driveNodeId` + `driveSpaceId` entered in the new-collection dialog;
+  the Drive upload flow itself is not wired into this dialog yet.
+- **The message save control covers assistant turns.** The user-side row has no
+  equivalent leading seat, so saving a user message waits on one being declared.
+- **No backend-admin surface.** The service exposes only `app-api`; operator
+  listing, audit and quota management are not implemented.
+- **Cross-package gate failures are pre-existing.** `ui-layout`, `ui-sdkwork-sidebar`,
+  `web-app bundle` and `ui-sdkwork-experts` tests fail on this checkout before
+  and after this package's changes.

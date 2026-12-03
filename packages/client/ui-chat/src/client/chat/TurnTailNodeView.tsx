@@ -10,7 +10,9 @@ import type { ChatSnapshot } from '../contract/snapshot.ts'
 import css from './TurnTailNodeView.module.css'
 
 type TurnTailNodeViewProps = ChatNodeViewProps<'turn-tail'>
-  & PropsRenderSlots<'conversation.chat.turnTail' | 'conversation.chat.assistant-actions'>
+  & PropsRenderSlots<
+    'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.message.leading'
+  >
   & InjectFace<PerformanceUsageInjected>
 
 function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean): ChatNode | undefined {
@@ -54,6 +56,14 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const assistantActions = messageId === undefined
     ? null
     : renderSlot('conversation.chat.assistant-actions', { messageId })
+  // Before the copy control: features that act on the message itself (such as
+  // saving it to a collection) sit where the reader reaches for the text first.
+  const leadingActions = messageId === undefined
+    ? null
+    : renderSlot('conversation.chat.message.leading', {
+      messageId,
+      text: assistantText(closing.blocks),
+    })
   return (
     <div
       className={css.root}
@@ -70,6 +80,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         onBranch={forkAllowed ? () => { forkAt(data.seq) } : undefined}
         branchUnavailable={data.branchUnavailable || hasLaterChatNode}
         className={css.actions}
+        leadingActions={leadingActions}
         extraActions={assistantActions}
         usageAction={detailed && data.tokenUsage !== undefined
           ? <TurnUsagePanel usage={data.tokenUsage} t={t} />

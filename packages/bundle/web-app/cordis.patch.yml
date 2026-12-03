@@ -558,12 +558,22 @@
     # here by default, so a shipped build — and the desktop layer patched over
     # this bundle — offers the 331-expert roster, the built-in expert teams and
     # the create-with-AI flows with no installer step. Two rows carry it:
-    # `agency-agents-remote` registers the plugin's Typert remote namespace
+    # `sdkwork-experts-remote` registers the plugin's Typert remote namespace
     # (the browser half reads its catalog and writes the enabled roster through
-    # `ctx.remote.agencyAgents`), and `agency-agents` mounts the host half
-    # (expert library, `summon_expert` / `summon_expert_team` tools, settings
-    # namespace) plus the browser half (the `agency-agents` main panel, its
-    # sidebar row, the 设置 → 专家 page and the composer entry points).
+    # `ctx.remote.sdkworkExperts`), and `sdkwork-experts` mounts the host half
+    # (the expert library, the `sdkwork_summon_expert` / `sdkwork_summon_expert_team`
+    # tools, the settings namespace) plus the browser half (the `sdkwork-experts`
+    # main panel, its sidebar row, the 设置 → 专家 page and the composer entry
+    # points).
+    #
+    # Every identity this mount publishes carries the `sdkwork` marker: the row
+    # ids, the settings namespace, the Typert namespace, the tool names, the
+    # prompt sections and the panel key. The SDKWork expert implementation and
+    # the third-party `@michengai/dsh-agency-agents` plugin are the same feature
+    # from different owners, so a shared id would make the loader mount both
+    # rows and let one plugin's registrations displace the other's. A profile
+    # that installs that plugin therefore keeps its own `agency-agents` rows
+    # exactly as published, and both render side by side.
     #
     # The package is first-party: `pnpm-workspace.yaml` builds it with the rest
     # of `packages/*`, and its `lib/` comes from this repository's build rather
@@ -579,9 +589,9 @@
     # so the market keeps exactly one navigation entry — the Experts tab.
     # The package ships no `dsh.bundle.patch`: these rows are the single mount,
     # so the plugin never has to reason about a second instance.
-    - id: agency-agents-remote
+    - id: sdkwork-experts-remote
       name: '@deepseek-ai/dsh-client-ui-sdkwork-experts/remote'
-    - id: agency-agents
+    - id: sdkwork-experts
       name: '@deepseek-ai/dsh-client-ui-sdkwork-experts'
       config:
         # Keep the plugin's own entry registered so the Experts tab can render
@@ -868,6 +878,14 @@
     # configured on the Input history settings page.
     - id: ui-sdkwork-input-history
       name: '@deepseek-ai/dsh-client-ui-sdkwork-input-history'
+
+    # SDKWork collections: a WeChat-style favorites page for prompts, links,
+    # files, images, videos and documents, backed by the sdkwork-collections
+    # App API. Contributes the left-column page, a save action beside the
+    # message copy control, and a composer add-menu entry that stays hidden
+    # until enabled on the Collections settings page.
+    - id: ui-sdkwork-collections
+      name: '@deepseek-ai/dsh-client-ui-sdkwork-collections'
 
     - id: ui-approval
       name: '@deepseek-ai/dsh-client-ui-approval'

@@ -1,0 +1,26 @@
+/* Composer add-menu entry. Matches the neighbouring composer attach controls;
+   tokens only. */
+
+.entry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: transparent;
+  color: var(--dsw-alias-text-tertiary);
+  cursor: pointer;
+}
+
+.entry:hover {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-text-primary);
+}
+
+.entry:focus-visible {
+  outline: 2px solid var(--dsw-alias-accent);
+  outline-offset: 1px;
+}

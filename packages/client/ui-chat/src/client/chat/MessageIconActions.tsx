@@ -24,6 +24,12 @@ export interface MessageIconActionsProps {
   /** Parent layout class composed onto the actions row. */
   className?: string | undefined
   /**
+   * Slot-rendered actions owned by independent plugins, placed *before* the
+   * built-in copy control. A collections-style save affordance reads this
+   * seat so it appears where a reader reaches for the message text controls.
+   */
+  leadingActions?: ReactNode
+  /**
    * Slot-rendered actions owned by independent plugins, placed between the
    * built-in copy and branch controls.
    */
@@ -44,7 +50,7 @@ export interface MessageIconActionsProps {
  */
 export function MessageIconActions({
   text, time, clock, onBranch, branchUnavailable = false, className,
-  extraActions, usageAction, t,
+  leadingActions, extraActions, usageAction, t,
 }: MessageIconActionsProps) {
   const day = useCalendarDay()
   const reasonId = useId()
@@ -57,6 +63,7 @@ export function MessageIconActions({
   return (
     <div className={className === undefined ? css.actions : `${css.actions} ${className}`} data-clock={clock}>
       {clock === 'start' ? clockEl : null}
+      {leadingActions}
       <Tooltip label={copied ? t('copied') : t('copy')} side="bottom">
         <button type="button" className={css.action} aria-label={copied ? t('copied') : t('copy')} onClick={onCopy}>
           {copied ? <IconCheckOutlineRegular /> : <IconCopyOutlineRegular />}

@@ -1,0 +1,38 @@
+/* Save-to-collections control. Matches the neighbouring message icon buttons
+   so the row reads as one cluster; tokens only. */
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: transparent;
+  color: var(--dsw-alias-text-tertiary);
+  cursor: pointer;
+}
+
+.action:hover:not(:disabled) {
+  background: var(--dsw-alias-bg-layer-3);
+  color: var(--dsw-alias-text-primary);
+}
+
+.action:focus-visible {
+  outline: 2px solid var(--dsw-alias-accent);
+  outline-offset: 1px;
+}
+
+.action[aria-pressed='true'] {
+  color: var(--dsw-alias-accent);
+}
+
+.action:disabled {
+  cursor: default;
+}
+
+.action[data-action-ongoing] {
+  opacity: 0.6;
+}

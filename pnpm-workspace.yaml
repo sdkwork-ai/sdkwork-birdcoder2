@@ -178,6 +178,7 @@ packages:
   - "../sdkwork-drive/apps/sdkwork-drive-pc/packages/sdkwork-drive-pc-transfer"
   - "../sdkwork-drive/apps/sdkwork-drive-pc/packages/sdkwork-drive-pc-types"
   - "../sdkwork-drive/apps/sdkwork-drive-common/packages/sdkwork-drive-upload-image-core"
+  - "../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript"
   - "../sdkwork-course/sdks/sdkwork-course-app-sdk/sdkwork-course-app-sdk-typescript"
   # The whole `sdkwork-course-pc` family joins: its console package is what
   # declares `@sdkwork/course-backend-sdk` (`workspace:*`), and that edge is how

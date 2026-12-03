@@ -1,0 +1,351 @@
+/**
+ * Collections view store.
+ *
+ * Holds the surfaces' shared viewing state (active kind, query, loaded items,
+ * the open item, and the composer-entry preference) and is the only mutation
+ * API those surfaces call. Remote items are fetched through the injected
+ * {@link CollectionsPort}; the store never builds a request itself.
+ *
+ * Module-level handles are forbidden by the client rules, so the store is a
+ * factory: `apply` creates exactly one handle per plugin fiber.
+ */
+import type {
+  CollectionKind,
+  CollectionItemView,
+  CollectionsPort,
+} from './collectionsPort.ts'
+
+/** Active category facet in the left column. */
+export type CollectionFacet = 'all' | 'recent' | CollectionKind
+
+/** The store's read snapshot. */
+export interface CollectionsSnapshot {
+  /** Items currently loaded, newest capture first. */
+  items: readonly CollectionItemView[]
+  /** Active category facet. */
+  facet: CollectionFacet
+  /** Free-text query. */
+  query: string
+  /** Whether a first page is in flight. */
+  loading: boolean
+  /** Whether a further page is being appended. */
+  loadingMore: boolean
+  /** Whether a further page exists. */
+  hasMore: boolean
+  /** One-based page already loaded. */
+  page: number
+  /** Load failure text, when the last load failed. */
+  error: string | undefined
+  /** Currently open item id. */
+  openId: string | undefined
+  /** Ids saved during this session, so the message action can paint saved state. */
+  savedIds: ReadonlySet<string>
+  /** Whether the composer add-menu entry is enabled; off by default. */
+  showInComposer: boolean
+}
+
+/** Declared actions — the complete mutation API. */
+export interface CollectionsActions {
+  /** Switch the category facet and reload. */
+  setFacet(facet: CollectionFacet): Promise<void>
+  /** Replace the query and reload. */
+  setQuery(query: string): Promise<void>
+  /** Load the first page for the current facet and query. */
+  reload(): Promise<void>
+  /** Append the next page. */
+  loadMore(): Promise<void>
+  /** Open one item in the detail pane. */
+  open(itemId: string | undefined): void
+  /** Remove one item and drop it from the list. */
+  remove(itemId: string): Promise<void>
+  /** Capture a message as a prompt collection; returns the stored item. */
+  saveMessage(input: SaveMessageInput): Promise<CollectionItemView>
+  /**
+   * Capture an item of any supported kind from the collections page.
+   *
+   * The message action can only produce prompts; this entry is what makes
+   * links, files, images, videos and documents collectible.
+   * @param input - the capture payload for the chosen kind.
+   * @returns the stored item.
+   */
+  createItem(input: CreateItemInput): Promise<CollectionItemView>
+  /** Report whether one source message is already collected. */
+  isMessageSaved(sourceMessageId: string): Promise<boolean>
+  /** Enable or disable the composer add-menu entry. */
+  setShowInComposer(enabled: boolean): void
+}
+
+/** Payload for capturing an item from the collections page. */
+export interface CreateItemInput {
+  /** Item kind. */
+  kind: CollectionKind
+  /** Display title; blank derives one from the payload. */
+  title?: string
+  /** Captured text, for prompt and document kinds. */
+  textContent?: string
+  /** Target URL, for link kinds. */
+  url?: string
+  /** Drive node reference, for binary kinds. */
+  driveNodeId?: string
+  /** Drive space owning that node. */
+  driveSpaceId?: string
+  /** MIME type when known. */
+  mimeType?: string
+  /** Payload size in bytes when known. */
+  sizeBytes?: number
+}
+
+/** Payload for capturing a conversation message. */
+export interface SaveMessageInput {
+  /** Message text captured verbatim. */
+  text: string
+  /** Message id; makes a repeat capture idempotent. */
+  sourceMessageId: string
+  /** Conversation the message belongs to. */
+  sourceConversationId?: string
+  /** Optional title; blank derives one from the text. */
+  title?: string
+}
+
+/** Store handle consumed by the surfaces. */
+export interface CollectionsStore {
+  /** @returns the current snapshot; the reference is stable between changes. */
+  getSnapshot(): CollectionsSnapshot
+  /** Subscribe to snapshot changes. @returns the disposer. */
+  subscribe(listener: () => void): () => void
+  /** The complete mutation API. */
+  readonly actions: CollectionsActions
+}
+
+/** Page size the list requests. */
+const PAGE_SIZE = 20
+
+/** Preference key for the composer entry, persisted across restarts. */
+const COMPOSER_PREF_KEY = 'dsh.ui-sdkwork-collections.composer-entry'
+
+/**
+ * Read the persisted composer-entry preference.
+ *
+ * The entry is **hidden by default**: only an explicit stored `true` shows it,
+ * so a fresh profile and a corrupt value both stay hidden.
+ * @returns whether the composer entry is enabled.
+ */
+function readComposerPreference(): boolean {
+  try {
+    return globalThis.localStorage.getItem(COMPOSER_PREF_KEY) === 'true'
+  } catch {
+    // Storage can be unavailable in a locked-down profile; the safe answer is
+    // the default, which is hidden.
+    return false
+  }
+}
+
+/**
+ * Persist the composer-entry preference.
+ * @param enabled - whether the entry is enabled.
+ */
+function writeComposerPreference(enabled: boolean): void {
+  try {
+    globalThis.localStorage.setItem(COMPOSER_PREF_KEY, enabled ? 'true' : 'false')
+  } catch {
+    // A failed write leaves the in-memory value authoritative for this session.
+  }
+}
+
+/**
+ * Build a Collections store over one port.
+ * @param options - injected remote capability.
+ * @returns the store handle.
+ */
+export function createCollectionsStore(options: { port: CollectionsPort }): CollectionsStore {
+  const { port } = options
+  let snapshot: CollectionsSnapshot = {
+    items: [],
+    facet: 'all',
+    query: '',
+    loading: false,
+    loadingMore: false,
+    hasMore: false,
+    page: 0,
+    error: undefined,
+    openId: undefined,
+    savedIds: new Set(),
+    showInComposer: readComposerPreference(),
+  }
+  const listeners = new Set<() => void>()
+
+  /**
+   * Publish a partial snapshot change.
+   * @param patch - fields to replace.
+   */
+  const publish = (patch: Partial<CollectionsSnapshot>): void => {
+    snapshot = { ...snapshot, ...patch }
+    for (const listener of [...listeners]) listener()
+  }
+
+  /**
+   * Read the kind filter the active facet implies.
+   * @param facet - active facet.
+   * @returns the kind to send, or `undefined` for every kind.
+   */
+  const kindOf = (facet: CollectionFacet): CollectionKind | undefined =>
+    facet === 'all' || facet === 'recent' ? undefined : facet
+
+  /**
+   * Turn a thrown value into display text.
+   * @param error - thrown value.
+   * @returns a message safe to show.
+   */
+  const errorText = (error: unknown): string =>
+    error instanceof Error && error.message !== '' ? error.message : 'collections request failed'
+
+  /**
+   * Load the first page for the current facet and query.
+   * @param signal - optional cancellation signal.
+   */
+  const loadFirstPage = async (signal?: AbortSignal): Promise<void> => {
+    publish({ loading: true, error: undefined })
+    try {
+      const page = await port.list(
+        {
+          ...(kindOf(snapshot.facet) === undefined ? {} : { kind: kindOf(snapshot.facet) }),
+          ...(snapshot.query === '' ? {} : { q: snapshot.query }),
+          page: 1,
+          pageSize: PAGE_SIZE,
+        },
+        signal,
+      )
+      publish({
+        items: page.items,
+        page: 1,
+        hasMore: page.hasMore,
+        loading: false,
+        error: undefined,
+      })
+    } catch (error) {
+      publish({ loading: false, error: errorText(error) })
+    }
+  }
+
+  const actions: CollectionsActions = {
+    async setFacet(facet) {
+      if (snapshot.facet === facet) return
+      publish({ facet, openId: undefined })
+      await loadFirstPage()
+    },
+
+    async setQuery(query) {
+      if (snapshot.query === query) return
+      publish({ query })
+      await loadFirstPage()
+    },
+
+    async reload() {
+      await loadFirstPage()
+    },
+
+    async loadMore() {
+      if (snapshot.loading || snapshot.loadingMore || !snapshot.hasMore) return
+      const nextPage = snapshot.page + 1
+      publish({ loadingMore: true })
+      try {
+        const page = await port.list({
+          ...(kindOf(snapshot.facet) === undefined ? {} : { kind: kindOf(snapshot.facet) }),
+          ...(snapshot.query === '' ? {} : { q: snapshot.query }),
+          page: nextPage,
+          pageSize: PAGE_SIZE,
+        })
+        publish({
+          items: [...snapshot.items, ...page.items],
+          page: nextPage,
+          hasMore: page.hasMore,
+          loadingMore: false,
+        })
+      } catch (error) {
+        publish({ loadingMore: false, error: errorText(error) })
+      }
+    },
+
+    open(itemId) {
+      publish({ openId: itemId })
+    },
+
+    async remove(itemId) {
+      await port.remove(itemId)
+      const items = snapshot.items.filter(item => item.id !== itemId)
+      const savedIds = new Set(snapshot.savedIds)
+      savedIds.delete(itemId)
+      publish({
+        items,
+        savedIds,
+        openId: snapshot.openId === itemId ? undefined : snapshot.openId,
+      })
+    },
+
+    async saveMessage(input) {
+      const item = await port.create({
+        kind: 'prompt',
+        source: 'conversation',
+        textContent: input.text,
+        sourceMessageId: input.sourceMessageId,
+        ...(input.sourceConversationId === undefined
+          ? {}
+          : { sourceConversationId: input.sourceConversationId }),
+        ...(input.title === undefined ? {} : { title: input.title }),
+      })
+      const savedIds = new Set(snapshot.savedIds)
+      savedIds.add(item.id)
+      // A capture made while the list shows the matching facet appears at once.
+      const kindMatches = kindOf(snapshot.facet) === undefined || kindOf(snapshot.facet) === item.kind
+      publish({
+        savedIds,
+        ...(kindMatches ? { items: [item, ...snapshot.items] } : {}),
+      })
+      return item
+    },
+
+    async createItem(input) {
+      const item = await port.create({
+        kind: input.kind,
+        source: 'manual',
+        ...(input.title === undefined ? {} : { title: input.title }),
+        ...(input.textContent === undefined ? {} : { textContent: input.textContent }),
+        ...(input.url === undefined ? {} : { url: input.url }),
+        ...(input.driveNodeId === undefined ? {} : { driveNodeId: input.driveNodeId }),
+        ...(input.driveSpaceId === undefined ? {} : { driveSpaceId: input.driveSpaceId }),
+        ...(input.mimeType === undefined ? {} : { mimeType: input.mimeType }),
+        ...(input.sizeBytes === undefined ? {} : { sizeBytes: input.sizeBytes }),
+      })
+      const kindMatches = kindOf(snapshot.facet) === undefined || kindOf(snapshot.facet) === item.kind
+      publish({
+        ...(kindMatches ? { items: [item, ...snapshot.items] } : {}),
+        openId: item.id,
+      })
+      return item
+    },
+
+    async isMessageSaved(sourceMessageId) {
+      const page = await port.list({ page: 1, pageSize: 200 }, undefined)
+      const match = page.items.find(item => item.sourceMessageId === sourceMessageId)
+      if (match === undefined) return false
+      const savedIds = new Set(snapshot.savedIds)
+      savedIds.add(match.id)
+      publish({ savedIds })
+      return true
+    },
+
+    setShowInComposer(enabled) {
+      writeComposerPreference(enabled)
+      publish({ showInComposer: enabled })
+    },
+  }
+
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    actions,
+  }
+}
