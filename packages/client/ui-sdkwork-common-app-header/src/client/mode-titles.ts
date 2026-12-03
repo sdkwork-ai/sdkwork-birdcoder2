@@ -19,6 +19,7 @@ const MODE_TITLE_KEYS: Record<WindowTitleMode, AppHeaderKey> = {
   knowledge: 'mode.knowledge',
   course: 'mode.course',
   drive: 'mode.drive',
+  collections: 'mode.collections',
   markets: 'mode.markets',
   im: 'mode.im',
   assets: 'mode.assets',

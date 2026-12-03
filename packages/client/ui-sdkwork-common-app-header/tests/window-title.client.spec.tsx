@@ -26,6 +26,7 @@ const TITLES: Record<Exclude<WindowTitleMode, 'drive'>, string> = {
   account: '账号',
   'token-plan': '会员套餐',
   'demand-hall': '需求大厅',
+  collections: '收藏',
 }
 
 /** The complete mode-to-key roster the seat resolves against. */
@@ -43,6 +44,7 @@ const MODE_KEYS: Record<WindowTitleMode, string> = {
   knowledge: 'mode.knowledge',
   course: 'mode.course',
   drive: 'mode.drive',
+  collections: 'mode.collections',
   markets: 'mode.markets',
   im: 'mode.im',
   assets: 'mode.assets',
