@@ -113,13 +113,22 @@ describe('collections page', () => {
 })
 
 describe('new collection dialog', () => {
-  it('offers every collection kind', () => {
+  it('spans the list column instead of sitting in a corner', () => {
     const actions = createCollectionsStore({ port: fakePort() }).actions
     const view = render(
       <CollectionsPage snapshot={snapshot()} actions={actions} create={create} t={t} />,
     )
 
-    fireEvent.click(view.getByRole('button', { name: en.addEntry }))
+    // The entry is the first control of the header, ahead of the search field,
+    // and carries no width-bounding wrapper of its own.
+    const entry = view.getByRole('button', { name: en.addEntry })
+    const search = view.getByRole('searchbox')
+    expect(entry.parentElement).toBe(search.parentElement)
+    expect(entry.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(entry.className).not.toBe('')
+    expect(entry.querySelector('svg')).toBeTruthy()
+
+    fireEvent.click(entry)
 
     const dialog = view.getByRole('dialog')
     expect(within(dialog).getByRole('button', { name: en.kindPrompt })).toBeTruthy()

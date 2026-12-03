@@ -27,6 +27,22 @@ export const CollectionsIcon: FC<CollectionsIconProps> = ({ size }) => (
 )
 
 /**
+ * Draw the plus mark that leads the New entry.
+ * @param props - requested edge length.
+ * @returns the glyph element.
+ */
+export const CollectionsAddIcon: FC<CollectionsIconProps> = ({ size }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true" focusable="false">
+    <path
+      d="M12 5.5v13M5.5 12h13"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+    />
+  </svg>
+)
+
+/**
  * Draw the filled collections bookmark used while the mode is current.
  * @param props - requested edge length.
  * @returns the glyph element.

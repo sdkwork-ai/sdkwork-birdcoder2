@@ -12,6 +12,7 @@ import type { CollectionItemView } from './collectionsPort.ts'
 import type { CollectionFacet, CollectionsActions, CollectionsSnapshot, CreateItemInput } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { NewItemDialog } from './NewItemDialog.tsx'
+import { CollectionsAddIcon } from './icons.tsx'
 import css from './CollectionsPage.module.css'
 
 /** Props rendered by the collections page. */
@@ -182,15 +183,16 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
 
       <section className={css.listColumn}>
         <div className={css.listHeader}>
-          <div className={css.listHeaderRow}>
-            <button
-              type="button"
-              className={css.newItem}
-              onClick={() => { setComposing(true) }}
-            >
-              {t('addEntry')}
-            </button>
-          </div>
+          <button
+            type="button"
+            className={css.newItem}
+            onClick={() => { setComposing(true) }}
+          >
+            <span className={css.newItemIcon} aria-hidden="true">
+              <CollectionsAddIcon size={14} />
+            </span>
+            {t('addEntry')}
+          </button>
           <input
             className={css.search}
             type="search"

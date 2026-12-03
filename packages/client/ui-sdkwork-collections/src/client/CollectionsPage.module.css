@@ -71,6 +71,7 @@
 }
 
 .search {
+  box-sizing: border-box;
   width: 100%;
   padding: 8px 12px;
   border: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
@@ -78,6 +79,7 @@
   background: var(--dsw-alias-bg-layer-2, #2a2a2a);
   color: inherit;
   font-size: 13px;
+  font-family: inherit;
 }
 
 .search:focus-visible {
@@ -275,28 +277,41 @@
 
 /* ── New-item entry ──────────────────────────────────────────────────── */
 
-.listHeaderRow {
-  display: flex;
-  justify-content: flex-end;
-  margin-bottom: 8px;
-}
-
+/* The New entry spans the whole column so it reads as the primary action of
+   the list, sizing exactly like the search field below it. */
 .newItem {
-  padding: 5px 14px;
-  border: 1px solid var(--dsw-alias-border-l4);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--dsw-alias-text-secondary);
-  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  width: 100%;
+  margin-bottom: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--dsw-alias-border-l3);
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .newItem:hover {
-  color: var(--dsw-alias-text-primary);
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
 .newItem:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent);
+  outline: 2px solid var(--dsw-alias-button-info-fill);
   outline-offset: 1px;
+}
+
+/* Colour only the plus mark so the label keeps the primary text weight. */
+.newItemIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--dsw-alias-button-info-fill);
 }
