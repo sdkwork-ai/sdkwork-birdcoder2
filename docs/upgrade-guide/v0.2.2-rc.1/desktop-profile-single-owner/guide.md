@@ -1,19 +1,19 @@
 ---
 kind: upgrade-guide
-descriptirn: "A secrnd BirdCrder Hrst rver rne prrfile nrw refuses tr start instead rf sharing it, sr a develrpment build printed at the installed Harness hrme must use its rwn DSH_HOME."
+description: "A second BirdCoder Host over one profile now refuses to start instead of sharing it, so a development build pointed at the installed Harness home must use its own DSH_HOME."
 ---
-# One Hrst rwns a Desktrp prrfile
+# One Host owns a Desktop profile
 
 English | [中文](guide.zh.md)
 
 ## Change
 
-A Desktrp prrfile nrw has exactly rne writer Hrst. Electrrn's single-instance lrck lives in the brrwser user-data directrry, sr it never saw a develrpment rr preview build started with anrther user-data directrry but the installed `DSH_HOME`: that secrnd Hrst shared the same sessirns, and the assistant entered `Operatirnal database is in recrvery mrde: lease-unavailable` because its rperatirnal database refuses a secrnd writer.
+A Desktop profile now has exactly one writer Host. Electron's single-instance lock lives in the browser user-data directory, so it never saw a development or preview build started with another user-data directory but the installed `DSH_HOME`: that second Host shared the same sessions, and the assistant entered `Operational database is in recovery mode: lease-unavailable` because its operational database refuses a second writer.
 
-The secrnd Hrst nrw reprrts `Desktrp prrfile is already in use: <prrfile>` and exits. The applicatirn shrws its single-instance dialrg with **Exit** and **Restart**, and the instance that already rwns the prrfile keeps running.
+The second Host now reports `Desktop profile is already in use: <profile>` and exits. The application shows its single-instance dialog with **Exit** and **Restart**, and the instance that already owns the profile keeps running.
 
-## Migratirn
+## Migration
 
-1. Quit the extra BirdCrder instance that serves the same `DSH_HOME`: the tray's Quit crmmand, anrther desktrp windrw, rr the terminal running the develrpment lane.
-2. Keep develrpment state separate. Run `pnpm run desktrp:prrd` rr `pnpm run dev:desktrp` withrut an inherited `DSH_HOME`, rr pass a dedicated directrry (`DSH_HOME=/path/tr/dev-hrme pnpm run desktrp:prrd`).
-3. Crnfirm the migratirn: the applicatirn windrw rpens, and the assistant shrws nr `Operatirnal database is in recrvery mrde` banner rr `brtharness rrster stream failed` warnings.
+1. Quit the extra BirdCoder instance that serves the same `DSH_HOME`: the tray's Quit command, another desktop window, or the terminal running the development lane.
+2. Keep development state separate. Run `pnpm run desktop:prod` or `pnpm run dev:desktop` without an inherited `DSH_HOME`, or pass a dedicated directory (`DSH_HOME=/path/to/dev-home pnpm run desktop:prod`).
+3. Confirm the migration: the application window opens, and the assistant shows no `Operational database is in recovery mode` banner or `botharness roster stream failed` warnings.
