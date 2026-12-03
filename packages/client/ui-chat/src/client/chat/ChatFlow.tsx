@@ -3,7 +3,6 @@ import { memo, type ReactElement } from 'react'
 import type { PendingSubmission } from '@deepseek-ai/dsh-api-session-controller/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import type { ChatFlowSlotProps } from '../contract/slots.ts'
-import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { ChatNodeSeat } from './ChatNodeSeat.tsx'
 import { ChatGroupSeat } from './ChatGroupSeat.tsx'
 import { PendingSteeringBubble, PendingSubmissionBubble } from './MessageItem.tsx'
@@ -71,17 +70,12 @@ export const ChatFlow = memo(function ChatFlow({
   const leadingRows: ReactElement[] = []
   const openingRows: ReactElement[] = []
   const pendingRows: ReactElement[] = []
-  // A queued or steering row offers the same message actions as its durable
-  // counterpart, so it renders the user trailing seat too.
-  const renderTrailing = renderSlot as
-    | PropsRenderSlots<'conversation.chat.user.trailing'>['renderSlot']
-    | undefined
   for (const [index, item] of pendingInputs.entries()) {
     const row = isLocalSubmission(item)
       ? <PendingSubmissionBubble key={item.requestId} submission={item}
-        loadImage={loadImage} renderFactorySlot={renderFactorySlot} renderTrailing={renderTrailing} t={t} />
-      : <PendingSteeringBubble key={item.id} content={item.content} messageId={item.id}
-        loadImage={loadImage} renderFactorySlot={renderFactorySlot} renderTrailing={renderTrailing} t={t} />
+        loadImage={loadImage} renderFactorySlot={renderFactorySlot} t={t} />
+      : <PendingSteeringBubble key={item.id} content={item.content}
+        loadImage={loadImage} renderFactorySlot={renderFactorySlot} t={t} />
     if (index <= firstTranscript) leadingRows.push(row)
     else if (isTranscriptEcho(item)) openingRows.push(row)
     else pendingRows.push(row)

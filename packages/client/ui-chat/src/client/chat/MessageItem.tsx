@@ -7,8 +7,6 @@ import {
   DisclosureRow, IconBranchOutlineRegular, IconWarningOutlineRegular, IconWifiOffOutlineRegular, IconWifiOutlineRegular,
   InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { brandString } from '@deepseek-ai/dsh-brand'
-import type { MessageId } from '@deepseek-ai/dsh-llm/types'
 import type {
   ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps,
   UserContentAttachment, UserContentData, UserContentInput,
@@ -352,15 +350,9 @@ function UserStyleBubble({
  * @param props - pending content, authorized image loader, and Factory/locale seats.
  * @returns the pending steering bubble.
  */
-export function PendingSteeringBubble({
-  content, loadImage, renderFactorySlot, messageId, renderTrailing, t,
-}: {
+export function PendingSteeringBubble({ content, loadImage, renderFactorySlot, t }: {
   content: readonly unknown[]
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
-  /** Stable identity the row acts under; the submission request, branded. */
-  messageId: MessageId
-  /** The user trailing seat, so a queued row offers the same message actions. */
-  renderTrailing: PendingTrailingRender | undefined
   t: ChatViewSlotProps['t']
 } & Pick<ChatNodeOwnerProps, 'loadImage'>): ReactNode {
   return (
@@ -376,7 +368,6 @@ export function PendingSteeringBubble({
           text={text}
           clock="start"
           className={css.actions}
-          trailingActions={renderPendingTrailing(renderTrailing, messageId, text)}
           t={t}
         />
       )}
@@ -392,13 +383,9 @@ export function PendingSteeringBubble({
  * @param props - the pending submission, authorized image loader, and render seats.
  * @returns the echoed user bubble.
  */
-export function PendingSubmissionBubble({
-  submission, loadImage, renderFactorySlot, renderTrailing, t,
-}: {
+export function PendingSubmissionBubble({ submission, loadImage, renderFactorySlot, t }: {
   submission: PendingSubmission
   renderFactorySlot: PropsRenderFactories['renderFactorySlot']
-  /** The user trailing seat, so a queued row offers the same message actions. */
-  renderTrailing: PendingTrailingRender | undefined
   t: ChatViewSlotProps['t']
 } & Pick<ChatNodeOwnerProps, 'loadImage'>): ReactNode {
   const content = useMemo(
@@ -437,36 +424,11 @@ export function PendingSubmissionBubble({
           time={submission.time}
           clock="start"
           className={css.actions}
-          trailingActions={renderPendingTrailing(renderTrailing, brandString<MessageId>(submission.requestId), text)}
           t={t}
         />
       )}
     />
   )
-}
-
-/** The user trailing seat as a Pending row receives it, or absent. */
-type PendingTrailingRender = PropsRenderSlots<'conversation.chat.user.trailing'>['renderSlot']
-
-/**
- * Draw the pending row's trailing seat.
- *
- * A queued submission has no durable message id yet, so the row brands its
- * submission request as one: the durable `user/message` later echoes that same
- * request as its `rpcId`, so a contribution's saved-state lookup survives the
- * echo being replaced by the durable row.
- * @param renderTrailing - the seat renderer, absent when the owning key does not declare it.
- * @param messageId - the stable identity the row acts under.
- * @param text - the row's rendered plain text, handed to each contribution.
- * @returns the seated controls, or `null`.
- */
-function renderPendingTrailing(
-  renderTrailing: PendingTrailingRender | undefined,
-  messageId: MessageId,
-  text: string,
-): ReactNode {
-  if (renderTrailing === undefined) return null
-  return renderTrailing('conversation.chat.user.trailing', { messageId, text })
 }
 
 /**
