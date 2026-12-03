@@ -42,6 +42,22 @@ export interface CollectionsSnapshot {
   savedIds: ReadonlySet<string>
   /** Whether the composer add-menu entry is enabled; off by default. */
   showInComposer: boolean
+  /**
+   * Transient feedback shown by the surface, cleared when the next action
+   * settles. It exists so a save failure has somewhere to land that is not the
+   * control's own tooltip.
+   */
+  notice: CollectionsNotice | undefined
+}
+
+/** A transient surface notice; seq restarts the banner on every show. */
+export interface CollectionsNotice {
+  /** Whether the notice reports a failure or a success. */
+  kind: 'error' | 'success'
+  /** Resolved banner copy. */
+  text: string
+  /** Monotonic display identity. */
+  seq: number
 }
 
 /** Declared actions — the complete mutation API. */
@@ -73,6 +89,10 @@ export interface CollectionsActions {
   isMessageSaved(sourceMessageId: string): Promise<boolean>
   /** Enable or disable the composer add-menu entry. */
   setShowInComposer(enabled: boolean): void
+  /** Show a transient notice; a fresh `seq` restarts its display. */
+  notify(notice: { kind: 'error' | 'success'; text: string }): void
+  /** Clear the current notice. */
+  dismissNotice(): void
 }
 
 /** Payload for capturing an item from the collections page. */
@@ -171,8 +191,11 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     openId: undefined,
     savedIds: new Set(),
     showInComposer: readComposerPreference(),
+    notice: undefined,
   }
   const listeners = new Set<() => void>()
+  /** Monotonic identity so a repeated notice restarts its banner. */
+  let noticeSeq = 0
 
   /**
    * Publish a partial snapshot change.
@@ -337,6 +360,16 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     setShowInComposer(enabled) {
       writeComposerPreference(enabled)
       publish({ showInComposer: enabled })
+    },
+
+    notify(notice) {
+      noticeSeq += 1
+      publish({ notice: { ...notice, seq: noticeSeq } })
+    },
+
+    dismissNotice() {
+      if (snapshot.notice === undefined) return
+      publish({ notice: undefined })
     },
   }
 

@@ -59,6 +59,9 @@ export const en = {
   fieldDriveNode: 'Drive node id',
   fieldDriveSpace: 'Drive space id',
   addEntry: 'New',
+  noticeCopy: 'Copy details',
+  noticeSaved: 'Saved to collections',
+  noticeSaveFailed: 'Could not save to collections',
 } as const
 
 /** Dictionary key union. */
@@ -118,4 +121,7 @@ export const zh: Record<CollectionsKey, string> = {
   fieldDriveNode: 'Drive 节点 ID',
   fieldDriveSpace: 'Drive 空间 ID',
   addEntry: '新建',
+  noticeCopy: '复制详情',
+  noticeSaved: '已收藏',
+  noticeSaveFailed: '收藏失败',
 }

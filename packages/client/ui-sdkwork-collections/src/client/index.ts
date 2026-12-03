@@ -33,6 +33,7 @@ import { CollectionsSettingsSection, type CollectionsSettingsInjected } from './
 import { SaveMessageAction, type SaveMessageActionInjected } from './SaveMessageAction.tsx'
 import { ComposerEntry, type ComposerEntryInjected } from './ComposerEntry.tsx'
 import { CollectionsRailEntry, type CollectionsRailEntryInjected } from './RailEntry.tsx'
+import { CollectionsNoticeHost, type CollectionsNoticeInjected } from './NoticeHost.tsx'
 import { en, zh, type CollectionsKey } from './locales.ts'
 
 export type { CollectionItemView, CollectionKind, CollectionsPort } from './collectionsPort.ts'
@@ -51,6 +52,21 @@ const NS = 'collections'
 
 /** Services required by the Collections plugin. */
 export const inject = ['slots', 'locale', 'env', 'iam', 'layout']
+
+/**
+ * Render a rejection as one line of diagnostic text.
+ *
+ * The generated SDK surfaces HTTP and network failures as errors, so the
+ * message is what tells a maintainer whether the route is missing, the
+ * credential expired or the network is down.
+ * @param cause - the rejection a call produced.
+ * @returns the most specific text available.
+ */
+function diagnosticText(cause: unknown): string {
+  if (cause instanceof Error && cause.message !== '') return cause.message
+  if (typeof cause === 'string' && cause !== '') return cause
+  return 'unknown error'
+}
 
 /**
  * Register the Collections surfaces.
@@ -114,13 +130,26 @@ export function apply(ctx: ClientContext): void {
   const saveInjected = (): SaveMessageActionInjected => ({
     hooks: { collections: collectionsSource },
     save: async (payload) => {
-      await store.actions.saveMessage({
-        sourceMessageId: payload.messageId,
-        text: payload.text,
-        ...(payload.conversationId === undefined
-          ? {}
-          : { sourceConversationId: payload.conversationId }),
-      })
+      try {
+        await store.actions.saveMessage({
+          sourceMessageId: payload.messageId,
+          text: payload.text,
+          ...(payload.conversationId === undefined
+            ? {}
+            : { sourceConversationId: payload.conversationId }),
+        })
+      } catch (cause) {
+        // The banner carries the cause so a maintainer can act on it; the
+        // control's own tooltip keeps naming the action it performs.
+        store.actions.notify({
+          kind: 'error',
+          text: `${t('noticeSaveFailed')} — ${diagnosticText(cause)}`,
+        })
+        throw cause
+      }
+    },
+    onError: () => {
+      // Already reported by `save`; swallow so the control stays idle.
     },
   })
   for (const seat of ['conversation.chat.message.trailing', 'conversation.chat.user.trailing'] as const) {
@@ -131,6 +160,17 @@ export function apply(ctx: ClientContext): void {
       inject: saveInjected,
     }, SaveMessageAction))
   }
+
+  // The surface's own transient feedback, drawn over the frame.
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'collections-notice',
+    locale: NS,
+    inject: (): CollectionsNoticeInjected => ({
+      hooks: { collections: collectionsSource },
+      dismiss: () => { store.actions.dismissNotice() },
+    }),
+  }, CollectionsNoticeHost))
 
   // Composer add-menu entry, hidden until enabled on the Collections page.
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({

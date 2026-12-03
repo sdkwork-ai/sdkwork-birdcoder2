@@ -40,11 +40,16 @@ export interface SaveMessageActionInjected {
 
 /** Props rendered by the control. */
 export interface SaveMessageActionProps {
-  /** Live store snapshot. */
   /** Selector hook over the plugin store snapshot. */
   useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
   /** Capture one message into the caller's collections. */
   save: (payload: SaveMessagePayload) => Promise<void>
+  /**
+   * Report a failed capture. The row shows the outcome through the shared
+   * notice instead of leaving the tooltip permanently reading as an error.
+   * @param cause - the rejection the save produced.
+   */
+  onError?: (cause: unknown) => void
   /** Durable message id, supplied by the owner seat. */
   messageId: string
   /** Plain text of the message, supplied by the owner seat. */
@@ -63,35 +68,31 @@ export function SaveMessageAction({
   save,
   messageId,
   text,
+  onError,
   t,
 }: SaveMessageActionProps): ReactNode {
   const snapshot = useCollections(state => state)
   const saved = snapshot.savedIds.has(messageId)
   const [busy, setBusy] = useState<boolean>(false)
-  const [failed, setFailed] = useState<boolean>(false)
 
-  // A failed capture must be visible: the previous implementation swallowed the
-  // rejection, so a user saw a click with no outcome and no explanation.
-  const label = failed
-    ? t('saveFailed')
-    : saved ? t('messageActionDone') : t('messageAction')
+  // The tooltip always names the control's action. A failed capture reports
+  // through the shared notice instead, so hovering never re-reads as an error.
+  const label = saved ? t('messageActionDone') : t('messageAction')
 
   return (
-    <Tooltip label={label} side="bottom" openOnClick={failed}>
+    <Tooltip label={label} side="bottom">
       <button
         type="button"
         className={css.action}
         aria-label={label}
         aria-pressed={saved}
-        aria-invalid={failed || undefined}
         data-action-ongoing={busy || undefined}
         data-leading-always=""
         disabled={busy || saved}
         onClick={() => {
           setBusy(true)
-          setFailed(false)
           void save({ messageId, text })
-            .catch(() => { setFailed(true) })
+            .catch((cause: unknown) => { onError?.(cause) })
             .finally(() => { setBusy(false) })
         }}
       >
