@@ -1,13 +1,13 @@
-/* Collections settings card. Tokens only: no literal colours. */
+/* Collections settings section. Flat and borderless: no card, no stroke; the
+   section separates from its neighbours by spacing alone. Tokens only. */
 
 .card {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  padding: 16px 20px;
-  border-radius: var(--dsw-radius-md, 12px);
-  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
-  color: var(--dsw-alias-text-primary);
+  padding: 0;
+  background: transparent;
+  color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family);
 }
 
@@ -19,12 +19,14 @@
 
 .title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 22px;
 }
 
 .description {
   font-size: 13px;
-  color: var(--dsw-alias-text-tertiary);
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .row {
@@ -42,25 +44,26 @@
 }
 
 .rowLabel {
-  font-size: 14px;
+  font-size: 13px;
+  line-height: 20px;
 }
 
 .rowHint {
   font-size: 12px;
-  color: var(--dsw-alias-text-tertiary);
-  line-height: 1.6;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .switch {
   flex: none;
   width: 18px;
   height: 18px;
-  margin-top: 2px;
-  accent-color: var(--dsw-alias-accent);
+  margin-top: 1px;
+  accent-color: var(--dsw-alias-state-business-primary);
   cursor: pointer;
 }
 
 .switch:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 2px;
 }

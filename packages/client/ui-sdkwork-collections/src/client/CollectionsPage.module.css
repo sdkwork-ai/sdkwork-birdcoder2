@@ -1,13 +1,16 @@
-/* Collections page: a three-column browsing surface that follows the shared
-   --dsw-* aliases so it tracks the application theme and OEM brand. */
+/* Collections page: a flat, borderless three-column surface. Panes separate by
+   background layer alone — no rules, no strokes, no card outlines. Rows and
+   controls paint only on hover or selection, following the Search page list.
+   Tokens only: no literal colours. */
 
 .page {
   display: grid;
   grid-template-columns: 200px minmax(240px, 360px) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
-  background: var(--dsw-alias-bg-layer-1, #1f1f1f);
-  color: var(--dsw-alias-text-primary, #e8e8e8);
+  box-sizing: border-box;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-primary);
   font-family: var(--dsw-font-family);
 }
 
@@ -19,42 +22,47 @@
   gap: 2px;
   padding: 12px 8px;
   overflow-y: auto;
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
-  border-right: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
+  background: var(--dsw-alias-bg-base);
 }
 
 .railGroupTitle {
   padding: 8px 12px 4px;
   font-size: 12px;
-  color: var(--dsw-alias-text-tertiary, #8a8a8a);
+  font-weight: 500;
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .railRow {
   display: flex;
   align-items: center;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
   background: transparent;
-  color: inherit;
-  font-size: 14px;
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
 
-.railRow:hover {
-  background: var(--dsw-alias-bg-layer-3, #343434);
+.railRow:hover:not(.railRowActive) {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
+/* Selection is a fill, never an outline. */
 .railRowActive {
-  background: var(--dsw-alias-accent-soft, #1f6f4a);
-  color: var(--dsw-alias-text-primary, #ffffff);
-  font-weight: 600;
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+  font-weight: 500;
 }
 
 .railRow:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent, #07c160);
-  outline-offset: 1px;
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 /* ── List column ─────────────────────────────────────────────────────── */
@@ -63,67 +71,78 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
+  background: var(--dsw-alias-bg-base);
 }
 
 .listHeader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   padding: 12px;
 }
 
+/* Flat field: a tinted fill marks the input, so no stroke is needed. */
 .search {
   box-sizing: border-box;
   width: 100%;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
-  color: inherit;
-  font-size: 13px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
   font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.search::placeholder {
+  color: var(--dsw-alias-label-dimmed);
 }
 
 .search:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent, #07c160);
-  outline-offset: 1px;
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
 .list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 0 12px 12px;
+  padding: 0 8px 12px;
 }
 
 .rowButton {
   display: block;
   width: 100%;
   padding: 0;
-  margin-bottom: 8px;
-  border: 0;
+  margin-bottom: 2px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
   background: transparent;
   color: inherit;
+  font-family: inherit;
   text-align: left;
   cursor: pointer;
 }
 
 .rowButton:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent, #07c160);
-  outline-offset: 2px;
-  border-radius: var(--dsw-radius-md, 12px);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
+/* No card, no stroke: the row is text on the page that tints when pointed at. */
 .row {
   padding: 10px 12px;
-  border-radius: var(--dsw-radius-md, 12px);
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
 }
 
-.rowSelected {
-  background: var(--dsw-alias-bg-layer-3, #343434);
+.rowButton:hover .row {
+  background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.row:hover {
-  background: var(--dsw-alias-bg-layer-3, #343434);
+.rowButton[aria-selected='true'] .row {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .rowHead {
@@ -131,22 +150,25 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 
 .rowKind {
   font-size: 11px;
-  color: var(--dsw-alias-accent, #07c160);
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .rowTime {
   font-size: 11px;
-  color: var(--dsw-alias-text-tertiary, #8a8a8a);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .rowTitle {
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 13px;
+  line-height: 20px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -154,9 +176,10 @@
 }
 
 .rowExcerpt {
-  margin-top: 4px;
+  margin-top: 2px;
   font-size: 12px;
-  color: var(--dsw-alias-text-secondary, #a8a8a8);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -168,6 +191,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: 16px 20px;
+  background: var(--dsw-alias-bg-base);
 }
 
 .detail {
@@ -184,40 +208,53 @@
 }
 
 .detailTitle {
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.4;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
 }
 
+/* Text-only affordance that tints on hover; no button chrome at rest. */
 .detailRemove {
   flex: none;
-  padding: 6px 12px;
-  border: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
-  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-text-secondary, #a8a8a8);
+  color: var(--dsw-alias-label-tertiary);
+  font-family: inherit;
   font-size: 13px;
+  line-height: 20px;
   cursor: pointer;
 }
 
 .detailRemove:hover {
-  color: var(--dsw-alias-text-primary, #e8e8e8);
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.detailRemove:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
 }
 
 .detailMeta {
   display: flex;
-  gap: 16px;
+  flex-wrap: wrap;
+  gap: 12px;
   font-size: 12px;
-  color: var(--dsw-alias-text-tertiary, #8a8a8a);
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
 }
 
+/* The captured body sits on a tinted pane rather than a bordered box. */
 .detailText {
   margin: 0;
   padding: 12px;
-  border-radius: var(--dsw-radius-md, 12px);
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
-  font-family: var(--dsw-font-family-mono, ui-monospace, monospace);
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
   font-size: 13px;
   line-height: 1.6;
   white-space: pre-wrap;
@@ -225,14 +262,16 @@
 }
 
 .detailLink {
-  color: var(--dsw-alias-accent, #07c160);
+  color: var(--dsw-alias-link);
   font-size: 13px;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
 .detailFile {
   font-size: 13px;
-  color: var(--dsw-alias-text-secondary, #a8a8a8);
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
 }
 
 /* ── Shared states ───────────────────────────────────────────────────── */
@@ -241,10 +280,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   padding: 32px 16px;
   font-size: 13px;
-  color: var(--dsw-alias-text-tertiary, #8a8a8a);
+  line-height: 20px;
+  color: var(--dsw-alias-label-tertiary);
   text-align: center;
 }
 
@@ -253,21 +293,29 @@
   line-height: 1.6;
 }
 
+/* Load-more and retry read as text actions inside the list. */
 .stateAction {
   align-self: center;
   margin: 8px 12px;
-  padding: 6px 16px;
-  border: 1px solid var(--dsw-alias-border-l4, #3a3a3a);
-  border-radius: var(--dsw-radius-sm, 8px);
+  padding: 6px 14px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: var(--dsw-alias-text-secondary, #a8a8a8);
+  color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
   font-size: 13px;
+  line-height: 20px;
   cursor: pointer;
 }
 
 .stateAction:hover:not(:disabled) {
-  color: var(--dsw-alias-text-primary, #e8e8e8);
-  background: var(--dsw-alias-bg-layer-2, #2a2a2a);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.stateAction:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
 }
 
 .stateAction:disabled {
@@ -278,7 +326,8 @@
 /* ── New-item entry ──────────────────────────────────────────────────── */
 
 /* The New entry spans the whole column so it reads as the primary action of
-   the list, sizing exactly like the search field below it. */
+   the list, sizing exactly like the search field below it. It carries a
+   tinted fill instead of a stroke. */
 .newItem {
   display: flex;
   align-items: center;
@@ -286,32 +335,32 @@
   gap: 6px;
   box-sizing: border-box;
   width: 100%;
-  margin-bottom: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--dsw-alias-border-l3);
-  border-radius: var(--dsw-radius-sm, 8px);
-  background: var(--dsw-alias-bg-layer-2);
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
   font-size: 13px;
+  line-height: 20px;
   cursor: pointer;
 }
 
 .newItem:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .newItem:focus-visible {
-  outline: 2px solid var(--dsw-alias-button-info-fill);
-  outline-offset: 1px;
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
 }
 
-/* Colour only the plus mark so the label keeps the primary text weight. */
+/* Only the plus mark carries the accent ink; the label keeps primary text. */
 .newItemIcon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
-  color: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-state-business-primary);
 }

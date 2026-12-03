@@ -1,5 +1,5 @@
-/* Save-to-collections control. Matches the neighbouring message icon buttons
-   so the row reads as one cluster; tokens only. */
+/* Save-to-collections control. Flat: a transparent cell that tints on hover,
+   matching the neighbouring message icon buttons. Tokens only. */
 
 .action {
   display: inline-flex;
@@ -8,25 +8,26 @@
   width: 22px;
   height: 22px;
   padding: 0;
-  border: 0;
+  border: none;
   border-radius: var(--dsw-radius-xs, 4px);
   background: transparent;
-  color: var(--dsw-alias-text-tertiary);
+  color: var(--dsw-alias-label-tertiary);
   cursor: pointer;
 }
 
 .action:hover:not(:disabled) {
-  background: var(--dsw-alias-bg-layer-3);
-  color: var(--dsw-alias-text-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
 }
 
 .action:focus-visible {
-  outline: 2px solid var(--dsw-alias-accent);
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
 
+/* Collected state is an accent ink change, not a badge or border. */
 .action[aria-pressed='true'] {
-  color: var(--dsw-alias-accent);
+  color: var(--dsw-alias-state-business-primary);
 }
 
 .action:disabled {
