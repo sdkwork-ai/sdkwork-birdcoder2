@@ -504,12 +504,20 @@ function makeHarness(
       toolOwners={toolOwners} fallback={opts.fallback} renderAssistantSlot={renderAssistantSlot}
       renderUserChain={renderUserChain} renderTurnErrorFix={renderTurnErrorFix} />
   }
+  /** Owner shares the pending rows handed to the user trailing seat. */
+  const pendingTrailingCalls: { messageId: string; text: string }[] = []
   const renderFlowSlot: ChatFlowSlotProps['renderSlot'] = (key: string, owner: object, opts?: {
     fallback?: React.ReactNode
     hookContext?: unknown
   }) => {
     if (key === 'conversation.chat.node') {
       return renderNodeSlot(key, owner as RoutedChatNodeOwner, opts as Parameters<NodeRenderer>[2])
+    }
+    // Pending rows reach the user trailing seat directly, so record what a
+    // contribution would receive instead of rejecting the key.
+    if (key === 'conversation.chat.user.trailing') {
+      pendingTrailingCalls.push(owner as { messageId: string; text: string })
+      return <span data-testid="pending-trailing-probe" />
     }
     throw new Error(`Undeclared flow child: ${key}`)
   }
@@ -638,6 +646,7 @@ function makeHarness(
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
     chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders,
+    pendingTrailingCalls: () => pendingTrailingCalls,
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
     setGrouped: (value: ConversationGroupedView<ProcessGroupData> | undefined) => {
@@ -2191,6 +2200,13 @@ describe('ChatView', () => {
     fireEvent.click(within(pendingBubble as HTMLElement).getByRole('button', { name: '复制' }))
     expect(writeText).toHaveBeenCalledWith('interrupt now')
     expect(within(pendingBubble as HTMLElement).queryByRole('button', { name: '在新对话中分支' })).toBeNull()
+    // A pending row reaches the user trailing seat with the message text and a
+    // stable identity, so message actions such as save-to-collections appear
+    // before the durable node exists.
+    expect(within(pendingBubble as HTMLElement).getByTestId('pending-trailing-probe')).toBeTruthy()
+    expect(h.pendingTrailingCalls()).toEqual([
+      { messageId: 'steer-occurrence', text: 'interrupt now' },
+    ])
     expect(turnProcessControl(view.container)).toBeNull()
     expect(runningContent(view.container)?.textContent).toMatch(/^深度求索中，用时 \d+秒 ···$/)
     // The status stays on the running Turn's tail; the steering waiting for the next Step follows it.
