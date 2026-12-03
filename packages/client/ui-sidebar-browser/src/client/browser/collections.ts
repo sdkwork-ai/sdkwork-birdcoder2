@@ -17,7 +17,10 @@ import { useSyncExternalStore } from 'react'
 import {
   addBookmark, hasBookmark, matchBookmarks, MAX_BOOKMARKS, removeBookmark, type BrowserBookmark,
 } from './bookmarks.ts'
-import { matchHistory, recordVisit, forgetVisit, MAX_HISTORY, suggestFromHistory, type BrowserHistoryEntry } from './history.ts'
+import {
+  matchHistory, recordVisit, forgetVisit, MAX_HISTORY, rememberFavicon, suggestFromHistory,
+  type BrowserHistoryEntry,
+} from './history.ts'
 
 /** The observable face one list exposes to the chrome. */
 export interface BrowserList<T> {
@@ -41,8 +44,18 @@ export interface BrowserBookmarkList extends BrowserList<BrowserBookmark> {
 
 /** Visit history plus the commands the chrome runs on it. */
 export interface BrowserHistoryList extends BrowserList<BrowserHistoryEntry> {
-  /** @param url - the visited page. @param title - the observed title. */
-  visit(url: string, title: string): void
+  /**
+   * @param url - the visited page.
+   * @param title - the observed title.
+   * @param favicon - the site icon the page published, when the carrier reported one.
+   */
+  visit(url: string, title: string, favicon?: string): void
+  /**
+   * Attach the site icon a carrier published after the visit was recorded.
+   * @param url - the page the icon belongs to.
+   * @param favicon - the published icon URL.
+   */
+  rememberFavicon(url: string, favicon: string): void
   /** @param url - the page. */
   forget(url: string): void
   /** @param query - title/URL substring. @returns matching rows. */
@@ -115,6 +128,7 @@ function isVisit(value: unknown): value is BrowserHistoryEntry {
   const row = value as Partial<BrowserHistoryEntry>
   return typeof row.url === 'string' && typeof row.title === 'string'
     && typeof row.visitedAt === 'number' && typeof row.visits === 'number'
+    && (row.favicon === undefined || typeof row.favicon === 'string')
 }
 
 const bookmarkHandles = new Map<string, BrowserBookmarkList>()
@@ -175,7 +189,11 @@ export function createHistoryList(sessionId: string): BrowserHistoryList {
   const handle: BrowserHistoryList = {
     get snapshot() { return stored.snapshot },
     subscribe: listener => stored.subscribe(listener),
-    visit: (url, title) => { stored.update(recordVisit(stored.snapshot, url, title, Date.now())) },
+    visit: (url, title, favicon) => { stored.update(recordVisit(stored.snapshot, url, title, Date.now(), favicon)) },
+    rememberFavicon: (url, favicon) => {
+      const next = rememberFavicon(stored.snapshot, url, favicon)
+      if (next !== stored.snapshot) stored.update(next)
+    },
     forget: (url) => { stored.update(forgetVisit(stored.snapshot, url)) },
     match: query => matchHistory(stored.snapshot, query),
     suggest: (input, limit) => suggestFromHistory(stored.snapshot, input, limit),

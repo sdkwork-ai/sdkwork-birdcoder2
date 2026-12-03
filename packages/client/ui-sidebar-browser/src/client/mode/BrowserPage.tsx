@@ -160,6 +160,7 @@ export function BrowserPage({ t, workspacePath }: BrowserPageProps): ReactNode {
   // shares: the tab record, the store's writer, and this page's controllers.
   const props = {
     ...host.controllers,
+    surface: 'mode' as const,
     useTabInfo,
     useStore,
     actions: host.store.actions,

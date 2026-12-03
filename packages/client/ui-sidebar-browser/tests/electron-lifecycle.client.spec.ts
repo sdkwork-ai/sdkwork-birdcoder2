@@ -236,3 +236,51 @@ it('touches guest-only chrome commands only once the guest is ready', async () =
   expect(h.frame.getSnapshot().zoomPercent).toBe(125)
   expect(h.frame.getSnapshot().error).toBeUndefined()
 })
+
+it('carries the document icon and drops it when the next document starts', async () => {
+  const h = fixture()
+  h.mount()
+  h.frame.loadUrl(target)
+  const guest = await h.guest()
+  guest.emit('dom-ready')
+  const deliver = [...h.favicons][0]!
+  deliver('https://example.test/icon.png')
+  expect(h.frame.getSnapshot().favicon).toBe('https://example.test/icon.png')
+  // A new main-frame document brings its own icon; the old one must not label it.
+  guest.emit('did-start-navigation', { isMainFrame: true })
+  expect(h.frame.getSnapshot().favicon).toBeUndefined()
+  guest.emit('did-start-navigation', { isMainFrame: false })
+  await h.frame.dispose()
+  expect(h.favicons.size).toBe(0)
+})
+
+it('reads the guest’s own history and shows one of its entries', async () => {
+  const h = fixture()
+  h.mount()
+  h.frame.loadUrl(target)
+  const guest = await h.guest()
+  guest.emit('dom-ready')
+  const history = await h.frame.controls.history?.()
+  expect(history).toEqual({
+    entries: [{ url: 'https://first.example/', title: 'First' }, { url: 'https://second.example/', title: 'Second' }],
+    active: 1,
+  })
+  h.frame.controls.goToHistory?.(0)
+  expect(h.bridge.goToHistoryEntry).toHaveBeenCalledWith(h.reservation.lease, 0)
+})
+
+it('hands a chord pressed inside the page to the chrome', async () => {
+  const shortcut = vi.fn()
+  const h = electronFixture(undefined, { shortcut })
+  fixtures.push(h)
+  h.mount()
+  h.frame.loadUrl(target)
+  const guest = await h.guest()
+  guest.emit('dom-ready')
+  const deliver = [...h.shortcuts][0]!
+  deliver('reload')
+  expect(shortcut).toHaveBeenCalledExactlyOnceWith('reload')
+  await h.frame.dispose()
+  // The subscription belongs to the guest's lifetime, not the page's.
+  expect(h.shortcuts.size).toBe(0)
+})

@@ -10,6 +10,8 @@ export interface BrowserHistoryEntry {
   readonly visitedAt: number
   /** How many times the page was recorded. */
   readonly visits: number
+  /** The site icon the page published, when its carrier reported one. */
+  readonly favicon?: string | undefined
 }
 
 /** Upper bound on retained visits. */
@@ -48,20 +50,49 @@ function keyOf(url: string): string {
  * @param url - the visited URL.
  * @param title - the observed title.
  * @param now - clock value.
+ * @param favicon - the site icon the page published, when the carrier reported one.
  * @returns the new history, most recent first, bounded by count and age.
  */
-export function recordVisit(list: readonly BrowserHistoryEntry[], url: string, title: string, now: number): readonly BrowserHistoryEntry[] {
+export function recordVisit(
+  list: readonly BrowserHistoryEntry[],
+  url: string,
+  title: string,
+  now: number,
+  favicon?: string,
+): readonly BrowserHistoryEntry[] {
   if (!recordable(url)) return list
   const key = keyOf(url)
   const previous = list.find(entry => entry.url === key)
+  // A page that publishes no icon keeps the one already known for it.
+  const icon = favicon ?? previous?.favicon
   const next: BrowserHistoryEntry = {
     url: key,
     title: (title.trim().length < MIN_TITLE ? key : title.trim()).slice(0, 300),
     visitedAt: now,
     visits: (previous?.visits ?? 0) + 1,
+    ...icon === undefined ? {} : { favicon: icon },
   }
   const horizon = now - HISTORY_RETENTION_DAYS * 24 * 60 * 60 * 1000
   return [next, ...list.filter(entry => entry.url !== key && entry.visitedAt >= horizon)].slice(0, MAX_HISTORY)
+}
+
+/**
+ * Attach a site icon to an already recorded page without counting a visit;
+ * a carrier publishes the icon after the document has been committed.
+ * @param list - the current history.
+ * @param url - the page the icon belongs to.
+ * @param favicon - the published icon URL.
+ * @returns the history with that page's icon updated, or the same list.
+ */
+export function rememberFavicon(
+  list: readonly BrowserHistoryEntry[],
+  url: string,
+  favicon: string,
+): readonly BrowserHistoryEntry[] {
+  const key = keyOf(url)
+  const current = list.find(entry => entry.url === key)
+  if (current === undefined || current.favicon === favicon) return list
+  return list.map(entry => entry.url === key ? { ...entry, favicon } : entry)
 }
 
 /**

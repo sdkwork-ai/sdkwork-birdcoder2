@@ -1,5 +1,5 @@
 /** Composition of one navigation provider and its presentation. */
-import type { DesktopBrowserGuestNotice } from '../../types.ts'
+import type { DesktopBrowserGuestNotice, DesktopBrowserShortcut } from '../../types.ts'
 import type { BrowserPresentation } from '../view/BrowserPresentation.ts'
 import type { BrowserFrame } from './BrowserFrame.ts'
 import type { BrowserTabState } from './BrowserPersistence.ts'
@@ -20,6 +20,11 @@ export interface BrowserPageOptions {
    * time so a preference change reaches the next search.
    */
   readonly searchEngine?: () => BrowserSearchEngine
+  /**
+   * A browser chord the carrier recognized while the page had focus; the
+   * chrome answers it with the same action its own control performs.
+   */
+  readonly shortcut?: (command: DesktopBrowserShortcut) => void
 }
 
 /** The owning controller disposes frame; UI mounts only presentation. */

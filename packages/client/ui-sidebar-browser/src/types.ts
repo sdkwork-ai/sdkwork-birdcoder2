@@ -31,6 +31,38 @@ export interface DesktopBrowserFindResult {
   readonly final: boolean
 }
 
+/** One entry of the guest's own navigation history, as the back/forward menu shows it. */
+export interface DesktopBrowserHistoryEntry {
+  readonly url: string
+  readonly title: string
+}
+
+/** The guest's navigation history and the entry it currently shows. */
+export interface DesktopBrowserHistoryResult {
+  readonly entries: readonly DesktopBrowserHistoryEntry[]
+  readonly active: number
+}
+
+/**
+ * Browser chords pressed while the page has focus: the guest owns the keyboard
+ * once a document is focused, so the shell recognizes these and hands them to
+ * the chrome instead of the page.
+ */
+export type DesktopBrowserShortcut =
+  | 'new-tab'
+  | 'close-tab'
+  | 'focus-address'
+  | 'reload'
+  | 'find'
+  | 'zoom-in'
+  | 'zoom-out'
+  | 'zoom-reset'
+  | 'back'
+  | 'forward'
+  | 'bookmark'
+  | 'history'
+  | 'devtools'
+
 /** One guest page asking the renderer to publish a page-level notice. */
 export interface DesktopBrowserGuestNotice {
   readonly lease: DesktopBrowserLeaseId
@@ -80,4 +112,32 @@ export interface DesktopBrowserBridge {
    * @returns unsubscribe callback.
    */
   onGuestNotice?(lease: DesktopBrowserLeaseId, listener: (notice: DesktopBrowserGuestNotice) => void): () => void
+  /**
+   * The site icon the guest's own document publishes, so a tab and the start
+   * page carry the site's identity instead of a generic glyph.
+   * @param lease - originating guest.
+   * @param listener - icon URL consumer.
+   * @returns unsubscribe callback.
+   */
+  onFavicon?(lease: DesktopBrowserLeaseId, listener: (url: string) => void): () => void
+  /**
+   * The guest's own navigation history, for the back/forward menu a browser
+   * shows on a long press or a right click.
+   * @param lease - the guest.
+   * @returns its entries and the active index, or an empty history.
+   */
+  history?(lease: DesktopBrowserLeaseId): Promise<DesktopBrowserHistoryResult>
+  /**
+   * Show one entry of the guest's own history.
+   * @param lease - the guest.
+   * @param index - the entry to show.
+   */
+  goToHistoryEntry?(lease: DesktopBrowserLeaseId, index: number): Promise<void>
+  /**
+   * Browser chords the shell recognized while the page had focus.
+   * @param lease - originating guest.
+   * @param listener - command consumer.
+   * @returns unsubscribe callback.
+   */
+  onShortcut?(lease: DesktopBrowserLeaseId, listener: (command: DesktopBrowserShortcut) => void): () => void
 }

@@ -24,6 +24,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { BrowserChromeState, BrowserInjected } from '../browser/BrowserController.ts'
+import type { DesktopBrowserShortcut } from '../../types.ts'
 import { emptyBrowserFrame } from '../browser/BrowserFrame.ts'
 import { currentBrowserTarget } from '../browser/BrowserPersistence.ts'
 import { createBookmarkList, createHistoryList, useBookmarkList, useHistoryList } from '../browser/collections.ts'
@@ -81,9 +82,17 @@ export type BrowserBodyProps = PropsRuntime<'sidebar.right.pane.tab'>
   & PropsStore<BrowserStore>
   & PropsLocale<'sidebarBrowser'>
   & InjectFace<BrowserInjected>
+  & {
+    /**
+     * The surface this chrome fills. The Browser MODE is the whole column and
+     * owns its tab strip there; a right-Sidebar tab is one tab of the host's
+     * own strip, so it renders no second row of chips.
+     */
+    readonly surface?: 'mode' | undefined
+  }
 
 /** The glyph the address field leads with, following what the page actually is. */
-function AddressGlyph({ url }: { readonly url: string | undefined }): ReactNode {
+function AddressGlyph({ url, label }: { readonly url: string | undefined; readonly label?: string }): ReactNode {
   const scheme = ((): 'local' | 'https' | 'http' | undefined => {
     if (url === undefined) return undefined
     try {
@@ -99,6 +108,7 @@ function AddressGlyph({ url }: { readonly url: string | undefined }): ReactNode 
     <span
       className={[css.addressGlyph, scheme === 'https' ? css.addressGlyphSecure : ''].join(' ')}
       data-browser-address-scheme={scheme}
+      title={label}
     >
       <IconShieldOutlineRegular size={13} />
     </span>
@@ -171,7 +181,8 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const {
     mount, loadUrl, restore, goBack, goForward, reload, reloadIgnoringCache, stop, setSandbox,
     zoom, setZoom, toggleMute, print, openDevTools, setPanel, find, findNext, closeFind, setNotice,
-    useBrowserState, useBrowserChrome, useStore, useTabInfo, t,
+    history: readNavigationHistory, goToHistory, bindShortcuts,
+    useBrowserState, useBrowserChrome, useStore, useTabInfo, t, surface,
   } = props
   const { tab } = useTabInfo()
   const sessionId = tab.contentId
@@ -197,6 +208,15 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const [draft, setDraft] = useState<string | undefined>(undefined)
   const [addressFocused, setAddressFocused] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [startQuery, setStartQuery] = useState('')
+  const [suggestionIndex, setSuggestionIndex] = useState(0)
+  const [historyMenu, setHistoryMenu] = useState<{
+    readonly direction: 'back' | 'forward'
+    readonly entries: readonly { readonly url: string; readonly title: string }[]
+    readonly active: number
+  } | undefined>(undefined)
+  const longPress = useRef<number | undefined>(undefined)
+  const suppressClick = useRef(false)
   const addressRef = useRef<HTMLInputElement | null>(null)
   const bookmarks = useBookmarkList(sessionId)
   const history = useHistoryList(sessionId)
@@ -224,28 +244,12 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
     if (visitedUrl !== undefined) createHistoryList(sessionId).visit(visitedUrl, visitedTitle ?? visitedUrl)
   }, [visitedUrl, visitedTitle, sessionId])
 
-  // Keyboard grammar of the real thing: Ctrl/Cmd+F finds, Ctrl/Cmd+± zooms,
-  // Escape closes whatever the chrome opened. Capture phase so the page never
-  // sees a shortcut the chrome already handled.
+  // A carrier publishes the icon after the document commits, so the visit row
+  // learns it without counting a second visit.
   useEffect(() => {
-    const onKey = (event: globalThis.KeyboardEvent): void => {
-      const primary = event.ctrlKey || event.metaKey
-      if (event.key === 'Escape' && chrome.panel !== undefined) {
-        event.preventDefault()
-        if (chrome.panel === 'find') closeFind(tab.id)
-        else setPanel(tab.id, undefined)
-        return
-      }
-      if (!primary) return
-      if (event.key === 'f' || event.key === 'F') { event.preventDefault(); setPanel(tab.id, 'find') }
-      else if (event.key === '=' || event.key === '+') { event.preventDefault(); zoom(tab.id, 1) }
-      else if (event.key === '-') { event.preventDefault(); zoom(tab.id, -1) }
-      else if (event.key === '0') { event.preventDefault(); setZoom(tab.id, 100) }
-    }
-    const root = document.querySelector<HTMLElement>(`[data-browser-root="${tab.id}"]`)
-    root?.addEventListener('keydown', onKey, true)
-    return () => { root?.removeEventListener('keydown', onKey, true) }
-  }, [chrome.panel, tab.id, zoom, setZoom, setPanel, closeFind])
+    if (visitedUrl === undefined || frame.favicon === undefined) return
+    createHistoryList(sessionId).rememberFavicon(visitedUrl, frame.favicon)
+  }, [visitedUrl, frame.favicon, sessionId])
 
   const unknown = frame.address === 'unknown'
   const sandboxed = frame.sandboxEnabled
@@ -254,7 +258,29 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const zoomPercent = frame.zoomPercent ?? 100
   const panel = chrome.panel
   const isBookmarked = committedUrl !== undefined && bookmarks.has(committedUrl)
-  const recents = useMemo(() => history.snapshot.slice(0, 8), [history.snapshot])
+  // What the security chip says the connection is, in the reader's language.
+  const addressedUrl = target?.url
+  const addressed = addressedUrl !== undefined && URL.canParse(addressedUrl) ? new URL(addressedUrl) : undefined
+  const schemeLabel = addressed === undefined
+    ? undefined
+    : ['localhost', '127.0.0.1', '::1', '[::1]'].includes(addressed.hostname)
+      ? t('address.internal')
+      : addressed.protocol === 'https:' ? t('address.secure') : t('address.insecure')
+  // The start page offers the sites this reader visits most, one tile per host,
+  // in the order the history already ranks them — the same shortcut grid a
+  // desktop browser shows above its search field.
+  const shortcuts = useMemo(() => {
+    const seen = new Set<string>()
+    const tiles: Array<{ readonly url: string; readonly label: string; readonly favicon?: string }> = []
+    for (const entry of history.snapshot) {
+      const label = hostOf(entry.url)
+      if (seen.has(label)) continue
+      seen.add(label)
+      tiles.push({ url: entry.url, label, ...entry.favicon === undefined ? {} : { favicon: entry.favicon } })
+      if (tiles.length === 8) break
+    }
+    return tiles
+  }, [history.snapshot])
 
   /** Commit the address field: an address, or a web search when it reads as words. */
   const commit = (value: string): void => {
@@ -276,6 +302,42 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
     loadUrl(tab.id, url)
     setDraft(undefined)
     setPanel(tab.id, undefined)
+    // The chrome closes its suggestions once the reader picked one.
+    addressRef.current?.blur()
+  }
+
+  /**
+   * Open the page's own history the way a browser does on a long press or a
+   * right click of Back/Forward; a carrier without that history navigates.
+   * @param direction - which side of the current entry the menu describes.
+   */
+  const openHistoryMenu = (direction: 'back' | 'forward'): void => {
+    void (async () => {
+      const result = await readNavigationHistory(tab.id)
+      if (result === undefined || result.entries.length === 0) {
+        if (direction === 'back') goBack(tab.id)
+        else goForward(tab.id)
+        return
+      }
+      setPanel(tab.id, undefined)
+      setHistoryMenu({ direction, entries: result.entries, active: result.active })
+    })()
+  }
+
+  /** Start the long-press gesture that opens the history menu. */
+  const pressHistory = (direction: 'back' | 'forward'): void => {
+    longPress.current = window.setTimeout(() => {
+      longPress.current = undefined
+      suppressClick.current = true
+      openHistoryMenu(direction)
+    }, 450)
+  }
+
+  /** End the long-press gesture without opening the menu. */
+  const releaseHistory = (): void => {
+    if (longPress.current === undefined) return
+    window.clearTimeout(longPress.current)
+    longPress.current = undefined
   }
 
   const toggleBookmark = (): void => {
@@ -296,6 +358,12 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
     setPanel(tab.id, undefined)
   }
 
+  /**
+   * Close the page this chrome belongs to, the way a tab's own close button
+   * does; a mode page owns the whole column and simply stays.
+   */
+  const closeActiveTab = (): void => { tab.actions.close() }
+
   // Suggestions follow the standard browser order: typed address-bar history
   // first, then matching pages from the visit history.
   const suggestions = useMemo(() => {
@@ -306,6 +374,46 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
 
   const showSuggestions = addressFocused && shownAddress.trim() !== '' && panel === undefined
   const queryLooksLikeAddress = shownAddress.trim() !== '' && /^[^\s/?#@]+\.[^\s/?#@]+$|^[a-z][a-z\d+.-]*:\/\//iu.test(shownAddress.trim())
+  // The typed value is row 0 (what a browser offers for the literal text), and
+  // each remembered page follows; the arrow keys walk this same list.
+  const suggestionRows = showSuggestions
+    ? [
+      {
+        key: 'typed',
+        title: queryLooksLikeAddress ? shownAddress.trim() : t('address.search', { query: shownAddress.trim() }),
+        meta: undefined as string | undefined,
+        glyph: queryLooksLikeAddress
+          ? <IconGlobeOutlineRegular size={13} />
+          : <IconSearchOutlineRegular size={13} />,
+        run: () => { commit(shownAddress) },
+      },
+      ...suggestions.map(entry => ({
+        key: entry.url,
+        title: entry.title,
+        meta: entry.url as string | undefined,
+        glyph: <IconClockOutlineRegular size={13} />,
+        run: () => { navigate(entry.url) },
+      })),
+    ]
+    : []
+
+  /** One suggestion row, carrying the highlight the arrow keys move. */
+  const suggestionOption = (row: (typeof suggestionRows)[number], index: number): ReactNode => (
+    <div
+      key={row.key}
+      role="option"
+      aria-selected={index === suggestionIndex}
+      className={index === suggestionIndex ? css.rowActive : undefined}
+      onMouseEnter={() => { setSuggestionIndex(index) }}
+    >
+      <ListRow
+        title={row.title}
+        {...row.meta === undefined ? {} : { meta: row.meta }}
+        glyph={row.glyph}
+        onPick={row.run}
+      />
+    </div>
+  )
 
   // Multi-page tabs: every other open Browser page of this Session is one chip,
   // which is how the reader keeps several sites side by side in one column.
@@ -340,65 +448,167 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
   const switchPage = (url: string): void => {
     tab.actions.openTab(BROWSER_KIND, { params: { url }, revealIfOpened: false })
   }
-  /**
-   * Give a page in the strip its own blank page. The host owns tab disposal,
-   * so the strip's chip closes the page by opening a replacement beside it.
-   */
-  const closePage = (): void => {
-    tab.actions.openTab(BROWSER_KIND, { revealIfOpened: false })
+
+  // A focused page owns the keyboard, so the shell recognizes the browser's own
+  // chords and hands them back here; each runs the action its control runs.
+  const shortcutRef = useRef<(command: DesktopBrowserShortcut) => void>(() => {})
+  shortcutRef.current = (command) => {
+    switch (command) {
+      case 'new-tab': openNewTab(); break
+      case 'close-tab': closeActiveTab(); break
+      case 'focus-address':
+        addressRef.current?.focus()
+        addressRef.current?.select()
+        break
+      case 'reload': reload(tab.id); break
+      case 'find': setPanel(tab.id, 'find'); break
+      case 'zoom-in': zoom(tab.id, 1); break
+      case 'zoom-out': zoom(tab.id, -1); break
+      case 'zoom-reset': setZoom(tab.id, 100); break
+      case 'back': goBack(tab.id); break
+      case 'forward': goForward(tab.id); break
+      case 'bookmark': toggleBookmark(); break
+      case 'history': setPanel(tab.id, 'history'); break
+      case 'devtools': openDevTools(tab.id); break
+    }
   }
+  useEffect(
+    () => bindShortcuts(tab.id, (command) => { shortcutRef.current(command) }),
+    [bindShortcuts, tab.id],
+  )
+
+  // The keyboard grammar of a desktop browser, bound in the capture phase so a
+  // shortcut the chrome owns never reaches the page inside the frame.
+  useEffect(() => {
+    const root = document.querySelector<HTMLElement>(`[data-browser-root="${tab.id}"]`)
+    if (root === null) return
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      const primary = event.ctrlKey || event.metaKey
+      const key = event.key
+      if (key === 'Escape' && historyMenu !== undefined) {
+        event.preventDefault()
+        setHistoryMenu(undefined)
+        return
+      }
+      if (key === 'Escape' && chrome.panel !== undefined) {
+        event.preventDefault()
+        if (chrome.panel === 'find') closeFind(tab.id)
+        else setPanel(tab.id, undefined)
+        return
+      }
+      if (key === 'F5' || (primary && (key === 'r' || key === 'R'))) { event.preventDefault(); reload(tab.id); return }
+      if (key === 'F12' || (primary && event.shiftKey && (key === 'i' || key === 'I'))) {
+        event.preventDefault()
+        openDevTools(tab.id)
+        return
+      }
+      if (event.altKey && !primary && key === 'ArrowLeft') { event.preventDefault(); goBack(tab.id); return }
+      if (event.altKey && !primary && key === 'ArrowRight') { event.preventDefault(); goForward(tab.id); return }
+      if (!primary) return
+      switch (key.toLowerCase()) {
+        case 't': event.preventDefault(); openNewTab(); break
+        case 'w': event.preventDefault(); closeActiveTab(); break
+        case 'l':
+          event.preventDefault()
+          addressRef.current?.focus()
+          addressRef.current?.select()
+          break
+        case 'd': event.preventDefault(); toggleBookmark(); break
+        case 'h': event.preventDefault(); setPanel(tab.id, 'history'); break
+        case 'p': event.preventDefault(); print(tab.id); break
+        case 'f': event.preventDefault(); setPanel(tab.id, 'find'); break
+        case '=':
+        case '+': event.preventDefault(); zoom(tab.id, 1); break
+        case '-': event.preventDefault(); zoom(tab.id, -1); break
+        case '0': event.preventDefault(); setZoom(tab.id, 100); break
+        default: break
+      }
+    }
+    root.addEventListener('keydown', onKey, true)
+    return () => { root.removeEventListener('keydown', onKey, true) }
+  }, [chrome.panel, tab.id, zoom, setZoom, setPanel, closeFind, reload, openDevTools,
+    goBack, goForward, openNewTab, closeActiveTab, toggleBookmark, print, historyMenu])
 
   return (
     <div className={css.root} data-browser-root={tab.id}>
-      <div className={css.strip} role="tablist" aria-label={t('tabs')}>
-        <div className={[css.chip, css.chipActive].join(' ')} role="tab" aria-selected data-browser-page-chip="active">
-          {frame.loading
-            ? <span className={css.chipLoading} aria-hidden />
-            : <span className={css.chipIcon}><IconGlobeOutlineRegular size={12} /></span>}
-          <span className={css.chipTitle}>{target?.title ?? t('tab.new')}</span>
-        </div>
-        {siblings.map(entry => (
+      {surface === 'mode' && (
+        <div className={css.strip} role="tablist" aria-label={t('tabs')}>
           <button
-            key={entry.tabId}
             type="button"
             role="tab"
-            aria-selected={false}
-            className={css.chip}
-            title={entry.title}
-            data-browser-page-chip="sibling"
-            onClick={() => { if (entry.url !== undefined) switchPage(entry.url) }}
+            aria-selected
+            className={[css.chip, css.chipActive].join(' ')}
+            data-browser-page-chip="active"
+            title={target?.url ?? t('tab.new')}
           >
-            <span className={css.chipIcon}><IconGlobeOutlineRegular size={12} /></span>
-            <span className={css.chipTitle}>{entry.title}</span>
-            <span
-              className={css.chipClose}
-              role="button"
-              aria-label={t('tab.close')}
-              onClick={(event) => { event.stopPropagation(); closePage() }}
-            >
-              <IconCloseOutlineRegular size={10} />
-            </span>
+            {frame.loading
+              ? <span className={css.chipLoading} aria-hidden />
+              : frame.favicon === undefined
+                ? <span className={css.chipIcon}><IconGlobeOutlineRegular size={13} /></span>
+                : <img className={css.chipFavicon} src={frame.favicon} alt="" aria-hidden />}
+            <span className={css.chipTitle}>{target?.title ?? t('tab.new')}</span>
           </button>
-        ))}
-        <button
-          type="button"
-          className={css.stripAdd}
-          aria-label={t('tab.new')}
-          title={t('tab.new')}
-          disabled={siblings.length >= MAX_SIBLING_PAGES}
-          onClick={openNewTab}
-        >
-          <IconPlusOutlineRegular size={13} />
-        </button>
-      </div>
+          {siblings.map(entry => (
+            <button
+              key={entry.tabId}
+              type="button"
+              role="tab"
+              aria-selected={false}
+              className={css.chip}
+              title={entry.url ?? entry.title}
+              data-browser-page-chip="sibling"
+              onClick={() => { if (entry.url !== undefined) switchPage(entry.url) }}
+            >
+              <span className={css.chipIcon}><IconGlobeOutlineRegular size={13} /></span>
+              <span className={css.chipTitle}>{entry.title}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className={css.stripAdd}
+            aria-label={t('tab.new')}
+            title={t('tab.new')}
+            disabled={siblings.length >= MAX_SIBLING_PAGES}
+            onClick={openNewTab}
+          >
+            <IconPlusOutlineRegular size={13} />
+          </button>
+        </div>
+      )}
       <form className={css.toolbar} onSubmit={submit}>
         <Tooltip label={t('back')} side="bottom" delayMs={500}>
-          <button type="button" className={css.tool} aria-label={t('back')} disabled={!frame.canGoBack} onClick={() => { goBack(tab.id) }}>
+          <button
+            type="button"
+            className={css.tool}
+            aria-label={t('back')}
+            disabled={!frame.canGoBack}
+            onPointerDown={() => { pressHistory('back') }}
+            onPointerUp={releaseHistory}
+            onPointerLeave={releaseHistory}
+            onContextMenu={(event) => { event.preventDefault(); openHistoryMenu('back') }}
+            onClick={() => {
+              if (suppressClick.current) { suppressClick.current = false; return }
+              goBack(tab.id)
+            }}
+          >
             <IconChevronLeftOutlineRegular size={15} />
           </button>
         </Tooltip>
         <Tooltip label={t('forward')} side="bottom" delayMs={500}>
-          <button type="button" className={css.tool} aria-label={t('forward')} disabled={!frame.canGoForward} onClick={() => { goForward(tab.id) }}>
+          <button
+            type="button"
+            className={css.tool}
+            aria-label={t('forward')}
+            disabled={!frame.canGoForward}
+            onPointerDown={() => { pressHistory('forward') }}
+            onPointerUp={releaseHistory}
+            onPointerLeave={releaseHistory}
+            onContextMenu={(event) => { event.preventDefault(); openHistoryMenu('forward') }}
+            onClick={() => {
+              if (suppressClick.current) { suppressClick.current = false; return }
+              goForward(tab.id)
+            }}
+          >
             <IconChevronRightOutlineRegular size={15} />
           </button>
         </Tooltip>
@@ -428,7 +638,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
             </Tooltip>
           )}
         <div className={[css.addressBox, unknown ? css.addressBoxUnknown : ''].join(' ')}>
-          <AddressGlyph url={target?.url} />
+          <AddressGlyph url={target?.url} label={schemeLabel} />
           <input
             ref={addressRef}
             className={css.address}
@@ -443,7 +653,22 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
               if (event.key === 'Escape') {
                 event.preventDefault()
                 setDraft(undefined)
+                setSuggestionIndex(0)
                 event.currentTarget.blur()
+                return
+              }
+              if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (suggestionRows.length === 0) return
+                event.preventDefault()
+                setSuggestionIndex(index => event.key === 'ArrowDown'
+                  ? Math.min(suggestionRows.length - 1, index + 1)
+                  : Math.max(0, index - 1))
+                return
+              }
+              if (event.key === 'Enter' && !event.altKey && suggestionRows.length > 0) {
+                // Enter follows the highlighted row, exactly as a browser does.
+                event.preventDefault()
+                suggestionRows[Math.min(suggestionIndex, suggestionRows.length - 1)]?.run()
                 return
               }
               if (event.key === 'Enter' && event.altKey) {
@@ -456,21 +681,32 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                 }
               }
             }}
-            onChange={(event) => { setDraft(event.currentTarget.value) }}
+            onChange={(event) => { setDraft(event.currentTarget.value); setSuggestionIndex(0) }}
           />
           {unknown && <span className={css.addressChanged}>{t('address.changed')}</span>}
+          {zoomPercent !== 100 && (
+            <button
+              type="button"
+              className={css.addressZoom}
+              aria-label={t('zoom.reset')}
+              title={t('zoom.reset')}
+              onClick={() => { setZoom(tab.id, 100) }}
+            >
+              {t('zoom.label', { percent: String(zoomPercent) })}
+            </button>
+          )}
+          <button
+            type="button"
+            className={[css.addressAction, isBookmarked ? css.addressActionOn : ''].join(' ')}
+            aria-label={t(isBookmarked ? 'bookmark.remove' : 'bookmark')}
+            title={t(isBookmarked ? 'bookmark.remove' : 'bookmark')}
+            aria-pressed={isBookmarked}
+            disabled={committedUrl === undefined}
+            onClick={toggleBookmark}
+          >
+            <BookmarkStar filled={isBookmarked} />
+          </button>
         </div>
-        <button
-          type="button"
-          className={[css.tool, isBookmarked ? css.toolOn : ''].join(' ')}
-          aria-label={t(isBookmarked ? 'bookmark.remove' : 'bookmark')}
-          title={t(isBookmarked ? 'bookmark.remove' : 'bookmark')}
-          aria-pressed={isBookmarked}
-          disabled={committedUrl === undefined}
-          onClick={toggleBookmark}
-        >
-          <BookmarkStar filled={isBookmarked} />
-        </button>
         <Tooltip label={t('bookmarks')} side="bottom" delayMs={500}>
           <button
             type="button"
@@ -520,28 +756,16 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
         {showSuggestions && (
           <div className={css.popover} role="listbox" aria-label={t('address.complete')}>
             <div className={css.popoverScroll}>
-              <ListRow
-                title={queryLooksLikeAddress ? shownAddress.trim() : t('address.search', { query: shownAddress.trim() })}
-                glyph={queryLooksLikeAddress ? <IconGlobeOutlineRegular size={13} /> : <IconSearchOutlineRegular size={13} />}
-                onPick={() => { commit(shownAddress) }}
-              />
+              {suggestionRows.slice(0, 1).map(row => suggestionOption(row, 0))}
               {suggestions.length > 0 && (
                 <div className={css.popoverHeader}>{t('address.complete')}</div>
               )}
-              {suggestions.map(entry => (
-                <ListRow
-                  key={entry.url}
-                  title={entry.title}
-                  meta={entry.url}
-                  glyph={<IconClockOutlineRegular size={13} />}
-                  onPick={() => { navigate(entry.url) }}
-                />
-              ))}
+              {suggestionRows.slice(1).map((row, offset) => suggestionOption(row, offset + 1))}
             </div>
           </div>
         )}
         {panel === 'bookmarks' && (
-          <Popover title={t('bookmarks')} count={bookmarks.snapshot.length} closeLabel={t('close')} onClose={closePanel}>
+          <Popover title={t('bookmarks')} count={bookmarks.snapshot.length} narrow closeLabel={t('close')} onClose={closePanel}>
             {bookmarks.snapshot.length === 0
               ? <div className={css.empty}>{t('bookmarks.empty')}</div>
               : bookmarks.snapshot.map(entry => (
@@ -561,7 +785,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
           </Popover>
         )}
         {panel === 'history' && (
-          <Popover title={t('history')} count={history.snapshot.length} closeLabel={t('close')} onClose={closePanel}>
+          <Popover title={t('history')} count={history.snapshot.length} narrow closeLabel={t('close')} onClose={closePanel}>
             {history.snapshot.length === 0
               ? <div className={css.empty}>{t('history.empty')}</div>
               : history.snapshot.map(entry => (
@@ -569,7 +793,9 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                   key={entry.url}
                   title={entry.title}
                   meta={`${t('history.visits', { count: String(entry.visits) })} · ${entry.url}`}
-                  glyph={<IconClockOutlineRegular size={13} />}
+                  glyph={entry.favicon === undefined
+                    ? <IconClockOutlineRegular size={13} />
+                    : <img className={css.rowFavicon} src={entry.favicon} alt="" />}
                   onPick={() => { navigate(entry.url) }}
                   action={{
                     label: t('history.remove'),
@@ -625,6 +851,34 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                 <span className={css.menuItemGlyph}><IconRefreshOutlineRegular size={14} /></span>
                 {t('reload.hard')}
               </button>
+            </div>
+          </div>
+        )}
+        {historyMenu !== undefined && (
+          <div
+            className={[css.popover, css.popoverNarrow].join(' ')}
+            role="menu"
+            aria-label={t(historyMenu.direction === 'back' ? 'back' : 'forward')}
+            onMouseLeave={() => { setHistoryMenu(undefined) }}
+          >
+            <div className={css.popoverScroll}>
+              {historyMenu.entries.map((entry, index) => (
+                <button
+                  key={`${String(index)}:${entry.url}`}
+                  type="button"
+                  role="menuitem"
+                  aria-current={index === historyMenu.active ? 'page' : undefined}
+                  className={[css.row, index === historyMenu.active ? css.rowActive : ''].join(' ')}
+                  title={entry.url}
+                  onClick={() => { goToHistory(tab.id, index); setHistoryMenu(undefined) }}
+                >
+                  <span className={css.rowGlyph}><IconClockOutlineRegular size={13} /></span>
+                  <span className={css.rowBody}>
+                    <span className={css.rowTitle}>{entry.title.trim() === '' ? hostOf(entry.url) : entry.title}</span>
+                    <span className={css.rowMeta}>{hostOf(entry.url)}</span>
+                  </span>
+                </button>
+              ))}
             </div>
           </div>
         )}
@@ -719,14 +973,48 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
             {target === undefined
               ? (
                 <div className={css.start}>
-                  <IconGlobeOutlineRegular size={28} />
-                  <span>{t('start')}</span>
-                  {recents.length > 0 && (
-                    <div className={css.startLinks}>
-                      {recents.slice(0, 6).map(entry => (
-                        <button key={entry.url} type="button" className={css.startLink} title={entry.url}
-                          onClick={() => { navigate(entry.url) }}>
-                          {hostOf(entry.url)}
+                  <span className={css.startMark} aria-hidden>
+                    <IconGlobeOutlineRegular size={36} />
+                  </span>
+                  <p className={css.startTitle}>{t('start')}</p>
+                  <form
+                    className={css.startSearch}
+                    onSubmit={(event) => {
+                      event.preventDefault()
+                      const value = startQuery.trim()
+                      if (value === '') { addressRef.current?.focus(); return }
+                      loadUrl(tab.id, value)
+                      setStartQuery('')
+                    }}
+                  >
+                    <span className={css.startSearchGlyph} aria-hidden><IconSearchOutlineRegular size={14} /></span>
+                    <input
+                      type="search"
+                      className={css.startInput}
+                      value={startQuery}
+                      aria-label={t('address.placeholder')}
+                      placeholder={t('address.placeholder')}
+                      spellCheck={false}
+                      autoComplete="off"
+                      onChange={(event) => { setStartQuery(event.currentTarget.value) }}
+                    />
+                  </form>
+                  {shortcuts.length > 0 && (
+                    <div className={css.startGrid} aria-label={t('start.shortcuts')}>
+                      {shortcuts.map(tile => (
+                        <button
+                          key={tile.url}
+                          type="button"
+                          className={css.startTile}
+                          title={tile.url}
+                          onClick={() => { navigate(tile.url) }}
+                        >
+                          <span className={css.startTileGlyph} aria-hidden>
+                            {tile.favicon === undefined
+                              ? tile.label.slice(0, 1).toUpperCase()
+                              : <img className={css.startTileIcon} src={tile.favicon} alt="" />}
+                          </span>
+                          <span className={css.startTileLabel}>{tile.label}</span>
                         </button>
                       ))}
                     </div>

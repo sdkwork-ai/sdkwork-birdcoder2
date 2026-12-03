@@ -12,7 +12,7 @@ import {
   addBookmark, bookmarkKeyOf, hasBookmark, matchBookmarks, MAX_BOOKMARKS, removeBookmark,
 } from '../src/client/browser/bookmarks.ts'
 import {
-  forgetVisit, matchHistory, MAX_HISTORY, recordVisit, suggestFromHistory,
+  forgetVisit, matchHistory, MAX_HISTORY, recordVisit, rememberFavicon, suggestFromHistory,
 } from '../src/client/browser/history.ts'
 import { rememberSuggestion, MAX_ADDRESS_SUGGESTIONS } from '../src/client/browser/BrowserPersistence.ts'
 import { readSearchEnginePreference, SEARCH_ENGINE_STORAGE_KEY, writeSearchEnginePreference } from '../src/client/preferences.ts'
@@ -131,6 +131,26 @@ describe('visit history', () => {
     expect(suggestFromHistory(rows, 'docs')).toHaveLength(2)
     expect(suggestFromHistory(rows, 'nothing')).toEqual([])
     expect(matchHistory(rows, 'GUIDE')).toHaveLength(1)
+  })
+
+  it('carries a site icon on the visit row and keeps it across re-visits', () => {
+    const icon = 'https://example.com/icon.png'
+    let list = recordVisit([], 'https://example.com/a', 'A', NOW, icon)
+    expect(list[0]?.favicon).toBe(icon)
+    // A later visit that publishes no icon keeps the one already known.
+    list = recordVisit(list, 'https://example.com/a', 'A again', NOW + 1)
+    expect(list[0]?.favicon).toBe(icon)
+    expect(list[0]?.visits).toBe(2)
+  })
+
+  it('attaches a late icon to the recorded page only, and never re-renders unchanged rows', () => {
+    const list = recordVisit(recordVisit([], 'https://example.com/a', 'A', NOW), 'https://example.com/b', 'B', NOW + 1)
+    const updated = rememberFavicon(list, 'https://example.com/a#fragment', 'https://example.com/a.png')
+    expect(updated.find(entry => entry.url === 'https://example.com/a')?.favicon).toBe('https://example.com/a.png')
+    expect(updated.find(entry => entry.url === 'https://example.com/b')?.favicon).toBeUndefined()
+    // The same icon again leaves the list reference untouched, so the chrome
+    // does not re-render for every carrier repeat.
+    expect(rememberFavicon(updated, 'https://example.com/a', 'https://example.com/a.png')).toBe(updated)
   })
 })
 

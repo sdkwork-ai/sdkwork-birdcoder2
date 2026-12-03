@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto'
 import { app, session, type BrowserWindow, type Session, type WebContents } from 'electron'
 import type {
+  DesktopBrowserShortcut,
   DesktopBrowserFindRequest,
   DesktopBrowserFindResult,
   DesktopBrowserGuestNotice,
@@ -14,8 +15,48 @@ import { DESKTOP_IPC } from './ipc.ts'
 /** Characters Electron's `findInPage` accepts; the renderer's query is bounded to this. */
 const MAX_FIND_LENGTH = 512
 
+/**
+ * The browser chord a focused page must not swallow.
+ * @param input - Chromium's description of the key event.
+ * @param allowDevTools - whether this build carries an inspector.
+ * @returns the chrome command, or undefined for an ordinary page keystroke.
+ */
+export function guestShortcut(input: Electron.Input, allowDevTools: boolean): DesktopBrowserShortcut | undefined {
+  if (input.type !== 'keyDown' || input.isAutoRepeat) return undefined
+  const primary = input.control || input.meta
+  const key = input.key.toLowerCase()
+  if (input.alt && !primary) {
+    if (key === 'arrowleft') return 'back'
+    if (key === 'arrowright') return 'forward'
+    return undefined
+  }
+  if (!primary) {
+    if (key === 'f5') return 'reload'
+    return key === 'f12' && allowDevTools ? 'devtools' : undefined
+  }
+  if (input.shift) return allowDevTools && key === 'i' ? 'devtools' : undefined
+  // Ctrl/Cmd+T, W and R already belong to the shell's shortcut registry
+  // (`browser.new`, `page.close`, `page.refresh`), including a user's remap of
+  // them; claiming those chords here would make a remapped binding unreachable
+  // from a focused page.
+  switch (key) {
+    case 'l': return 'focus-address'
+    case 'f': return 'find'
+    case 'd': return 'bookmark'
+    case 'h': return 'history'
+    case '=':
+    case '+': return 'zoom-in'
+    case '-': return 'zoom-out'
+    case '0': return 'zoom-reset'
+    default: return undefined
+  }
+}
+
 /** One renderer notice pushed to its owning window; the copy key stays untranslated. */
 type GuestNotice = Omit<DesktopBrowserGuestNotice, 'lease'>
+
+/** Builds the page menu for one attached guest; the shell owns its copy and edition policy. */
+export type GuestPageMenu = (guest: WebContents, owner: WebContents, params: Electron.ContextMenuParams) => void
 
 interface GuestLease {
   readonly owner: WebContents
@@ -23,6 +64,8 @@ interface GuestLease {
   attached: boolean
   guest?: WebContents | undefined
   releaseInput?: () => void
+  /** Removes every main-process listener this module added to the guest. */
+  releaseGuest?: (() => void) | undefined
   /** Senders of the last blocked download, so repeats collapse into one notice. */
   lastDownloadUrl?: string
 }
@@ -32,8 +75,14 @@ export class DesktopBrowserGuests {
   private readonly partitions = new Map<string, string>()
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
 
-  /** @param hostUrl - current authenticated DSH Host, which guests cannot request. */
-  constructor(private readonly hostUrl: () => string | undefined) {}
+  /**
+   * @param hostUrl - current authenticated DSH Host, which guests cannot request.
+   * @param pageMenu - builds the guest's right-click menu; absent shells keep none.
+   */
+  constructor(
+    private readonly hostUrl: () => string | undefined,
+    private readonly pageMenu?: GuestPageMenu,
+  ) {}
 
   /**
    * Reserve one guest in a workspace's process-lifetime partition.
@@ -69,6 +118,7 @@ export class DesktopBrowserGuests {
     if (lease.owner !== owner) throw new Error('desktop browser: guest belongs to another window')
     this.leases.delete(key)
     lease.releaseInput?.()
+    lease.releaseGuest?.()
     await this.destroyGuest(lease)
   }
 
@@ -144,6 +194,37 @@ export class DesktopBrowserGuests {
   }
 
   /**
+   * Read the guest's own navigation history for its back/forward menu.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease.
+   * @returns the entries and the active index.
+   */
+  history(owner: WebContents, request: unknown): { entries: Array<{ url: string; title: string }>; active: number } {
+    const guest = this.guestOf(owner, request, 'history')
+    const history = guest.navigationHistory
+    return {
+      entries: history.getAllEntries().map(entry => ({
+        url: entry.url.slice(0, 4096),
+        title: entry.title.slice(0, 300),
+      })),
+      active: history.getActiveIndex(),
+    }
+  }
+
+  /**
+   * Show one entry of the guest's own navigation history.
+   * @param owner - authenticated IPC sender.
+   * @param request - the guest lease plus the entry index.
+   */
+  goToHistoryEntry(owner: WebContents, request: unknown): void {
+    const guest = this.guestOf(owner, request, 'history')
+    const index = (request as { readonly index?: unknown }).index
+    const history = guest.navigationHistory
+    if (typeof index !== 'number' || !Number.isInteger(index) || index < 0 || index >= history.getAllEntries().length) return
+    history.goToIndex(index)
+  }
+
+  /**
    * Open the guest's own DevTools. Gated to unpackaged builds like the rest of
    * the shell's development surfaces: a packaged product ships without them.
    * @param owner - authenticated IPC sender.
@@ -186,6 +267,16 @@ export class DesktopBrowserGuests {
     })
     owner.on('did-attach-webview', (_event, guest) => {
       let attachedLease: DesktopBrowserLeaseId | undefined
+      // Every guest observer this module installs, so a released lease leaves
+      // none behind on a guest the shell no longer owns.
+      const releaseGuestListeners: Array<() => void> = []
+      const onGuest = (event: string, handler: (...args: never[]) => void): void => {
+        guest.on(event as never, handler as never)
+        releaseGuestListeners.push(() => { guest.removeListener(event as never, handler as never) })
+      }
+      const releaseGuest = (): void => {
+        for (const cleanup of releaseGuestListeners.splice(0)) cleanup()
+      }
       // The first document is an inert about:blank carrying the approved lease.
       // Bind on the main-process event before the renderer can navigate the ready guest.
       guest.once('dom-ready', () => {
@@ -200,7 +291,8 @@ export class DesktopBrowserGuests {
           lease.guest = guest
           attachedLease = id
           lease.releaseInput = attachInput(guest, id)
-          guest.once('destroyed', () => { lease.releaseInput?.(); this.leases.delete(id) })
+          lease.releaseGuest = releaseGuest
+          guest.once('destroyed', () => { lease.releaseInput?.(); releaseGuest(); this.leases.delete(id) })
         } catch (error) {
           // A guest that cannot be bound is closed rather than left headless in
           // the window: the renderer then reports the tab as unable to load.
@@ -227,18 +319,18 @@ export class DesktopBrowserGuests {
           try { handler(event, ...args) }
           catch (error) { console.error(`desktop browser: ${phase} failed:`, error) }
         }
-      guest.on('will-frame-navigate', guard('will-frame-navigate', (event) => {
+      onGuest('will-frame-navigate', guard('will-frame-navigate', (event) => {
         const navigation = event as Electron.Event & { readonly isMainFrame: boolean; readonly url: string }
         if (navigation.isMainFrame && !this.allowedNavigation(navigation.url)) event.preventDefault()
       }))
-      guest.on('will-redirect', guard('will-redirect', (event, url) => {
+      onGuest('will-redirect', guard('will-redirect', (event, url) => {
         const redirect = event as Electron.Event & { readonly isMainFrame: boolean }
         if (redirect.isMainFrame && typeof url === 'string' && !this.allowedNavigation(url)) event.preventDefault()
       }))
-      guest.on('will-attach-webview', (event) => { event.preventDefault() })
+      onGuest('will-attach-webview', (event: Electron.Event) => { event.preventDefault() })
       // HTTP authentication has no credential prompt in the sidebar: keep the
       // refusal explicit instead of failing silently.
-      guest.on('login', (event, _details, _authInfo, callback) => {
+      onGuest('login', (event: Electron.Event, _details: unknown, _authInfo: unknown, callback: () => void) => {
         event.preventDefault()
         callback()
         if (attachedLease !== undefined) {
@@ -246,11 +338,47 @@ export class DesktopBrowserGuests {
           if (lease !== undefined) this.notify(lease, 'permission', 'auth-required', {})
         }
       })
-      guest.on('enter-html-full-screen', () => {
+      // The document publishes its own icon here; a tab then carries the site's
+      // identity instead of a generic glyph. Only an approved icon URL is
+      // forwarded, and only for the guest this lease owns.
+      onGuest('page-favicon-updated', (_event, favicons: unknown) => {
+        if (attachedLease === undefined) return
+        const lease = this.leases.get(attachedLease)
+        if (lease === undefined || lease.guest !== guest || lease.owner.isDestroyed()) return
+        const icon = Array.isArray(favicons)
+          ? favicons.find((value): value is string =>
+            typeof value === 'string' && value.length <= 4096 && /^(?:https?:|data:image\/)/u.test(value))
+          : undefined
+        if (icon === undefined) return
+        lease.owner.send(DESKTOP_IPC.browserFavicon, { lease: attachedLease, url: icon })
+      })
+      // A guest has no native menu of its own: the shell answers the click with
+      // the navigation and selection actions a browser offers on a page.
+      onGuest('context-menu', (_event, params: Electron.ContextMenuParams) => {
+        if (attachedLease === undefined || this.pageMenu === undefined) return
+        const lease = this.leases.get(attachedLease)
+        if (lease === undefined || lease.guest !== guest || lease.owner.isDestroyed()) return
+        try { this.pageMenu(guest, lease.owner, params) }
+        catch (error) { console.error('desktop browser: the page menu failed', error) }
+      })
+      // A focused document keeps the keyboard, so the browser's own chords are
+      // recognized here and handed to the chrome, the way a window-level browser
+      // receives them. Preventing the event also keeps the shell's shortcut
+      // layer from running the same chord as a page shortcut.
+      onGuest('before-input-event', (event: Electron.Event, input: Electron.Input) => {
+        if (attachedLease === undefined) return
+        const command = guestShortcut(input, !app.isPackaged)
+        if (command === undefined) return
+        event.preventDefault()
+        const lease = this.leases.get(attachedLease)
+        if (lease === undefined || lease.guest !== guest || lease.owner.isDestroyed()) return
+        lease.owner.send(DESKTOP_IPC.browserShortcut, { lease: attachedLease, command })
+      })
+      onGuest('enter-html-full-screen', () => {
         if (attachedLease === undefined || owner.isDestroyed()) return
         owner.send(DESKTOP_IPC.browserFullscreen, { lease: attachedLease, fullscreen: true })
       })
-      guest.on('leave-html-full-screen', () => {
+      onGuest('leave-html-full-screen', () => {
         if (attachedLease === undefined || owner.isDestroyed()) return
         owner.send(DESKTOP_IPC.browserFullscreen, { lease: attachedLease, fullscreen: false })
       })

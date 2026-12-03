@@ -2,7 +2,10 @@
 import { createSnapshotStore, type BoundActions, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { TabId } from '@deepseek-ai/dsh-client-ui-dockkit/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { BrowserFindState, BrowserFrameState, BrowserGuestNotice } from './BrowserFrame.ts'
+import type { DesktopBrowserShortcut } from '../../types.ts'
+import type {
+  BrowserFindState, BrowserFrameState, BrowserGuestNotice, BrowserNavigationHistory,
+} from './BrowserFrame.ts'
 import type { DesktopBrowserGuestNotice } from '../../types.ts'
 import type { BrowserPage, BrowserPageFactory } from './BrowserPage.ts'
 import { currentBrowserTarget, rememberSuggestion, type BrowserTabState } from './BrowserPersistence.ts'
@@ -61,6 +64,8 @@ export class BrowserController implements HostObservable<BrowserControllerState>
   private disposed = false
   private disposal: Promise<void> | undefined
   private findTimer: ReturnType<typeof setTimeout> | undefined
+  /** The chrome handler for chords pressed inside the page. */
+  private shortcutHandler: ((command: DesktopBrowserShortcut) => void) | undefined
   private readonly abort = (): void => { void this.dispose() }
 
   /** @param options - identity, persistence, page factory and source-tab navigation. */
@@ -86,6 +91,11 @@ export class BrowserController implements HostObservable<BrowserControllerState>
       ...(options.onNotice === undefined ? {} : { onNotice: (notice: DesktopBrowserGuestNotice) => {
         if (!this.disposed) options.onNotice?.(notice)
       } }),
+      // A chord pressed inside the page reaches the chrome through the same
+      // handler its own controls use.
+      shortcut: (command) => {
+        if (!this.disposed) this.shortcutHandler?.(command)
+      },
     })
     this.store = createSnapshotStore({ frame: this.page.frame.getSnapshot(),
       restoreTarget: currentBrowserTarget(this.checkpoint), addressFailure: undefined, addressRevision: 0,
@@ -254,6 +264,30 @@ export class BrowserController implements HostObservable<BrowserControllerState>
   openDevTools(): void { this.page.frame.controls?.openDevTools?.() }
   /** @param fullscreen - whether the page presents itself full screen. */
   setFullscreen(fullscreen: boolean): void { this.page.frame.controls?.setFullscreen?.(fullscreen) }
+
+  /** @returns the page's own navigation history, when its carrier exposes one. */
+  async history(): Promise<BrowserNavigationHistory | undefined> {
+    return await this.page.frame.controls?.history?.()
+  }
+
+  /** @param index - the entry of the page's own history to show. */
+  goToHistory(index: number): void {
+    if (this.disposed) return
+    try { this.page.frame.controls?.goToHistory?.(index) }
+    catch (error) { console.error('Desktop browser history navigation failed', error) }
+  }
+
+  /**
+   * Bind the chrome's handler for chords pressed inside the page.
+   * @param handler - receives the chord the carrier recognized.
+   * @returns removes this binding, unless a newer one replaced it.
+   */
+  bindShortcuts(handler: (command: DesktopBrowserShortcut) => void): () => void {
+    this.shortcutHandler = handler
+    return () => {
+      if (this.shortcutHandler === handler) this.shortcutHandler = undefined
+    }
+  }
 
   /** @param panel - the panel to show, or undefined to close whichever is open. */
   setPanel(panel: BrowserPanel | undefined): void {
@@ -466,6 +500,16 @@ export interface BrowserInjected {
   openDevTools(tabId: TabId): void
   /** @param tabId - owning tab. @param fullscreen - the requested page presentation. */
   setFullscreen(tabId: TabId, fullscreen: boolean): void
+  /** @param tabId - owning tab. @returns the page's own history for its back/forward menu. */
+  history(tabId: TabId): Promise<BrowserNavigationHistory | undefined>
+  /** @param tabId - owning tab. @param index - the history entry to show. */
+  goToHistory(tabId: TabId, index: number): void
+  /**
+   * @param tabId - owning tab.
+   * @param handler - consumer for browser chords pressed inside the page.
+   * @returns removes this binding.
+   */
+  bindShortcuts(tabId: TabId, handler: (command: DesktopBrowserShortcut) => void): () => void
   /** @param tabId - owning tab. @param panel - panel to show, or undefined to close it. */
   setPanel(tabId: TabId, panel: BrowserPanel | undefined): void
   /** @param tabId - owning tab. @param query - in-page search text. @param forward - direction. */
@@ -558,6 +602,9 @@ export function createBrowserControllers(actions: BoundActions<BrowserStore>, cr
     print: (id) => { controller(id)?.print() },
     openDevTools: (id) => { controller(id)?.openDevTools() },
     setFullscreen: (id, fullscreen) => { controller(id)?.setFullscreen(fullscreen) },
+    history: async id => await controller(id)?.history(),
+    goToHistory: (id, index) => { controller(id)?.goToHistory(index) },
+    bindShortcuts: (id, handler) => controller(id)?.bindShortcuts(handler) ?? (() => {}),
     setPanel: (id, panel) => { controller(id)?.setPanel(panel) },
     find: (id, query, forward) => { controller(id)?.find(query, forward ?? true) },
     findNext: (id, forward) => { controller(id)?.findNext(forward) },

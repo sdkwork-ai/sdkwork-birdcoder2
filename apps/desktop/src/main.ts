@@ -1245,6 +1245,14 @@ async function main(): Promise<void> {
     assertProductSender(event)
     browserGuests.openDevTools(event.sender, request)
   })
+  ipcMain.handle(DESKTOP_IPC.browserHistory, (event, request: unknown) => {
+    assertProductSender(event)
+    return browserGuests.history(event.sender, request)
+  })
+  ipcMain.handle(DESKTOP_IPC.browserHistoryGo, (event, request: unknown) => {
+    assertProductSender(event)
+    browserGuests.goToHistoryEntry(event.sender, request)
+  })
 
   // FORK DIVERGENCE (AGENTS.md, "OEM profile"): the SDKWork IAM PC login returns
   // through the standard `sdkwork:deepLinks:*` bridge, so the hosted authorize

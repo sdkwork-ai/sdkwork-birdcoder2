@@ -54,6 +54,35 @@ afterEach(async () => {
 })
 
 describe('BrowserController', () => {
+  it('routes a chord pressed inside the page to the chrome binding, and drops it with the binding', () => {
+    const store = createBrowserStore().create(`browser-controller-shortcut-${String(++sequence)}`)
+    const captured: BrowserPageOptions[] = []
+    const face = createBrowserControllers(store.actions,
+      (options) => { captured.push(options); return createIframePage(options) }, () => true)
+    disposables.push(face)
+    const id = `browser-controller-shortcut-host-${String(sequence)}`
+    const host = document.createElement('div')
+    host.id = id
+    hosts.push(host)
+    document.body.append(host)
+    const hide = face.mount({ tabId: TAB, signal: lifetime().signal, viewportId: id, applicationOrigin: APP,
+      initial: undefined, initialUrl: undefined, openTab: vi.fn() })
+    const handler = vi.fn()
+    const release = face.bindShortcuts(TAB, handler)
+    captured[0]?.shortcut?.('reload')
+    expect(handler).toHaveBeenCalledExactlyOnceWith('reload')
+    release()
+    captured[0]?.shortcut?.('find')
+    expect(handler).toHaveBeenCalledOnce()
+    // A newer binding replaces the old one; releasing the stale one changes nothing.
+    const second = vi.fn()
+    face.bindShortcuts(TAB, second)
+    release()
+    captured[0]?.shortcut?.('back')
+    expect(second).toHaveBeenCalledExactlyOnceWith('back')
+    hide()
+  })
+
   it('restores only on request and redirects saved checkpoints to a replacement binding', () => {
     const h = harness()
     const saved = browserAddressCheckpoint({ kind: 'https', url: 'https://saved.example/', title: 'Saved page' }, 2)

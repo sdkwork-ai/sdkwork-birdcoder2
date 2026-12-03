@@ -5,9 +5,17 @@ import type {
   DesktopBrowserFindRequest,
   DesktopBrowserFindResult,
   DesktopBrowserGuestNotice,
+  DesktopBrowserHistoryResult,
+  DesktopBrowserShortcut,
   DesktopBrowserLeaseId,
 } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types'
 import { DESKTOP_IPC } from './ipc.ts'
+
+/** Chords the chrome answers; anything else a payload names is ignored. */
+const SHORTCUTS: ReadonlySet<string> = new Set<DesktopBrowserShortcut>([
+  'new-tab', 'close-tab', 'focus-address', 'reload', 'find', 'zoom-in', 'zoom-out',
+  'zoom-reset', 'back', 'forward', 'bookmark', 'history', 'devtools',
+])
 
 /**
  * Validate one main-process notice payload.
@@ -35,6 +43,8 @@ function noticeOf(request: unknown, lease: DesktopBrowserLeaseId): DesktopBrowse
 export function createDesktopBrowserBridge(): DesktopBrowserBridge {
   const listeners = new Map<DesktopBrowserLeaseId, Set<(url: string) => void>>()
   const noticeListeners = new Map<DesktopBrowserLeaseId, Set<(notice: DesktopBrowserGuestNotice) => void>>()
+  const faviconListeners = new Map<DesktopBrowserLeaseId, Set<(url: string) => void>>()
+  const shortcutListeners = new Map<DesktopBrowserLeaseId, Set<(command: DesktopBrowserShortcut) => void>>()
   const deliver = <T>(registry: Map<DesktopBrowserLeaseId, Set<(value: T) => void>>, lease: DesktopBrowserLeaseId, value: T): void => {
     const callbacks = registry.get(lease)
     if (callbacks === undefined) return
@@ -53,6 +63,20 @@ export function createDesktopBrowserBridge(): DesktopBrowserBridge {
     const lease = request.lease as DesktopBrowserLeaseId
     const notice = noticeOf(request, lease)
     if (notice !== undefined) deliver(noticeListeners, lease, notice)
+  })
+  ipcRenderer.on(DESKTOP_IPC.browserFavicon, (_event, request: unknown) => {
+    if (typeof request !== 'object' || request === null || !('lease' in request) || !('url' in request)) return
+    if (typeof request.lease !== 'string' || typeof request.url !== 'string') return
+    // Main already filtered the scheme; re-check here because a payload crossing
+    // a process boundary is untrusted on this side too.
+    if (request.url.length > 4096 || !/^(?:https?:|data:image\/)/u.test(request.url)) return
+    deliver(faviconListeners, request.lease as DesktopBrowserLeaseId, request.url)
+  })
+  ipcRenderer.on(DESKTOP_IPC.browserShortcut, (_event, request: unknown) => {
+    if (typeof request !== 'object' || request === null || !('lease' in request) || !('command' in request)) return
+    if (typeof request.lease !== 'string' || typeof request.command !== 'string') return
+    if (!SHORTCUTS.has(request.command)) return
+    deliver(shortcutListeners, request.lease as DesktopBrowserLeaseId, request.command as DesktopBrowserShortcut)
   })
   /** Attach one callback under a lease and hand back its own disposer. */
   const subscribe = <T>(
@@ -81,5 +105,10 @@ export function createDesktopBrowserBridge(): DesktopBrowserBridge {
     find: (request: DesktopBrowserFindRequest) =>
       ipcRenderer.invoke(DESKTOP_IPC.browserFind, request) as Promise<DesktopBrowserFindResult>,
     onGuestNotice: (lease, listener) => subscribe(noticeListeners, lease, listener),
+    onFavicon: (lease, listener) => subscribe(faviconListeners, lease, listener),
+    history: lease => ipcRenderer.invoke(DESKTOP_IPC.browserHistory, { lease }) as Promise<DesktopBrowserHistoryResult>,
+    goToHistoryEntry: (lease, index) =>
+      ipcRenderer.invoke(DESKTOP_IPC.browserHistoryGo, { lease, index }) as Promise<void>,
+    onShortcut: (lease, listener) => subscribe(shortcutListeners, lease, listener),
   }
 }

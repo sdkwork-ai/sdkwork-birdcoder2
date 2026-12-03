@@ -22,6 +22,8 @@ export interface BrowserFrameState {
   readonly canStop?: boolean | undefined
   /** Provider-maintained page zoom in percent (100 = none); undefined when unsupported. */
   readonly zoomPercent?: number | undefined
+  /** The current document's own site icon, when its carrier publishes one. */
+  readonly favicon?: string | undefined
   /** Whether the carrier can render ordinary web pages at all (undefined means yes). */
   readonly unsupported?: boolean | undefined
   /**
@@ -47,6 +49,18 @@ export interface BrowserSandboxControl {
 export interface BrowserFindState {
   readonly matches: number
   readonly activeMatch: number
+}
+
+/** One entry of the page's own navigation history. */
+export interface BrowserHistoryEntryState {
+  readonly url: string
+  readonly title: string
+}
+
+/** A page's navigation history and the entry it currently shows. */
+export interface BrowserNavigationHistory {
+  readonly entries: readonly BrowserHistoryEntryState[]
+  readonly active: number
 }
 
 /** One page-owned notice the chrome surfaces to the user. */
@@ -77,6 +91,10 @@ export interface BrowserFrameControls {
   setZoom?(percent: number): void
   /** Mute or unmute the page's audio. */
   setMuted?(muted: boolean): void
+  /** The page's own history, for the menu a browser shows on a long press. */
+  history?(): Promise<BrowserNavigationHistory>
+  /** @param index - the history entry to show. */
+  goToHistory?(index: number): void
 }
 
 /** Navigation owns page lifetime; mounting and hiding belong to BrowserPresentation. */

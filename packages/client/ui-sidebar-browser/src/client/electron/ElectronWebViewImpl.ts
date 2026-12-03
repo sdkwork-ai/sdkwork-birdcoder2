@@ -80,6 +80,14 @@ export class ElectronWebViewImpl implements BrowserFrame {
       stopFind: () => { this.stopFind() },
       setZoom: (percent) => { this.applyZoom(percent) },
       setMuted: (muted) => { this.applyMuted(muted) },
+      history: async () => {
+        const lease = this.lease
+        const bridge = this.bridge
+        if (lease === undefined || bridge.history === undefined) return { entries: [], active: -1 }
+        try { return await bridge.history(lease) }
+        catch { return { entries: [], active: -1 } }
+      },
+      goToHistory: (index) => { this.withLease(lease => this.bridge.goToHistoryEntry?.(lease, index)) },
     }
   }
 
@@ -251,6 +259,23 @@ export class ElectronWebViewImpl implements BrowserFrame {
       })
       signal.addEventListener('abort', unsubscribeNotice, { once: true })
     }
+    // The document's own site icon: a tab shows the site, not a placeholder.
+    if (this.bridge.onFavicon !== undefined) {
+      const unsubscribeFavicon = this.bridge.onFavicon(reservation.lease, (url) => {
+        if (this.element !== element || signal.aborted) return
+        this.store.set({ ...this.store.getSnapshot(), favicon: url })
+      })
+      signal.addEventListener('abort', unsubscribeFavicon, { once: true })
+    }
+    // A chord pressed inside the page arrives here, because a focused document
+    // owns the keyboard; the chrome answers it exactly like its own control.
+    if (this.bridge.onShortcut !== undefined) {
+      const unsubscribeShortcut = this.bridge.onShortcut(reservation.lease, (command) => {
+        if (this.element !== element || signal.aborted) return
+        this.options.shortcut?.(command)
+      })
+      signal.addEventListener('abort', unsubscribeShortcut, { once: true })
+    }
     /**
      * Attach one guest listener under a containment boundary. A DOM listener
      * that throws does not fail the navigation it observed — it propagates out
@@ -278,7 +303,8 @@ export class ElectronWebViewImpl implements BrowserFrame {
     })
     listen('did-start-navigation', (event) => {
       if ((event as NavigationEvent).isMainFrame) {
-        this.store.set({ ...this.store.getSnapshot(), loading: true, error: undefined })
+        // A new document brings its own icon, so the previous site's is dropped.
+        this.store.set({ ...this.store.getSnapshot(), loading: true, error: undefined, favicon: undefined })
       }
     })
     for (const name of ['did-start-loading', 'did-stop-loading', 'page-title-updated']) {
