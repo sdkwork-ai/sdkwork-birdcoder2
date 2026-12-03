@@ -81,7 +81,12 @@ describe('MarketsPage Plugins catalog styles', () => {
   it('paints catalog surfaces and controls as flat washes without resting borders', () => {
     expect(rule('.pluginMarketplace :global(main > nav button[class*="categoryActive"])')).toContain('background: var(--dsw-alias-interactive-bg-active)')
     expect(rule('.pluginMarketplace :global(main article[class*="featureCard"])')).toContain('border: 0;')
-    expect(rule('.pluginMarketplace :global(main article[class*="featureCard"])')).toContain('background: var(--dsw-alias-interactive-bg-hover)')
+    // Every catalog entry, the featured card included, carries the same card
+    // fill; the hover tint deepens it rather than adding a frame. The fill is
+    // the control wash, not a layer alias: the page is `bg-base`, and the layer
+    // aliases resolve to that same white in the light scheme.
+    expect(rule('.pluginMarketplace :global(main article), .pluginMarketplace :global(main article[class*="featureCard"])')).toContain('background: var(--dsw-alias-interactive-bg-hover)')
+    expect(rule('.pluginMarketplace :global(main article:hover)')).toContain('background: var(--dsw-alias-interactive-bg-active)')
     expect(rule('.pluginMarketplace :global(main article > div:first-child[aria-hidden="true"])')).toContain('background: var(--dsw-alias-interactive-bg-active)')
   })
 })

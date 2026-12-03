@@ -375,13 +375,30 @@
   border-radius: 12px;
 }
 
+/* One flat card surface for the whole catalog grid. The catalog ships a
+   transparent row that only tints on hover, which leaves the grid reading as
+   bare text on the page. Every entry — the popular grid's rows and the
+   featured card — takes the same card fill with no stroke, and hover deepens
+   that fill instead of adding a frame or a shadow. The fill is the control
+   wash rather than a layer alias, because the page is `bg-base` and the layer
+   aliases resolve to the same white in the light scheme. */
+.pluginMarketplace :global(main article),
+.pluginMarketplace :global(main article[class*="featureCard"]) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
 /* The catalog's featured card and its install buttons are flat surfaces: the
    sibling card paints a white/transparent frame that dissolves into the light
    page, and its buttons draw an outline. Here the card is one neutral wash and
    a button is the same wash, so a control never reads by its stroke. */
 .pluginMarketplace :global(main article[class*="featureCard"]) {
   border: 0;
-  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .pluginMarketplace :global(main article:hover) {
+    background: var(--dsw-alias-interactive-bg-active);
+  }
 }
 
 .pluginMarketplace :global(main article > span:first-child) {
