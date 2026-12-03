@@ -1823,7 +1823,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'factory \'conversation.content\' (client-ui-conversation), so it exists while that definition is registered',
     occupants: [
-      'client-ui-sdkwork-experts (props) => { // 开关门禁：默认关闭；未开启时不渲染推荐栏 if (!sidebarControll… id \'agency-agents-recommend\'',
+      'client-ui-sdkwork-experts (props) => { // 开关门禁：默认关闭；未开启时不渲染推荐栏 if (!sidebarControll… id \'sdkwork-experts-recommend\'',
       'experimental-client-ui-forge WorktreeToggle id \'forge-panel.worktree\'',
     ],
     replaceRisk: 'none',
@@ -2091,7 +2091,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
       'client-ui-conversation QueueDock id \'queue\'',
       'client-ui-conversation TodoDock id \'todo\'',
       'client-ui-goal GoalDock id \'goal\'',
-      'client-ui-sdkwork-experts (props) => { if (!sidebarController.isComposerRecommendEn… id \'agency-agents-recommend-dock\'',
+      'client-ui-sdkwork-experts (props) => { if (!sidebarController.isComposerRecommendEn… id \'sdkwork-experts-recommend-dock\'',
       'experimental-client-ui-claude-code-mods Band id \'claude-code-mods\'',
       'experimental-client-ui-forge WorktreeProgress id \'forge-panel.worktree\'',
       'timeline TaskDock id \'timeline\'',
@@ -2162,7 +2162,7 @@ export const CLIENT_SLOT_API: readonly ClientSlotEntry[] = [
     slotInject: '',
     declaredBy: 'an entry in \'conversation.composer.bar\' (client-ui-conversation), so it exists while that entry is mounted',
     occupants: [
-      'client-ui-sdkwork-experts props => React.createElement(SummonChips, { sessionId: pr… id \'agency-agents-summon\'',
+      'client-ui-sdkwork-experts props => React.createElement(SummonChips, { sessionId: pr… id \'sdkwork-experts-summon\'',
     ],
     replaceRisk: 'none',
     example: 'return {\n  inject: [\'slots\'],\n  apply(ctx) {\n    ctx.slots.inject(\'conversation.input.left\', () => ctx.slots.register(\n      { name: \'conversation.input.left\', id: \'my-entry\', order: 100, label: \'My entry\' },\n      () => React.createElement(\'div\', null, \'hello\'),\n    ))\n  },\n}',

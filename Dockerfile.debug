@@ -59,6 +59,7 @@ COPY --from=sdkwork-ecosystem sdkwork-deployments /sdkwork-deployments
 COPY --from=sdkwork-ecosystem sdkwork-shop /sdkwork-shop
 COPY --from=sdkwork-ecosystem sdkwork-inventory /sdkwork-inventory
 COPY --from=sdkwork-ecosystem sdkwork-search /sdkwork-search
+COPY --from=sdkwork-ecosystem sdkwork-collections /sdkwork-collections
 
 # The workspace install and build run on the CI runner (they are proven
 # there; a fresh pnpm install inside this image no-ops and leaves no

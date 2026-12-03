@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-IM 宿主适配层拥有 BirdCoder 与 SDKWork IM 产品界面之间的边界。IM 界面由 sdkwork-im 构建并部署（`pnpm --dir apps/sdkwork-im-pc run build:embed` 产出 `dist-embed/im-pc-embed.js`），因此本插件不编译任何 IM 源码、不声明任何 IM 依赖：它只注入一次嵌入脚本，然后把请求的表层挂载到宿主管理的容器中，并传入当前网关地址、IAM 会话与界面语言。
+IM 宿主适配层拥有 BirdCoder 与 SDKWork IM 产品界面之间的边界。IM 界面由 sdkwork-im 构建（`pnpm --dir apps/sdkwork-im-pc run build:embed` 产出 `dist-embed/im-pc-embed.js`），产物以 `apps/web/public/sdkwork-im/im-pc-embed.js` 随本仓库构建一起发布，因此本插件不编译任何 IM 源码、不声明任何 IM 依赖：它只注入一次嵌入脚本，然后把请求的表层挂载到宿主管理的容器中，并传入当前网关地址、IAM 会话与界面语言。
 
 ## 目录
 
@@ -22,16 +22,16 @@ IM 宿主适配层拥有 BirdCoder 与 SDKWork IM 产品界面之间的边界。
 <a id="runtime-requirements"></a>
 ## 运行时要求
 
-适配层依赖 `ctx.env`、`ctx.iam`、`ctx.layout` 与 `ctx.locale`。当前环境 profile 的 `imEmbedUrl` 指向已部署的嵌入包；为空时页面会说明该部署未配置 IM。嵌入包拿到的是 profile 的 `imApiBaseUrl`（为空时回退 `apiBaseUrl`）作为网关 origin，因此每个环境都走自己的 IM 域名（`http://api-dev.birdcoder.com`、`https://api-test.birdcoder.com`、`https://api.birdcoder.com`），实时 origin 也由它派生。嵌入脚本通过 `<script>` 标签加载而非动态 import，因为客户端模块产物是闭包工厂，自身没有导入上下文。
+适配层依赖 `ctx.env`、`ctx.iam`、`ctx.layout` 与 `ctx.locale`，除此之外没有任何按部署必配的项：每次 Web 构建都会把 IM 嵌入包复制进自己的 dist（`apps/web/public/sdkwork-im/im-pc-embed.js`），因此 `imEmbedUrl` 为空时适配层按 `SHIPPED_EMBED_ROUTE`（`/sdkwork-im/im-pc-embed.js`）相对页面解析加载——浏览器页面、`dsh-app://` 桌面壳与托管部署都从自身源站挂载 IM。`imEmbedUrl` 是"嵌入包由别处提供"时的覆盖项；已跟踪的环境 profile 显式写上同一路由，使 env 文件本身也表述这份契约。嵌入包拿到的是 profile 的 `imApiBaseUrl`（为空时回退 `apiBaseUrl`，这也是所有环境的默认值）作为网关 origin：同一网关的环境只声明一次，IM 另置主机时才覆盖该字段，实时 origin 也由它派生。嵌入脚本通过 `<script>` 标签加载而非动态 import，因为客户端模块产物是闭包工厂，自身没有导入上下文。
 
-`imEmbedUrl` 既接受绝对 HTTP(S)/application 地址，也接受由部署源站提供的根相对路径；其他 scheme 与携带凭证的地址会被拒绝，因为该脚本以宿主页面的权限执行。嵌入包 API 带版本：它随 `mountSurface` 发布 `version`（当前为 `1`），适配层会拒绝声明其他契约版本的嵌入包，而不是用不兼容的 API 挂载表层（缺少该字段的旧产物按版本 1 处理）；挂载参数或句柄语义变化时需同步提升两侧版本。
+`imEmbedUrl` 与它默认回退到的内置路由既接受绝对 HTTP(S)/application 地址，也接受由部署源站提供的根相对路径；其他 scheme 与携带凭证的地址会被拒绝，因为该脚本以宿主页面的权限执行。嵌入包 API 带版本：它随 `mountSurface` 发布 `version`（当前为 `1`），适配层会拒绝声明其他契约版本的嵌入包，而不是用不兼容的 API 挂载表层（缺少该字段的旧产物按版本 1 处理）；挂载参数或句柄语义变化时需同步提升两侧版本。
 
 <a id="initialization-and-failure-reporting"></a>
 ## 初始化与失败上报
 
 `mountSurface` 会上报下列错误码，由页面翻译为提示：
 
-- `unconfigured` —— profile 没有 `imEmbedUrl` 或没有 `apiBaseUrl`；服务会打印缺失的启动键。
+- `unconfigured` —— 两种情况：配置的 `imEmbedUrl` 覆盖项不是可信的 http(s)/application 地址，或 profile 完全解析不出网关 origin（`imApiBaseUrl` 与 `apiBaseUrl` 都为空）。`imEmbedUrl` 为空不属于此列：适配层会加载构建自带的嵌入包。缺网关时表层仍会挂载并上报 SDK 失败；覆盖项不可信时页面保留占位形态。
 - `mount-failed` —— IAM 会话没有可用于鉴权的双 token。
 - `load-failed` —— 嵌入包脚本加载失败，或没有发布 `SdkworkImEmbed`。
 - `init-failed` —— 嵌入包已加载，但 IM SDK 拒绝了宿主事实（网关地址非法、会话格式错误、SDK 构造失败）；页面显示 SDK 专用提示，控制台会指明网关与嵌入包地址。

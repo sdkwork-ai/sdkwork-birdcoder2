@@ -2,7 +2,7 @@
  * The summon loop at the plugin boundary, over the real bundled roster.
  *
  * This is the capability the product calls 召唤专家进行对话: the model calls
- * `summon_expert`, the plugin starts a child subagent that carries that expert's
+ * `sdkwork_summon_expert`, the plugin starts a child subagent that carries that expert's
  * persona, waits for it, and returns its answer to the conversation. The spec
  * boots the real Host `apply` with a fake Cordis context, so the registered
  * tools, the prompt sections and the child activation are the shipped ones.
@@ -67,7 +67,7 @@ function fakeHost(options: FakeHostOptions = {}) {
   })
   const settings = {
     describe: () => [
-      { ns: 'agency-agents', revision: 1, value: { enabled: [EXPERT_SLUG] } },
+      { ns: 'sdkwork-experts', revision: 1, value: { enabled: [EXPERT_SLUG] } },
       // The host locale decides the expert's display name in the tool result.
       { ns: 'locale', revision: 1, value: { preference: 'zh-CN' } },
     ],
@@ -125,24 +125,24 @@ function exec(): { agent: unknown; signal: AbortSignal } {
   return { agent: { id: 'agent-parent', session: { id: 'session-1' }, ctx: {} }, signal: new AbortController().signal }
 }
 
-describe('summon_expert at the plugin boundary', () => {
+describe('sdkwork_summon_expert at the plugin boundary', () => {
   it('registers the summon, team and create tools plus both expert prompt sections', async () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
     expect([...host.tools.keys()].sort()).toEqual([
-      'get_expert_team', 'list_expert_teams', 'list_experts',
-      'open_custom_expert_editor', 'open_expert_team_editor',
-      'propose_custom_expert', 'propose_expert_team',
-      'summon_expert', 'summon_expert_team', 'summon_experts',
+      'sdkwork_get_expert_team', 'sdkwork_list_expert_teams', 'sdkwork_list_experts',
+      'sdkwork_open_custom_expert_editor', 'sdkwork_open_expert_team_editor',
+      'sdkwork_propose_custom_expert', 'sdkwork_propose_expert_team',
+      'sdkwork_summon_expert', 'sdkwork_summon_expert_team', 'sdkwork_summon_experts',
     ])
-    expect([...host.sections.keys()].sort()).toEqual(['agency:experts', 'agency:summon', 'agency:teams'])
+    expect([...host.sections.keys()].sort()).toEqual(['sdkwork-experts:experts', 'sdkwork-experts:summon', 'sdkwork-experts:teams'])
   })
 
   it('starts a child run carrying the expert persona and returns its answer', async () => {
     const host = fakeHost({ answer: '田野调查的三条建议' })
     apply(host.ctx as never, config())
 
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     const parent = exec()
     const result = await tool.execute({ expert: EXPERT_NAME, task: '为一个跨文化产品场景给出田野调查建议' }, parent)
 
@@ -164,7 +164,7 @@ describe('summon_expert at the plugin boundary', () => {
   it('reports a failed child instead of inventing an answer', async () => {
     const host = fakeHost({ activationError: new Error('spawn unavailable') })
     apply(host.ctx as never, config())
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     await expect(tool.execute({ expert: EXPERT_NAME, task: '给出结论' }, exec()))
       .rejects.toThrow('spawn unavailable')
   })
@@ -172,7 +172,7 @@ describe('summon_expert at the plugin boundary', () => {
   it('refuses a model route that is not a provider/model pair', async () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     await expect(tool.execute({ expert: EXPERT_NAME, task: '给出结论', provider: 'openai' }, exec()))
       .rejects.toThrow(/provider/)
     expect(host.startActivation).not.toHaveBeenCalled()
@@ -181,7 +181,7 @@ describe('summon_expert at the plugin boundary', () => {
   it('refuses a disabled expert', async () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     await expect(tool.execute({ expert: '不存在的专家', task: '给出结论' }, exec()))
       .rejects.toThrow()
     expect(host.startActivation).not.toHaveBeenCalled()
@@ -193,13 +193,13 @@ describe('summon_expert at the plugin boundary', () => {
     const properties = (name: string): Record<string, unknown> => (
       (host.tools.get(name)!.parameters as { properties: Record<string, unknown> }).properties
     )
-    expect(Object.keys(properties('summon_expert'))).toEqual(
+    expect(Object.keys(properties('sdkwork_summon_expert'))).toEqual(
       expect.arrayContaining(['expert', 'task', 'provider', 'model', 'reasoning_effort']),
     )
-    expect(Object.keys(properties('summon_experts'))).toEqual(
+    expect(Object.keys(properties('sdkwork_summon_experts'))).toEqual(
       expect.arrayContaining(['experts', 'provider', 'model', 'reasoning_effort']),
     )
-    expect(Object.keys(properties('summon_expert_team'))).toEqual(
+    expect(Object.keys(properties('sdkwork_summon_expert_team'))).toEqual(
       expect.arrayContaining(['team', 'task', 'provider', 'model', 'member_models']),
     )
   })
@@ -207,7 +207,7 @@ describe('summon_expert at the plugin boundary', () => {
   it('runs the expert on the authorized model route the caller asked for', async () => {
     const host = fakeHost({ allowRoutes: [{ provider: 'deepseek', model: 'fast' }] })
     apply(host.ctx as never, config())
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     await tool.execute(
       { expert: EXPERT_NAME, task: '给出结论', provider: 'deepseek', model: 'fast', reasoning_effort: 'low' },
       exec(),
@@ -218,7 +218,7 @@ describe('summon_expert at the plugin boundary', () => {
   it('refuses a route the host did not authorize and starts no child', async () => {
     const host = fakeHost({ allowRoutes: [{ provider: 'deepseek', model: 'fast' }] })
     apply(host.ctx as never, config())
-    const tool = host.tools.get('summon_expert')!
+    const tool = host.tools.get('sdkwork_summon_expert')!
     await expect(tool.execute(
       { expert: EXPERT_NAME, task: '给出结论', provider: 'other', model: 'expensive' },
       exec(),
@@ -231,10 +231,10 @@ describe('the prompt tells the model when to delegate', () => {
   it('names the roster concept and the summon contract', () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
-    const text = host.sections.get('agency:experts')!.text as (context: unknown) => string
+    const text = host.sections.get('sdkwork-experts:experts')!.text as (context: unknown) => string
     const rendered = text({ agent: { session: { header: {} } } })
-    expect(rendered).toContain('## Agency expert mode')
-    expect(rendered).toContain('call summon_expert or summon_experts immediately')
+    expect(rendered).toContain('## SDKWork expert mode')
+    expect(rendered).toContain('call sdkwork_summon_expert or sdkwork_summon_experts immediately')
     // No route-discovery tool is visible in this host, so no guidance to call one.
     expect(rendered).not.toContain('list_subagent_models')
   })
@@ -242,16 +242,16 @@ describe('the prompt tells the model when to delegate', () => {
   it('stays silent in an expert child session', () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
-    const text = host.sections.get('agency:experts')!.text as (context: unknown) => string
+    const text = host.sections.get('sdkwork-experts:experts')!.text as (context: unknown) => string
     expect(text({ agent: { session: { header: { parentSession: 'parent' } } } })).toBe('')
   })
 
   it('names the pinned expert only while the conversation has a pin', () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
-    const text = host.sections.get('agency:summon')!.text as (context: unknown) => string
+    const text = host.sections.get('sdkwork-experts:summon')!.text as (context: unknown) => string
     expect(text({ session: { id: 'session-1' } })).toBe('')
-    const binding = host.provided.get('agencyAgentsSummon') as {
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
       bind: (sessionId: string, experts: { slug: string; name: string }[]) => unknown
     }
     binding.bind('session-1', [{ slug: EXPERT_SLUG, name: EXPERT_NAME }])

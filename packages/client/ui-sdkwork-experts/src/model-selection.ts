@@ -119,7 +119,7 @@ export function hasModelSelectionRequest(request: NormalizedModelRequest): boole
 }
 
 /**
- * 合并 `summon_experts` 顶层默认模型与单项成员请求。
+ * 合并 `sdkwork_summon_experts` 顶层默认模型与单项成员请求。
  * 只要单项显式传了 `provider` 或 `model` 之一，就不再继承顶层的半边路线，避免跨提供方误拼。
  */
 export function mergeBatchExpertModelRequest(

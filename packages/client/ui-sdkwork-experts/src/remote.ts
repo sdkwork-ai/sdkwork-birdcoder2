@@ -20,7 +20,7 @@ import { AGENCY_SUMMON_SERVICE, type SummonBinding, type SummonBindingSnapshot, 
 
 export { readExpertPrompt, readLocalizedExpertPrompt } from './index.js'
 
-const AGENCY_SETTINGS_NAMESPACE = settingsNamespaceCompat('agency-agents')
+const AGENCY_SETTINGS_NAMESPACE = settingsNamespaceCompat('sdkwork-experts')
 
 function personaSource(ctx: Context, locale: TeamLocale): AgencyPersonaSource {
   try {
@@ -49,7 +49,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   static inject = ['settings', 'typert']
 
   constructor(ctx: Context) {
-    super(ctx, 'agencyAgents')
+    super(ctx, 'sdkworkExperts')
     this.ctx.typert.register(TYPERT)
   }
 
@@ -61,7 +61,7 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   @Remote('getTeams')
   async getTeams(): Promise<TeamSnapshot> {
     const snapshot = await this.teams().snapshot()
-    const engine = this.ctx.get('agencyAgentsTeamEngine') as (() => TeamEngineStatus) | undefined
+    const engine = this.ctx.get('sdkworkExpertsTeamEngine') as (() => TeamEngineStatus) | undefined
     const nativeMembers = Object.fromEntries(
       snapshot.teams.flatMap(team => team.members.map(member => [
         nativeTeamMemberName(team.id, member.expertSlug), member.expertSlug,

@@ -42,11 +42,17 @@ interface PersistedIdFile {
 }
 
 /** 热文件：只保存「哪个子代理用了哪个专家」的引用，体积与专家正文无关。 */
-const CHILDREN_FILE = 'agency-subagents.json'
+const CHILDREN_FILE = 'sdkwork-experts-subagents.json'
 /** 冷文件：每个专家只保存一份正文，供冷恢复解析。 */
-const EXPERT_FILE = 'agency-expert-personas.json'
+const EXPERT_FILE = 'sdkwork-experts-personas.json'
 /** 门禁清单文件：只存 id，允许远大于配置上限的条目数。 */
-const IDS_FILE = 'agency-subagent-ids.json'
+const IDS_FILE = 'sdkwork-experts-subagent-ids.json'
+/** 本插件改名前的三个同义文件；只作一次性迁移来源，写入永远落到新文件。 */
+const LEGACY_FILES: Readonly<Record<string, string>> = {
+  [CHILDREN_FILE]: 'agency-subagents.json',
+  [EXPERT_FILE]: 'agency-expert-personas.json',
+  [IDS_FILE]: 'agency-subagent-ids.json',
+}
 const MAX_PERSISTED_CHILDREN = 128
 const MAX_PERSISTED_IDS = 2048
 
@@ -77,9 +83,17 @@ function readJsonFile(file: string): ReadResult {
   try {
     return { state: 'ok', value: JSON.parse(readFileSync(file, 'utf8')) as unknown }
   } catch (error) {
-    console.warn(`[agency-agents] 读取 ${file} 失败：`, error)
+    console.warn(`[sdkwork-experts] 读取 ${file} 失败：`, error)
     return { state: 'unreadable' }
   }
+}
+
+/** 读当前文件，缺失时回落到改名前的同名文件（迁移用）。 */
+function readCurrentOrLegacy(home: string, file: string): ReadResult {
+  const current = readJsonFile(join(home, file))
+  if (current.state !== 'missing') return current
+  const legacy = LEGACY_FILES[file]
+  return legacy === undefined ? current : readJsonFile(join(home, legacy))
 }
 
 /** 临时文件 + rename 原子替换；失败时清掉临时文件，绝不留残缺目标文件。 */
@@ -92,7 +106,7 @@ function writeJsonAtomic(file: string, payload: unknown): boolean {
     tmpFile = undefined
     return true
   } catch (error) {
-    console.warn(`[agency-agents] 写入 ${file} 失败：`, error)
+    console.warn(`[sdkwork-experts] 写入 ${file} 失败：`, error)
     return false
   } finally {
     if (tmpFile !== undefined && existsSync(tmpFile)) {
@@ -120,7 +134,7 @@ export function initSubagentRegistry(ctx?: Context): void {
   if (!home) return
 
   // 1) 冷文件：专家正文缓存
-  const expertsRead = readJsonFile(join(home, EXPERT_FILE))
+  const expertsRead = readCurrentOrLegacy(home, EXPERT_FILE)
   if (expertsRead.state === 'ok') {
     const doc = expertsRead.value as Partial<PersistedExpertFile> | undefined
     if (doc && typeof doc === 'object' && doc.experts && typeof doc.experts === 'object') {
@@ -131,7 +145,7 @@ export function initSubagentRegistry(ctx?: Context): void {
   }
 
   // 2) 门禁 id 清单：与 128 条配置上限解耦，先于热文件加载，热文件坏了也保留门禁
-  const idsRead = readJsonFile(join(home, IDS_FILE))
+  const idsRead = readCurrentOrLegacy(home, IDS_FILE)
   if (idsRead.state === 'ok') {
     const doc = idsRead.value as Partial<PersistedIdFile> | undefined
     if (doc && typeof doc === 'object' && Array.isArray(doc.ids)) {
@@ -141,7 +155,7 @@ export function initSubagentRegistry(ctx?: Context): void {
 
   // 3) 热文件：子代理条目（v2 引用格式 / v1 同文件格式 / 更早的平铺格式）
   const childrenPath = join(home, CHILDREN_FILE)
-  const childrenRead = readJsonFile(childrenPath)
+  const childrenRead = readCurrentOrLegacy(home, CHILDREN_FILE)
   if (childrenRead.state === 'unreadable') {
     // 热文件坏了：内存里 children 为空并不代表历史为空，本进程内暂停孤儿清理
     childrenUnreadable = true

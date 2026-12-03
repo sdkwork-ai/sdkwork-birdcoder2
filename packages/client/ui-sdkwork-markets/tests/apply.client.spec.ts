@@ -233,7 +233,7 @@ describe('ui-sdkwork-markets apply', () => {
     // The expert library's row is suppressed the same way: the Experts tab is
     // the expert navigation entry, so the built-in experts package's own
     // sidebar row would be a second entry to the same experts.
-    expect(b.sdkworkSidebar.suppressPanel).toHaveBeenCalledWith('agency-agents')
+    expect(b.sdkworkSidebar.suppressPanel).toHaveBeenCalledWith('sdkwork-experts')
     // The official group's second source rides the same injection as one live
     // ledger over the three seats the page renders from. With no registrant the
     // projection is empty, not absent. (The registrants' own views are drawn

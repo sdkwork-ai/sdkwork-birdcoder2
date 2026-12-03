@@ -3,7 +3,7 @@ import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { EntryLocation } from '../entry-location.js'
 
 export const BUNDLE_KEY = '@deepseek-ai/dsh-client-ui-sdkwork-experts'
-export const SIDEBAR_PANEL_ID = 'agency-agents'
+export const SIDEBAR_PANEL_ID = 'sdkwork-experts'
 export const SIDEBAR_PANEL_ORDER = 4
 
 export function AgencySidebarIcon(props: { size?: number } = {}): React.ReactElement {
@@ -137,7 +137,7 @@ export function AgencyBundleConfigCardWrapper(props: AgencyBundleConfigWrapperPr
     setLocation(next)
     props.setLocation(next)
       .catch((err) => {
-        console.error('[agency-agents] 设置入口展示位置失败：', err)
+        console.error('[sdkwork-experts] 设置入口展示位置失败：', err)
         setLocation(props.getLocation())
       })
       .finally(() =>{  setSavingLocation(false) })
@@ -149,7 +149,7 @@ export function AgencyBundleConfigCardWrapper(props: AgencyBundleConfigWrapperPr
     setComposerRecommendEnabled(next)
     setComposerRecommend(next)
       .catch((err) => {
-        console.error('[agency-agents] 设置任务智能推荐失败：', err)
+        console.error('[sdkwork-experts] 设置任务智能推荐失败：', err)
         setComposerRecommendEnabled(!next)
       })
       .finally(() =>{  setSavingRecommend(false) })
@@ -336,7 +336,7 @@ export function setupSidebarEntry(
       }
       return next
     } catch (err) {
-      console.error('[agency-agents] 调用 composer-recommend 接口失败：', err)
+      console.error('[sdkwork-experts] 调用 composer-recommend 接口失败：', err)
       if (currentEpoch === recommendEpoch) {
         composerRecommendEnabled = !next
         notify()

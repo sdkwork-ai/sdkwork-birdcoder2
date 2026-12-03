@@ -6,7 +6,7 @@
  * generated App SDK client), while the expert market plugin owns the roster and
  * the model-facing tools. This module is the glue: it reads the catalog through
  * the generated `@sdkwork/agents-app-sdk` client and calls the plugin's
- * `agencyAgents` Remote methods (`syncSdkworkCatalog`, `syncSdkworkPersonas`).
+ * `sdkworkExperts` Remote methods (`syncSdkworkCatalog`, `syncSdkworkPersonas`).
  *
  * Failure is non-fatal by design: the caller logs it and the plugin keeps its
  * bundled roster as the offline fallback.
@@ -115,7 +115,7 @@ export interface ExpertCatalogSyncTeam {
   coordinatorPrompt: string
 }
 
-/** The plugin's `agencyAgents` Remote surface this module calls. */
+/** The plugin's `sdkworkExperts` Remote surface this module calls. */
 export interface ExpertCatalogSyncRemote {
   syncSdkworkCatalog(payload: {
     experts: ExpertCatalogSyncExpert[]

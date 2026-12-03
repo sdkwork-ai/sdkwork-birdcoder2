@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-experts/README.md
 /:
-  en: e7ab7130db8488b2
-  zh: f14e86b019b7036b
+  en: 4263426b063f1759
+  zh: 2fc80cfdbf5363db
 /deepseek-ai-dsh-client-ui-sdkwork-experts:
   en: e1eba9358866e1bb
   zh: 21b43de02cc3e0e9
 /deepseek-ai-dsh-client-ui-sdkwork-experts/summary:
-  en: 7d31c3ab3d323b2f
-  zh: 80d7ee6dc7fcee72
+  en: 5c89d1948b6d1163
+  zh: 3fc1c0b8bdf3e759
 /deepseek-ai-dsh-client-ui-sdkwork-experts/table-of-contents:
   en: 3460b3e585e0c020
   zh: 3460b3e585e0c020
 /deepseek-ai-dsh-client-ui-sdkwork-experts/use-this-package:
-  en: b2874470fb9f649f
-  zh: 8f2b9a66fdc48691
+  en: 737258e4cf671c9c
+  zh: 067c3b1b52b1bf41
 /deepseek-ai-dsh-client-ui-sdkwork-experts/understand-the-implementation:
-  en: f04f3fa64aebad0d
-  zh: 797bc7edf49dab0c
+  en: 148ca7045998f9ff
+  zh: 74bb54e21b3c2a9c
 /deepseek-ai-dsh-client-ui-sdkwork-experts/model-experience:
   en: 215e7ba838619b7b
   zh: 215e7ba838619b7b
@@ -27,14 +27,14 @@
   en: 30ed5e815f9115a6
   zh: 983c5e93895b5572
 /deepseek-ai-dsh-client-ui-sdkwork-experts/model-experience/expert-tools-and-prompt-section/what-the-model-sees:
-  en: 6fb7ab8a05d6ab7e
-  zh: 03786d0fc12ececc
+  en: 4fe240f06c6fb38b
+  zh: 8c40034b1dcf17ee
 /deepseek-ai-dsh-client-ui-sdkwork-experts/model-experience/expert-tools-and-prompt-section/token-effect:
-  en: 2466bb190acef94b
-  zh: 9cb95249532378ef
+  en: 8d8d840aa8fbed70
+  zh: 5c2cc46800077f75
 /deepseek-ai-dsh-client-ui-sdkwork-experts/model-experience/expert-tools-and-prompt-section/kv-cache-effect:
-  en: 56d8f14c4ae5d72e
-  zh: a0debc97265c5b8b
+  en: 30d61360adbb604e
+  zh: 605086421ffe5297
 /deepseek-ai-dsh-client-ui-sdkwork-experts/known-limitations-and-deferred-work:
-  en: ca50880c4606e2e7
-  zh: 45b24b7a0c6aa99f
+  en: 1aca098bf43af642
+  zh: d265f81ee9dc0d40

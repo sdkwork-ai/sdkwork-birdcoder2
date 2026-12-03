@@ -3,7 +3,7 @@ import { confirmTeamAction } from './team-confirmation.js'
 import type { ReferenceInsert, TokenSpan } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { ExpertTeam } from '../team-contract.js'
 import { expertDetectText, insertExpertReference, type ReferenceInsertionTarget } from './index.js'
-export const TEAM_REFERENCE_SOURCE = 'agency-agents:teams'
+export const TEAM_REFERENCE_SOURCE = 'sdkwork-experts:teams'
 export const teamReference = (team: ExpertTeam, locale: TeamLocale = 'zh'): ReferenceInsert => ({
   source: TEAM_REFERENCE_SOURCE,
   ref: team.id,

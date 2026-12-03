@@ -15,9 +15,9 @@
  */
 
 /** Service name carrying one deployment's summon pins. */
-export const AGENCY_SUMMON_SERVICE = 'agencyAgentsSummon'
+export const AGENCY_SUMMON_SERVICE = 'sdkworkExpertsSummon'
 
-/** Pinned experts one session may hold; matches `summon_experts`' per-call ceiling. */
+/** Pinned experts one session may hold; matches `sdkwork_summon_experts`' per-call ceiling. */
 export const MAX_SUMMONED_EXPERTS = 8
 
 /** Sessions whose pins are retained before the oldest is dropped. */
@@ -27,7 +27,7 @@ const MAX_PINNED_SESSIONS = 256
 export interface SummonedExpert {
   /** Stable expert slug the roster resolves. */
   slug: string
-  /** Display name the model passes to `summon_expert`; never a slug. */
+  /** Display name the model passes to `sdkwork_summon_expert`; never a slug. */
   name: string
 }
 
@@ -131,7 +131,7 @@ export function createSummonBinding(): SummonBinding {
 export function summonBindingText(experts: readonly SummonedExpert[]): string {
   if (experts.length === 0) return ''
   const names = experts.map(expert => expert.name).join(', ')
-  const tool = experts.length === 1 ? 'summon_expert' : 'summon_experts'
+  const tool = experts.length === 1 ? 'sdkwork_summon_expert' : 'sdkwork_summon_experts'
   return '## Summoned expert for this conversation\n'
     + `The user summoned ${names} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip beside the permission control. `
     + `Delegate every task-bearing user message to ${names} with ${tool}: pass the user's goal, constraints and file paths as a short brief, and let the expert read the files and produce the work. `

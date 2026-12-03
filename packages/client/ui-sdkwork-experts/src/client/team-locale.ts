@@ -34,7 +34,7 @@ export function isStaleTeamRevision(cause: unknown): boolean {
   if ('code' in cause && cause.code === 'SETTINGS_CONFLICT') return true
   if (!('message' in cause) || typeof cause.message !== 'string') return false
   return staleMessages.has(cause.message)
-    || /^settings namespace "agency-agents" changed since it was read \(expected revision \d+, now \d+\)$/u.test(cause.message)
+    || /^settings namespace "sdkwork-experts" changed since it was read \(expected revision \d+, now \d+\)$/u.test(cause.message)
 }
 
 export function teamErrorText(locale: TeamLocale, cause: unknown, fallback: string): string {

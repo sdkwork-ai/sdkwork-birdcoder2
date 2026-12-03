@@ -23,7 +23,7 @@ export interface CustomEditorProps {
   readonly revision: number
   readonly divisions: readonly string[]
   readonly remote: AgencyCatalogRemote
-  readonly t: TranslateNS<'agency'>
+  readonly t: TranslateNS<'sdkwork-experts'>
   readonly locale: 'zh' | 'en'
   readonly divisionLocale?: AgencyLocale
   readonly onSaved: (catalog: CatalogSnapshot) => void
@@ -176,7 +176,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
   discard ? h(LibraryConfirm, { title: props.t('custom.discardTitle'), description: props.t('custom.discardDesc'), cancelLabel: props.t('custom.keep'), confirmLabel: props.t('custom.discard'), danger: true, close: () =>{  setDiscard(false) }, confirm: props.onClose }) : null)
 }
 
-export function CustomDeleteDialog(props: { name: string; busy: boolean; error: string | null; t: TranslateNS<'agency'>; close(): void; confirm(): void }): React.ReactElement {
+export function CustomDeleteDialog(props: { name: string; busy: boolean; error: string | null; t: TranslateNS<'sdkwork-experts'>; close(): void; confirm(): void }): React.ReactElement {
   return h(LibraryConfirm, { title: props.t('custom.deleteTitle'), description: props.t('custom.deleteHint'), busy: props.busy, error: props.error, cancelLabel: props.t('custom.cancel'), confirmLabel: props.t('custom.delete'), danger: true, close: props.close, confirm: props.confirm },
     h('p', null, props.name))
 }

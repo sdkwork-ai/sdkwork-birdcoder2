@@ -156,7 +156,7 @@ export interface ExpertListGroup {
   readonly experts?: ReadonlyArray<{ readonly name: string; readonly emoji: string; readonly description: string }>
 }
 
-/** 渲染 list_experts 的用户可见文本。 */
+/** 渲染 sdkwork_list_experts 的用户可见文本。 */
 export function renderExpertList(
   locale: AgencyLocale,
   args: { readonly division?: unknown },

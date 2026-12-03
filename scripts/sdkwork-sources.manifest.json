@@ -203,6 +203,11 @@
       "name": "sdkwork-search",
       "url": "https://github.com/sdkwork-ai/sdkwork-search.git",
       "commit": "e16539716f4853bfa5b1047d56e11843fee78262"
+    },
+    {
+      "name": "sdkwork-collections",
+      "url": "https://github.com/sdkwork-ai/sdkwork-collections.git",
+      "commit": "031a3d48ff4030debad30f8bdfdec7dae489db0e"
     }
   ],
   "rustRepositories": [

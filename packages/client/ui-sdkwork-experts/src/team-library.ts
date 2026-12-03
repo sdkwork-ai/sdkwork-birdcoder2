@@ -12,7 +12,7 @@ import {
   type TeamSnapshot,
   type ExpertTeam,
 } from './team-contract.js'
-export const AGENCY_TEAM_SERVICE = 'agencyAgentsTeams'
+export const AGENCY_TEAM_SERVICE = 'sdkworkExpertsTeams'
 export function createTeamLibrary(
   catalog: () => Promise<CatalogSnapshot>,
   store: ExpertSettingsStore,

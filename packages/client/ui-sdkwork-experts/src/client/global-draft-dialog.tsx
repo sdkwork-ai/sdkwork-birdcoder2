@@ -20,7 +20,7 @@ export interface GlobalDraftDialogOptions {
   isCurrent: () => boolean
   revalidate: () => Promise<boolean>
   onClose?: () => void
-  t: TranslateNS<'agency'>
+  t: TranslateNS<'sdkwork-experts'>
   onSaved?: (catalog?: CatalogSnapshot) => void
 }
 

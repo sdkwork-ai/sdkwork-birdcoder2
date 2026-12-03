@@ -7,7 +7,7 @@ import { z } from 'zod'
 import { CUSTOM_EXPERT_LIMIT, CUSTOM_EXPERT_SLUG, customError, customExpertInputSchema, customExpertSchema, type CatalogSnapshot, type CustomExpert, type CustomExpertInput, type ExpertSummary } from './expert-contract.js'
 import { ZH_DIVISION } from './names.js'
 
-export const AGENCY_LIBRARY_SERVICE = 'agencyAgentsLibrary'
+export const AGENCY_LIBRARY_SERVICE = 'sdkworkExpertsLibrary'
 export interface AgencySettings {
   enabled: string[]
   customExperts?: CustomExpert[]

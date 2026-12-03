@@ -61,7 +61,7 @@ export const remoteDefaultResponses: RemoteTable = {
     'account/reportNotificationEvent': ok(true),
     // ui-sdkwork-experts preloads the agency team roster at apply; a default
     // composition ships no team and enables none.
-    'agencyAgents/getTeams': ok({ teams: [], enabledTeams: [], enabledExperts: [], revision: 0 }),
+    'sdkworkExperts/getTeams': ok({ teams: [], enabledTeams: [], enabledExperts: [], revision: 0 }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [

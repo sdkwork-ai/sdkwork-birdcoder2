@@ -5,7 +5,7 @@
  * personas) is authored in `sdkwork-specs` and served by `sdkwork-agents`. The
  * DSH host cannot authenticate to that App API on its own, so the browser half
  * (through the market page's SDKWork gateway binding) fetches the catalog and
- * pushes it here over the `agencyAgents` Remote namespace. This module owns
+ * pushes it here over the `sdkworkExperts` Remote namespace. This module owns
  * that overlay:
  *
  * - an ingested expert list replaces the bundled roster for the library and the

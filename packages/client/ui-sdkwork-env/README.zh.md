@@ -32,7 +32,7 @@ SDKWork 部署环境插件：共享的 `ui-sdkwork-env` 设置作用域（活动
 | `testing` | 见下 | 测试/预发环境 profile |
 | `production` | 见下 | 生产环境 profile |
 
-每个 profile 默认产品网关 origin（development 为 `http://api-dev.birdcoder.com`、testing 为 `https://api-test.birdcoder.com`、demo 为 `https://api-demo.birdcoder.com`、production 为 `https://api.birdcoder.com`），`imApiBaseUrl` 默认与同环境的网关域名一致，`appId: sdkwork-birdcoder`、`appKey: sdkwork-birdcoder`、`accessToken` 为空、`imEmbedUrl` 为空，`cloudRouterUrl` 默认为该层级的 CloudRouter 门户 origin（`http://platform-dev.birdcoder.com:3905`、`https://platform-test.birdcoder.com`、`https://platform-demo.birdcoder.com`、`https://platform.birdcoder.com`）。部署方按需覆盖 profile 字段；`imEmbedUrl` 接受绝对 HTTP(S) 地址或由部署源站提供的根相对路径（脚本以页面权限执行，因此只接受可信部署地址）：
+每个 profile 默认产品网关 origin（development 为 `http://api-dev.birdcoder.com`、testing 为 `https://api-test.birdcoder.com`、demo 为 `https://api-demo.birdcoder.com`、production 为 `https://api.birdcoder.com`），`appId: sdkwork-birdcoder`、`appKey: sdkwork-birdcoder`、`accessToken` 为空、`imApiBaseUrl` 为空（IM 与 profile 的 API 网关同源，遵循 `ENVIRONMENT_SPEC` 第 6 节）、`imEmbedUrl` 为空（IM 适配层加载本构建自带的嵌入包），`cloudRouterUrl` 默认为该层级的 CloudRouter 门户 origin（`http://platform-dev.birdcoder.com:3905`、`https://platform-test.birdcoder.com`、`https://platform-demo.birdcoder.com`、`https://platform.birdcoder.com`）。部署方只需覆盖确实运行方式不同的字段；`imApiBaseUrl` 与 `imEmbedUrl` 接受绝对 URL，`imEmbedUrl` 还接受由部署源站提供的根相对路径（脚本以页面权限执行，因此只接受可信部署地址）：
 
 ```yaml
 ui-sdkwork-env:
@@ -60,9 +60,9 @@ host 注册会把启动环境投影到命名空间的组合 `base` 层，因此 
 - **ui-sdkwork-about** 以 `appId` 作为本次构建所属的已注册部署应用 id，因此平台读取不可用时关于页仍能标识安装实例。每种应用方式（Web、桌面、H5、PC、Pad、小程序、Flutter 移动端）都有各自注册的部署应用，构建的部署锚点决定本页属于哪一个。
 - **ui-sdkwork-feedback** 以 `apiBaseUrl` 作为收集端 origin、`appKey` 用于提交。提交在 profile 配置了 `accessToken` 时使用它（非交互式部署）；否则回退到已挂载 IAM 会话的 token。
 - **ui-sdkwork-appstore** 以 `apiBaseUrl` 作为目录 origin，并让 profile 的 `accessToken` 优先于已挂载 IAM 会话的 token。
-- **ui-sdkwork-im** 以 `imEmbedUrl` 作为每页加载一次的 SDKWork IM 嵌入包地址，以 `imApiBaseUrl`（为空时回退 `apiBaseUrl`）作为交给该嵌入包的 IM 网关 origin。IM SDK 会在其后追加 `/im/v3/api` 并由它派生实时 origin，因此每个环境都走自己的域名。
+- **ui-sdkwork-im** 以 `imEmbedUrl` 作为每页加载一次的 SDKWork IM 嵌入包覆盖地址——为空时加载本构建自带的 `/sdkwork-im/im-pc-embed.js` 路由——以 `imApiBaseUrl`（为空时回退 `apiBaseUrl`）作为交给该嵌入包的 IM 网关 origin。IM SDK 会在其后追加 `/im/v3/api` 并由它派生实时 origin，因此每个环境都走自己的域名。
 
-活动 profile 的 `apiBaseUrl` 为空即「未配置」：反馈行隐藏、IAM 模式栏条目关闭，应用商店显示配置提示；切换到未配置的环境即可关闭 sdkwork 表面，无需逐个插件设置。`imEmbedUrl` 为空同样让聊天页与通讯录页显示不可用提示，而不是挂载一个不存在的嵌入包。`imApiBaseUrl` 为空时复用 `apiBaseUrl`；配置了非空值即可把 IM 指向另一台主机，而不影响 IAM 与 API 网关。`cloudRouterUrl` 为空表示该部署不发布 CloudRouter 控制台：「个人主页」分区不再显示管理中心链接，而登录与退出登录仍使用 OEM 的 `iamAuthorizeBaseUrl` origin。
+活动 profile 的 `apiBaseUrl` 为空即「未配置」：反馈行隐藏、IAM 模式栏条目关闭，应用商店显示配置提示；切换到未配置的环境即可关闭 sdkwork 表面，无需逐个插件设置。`imEmbedUrl` 为空并不意味着缺口——IM 适配层会从自身源站挂载构建自带的嵌入包，因此聊天页与通讯录页无需任何部署键即可工作。`imApiBaseUrl` 为空时复用 `apiBaseUrl`；配置了非空值即可把 IM 指向另一台主机，而不影响 IAM 与 API 网关。`cloudRouterUrl` 为空表示该部署不发布 CloudRouter 控制台：「个人主页」分区不再显示管理中心链接，而登录与退出登录仍使用 OEM 的 `iamAuthorizeBaseUrl` origin。
 
 ### 桌面外壳
 

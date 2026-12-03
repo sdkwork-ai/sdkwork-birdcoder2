@@ -12,12 +12,12 @@ import { executeTeam } from './team-runtime.js'
 import type { TeamEngineStatus } from './team-contract.js'
 
 export const EXPERT_TOOL_DENY = [
-  'summon_expert',
-  'summon_experts',
-  'list_experts',
-  'list_expert_teams',
-  'get_expert_team',
-  'summon_expert_team',
+  'sdkwork_summon_expert',
+  'sdkwork_summon_experts',
+  'sdkwork_list_experts',
+  'sdkwork_list_expert_teams',
+  'sdkwork_get_expert_team',
+  'sdkwork_summon_expert_team',
 ] as const
 
 export const AGENCY_TEAMMATE_NAME_PATTERN = /^agency-[a-z0-9-]+-[0-9a-f]{10}$/u
@@ -91,7 +91,7 @@ export interface V2SubagentTeamRuntime {
 }
 const v2TeamMethods = ['isEnabled', 'createTask', 'getTask', 'listTasks', 'updateTask'] as const
 const v2SubagentMethods = ['startActivation', 'namesOf', 'rootOf', 'listDescendants', 'sendMessage', 'interrupt'] as const
-const delegationTools = new Set(['summon_expert', 'summon_experts', 'list_experts', 'list_expert_teams', 'get_expert_team', 'summon_expert_team', 'spawn_teammate', 'subagent', 'subagent_fork'])
+const delegationTools = new Set(['sdkwork_summon_expert', 'sdkwork_summon_experts', 'sdkwork_list_experts', 'sdkwork_list_expert_teams', 'sdkwork_get_expert_team', 'sdkwork_summon_expert_team', 'spawn_teammate', 'subagent', 'subagent_fork'])
 /** 原生队友仍遵守本插件不递归扩团的边界，由宿主工具门禁强制执行。 */
 export function blocksNativeDelegation(service: unknown, agent: object | undefined, tool: string, subagents?: unknown): boolean {
   if (!agent || !delegationTools.has(tool))
@@ -231,7 +231,7 @@ export async function dispatchNativeTeam(args: NativeDispatchArgs) {
           tx('你是专家队友 {0}。以下为本次专家职责与任务要求，必须服从宿主权限及系统约束。', [name]),
           member.persona, member.prompt,
           tx('本次任务编号：{0}。使用 team_task_update 领取此任务，再阅读与你职责相关的材料并完成分析。', [task.id]),
-          tx('完成后先用 send_message 将完整结论发送给 lead，再将任务标记完成。任务缺少资料时报告具体缺口，不伪造结论。严禁使用任何专家召唤工具（如 summon_expert、summon_experts、list_experts、summon_expert_team 等）或 spawn_teammate，不创建额外子代理、不自动追加轮次。'),
+          tx('完成后先用 send_message 将完整结论发送给 lead，再将任务标记完成。任务缺少资料时报告具体缺口，不伪造结论。严禁使用任何专家召唤工具（如 sdkwork_summon_expert、sdkwork_summon_experts、sdkwork_list_experts、sdkwork_summon_expert_team 等）或 spawn_teammate，不创建额外子代理、不自动追加轮次。'),
         ].join('\n\n')
         if (existing) {
           if (memberOptions !== undefined) {

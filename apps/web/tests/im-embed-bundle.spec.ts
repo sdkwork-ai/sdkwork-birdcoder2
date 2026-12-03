@@ -1,10 +1,9 @@
 // The packaged application serves the SDKWork IM embed bundle from its own
-// origin: the Web build copies `apps/web/public/**` into the dist, and the
-// tracked non-development profiles name the root-relative route the host adapter
-// resolves against the page. A bundle whose build externalized its module
-// imports publishes no `SdkworkImEmbed`, and a profile naming a route the dist
-// does not serve fails the same way, so both are pinned here instead of in a
-// packaging run.
+// origin: the Web build copies `apps/web/public/**` into the dist, and the host
+// adapter resolves that root-relative route against the page without any
+// deployment key. A bundle whose build externalized its module imports publishes
+// no `SdkworkImEmbed`, and a route the dist does not serve fails the same way,
+// so both are pinned here instead of in a packaging run.
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -15,6 +14,19 @@ const root = fileURLToPath(new URL('../../../', import.meta.url))
 
 /** Root-relative route the browser resolves against the application origin. */
 const ROUTE = '/sdkwork-im/im-pc-embed.js'
+
+/*
+ * The adapter's default route, read as source text: its browser entry cannot be
+ * imported here, so the contract is pinned by matching the declaration.
+ */
+const BUNDLE_SOURCE = join(root, 'packages', 'client', 'ui-sdkwork-im', 'src', 'client', 'im-service.ts')
+
+it('reads the route the IM adapter loads by default', async () => {
+  const source = await readFile(BUNDLE_SOURCE, 'utf8')
+  // Pin the adapter's default to the route this build serves, so the bundle
+  // cannot ship somewhere the host does not look for it.
+  expect(new RegExp(`export const SHIPPED_EMBED_ROUTE = '${ROUTE.replaceAll('/', '\\/')}'\\n`).test(source)).toBe(true)
+})
 
 /** Profiles every packaged or hosted build of this repository reads. */
 const PACKAGED_PROFILES = [
@@ -39,10 +51,17 @@ it('ships a self-contained IM embed bundle at the served route', async () => {
   expect(() => new vm.Script(source, { filename: BUNDLE_PATH })).not.toThrow()
 })
 
-it('names the shipped route in every packaged environment profile', async () => {
+it('resolves the shipped route against the application origin', () => {
+  expect(new URL(ROUTE, 'https://birdcoder.example.test/index.html').pathname).toBe(ROUTE)
+  expect(new URL(ROUTE, 'dsh-app://app/index.html').pathname).toBe(ROUTE)
+})
+
+it('names the shipped route in every packaged environment profile that overrides it', async () => {
   for (const profile of PACKAGED_PROFILES) {
     const content = await readFile(join(root, profile), 'utf8')
     const configured = /^SDKWORK_IM_EMBED_URL=(.*)$/mu.exec(content)?.[1]?.trim()
-    expect(configured, profile).toBe(ROUTE)
+    // The key is an override: a profile that names it must name the route the
+    // build serves; a profile that leaves it out loads that route anyway.
+    if (configured !== undefined && configured !== '') expect(configured, profile).toBe(ROUTE)
   }
 })

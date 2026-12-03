@@ -3,7 +3,7 @@
  *
  * The adapter publishes environment and IAM changes; this runner waits until the
  * gateway is configured, a session is signed in, and the expert market plugin's
- * `agencyAgents` Remote namespace is mounted, then pushes the catalog once per
+ * `sdkworkExperts` Remote namespace is mounted, then pushes the catalog once per
  * (identity, gateway, locale). A missing Remote — the plugin row may activate
  * after the market page — is retried a bounded number of times. Failures are
  * logged and retried on the next adapter change; the plugin keeps its bundled

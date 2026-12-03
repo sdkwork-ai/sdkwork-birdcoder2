@@ -97,7 +97,8 @@ describe('ui-sdkwork-env client plugin', () => {
     expect(ctx.get('env')).toBeInstanceOf(EnvService)
     expect(runtimeBridge()).toEqual({
       SDKWORK_API_BASE_URL: DEFAULT_UI_ENV_SETTINGS.development.apiBaseUrl,
-      SDKWORK_IM_API_BASE_URL: DEFAULT_UI_ENV_SETTINGS.development.imApiBaseUrl,
+      // The IM gateway inherits the profile's API gateway when none is named.
+      SDKWORK_IM_API_BASE_URL: DEFAULT_UI_ENV_SETTINGS.development.apiBaseUrl,
       SDKWORK_ENVIRONMENT: 'development',
     })
   })

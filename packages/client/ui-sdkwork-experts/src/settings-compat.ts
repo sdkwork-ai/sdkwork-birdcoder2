@@ -148,10 +148,14 @@ export function readAgencySettings(config: object, locale: 'zh' | 'en' = 'zh'): 
   }
 }
 
-/** 从旧 settings.yaml 文档取出本插件区，丢掉宿主无法写入的其他字段。 */
+/**
+ * 从旧 settings.yaml 文档取出本插件区，丢掉宿主无法写入的其他字段。
+ * `agency-agents` 是本插件改名前的区名，留作一次性迁移来源。
+ */
 export function agencySettingsFromLegacyDocument(document: unknown): AgencySettings | undefined {
   if (document === null || typeof document !== 'object' || Array.isArray(document)) return undefined
-  const section = (document as Record<string, unknown>)['agency-agents']
+  const sections = document as Record<string, unknown>
+  const section = sections['sdkwork-experts'] ?? sections['agency-agents']
   if (section === null || typeof section !== 'object' || Array.isArray(section)) return undefined
   const record = section as Record<string, unknown>
   return {
@@ -264,7 +268,7 @@ export async function recoverImportedAgencySettings(
   try {
     document = parse(await readFile(join(home, 'settings.yaml.imported'), 'utf8'))
   } catch (error: unknown) {
-    console.warn('[agency-agents] 无法读取 settings.yaml.imported：', error)
+    console.warn('[sdkwork-experts] 无法读取 settings.yaml.imported：', error)
     return
   }
   if (isCancelled() || hasAgencySettingsData(current())) return
@@ -273,7 +277,7 @@ export async function recoverImportedAgencySettings(
   try {
     validateAgencySettings(section, locale)
   } catch (error: unknown) {
-    console.warn('[agency-agents] 旧设置未通过校验，已保留在 settings.yaml.imported：', error)
+    console.warn('[sdkwork-experts] 旧设置未通过校验，已保留在 settings.yaml.imported：', error)
     return
   }
   const settings = ctx.settings as LiveSettingsWriter | undefined
@@ -304,14 +308,21 @@ let inMemoryState: LocalAgencyState = {}
 function getLocalStateFile(ctx?: Context): string | undefined {
   const home = ctx ? profileHome(ctx) : undefined
   if (!home) return undefined
-  return join(home, 'agency-settings.json')
+  return join(home, 'sdkwork-experts-settings.json')
 }
+
+/** 本插件改名前的本地配置文件，只用于一次性迁移读取。 */
+const LEGACY_LOCAL_STATE_FILE = 'agency-settings.json'
 
 export function readLocalAgencyState(ctx?: Context): LocalAgencyState {
   const file = getLocalStateFile(ctx)
-  if (file && existsSync(file)) {
+  const home = ctx ? profileHome(ctx) : undefined
+  const legacy = home === undefined ? undefined : join(home, LEGACY_LOCAL_STATE_FILE)
+  // Oldest first, so the current file wins when both exist.
+  for (const candidate of [legacy, file]) {
+    if (candidate === undefined || !existsSync(candidate)) continue
     try {
-      const parsed = JSON.parse(readFileSync(file, 'utf8')) as LocalAgencyState
+      const parsed = JSON.parse(readFileSync(candidate, 'utf8')) as LocalAgencyState
       if (parsed && typeof parsed === 'object') {
         inMemoryState = Object.assign({}, inMemoryState, parsed)
       }
@@ -327,7 +338,7 @@ export function writeLocalAgencyState(ctx: Context | undefined, state: LocalAgen
     try {
       writeFileSync(file, JSON.stringify(inMemoryState, null, 2), 'utf8')
     } catch (err) {
-      console.warn('[agency-agents] 写入 agency-settings.json 失败：', err)
+      console.warn('[sdkwork-experts] 写入 sdkwork-experts-settings.json 失败：', err)
     }
   }
 }
@@ -374,7 +385,7 @@ export async function setAgencyEntryLocation(ctx: Context, namespace: string, lo
       }
     })
   } catch (err) {
-    console.warn('[agency-agents] 宿主 live settings 同步受阻，已通过本地配置持久化保持：', err)
+    console.warn('[sdkwork-experts] 宿主 live settings 同步受阻，已通过本地配置持久化保持：', err)
   }
   return location
 }

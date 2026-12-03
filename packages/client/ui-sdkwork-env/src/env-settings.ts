@@ -36,7 +36,9 @@ export interface SdkworkEnvProfile {
   /**
    * SDKWork IM gateway origin. The IM SDK appends `/im/v3/api` and derives its
    * realtime origin from this value, so each environment points at its own IM
-   * domain. Empty falls back to {@link apiBaseUrl}.
+   * domain. Empty falls back to {@link apiBaseUrl}, which is the default for
+   * every tier: IM is served by the platform gateway unless a deployment says
+   * otherwise (ENVIRONMENT_SPEC section 6).
    */
   imApiBaseUrl: string
   /** Tenant application id reported to the IAM backend. */
@@ -46,9 +48,10 @@ export interface SdkworkEnvProfile {
   /** Static access token for non-interactive API calls; empty falls back to the IAM session. */
   accessToken: string
   /**
-   * URL of the SDKWork IM embed bundle the IM mode pages load at runtime.
-   * Empty means IM is not configured for this deployment and the chat/contacts
-   * pages state that instead of mounting a broken surface.
+   * Override for the SDKWork IM embed bundle the IM mode pages load at runtime.
+   * Empty — the default — loads the bundle this build ships at its own origin
+   * (`/sdkwork-im/im-pc-embed.js`), so a deployment never has to name it. Set it
+   * only when the bundle comes from another origin.
    */
   imEmbedUrl: string
   /**
@@ -104,20 +107,6 @@ const DEFAULT_API_BASE_URL: Record<SdkworkEnvironment, string> = {
 }
 
 /**
- * IM gateway origin per environment. IM keeps its own field so a deployment can
- * point the IAM/API gateway elsewhere (a local proxy, an internal host) without
- * dragging the IM SDK off its tier domain. Deliberately independent of
- * {@link resolveLocalGatewayUrl}: the local dev anchor serves the Harness API,
- * not the IM product API.
- */
-const DEFAULT_IM_API_BASE_URL: Record<SdkworkEnvironment, string> = {
-  development: 'http://api-dev.birdcoder.com',
-  testing: 'https://api-test.birdcoder.com',
-  demo: 'https://api-demo.birdcoder.com',
-  production: 'https://api.birdcoder.com',
-}
-
-/**
  * CloudRouter console origin per environment: the management center the
  * `个人主页` section links to. The development value mirrors the CloudRouter
  * checkout's `VITE_SDKWORK_CLOUDROUTER_ROUTER_APPLICATION_PUBLIC_HTTP_URL` (its
@@ -135,12 +124,14 @@ const DEFAULT_CLOUD_ROUTER_URL: Record<SdkworkEnvironment, string> = {
 
 function profileFields(
   defaultBaseUrl: string,
-  defaultImBaseUrl: string,
   defaultCloudRouterUrl: string,
 ): z<SdkworkEnvProfile> {
   return z.object({
     apiBaseUrl: z.string().default(defaultBaseUrl),
-    imApiBaseUrl: z.string().default(defaultImBaseUrl),
+    // Empty defers to `apiBaseUrl`: IM is a surface of the same platform, so a
+    // deployment that runs one gateway names it once
+    // (ENVIRONMENT_SPEC section 6). A tier that serves IM elsewhere overrides.
+    imApiBaseUrl: z.string().default(''),
     appId: z.string().default('sdkwork-birdcoder'),
     appKey: z.string().default('sdkwork-birdcoder'),
     accessToken: z.string().default(''),
@@ -158,10 +149,10 @@ export const UiEnvSettingsFields = {
   [UI_ENV_ENVIRONMENT_FIELD]: z.union([
     z.const('development'), z.const('testing'), z.const('demo'), z.const('production'),
   ]).default('development'),
-  development: profileFields(DEFAULT_API_BASE_URL.development, DEFAULT_IM_API_BASE_URL.development, DEFAULT_CLOUD_ROUTER_URL.development),
-  testing: profileFields(DEFAULT_API_BASE_URL.testing, DEFAULT_IM_API_BASE_URL.testing, DEFAULT_CLOUD_ROUTER_URL.testing),
-  demo: profileFields(DEFAULT_API_BASE_URL.demo, DEFAULT_IM_API_BASE_URL.demo, DEFAULT_CLOUD_ROUTER_URL.demo),
-  production: profileFields(DEFAULT_API_BASE_URL.production, DEFAULT_IM_API_BASE_URL.production, DEFAULT_CLOUD_ROUTER_URL.production),
+  development: profileFields(DEFAULT_API_BASE_URL.development, DEFAULT_CLOUD_ROUTER_URL.development),
+  testing: profileFields(DEFAULT_API_BASE_URL.testing, DEFAULT_CLOUD_ROUTER_URL.testing),
+  demo: profileFields(DEFAULT_API_BASE_URL.demo, DEFAULT_CLOUD_ROUTER_URL.demo),
+  production: profileFields(DEFAULT_API_BASE_URL.production, DEFAULT_CLOUD_ROUTER_URL.production),
 }
 
 /** Durable ui-sdkwork-env schema; also the wire envelope the browser scope validates against. */
@@ -182,10 +173,10 @@ export const ENV_PROFILE_KEYS = ['development', 'testing', 'demo', 'production']
  */
 export const DEFAULT_UI_ENV_SETTINGS: UiEnvSettings = {
   [UI_ENV_ENVIRONMENT_FIELD]: 'development',
-  development: { apiBaseUrl: DEFAULT_API_BASE_URL.development, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.development, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.development, officialAccountServerIps: '' },
-  testing: { apiBaseUrl: DEFAULT_API_BASE_URL.testing, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.testing, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.testing, officialAccountServerIps: '' },
-  demo: { apiBaseUrl: DEFAULT_API_BASE_URL.demo, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.demo, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.demo, officialAccountServerIps: '' },
-  production: { apiBaseUrl: DEFAULT_API_BASE_URL.production, imApiBaseUrl: DEFAULT_IM_API_BASE_URL.production, appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.production, officialAccountServerIps: '' },
+  development: { apiBaseUrl: DEFAULT_API_BASE_URL.development, imApiBaseUrl: '', appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.development, officialAccountServerIps: '' },
+  testing: { apiBaseUrl: DEFAULT_API_BASE_URL.testing, imApiBaseUrl: '', appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.testing, officialAccountServerIps: '' },
+  demo: { apiBaseUrl: DEFAULT_API_BASE_URL.demo, imApiBaseUrl: '', appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.demo, officialAccountServerIps: '' },
+  production: { apiBaseUrl: DEFAULT_API_BASE_URL.production, imApiBaseUrl: '', appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: '', imEmbedUrl: '', cloudRouterUrl: DEFAULT_CLOUD_ROUTER_URL.production, officialAccountServerIps: '' },
 }
 
 /**

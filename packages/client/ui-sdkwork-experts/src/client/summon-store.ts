@@ -3,7 +3,7 @@
  *
  * One conversation carries at most a handful of pinned experts. The chip and
  * the market card both read this store, and every write goes through the
- * package's `agencyAgents` Remote so the Host's prompt section can tell the
+ * package's `sdkworkExperts` Remote so the Host's prompt section can tell the
  * model which expert a pinned conversation delegates to. The store keeps the
  * Host's answer rather than its own optimistic guess: a refused write leaves
  * the chip exactly as it was.
@@ -40,7 +40,7 @@ export interface AgencySummonStore {
 
 /**
  * Create the pin store for one plugin instance.
- * @param remote - resolves the `agencyAgents` Remote face lazily, because the
+ * @param remote - resolves the `sdkworkExperts` Remote face lazily, because the
  *   remote row may mount after this plugin's browser half.
  * @returns the store.
  */

@@ -107,10 +107,13 @@ describe('EnvService', () => {
     expect(new EnvService(state.scope).imApiBaseUrl()).toBe('https://im-test.birdcoder.com')
   })
 
-  it('defaults the IM gateway to each tier domain', () => {
-    expect(DEFAULT_UI_ENV_SETTINGS.development.imApiBaseUrl).toBe('http://api-dev.birdcoder.com')
-    expect(DEFAULT_UI_ENV_SETTINGS.testing.imApiBaseUrl).toBe('https://api-test.birdcoder.com')
-    expect(DEFAULT_UI_ENV_SETTINGS.production.imApiBaseUrl).toBe('https://api.birdcoder.com')
+  it('leaves the IM gateway to the profile API gateway by default', () => {
+    // ENVIRONMENT_SPEC section 6: IM is a surface of the same platform, so a
+    // deployment names its gateway once and the IM SDK inherits it.
+    expect(DEFAULT_UI_ENV_SETTINGS.development.imApiBaseUrl).toBe('')
+    expect(DEFAULT_UI_ENV_SETTINGS.testing.imApiBaseUrl).toBe('')
+    expect(DEFAULT_UI_ENV_SETTINGS.production.imApiBaseUrl).toBe('')
+    expect(new EnvService(scopeOf().scope).imApiBaseUrl()).toBe(DEFAULT_UI_ENV_SETTINGS.development.apiBaseUrl)
   })
 
   it('projects the active environment profile on switch', () => {
@@ -179,7 +182,7 @@ describe('EnvService', () => {
     // A profile the projection only partly names keeps the schema defaults.
     expect(service.appId()).toBe('sdkwork-birdcoder')
     expect(service.profile()).toEqual({
-      apiBaseUrl: 'https://api.birdcoder.com', imApiBaseUrl: 'https://api.birdcoder.com',
+      apiBaseUrl: 'https://api.birdcoder.com', imApiBaseUrl: '',
       appId: 'sdkwork-birdcoder', appKey: 'sdkwork-birdcoder', accessToken: 'boot-token', imEmbedUrl: '',
       cloudRouterUrl: 'https://platform.birdcoder.com', officialAccountServerIps: '',
     })

@@ -85,8 +85,8 @@ describe('summon binding prompt text', () => {
   it('names a single expert and its tool', () => {
     const text = summonBindingText([expert('reviewer', '代码审查专家')])
     expect(text).toContain('代码审查专家')
-    expect(text).toContain('summon_expert')
-    expect(text).not.toContain('summon_experts')
+    expect(text).toContain('sdkwork_summon_expert')
+    expect(text).not.toContain('sdkwork_summon_experts')
     // The other half of the contract: non-task messages stay with the lead.
     expect(text).toContain('do not summon for those')
   })
@@ -95,7 +95,7 @@ describe('summon binding prompt text', () => {
     const text = summonBindingText([expert('reviewer', '审阅者'), expert('architect', '架构师')])
     expect(text).toContain('审阅者')
     expect(text).toContain('架构师')
-    expect(text).toContain('summon_experts')
+    expect(text).toContain('sdkwork_summon_experts')
     expect(text).toContain('never add a different expert on your own')
   })
 })

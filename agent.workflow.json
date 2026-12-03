@@ -191,6 +191,13 @@
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },
     {
+      "id": "sdkwork-collections",
+      "repository": "sdkwork-ai/sdkwork-collections",
+      "ref": "031a3d48ff4030debad30f8bdfdec7dae489db0e",
+      "refInput": "SDKWORK_COLLECTIONS_REF",
+      "tokenSecret": "SDKWORK_RELEASE_TOKEN"
+    },
+    {
       "id": "sdkwork-comments",
       "repository": "sdkwork-ai/sdkwork-comments",
       "ref": "7ea9524281f489239c60c530dd4a20961c25917b",

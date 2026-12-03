@@ -182,5 +182,5 @@ export function installSettingsNavIcon(ctx: NavIconContext): void {
         restoreSettingsNavIcon(row)
       }
     }
-  }, 'agency-agents: settings nav icon')
+  }, 'sdkwork-experts: settings nav icon')
 }

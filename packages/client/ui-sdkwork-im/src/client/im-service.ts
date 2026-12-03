@@ -170,6 +170,18 @@ function validateEmbedModule(value: unknown): ImEmbedModule {
 /** Name the embed bundle publishes on the host page. */
 const EMBED_GLOBAL = 'SdkworkImEmbed'
 
+/**
+ * Root-relative route of the embed bundle inside the built application.
+ *
+ * The Web build ships the bundle at `apps/web/public/sdkwork-im/im-pc-embed.js`,
+ * so Vite copies it verbatim into the dist and the page resolves this route
+ * against its own origin. This constant is the integration contract: it is what
+ * {@link ImService.mountSurface} loads when the active environment profile names
+ * no `imEmbedUrl`, and `apps/web/tests/im-embed-bundle.spec.ts` pins the
+ * `public/` location to it.
+ */
+export const SHIPPED_EMBED_ROUTE = '/sdkwork-im/im-pc-embed.js'
+
 /** One inbox change listener. */
 type Listener = () => void
 
@@ -389,23 +401,19 @@ export class ImService {
     }
 
     const configuredUrl = this.environment.profile().imEmbedUrl.trim()
-    if (configuredUrl === '') {
-      // A missing deployment URL is a configuration state, not a runtime
-      // failure: the page keeps its product shell and the toast names the gap.
-      console.warn(
-        `ui-sdkwork-im: the ${this.environment.currentEnvironment()} environment profile has no imEmbedUrl; `
-        + 'set SDKWORK_IM_EMBED_URL (or the settings document field) to the deployed embed bundle.',
-      )
-      fail('unconfigured')
-      return { update: () => {}, dispose: () => { disposed = true } }
-    }
+    // The profile field is an override, not a requirement: every build ships
+    // the bundle at {@link SHIPPED_EMBED_ROUTE} on its own origin, so an empty
+    // field still mounts the IM surfaces. Only a deployment that serves the
+    // bundle somewhere else (another origin, or the reference SDKWork tier)
+    // names it.
+    const source = configuredUrl === '' ? SHIPPED_EMBED_ROUTE : configuredUrl
     let url: string
     try {
-      url = resolveEmbedUrl(configuredUrl)
+      url = resolveEmbedUrl(source)
     } catch (error) {
       console.warn(
-        `ui-sdkwork-im: ignoring the configured imEmbedUrl ("${configuredUrl}") because it is not a trusted `
-        + 'http(s) or application URL.',
+        `ui-sdkwork-im: cannot load the IM embed bundle from "${source}" (configured imEmbedUrl `
+        + `"${configuredUrl}"): it is not a trusted http(s) or application URL.`,
         error,
       )
       fail('unconfigured')
@@ -416,13 +424,17 @@ export class ImService {
     // environment, in every carrier. The desktop shell is a registered
     // first-party CORS origin, so its pages reach the gateway directly and the
     // bundle derives its own realtime origin from the same base.
+    // An empty IM field defers to the environment's API gateway, as
+    // ENVIRONMENT_SPEC section 6 requires: IM is a surface of the same platform,
+    // so one host names both.
     // A missing gateway keeps the surface mounted with a same-origin base: the
     // product shell stays visible and the SDK failure is announced as a notice.
     const apiBaseUrl = this.environment.imApiBaseUrl().trim()
     if (apiBaseUrl === '') {
       console.warn(
         `ui-sdkwork-im: the ${this.environment.currentEnvironment()} environment profile has no imApiBaseUrl or `
-        + 'apiBaseUrl, so the IM SDK cannot resolve its gateway; set SDKWORK_IM_API_BASE_URL for this profile.',
+        + 'apiBaseUrl, so the IM SDK cannot resolve its gateway; set the platform API gateway origin for this '
+        + 'deployment (SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL).',
       )
       announce('unconfigured')
     }

@@ -9,7 +9,7 @@ import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { IamService } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type { ILayout } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { ImService, resolveEmbedUrl } from '../src/client/im-service.ts'
+import { ImService, resolveEmbedUrl, SHIPPED_EMBED_ROUTE } from '../src/client/im-service.ts'
 import type { ImSurfaceHandle, ImSurfaceMountRequest } from '../src/client/im-service.ts'
 
 interface FakeSession {
@@ -195,14 +195,25 @@ describe('ImService', () => {
     expect(() => resolveEmbedUrl('http://[::1', base)).toThrow(/valid URL/)
   })
 
-  it('reports an unconfigured deployment when no embed URL is set', () => {
+  it('loads the bundle this build ships when the profile names no embed URL', async () => {
     const { service } = serviceWith({ imEmbedUrl: '', session: SESSION })
+    const appended = interceptScripts()
     const onStatus = vi.fn()
+    // An unset profile field is the shipped default, not a deployment gap: the
+    // page resolves the bundle's own route against its origin and loads it.
     const handle = service.mountSurface(document.createElement('div'), { kind: 'conversation-list', onStatus })
-    expect(onStatus).toHaveBeenCalledWith({ phase: 'error', error: 'unconfigured' })
-    expect(service.getSnapshot().error).toBe('unconfigured')
-    expect(service.getSnapshot().notice?.code).toBe('unconfigured')
-    handle.update({ kind: 'conversation-list' })
+    expect(appended).toHaveLength(1)
+    expect(appended[0]?.script.src).toBe(new URL(SHIPPED_EMBED_ROUTE, document.baseURI).href)
+    expect(onStatus).toHaveBeenCalledWith({ phase: 'loading', error: null })
+    handle.dispose()
+  })
+
+  it('lets a deployment override the shipped bundle route', async () => {
+    const { service } = serviceWith({ imEmbedUrl: `https://cdn.example.test/im-${++urlSequence}.js`, session: SESSION })
+    const appended = interceptScripts()
+    const onStatus = vi.fn()
+    const handle = service.mountSurface(document.createElement('div'), { kind: 'contacts', onStatus })
+    expect(appended[0]?.script.src).toBe(`https://cdn.example.test/im-${urlSequence}.js`)
     handle.dispose()
   })
 

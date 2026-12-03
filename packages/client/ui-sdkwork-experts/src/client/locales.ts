@@ -9,7 +9,7 @@ import { ru } from './locales/ru.js'
 import { pt } from './locales/pt.js'
 
 /** 本插件独占的界面文案命名空间。 */
-export const NS = 'agency'
+export const NS = 'sdkwork-experts'
 
 export { zh, en, ja, es, fr, de, ru, pt }
 
@@ -31,7 +31,7 @@ export function resolveSummaryTotalKey(count: number, locale = 'en'): AgencyKey 
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
-    /** agency-agents 客户端词条命名空间。 */
-    agency: AgencyKey
+    /** sdkwork-experts 客户端词条命名空间。 */
+    'sdkwork-experts': AgencyKey
   }
 }

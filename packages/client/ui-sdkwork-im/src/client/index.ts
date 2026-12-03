@@ -18,7 +18,7 @@ import type { ILayout } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import { ImService } from './im-service.ts'
 
-export { ImService } from './im-service.ts'
+export { ImService, SHIPPED_EMBED_ROUTE } from './im-service.ts'
 export type {
   ImErrorCode,
   ImMountStatus,

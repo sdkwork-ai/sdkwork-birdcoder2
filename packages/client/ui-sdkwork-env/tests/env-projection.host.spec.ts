@@ -125,8 +125,8 @@ describe('projectSdkworkEnvBase', () => {
       SDKWORK_PROFILE_ID: 'standalone.production',
       SDKWORK_BIRDCODER_IM_API_BASE_URL: 'https://api.birdcoder.com',
     })).production?.imApiBaseUrl).toBe('https://api.birdcoder.com')
-    // Without an IM key the tier default applies; a shared-gateway override
-    // never drags the IM SDK to another host.
+    // Without an IM key the profile carries none, so the IM SDK inherits the
+    // environment's API gateway (ENVIRONMENT_SPEC section 6).
     expect(projectSdkworkEnvBase(snapshot({
       SDKWORK_PROFILE_ID: 'standalone.production',
       SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL: 'https://api.birdcoder.com',

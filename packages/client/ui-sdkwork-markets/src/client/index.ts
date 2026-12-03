@@ -277,7 +277,7 @@ export function apply(ctx: ClientContext): void {
     adapter: expertsAdapter,
     resolveRemote: () => {
       try {
-        return ctx.get('remote.agencyAgents') as ExpertCatalogSyncRemote | undefined
+        return ctx.get('remote.sdkworkExperts') as ExpertCatalogSyncRemote | undefined
       } catch {
         return undefined
       }
@@ -355,7 +355,7 @@ export function apply(ctx: ClientContext): void {
   const useExpert = (expert: ExpertRecord): void => {
     void (async () => {
       try {
-        const remote = ctx.get('remote.agencyAgents') as AgencyExpertsRemote | undefined
+        const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
         if (remote !== undefined) await enableExpert(remote, expert.slug)
       } catch (error) {
         console.warn('[markets] could not enable the catalog expert:', error)
@@ -366,7 +366,7 @@ export function apply(ctx: ClientContext): void {
   const useTeam = (team: ExpertTeamRecord): void => {
     void (async () => {
       try {
-        const remote = ctx.get('remote.agencyAgents') as AgencyExpertsRemote | undefined
+        const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
         if (remote !== undefined) await enableTeam(remote, team.teamId)
       } catch (error) {
         console.warn('[markets] could not enable the catalog team:', error)
@@ -514,7 +514,7 @@ export function apply(ctx: ClientContext): void {
 
   const summonExpert = createSummonExpertAction({
     enable: async (slug) => {
-      const remote = ctx.get('remote.agencyAgents') as AgencyExpertsRemote | undefined
+      const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
       if (remote !== undefined) await enableExpert(remote, slug)
     },
     openConversation,

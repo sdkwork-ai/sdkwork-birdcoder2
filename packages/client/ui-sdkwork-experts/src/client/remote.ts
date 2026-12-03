@@ -66,32 +66,32 @@ export interface AgencyAgentsPrompt {
 }
 
 declare module '@deepseek-ai/dsh-typert-protocol' {
-  interface TypertRemoteNamespace$agencyAgents extends AgencyCatalogRemote, AgencyTeamsRemote, AgencyCreationRemote, AgencySummonRemote {
+  interface TypertRemoteNamespace$sdkworkExperts extends AgencyCatalogRemote, AgencyTeamsRemote, AgencyCreationRemote, AgencySummonRemote {
     getEnabled: () => Promise<RemoteResult<AgencyAgentsEnabledState>>
     setEnabled: (enabled: string[], expectedRevision: number) => Promise<RemoteResult<AgencyAgentsEnabledState>>
     getPrompt: (slug: string, division: string) => Promise<RemoteResult<AgencyAgentsPrompt>>
   }
   interface TypertRemoteMap {
-    'agencyAgents/getTeams': AgencyTeamsRemote['getTeams']
-    'agencyAgents/saveTeam': AgencyTeamsRemote['saveTeam']
-    'agencyAgents/setTeamEnabled': AgencyTeamsRemote['setTeamEnabled']
-    'agencyAgents/deleteTeam': AgencyTeamsRemote['deleteTeam']
-    'agencyAgents/getCatalog': AgencyCatalogRemote['getCatalog']
-    'agencyAgents/syncSdkworkCatalog': AgencyCatalogRemote['syncSdkworkCatalog']
-    'agencyAgents/syncSdkworkPersonas': AgencyCatalogRemote['syncSdkworkPersonas']
-    'agencyAgents/getCustomExpert': AgencyCatalogRemote['getCustomExpert']
-    'agencyAgents/saveCustomExpert': AgencyCatalogRemote['saveCustomExpert']
-    'agencyAgents/deleteCustomExpert': AgencyCatalogRemote['deleteCustomExpert']
-    'agencyAgents/getEnabled': () => Promise<RemoteResult<AgencyAgentsEnabledState>>
-    'agencyAgents/setEnabled': (enabled: string[], expectedRevision: number) => Promise<RemoteResult<AgencyAgentsEnabledState>>
-    'agencyAgents/getPrompt': (slug: string, division: string) => Promise<RemoteResult<AgencyAgentsPrompt>>
-    'agencyAgents/getPendingProposal': AgencyCreationRemote['getPendingProposal']
-    'agencyAgents/getLatestProposal': AgencyCreationRemote['getLatestProposal']
-    'agencyAgents/setSummoned': AgencySummonRemote['setSummoned']
-    'agencyAgents/getSummoned': AgencySummonRemote['getSummoned']
+    'sdkworkExperts/getTeams': AgencyTeamsRemote['getTeams']
+    'sdkworkExperts/saveTeam': AgencyTeamsRemote['saveTeam']
+    'sdkworkExperts/setTeamEnabled': AgencyTeamsRemote['setTeamEnabled']
+    'sdkworkExperts/deleteTeam': AgencyTeamsRemote['deleteTeam']
+    'sdkworkExperts/getCatalog': AgencyCatalogRemote['getCatalog']
+    'sdkworkExperts/syncSdkworkCatalog': AgencyCatalogRemote['syncSdkworkCatalog']
+    'sdkworkExperts/syncSdkworkPersonas': AgencyCatalogRemote['syncSdkworkPersonas']
+    'sdkworkExperts/getCustomExpert': AgencyCatalogRemote['getCustomExpert']
+    'sdkworkExperts/saveCustomExpert': AgencyCatalogRemote['saveCustomExpert']
+    'sdkworkExperts/deleteCustomExpert': AgencyCatalogRemote['deleteCustomExpert']
+    'sdkworkExperts/getEnabled': () => Promise<RemoteResult<AgencyAgentsEnabledState>>
+    'sdkworkExperts/setEnabled': (enabled: string[], expectedRevision: number) => Promise<RemoteResult<AgencyAgentsEnabledState>>
+    'sdkworkExperts/getPrompt': (slug: string, division: string) => Promise<RemoteResult<AgencyAgentsPrompt>>
+    'sdkworkExperts/getPendingProposal': AgencyCreationRemote['getPendingProposal']
+    'sdkworkExperts/getLatestProposal': AgencyCreationRemote['getLatestProposal']
+    'sdkworkExperts/setSummoned': AgencySummonRemote['setSummoned']
+    'sdkworkExperts/getSummoned': AgencySummonRemote['getSummoned']
   }
   interface TypertRemoteNamespaceMap {
-    'agencyAgents': TypertRemoteNamespace$agencyAgents
+    'sdkworkExperts': TypertRemoteNamespace$sdkworkExperts
   }
 }
 

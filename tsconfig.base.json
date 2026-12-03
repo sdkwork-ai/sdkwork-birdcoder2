@@ -698,6 +698,7 @@
       "@sdkwork/cloudrouter-pc-console-vm-instances/*": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-console-vm-instances/src/*"],
       "@sdkwork/cloudroutes-pc-commons": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudroutes-pc-commons/src/index.ts"],
       "@sdkwork/cloudroutes-pc-commons/*": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudroutes-pc-commons/src/*"],
+      "@sdkwork/collections-app-sdk": ["../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript/src/index.ts"],
       "@sdkwork/comments-app-sdk": ["../sdkwork-comments/sdks/sdkwork-comments-app-sdk/sdkwork-comments-app-sdk-typescript/src/index.ts"],
       "@sdkwork/community-app-sdk": ["../sdkwork-community/sdks/sdkwork-community-app-sdk/sdkwork-community-app-sdk-typescript/src/index.ts"],
       "@sdkwork/community-backend-sdk": ["../sdkwork-community/sdks/sdkwork-community-backend-sdk/sdkwork-community-backend-sdk-typescript/src/index.ts"],
