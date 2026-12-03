@@ -72,12 +72,17 @@
 /* ── List column ─────────────────────────────────────────────────────── */
 
 /* The list and detail columns share the reading surface; only the rail
-   retires. Fields inside the list therefore need a fill one step above it. */
+   retires. Fields inside the list therefore need a fill one step above it.
+   One hairline closes the list column and states where the index ends and the
+   content begins — the only rule on the page, because a shared fill cannot
+   separate two panes that sit at the same level (a second tint lands on the
+   rail's own value in the dark theme, collapsing them together). */
 .listColumn {
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: var(--dsw-alias-bg-base);
+  border-right: 1px solid var(--dsw-alias-border-l3);
 }
 
 .listHeader {
