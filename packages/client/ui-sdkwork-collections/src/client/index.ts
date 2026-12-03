@@ -1,22 +1,20 @@
 /**
  * Collections plugin, browser half.
  *
- * Registers four surfaces through their own public seats, never by reaching
- * into another package's internals:
+ * Collections is a rail mode: its leftmost-column icon comes from the keyed
+ * `mode.rail.entry` seat and its page from `mode.page`. It deliberately does
+ * not register a `ctx.sdkworkSidebar` page — that seat renders rows inside the
+ * session-list column, above the workspace list, which is not a mode entry.
  *
- * - the `collections` mode page and its mode-rail entry;
- * - a left-column page row through `ctx.sdkworkSidebar.registerPage`;
- * - a save control beside the message copy button, through
- *   `conversation.chat.assistant-actions` and `conversation.chat.user.actions`;
- * - a composer add-menu entry that stays hidden until the user enables it.
+ * The plugin also contributes a save control before the message copy control
+ * and a composer add-menu entry that stays hidden until the user enables it.
  *
  * The store holds view state; remote items stay behind the injected
  * {@link CollectionsPort}.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
-// Type-only: pulls the sidebar registry, environment, IAM and slot contracts
-// this plugin contributes into, without importing their values.
-import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-sidebar/client'
+// Type-only: pulls the environment, IAM and slot contracts this plugin
+// contributes into, without importing their values.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -30,7 +28,6 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 
 import { RemoteCollectionsPort, type CollectionsPort } from './collectionsPort.ts'
 import { createCollectionsStore, type CreateItemInput } from './store.ts'
-import { CollectionsPageGlyph } from './glyph.tsx'
 import { CollectionsMode, type CollectionsPageInjected } from './CollectionsMode.tsx'
 import { CollectionsSettingsSection, type CollectionsSettingsInjected } from './SettingsSection.tsx'
 import { SaveMessageAction, type SaveMessageActionInjected } from './SaveMessageAction.tsx'
@@ -52,11 +49,8 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 /** Dictionary namespace owned by this plugin. */
 const NS = 'collections'
 
-/** Insertion order for the left-column row. */
-const PAGE_ORDER = 600
-
 /** Services required by the Collections plugin. */
-export const inject = ['slots', 'locale', 'sdkworkSidebar', 'env', 'iam', 'layout']
+export const inject = ['slots', 'locale', 'env', 'iam', 'layout']
 
 /**
  * Register the Collections surfaces.
@@ -101,17 +95,9 @@ export function apply(ctx: ClientContext): void {
     }),
   }, CollectionsMode))
 
-  // Left-column row: opens the collections mode.
-  ctx.effect(
-    () => ctx.sdkworkSidebar.registerPage({
-      id: 'collections',
-      title: () => t('title'),
-      icon: ({ size, active }) => CollectionsPageGlyph({ size, active }),
-      order: PAGE_ORDER,
-      open: () => { ctx.layout.setMode('collections') },
-    }),
-    'ui-sdkwork-collections: sidebar page',
-  )
+  // Collections is a rail mode, not a sidebar page: a `registerPage` row would
+  // render inside the session-list column (above the workspace list), which is
+  // not where a mode belongs. The keyed `mode.rail.entry` below is the entry.
 
   // Mode-rail cell: without this the mode is absent from 自定义模式栏, because
   // the customize dialog lists only modes whose rail entry is registered.
