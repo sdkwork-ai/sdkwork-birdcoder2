@@ -37,33 +37,47 @@ const HOST_BASE_URL_KEYS = [
 ];
 /** 宿主进程环境变量：静态访问令牌。 */
 const HOST_ACCESS_TOKEN_KEYS = ['SDKWORK_ACCESS_TOKEN', 'SDKWORK_BIRDCODER_ACCESS_TOKEN'];
+/**
+ * 宿主进程环境变量：IAM 用户令牌（`Authorization: Bearer`）。
+ *
+ * app-api 网关对 `/app` 路由要求双令牌（`Access-Token` + `Authorization: Bearer`）；
+ * 静态访问令牌只解决前者。宿主要是从环境里拿不到用户令牌，浏览器半区会把当前
+ * IAM 会话通过 `setCredentials` 注入（见 `index.js`），这条环境键只是桌面壳或
+ * 托管进程能直接提供时的快捷路径。
+ */
+const HOST_AUTH_TOKEN_KEYS = ['SDKWORK_BIRDCODER_AUTH_TOKEN', 'SDKWORK_ACCESS_TOKEN_JWT'];
 
 /**
  * 读取当前部署的 SDKWork 环境。
  * @param {object} ctx - 插件上下文（用于可选地读取 settings 服务）。
  * @param {object} [overrides] - 插件配置里的显式覆盖（运维/测试用）。
- * @returns {{apiBaseUrl: string, accessToken: string, environment: string, origin: 'config'|'settings'|'environment'|'none'}}
+ * @returns {{apiBaseUrl: string, accessToken: string, authToken: string, environment: string, origin: 'config'|'settings'|'environment'|'none'}}
  */
 export function readSdkworkCatalogSource(ctx, overrides = {}) {
   const resolved = readSettingsProfile(ctx);
   const configuredBaseUrl = trimmed(overrides.apiBaseUrl);
   const configuredToken = trimmed(overrides.accessToken);
+  const configuredAuthToken = trimmed(overrides.authToken);
   const settingsBaseUrl = trimmed(resolved?.profile?.apiBaseUrl);
   const settingsToken = trimmed(resolved?.profile?.accessToken);
+  const settingsAuthToken = trimmed(resolved?.profile?.authToken);
   const environmentBaseUrl = firstEnvironment(HOST_BASE_URL_KEYS);
   const environmentToken = firstEnvironment(HOST_ACCESS_TOKEN_KEYS);
+  const environmentAuthToken = firstEnvironment(HOST_AUTH_TOKEN_KEYS);
   const apiBaseUrl = configuredBaseUrl || settingsBaseUrl || environmentBaseUrl || '';
   const accessToken = configuredToken || settingsToken || environmentToken || '';
-  const origin = configuredBaseUrl || configuredToken
+  const authToken = configuredAuthToken || settingsAuthToken || environmentAuthToken || '';
+  const origin = configuredBaseUrl || configuredToken || configuredAuthToken
     ? 'config'
-    : settingsBaseUrl || settingsToken
+    : settingsBaseUrl || settingsToken || settingsAuthToken
       ? 'settings'
-      : environmentBaseUrl || environmentToken
+      : environmentBaseUrl || environmentToken || environmentAuthToken
         ? 'environment'
         : 'none';
   return {
     apiBaseUrl: stripTrailingSlash(apiBaseUrl),
     accessToken,
+    authToken,
     environment: resolved?.environment ?? 'unknown',
     origin,
   };
@@ -109,7 +123,7 @@ function stripTrailingSlash(url) {
 
 /**
  * 通过 sdkwork-mcp 的 App SDK 读取整套目录。
- * @param {{apiBaseUrl: string, accessToken: string}} source - 解析好的环境。
+ * @param {{apiBaseUrl: string, accessToken: string, authToken?: string}} source - 解析好的环境。
  * @param {object} options - 请求选项。
  * @param {number} [options.timeoutMs] - 单页请求超时。
  * @param {AbortSignal} [options.signal] - 取消信号（插件卸载或刷新时触发）。
@@ -120,9 +134,13 @@ export async function fetchSdkworkCatalogEntries(source, { timeoutMs, signal, pa
   if (!source?.apiBaseUrl) {
     throw new Error('SDKWork 环境未配置网关地址，无法加载 MCP 连接器目录');
   }
+  // `/app` 路由要求双令牌：静态访问令牌解决租户隔离，IAM 用户令牌解决
+  // `Authorization: Bearer`。缺少用户令牌时保持旧的单令牌请求，让既有部署在
+  // 尚未注入凭证时仍能按原样工作。
   const client = createClient({
     baseUrl: source.apiBaseUrl,
     ...(source.accessToken ? { accessToken: source.accessToken } : {}),
+    ...(source.authToken ? { authToken: source.authToken, authMode: 'dual-token' } : {}),
     ...(Number.isFinite(timeoutMs) && timeoutMs > 0 ? { timeout: timeoutMs } : {}),
   });
   const size = Number.isFinite(pageSize) && pageSize > 0 ? pageSize : CATALOG_PAGE_SIZE;

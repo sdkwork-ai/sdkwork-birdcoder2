@@ -512,7 +512,10 @@ describe('SkillsCatalogPage', () => {
     expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
   })
 
-  it('does not add when the exact published artifact is missing', async () => {
+  it('falls back to the last published artifact when the newest revision is still a draft', async () => {
+    // A marketplace serves the last published package while the next release is
+    // in review; refusing to install would leave the skill uninstallable even
+    // though a reviewed package exists.
     const mocks = catalogClient()
     mocks.artifacts.mockResolvedValue(artifactsPage([
       artifact({ id: 'old', versionLabel: '0.9.0' }),
@@ -522,9 +525,13 @@ describe('SkillsCatalogPage', () => {
     await waitForCards(view)
 
     fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toContain('skills.catalog.missingArtifact') })
-    expect(mocks.createInstallation).not.toHaveBeenCalled()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }).hasAttribute('disabled')).toBe(false)
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'old' },
+        expect.anything(),
+      )
+    })
   })
 
   it('reports an add failure and re-enables the action', async () => {
@@ -564,6 +571,62 @@ describe('SkillsCatalogPage', () => {
     // The credential sentence is answered by the surface's sign-in face, never
     // rendered as the catalog's own failure copy.
     expect(view.queryByText(/require Authorization: Bearer/)).toBeNull()
+  })
+
+  it('installs the newest published artifact when the catalog revision is not the artifact label', async () => {
+    // The seed publishes the catalog revision as `1` and the package label as
+    // `1.0.0`; an exact-string match used to report "missing artifact" for every
+    // seeded skill, so nothing was installable.
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill({ version: '1' })]))
+    mocks.artifacts.mockResolvedValue(artifactsPage([artifact()]))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'artifact-alpha' },
+        expect.anything(),
+      )
+    })
+    expect(view.container.querySelector('[data-install-notice]')).toBeNull()
+  })
+
+  it('installs the newest published label, not the first listed one', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill({ version: '1' })]))
+    mocks.artifacts.mockResolvedValue(artifactsPage([
+      artifact({ id: 'artifact-old', versionLabel: '1.0.0' }),
+      artifact({ id: 'artifact-new', versionLabel: '1.10.0' }),
+    ]))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'artifact-new' },
+        expect.anything(),
+      )
+    })
+  })
+
+  it('reports a package with no published artifact as not installable', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill({ version: '1' })]))
+    mocks.artifacts.mockResolvedValue(artifactsPage([artifact({ status: 'draft' })]))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => {
+      expect(view.getByRole('alert').textContent).toContain('skills.catalog.missingArtifact')
+    })
+    expect(mocks.createInstallation).not.toHaveBeenCalled()
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }).hasAttribute('disabled')).toBe(false)
   })
 
   it('opens skill details with description, version, and tags', async () => {

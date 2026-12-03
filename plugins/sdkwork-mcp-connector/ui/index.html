@@ -412,13 +412,25 @@
   /* Modal */
   .modal-mask { position: fixed; inset: 0; background: var(--dsw-alias-bg-mask-1, rgba(0,0,0,0.52)); display: none; align-items: center; justify-content: center; z-index: 200; }
   .modal-mask.show { display: flex; }
-  .modal { background: var(--card); border: 0; border-radius: var(--dsw-radius-panel, 28px); padding: 24px; width: 520px; max-width: 92vw; max-height: 88vh; overflow-y: auto; box-shadow: var(--shadow-lg); }
+  .modal { background: var(--card); border: 0; border-radius: var(--dsw-radius-panel, 28px); padding: 24px; width: 520px; max-width: 92vw; max-height: 88vh; overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--shadow-lg); }
+  /* 对话框自身可聚焦：没有输入项的弹窗把初始焦点放在对话框上，读屏先播报标题。 */
+  .modal:focus { outline: none; }
   .modal h3 { margin: 0 0 16px; font-size: 16px; }
   .modal label { display: block; font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 500; }
-  .modal input, .modal textarea, .modal select {
+  .modal input:not([type="checkbox"]):not([type="radio"]), .modal textarea, .modal select {
     width: 100%; background: var(--dsw-alias-bg-layer-1, var(--bg)); border: 0; color: var(--text);
     border-radius: var(--dsw-radius-md, 12px); padding: 10px 12px; font: inherit; font-size: 13px;
     transition: background .15s;
+  }
+  /* 勾选框是行内控件：不能被上面的整行输入框规则撑满整行。 */
+  .modal input[type="checkbox"], .modal input[type="radio"] {
+    width: 16px; height: 16px; margin: 0; padding: 0; flex: 0 0 auto;
+    accent-color: var(--accent); cursor: pointer;
+  }
+  .modal input[type="checkbox"]:disabled, .modal input[type="radio"]:disabled { cursor: not-allowed; opacity: .45; }
+  .modal input[type="checkbox"]:focus-visible, .modal input[type="radio"]:focus-visible {
+    outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--accent)));
+    outline-offset: 2px;
   }
   .modal input:focus, .modal textarea:focus, .modal select:focus { outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary, var(--accent))); outline-offset: 1px; }
   /* 页面内确认框（替代原生 confirm）。原生 confirm 在桌面壳里走 Win32 TaskDialog，
@@ -443,9 +455,56 @@
 
   .modal .m-actions {
     position: sticky; bottom: 0; z-index: 2;
-    display: flex; gap: 8px; justify-content: flex-end;
-    margin-top: 14px; padding: 12px 0 2px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end;
+    gap: 8px; margin-top: 16px; padding: 12px 0 24px;
     background: var(--card); border-top: 0.5px solid var(--line);
+  }
+  /* 页脚自带底部留白并贴住弹窗底边：滚动时内容从页脚下方穿过，
+     不会在页脚与圆角之间露出一条未滚动到的内容。 */
+  .modal:has(.m-actions) { padding-bottom: 0; }
+  /* 操作按钮保持自身宽度：空间不足时整行换行，而不是把中文压成一列。 */
+  .modal .m-actions .btn { flex: 0 0 auto; max-width: 100%; white-space: nowrap; }
+
+  /* 弹窗内折叠区：默认三角标记在深色主题里看不清，统一成与「工具详情」一致的箭头。 */
+  .modal details > summary {
+    display: flex; align-items: center; gap: 6px; padding: 4px 0;
+    color: var(--text-2); font-size: 12px; font-weight: 500; cursor: pointer; list-style: none;
+  }
+  .modal details > summary::-webkit-details-marker { display: none; }
+  .modal details > summary::before { content: "›"; flex: 0 0 auto; color: var(--muted); font-size: 15px; line-height: 1; transition: transform .15s; }
+  .modal details[open] > summary::before { transform: rotate(90deg); }
+  .modal details > summary:hover { color: var(--text); }
+  .modal pre.tool-schema { max-height: 200px; font-size: 11px; }
+
+  /* 首次使用：说明、状态、确认与操作按层级排布，主操作单独放在页脚。 */
+  .modal .first-use-intro { margin: 0 0 12px; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+  .modal .first-use-steps { display: grid; gap: 3px; margin: 0 0 14px; padding-left: 18px; color: var(--text-2); font-size: 12px; line-height: 1.6; }
+  .modal .first-use-steps li::marker { color: var(--muted); }
+  .modal .first-use-steps strong { color: var(--text); font-weight: 500; }
+  .modal .first-use-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+  .modal .first-use-result {
+    display: flex; align-items: flex-start; gap: 8px;
+    flex: 1 1 240px; min-width: 0; margin: 0; padding: 9px 11px; border-radius: var(--dsw-radius-md, 12px);
+    background: var(--dsw-alias-interactive-bg-hover, var(--card)); color: var(--text-2);
+    font-size: 12px; line-height: 1.55;
+  }
+  .modal .first-use-result::before {
+    content: ""; flex: 0 0 auto; width: 6px; height: 6px; margin-top: 6px; border-radius: 50%;
+    background: var(--muted);
+  }
+  .modal .first-use-result[data-state="ready"]::before { background: var(--ok); }
+  .modal .first-use-result[data-state="blocked"]::before { background: var(--warn); }
+  .modal .first-use-consent {
+    display: flex; align-items: flex-start; gap: 8px;
+    margin: 0; padding: 10px 12px; border-radius: var(--dsw-radius-md, 12px);
+    background: var(--dsw-alias-interactive-bg-hover, var(--card));
+    color: var(--text-2); font-size: 12px; font-weight: 400; line-height: 1.55; cursor: pointer;
+  }
+  .modal .first-use-consent span { flex: 1 1 auto; min-width: 0; }
+  .modal .first-use-more { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .modal .first-use-more .btn, .modal .first-use-retry {
+    flex: 0 0 auto; max-width: 100%; padding: 5px 10px; font-size: 12px; font-weight: 400;
+    border-radius: var(--dsw-radius-sm, 8px); white-space: nowrap;
   }
   .modal-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; background: var(--dsw-alias-interactive-bg-active, var(--bg)); padding: 2px; border-radius: var(--dsw-radius-md, 12px); margin-bottom: 14px; }
   .modal-tabs button { border: 0; background: transparent; color: var(--text-2); border-radius: var(--dsw-radius-sm, 8px); padding: 7px 4px; cursor: pointer; font: inherit; font-size: 12px; }
@@ -461,7 +520,7 @@
   .form-note { color: var(--text-2); background: var(--dsw-alias-bg-layer-1, var(--card)); border: 0; border-radius: var(--dsw-radius-md, 12px); padding: 10px 12px; margin: 12px 0; font-size: 11px; line-height: 1.55; }
   .form-note strong { display: block; color: var(--text); font-size: 12px; margin-bottom: 2px; }
   .modal .insecure-network-consent { display: flex; align-items: flex-start; gap: 8px; color: var(--warn); line-height: 1.45; }
-  .modal .insecure-network-consent input { width: auto; margin: 2px 0 0; padding: 0; flex: 0 0 auto; }
+  .modal .insecure-network-consent input { margin: 2px 0 0; }
   .server-preview { max-height: 132px; overflow-y: auto; border: 0; border-radius: var(--dsw-radius-md, 12px); margin-top: 10px; background: var(--dsw-alias-bg-layer-1, var(--bg)); }
   .server-preview div { padding: 7px 10px; border-top: 0.5px solid var(--line); color: var(--text-2); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; overflow-wrap: anywhere; }
   .server-preview div:first-child { border-top: 0; }
@@ -593,7 +652,7 @@
 </div>
 
 <div class="modal-mask" id="modalMask" aria-hidden="true">
-  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"></div>
+  <div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1"></div>
 </div>
 
 <div class="confirm-mask" id="confirmMask" aria-hidden="true">
@@ -714,10 +773,10 @@
 "安全模板加载失败，请关闭后重试。未读取连接或生成可分享内容。": "The safe template failed to load. Close and retry. No connections were read and no shareable content was generated.",
 "首次使用 · 试一次只读任务": "Getting started · Try a read-only task",
 "从连接到一次可核对的结果。此入口只读取状态与工具缓存，不授权、不执行工具、不发送消息。": "From connection to a verifiable result. This view only reads status and cached tools. It does not authorize, execute tools, or send messages.",
-"安装：": "Install:",
-"授权：": "Authorize:",
-"工具发现：": "Discover tools:",
-"业务调用：": "Run a task:",
+"安装：": "Install: ",
+"授权：": "Authorize: ",
+"工具发现：": "Discover tools: ",
+"业务调用：": "Run a task: ",
 "入口已打开，不代表 Host 与工具全流程已验收。": "Opening this view does not verify the entire Host and tool workflow.",
 "检查当前项目范围、服务商账号权限和额度。": "Check the project scope, provider account permissions, and quota.",
 "核对工具来源和参数；缓存不等于实时可调用。": "Check tool sources and parameters; cached tools may not currently be callable.",
@@ -732,6 +791,7 @@
 "整理使用体验": "Write about your experience",
 "生成安全连接模板": "Generate a safe connection template",
 "带入 DSH 会话草稿": "Add to a DSH session draft",
+"更多操作": "More actions",
 "请在正常 DSH Web／Desktop 中选择工作区后重试。未创建会话、未发送任务。": "Select a workspace in DSH Web/Desktop and retry. No session was created or task sent.",
 "正在带入会话草稿；尚未发送或调用工具…": "Adding to the session draft; no message sent or tool called…",
 "替换连接范围": "Replace connection scopes",
@@ -1550,7 +1610,10 @@
     }
     setPromptLaunchPending(false);
     const firstUseResult = $('#first-use-result');
-    if (firstUseResult) firstUseResult.textContent = ok ? t('已带入草稿，尚未发送或调用工具。请在 DSH 会话中核对后自行发送。') : (message || t('打开新会话失败，请检查工作区后重试'));
+    if (firstUseResult) {
+      firstUseResult.dataset.state = ok ? 'ready' : 'blocked';
+      firstUseResult.textContent = ok ? t('已带入草稿，尚未发送或调用工具。请在 DSH 会话中核对后自行发送。') : (message || t('打开新会话失败，请检查工作区后重试'));
+    }
     const firstUseLaunch = $('#first-use-launch');
     if (firstUseLaunch) firstUseLaunch.disabled = !$('#first-use-consent')?.checked;
     showToast(message || t(ok ? '已带入新会话' : '打开新会话失败，请重试'), ok);
@@ -1627,52 +1690,85 @@
     const sequence = ++firstUseSequence;
     const workspace = viewStateKey();
     openModal(t('首次使用 · 试一次只读任务'), `
-      <p class="field-help">${t("从连接到一次可核对的结果。此入口只读取状态与工具缓存，不授权、不执行工具、不发送消息。")}</p>
-      <ol class="field-help">
-        <li><strong>${t("安装：")}</strong>${t("入口已打开，不代表 Host 与工具全流程已验收。")}</li>
-        <li><strong>${t("授权：")}</strong>${t("检查当前项目范围、服务商账号权限和额度。")}</li>
-        <li><strong>${t("工具发现：")}</strong>${t("核对工具来源和参数；缓存不等于实时可调用。")}</li>
-        <li><strong>${t("业务调用：")}</strong>${t("在 DSH 中自行发送并按 Host 审批，只有真实返回与目标一致才算成功。本面板不自动判成功。")}</li>
-      </ol>
-      <p id="first-use-result" class="field-help" role="status" aria-live="polite">${t("正在读取当前范围…")}</p>
-      <details><summary>${t("查看只读任务示例")}</summary><pre class="tool-schema">${esc(FIRST_USE_PROMPT)}</pre></details>
-      <p class="field-help">${t("示例：一次企业简介查询。插件开源不代表服务商免费；只读也可能收费。无需上传业务数据或完整日志。")}</p>
-      <label class="field-help"><input id="first-use-consent" type="checkbox" disabled /> ${t("我会核对账号权限、费用及参数；带入草稿后由我自行发送，保留 Host 审批。")}</label>
-      <div class="m-actions">
-        <button class="btn ghost" id="first-use-market" type="button">${t("去市场连接")}</button>
-        <button class="btn ghost" id="first-use-tools" type="button">${t("查找工具／检查连接")}</button>
-        <button class="btn ghost" id="first-use-retry" type="button">${t("重新读取状态")}</button>
-        <button class="btn ghost" id="first-use-sharing" type="button">${t("整理使用体验")}</button>
-        <button class="btn ghost" id="first-use-template" type="button">${t("生成安全连接模板")}</button>
-        <button class="btn" id="first-use-launch" type="button" disabled>${t("带入 DSH 会话草稿")}</button>
-        <button class="btn ghost" type="button" onclick="window.__mcp.closeModal()">关闭</button>
+      <div class="first-use">
+        <p class="first-use-intro">${t("从连接到一次可核对的结果。此入口只读取状态与工具缓存，不授权、不执行工具、不发送消息。")}</p>
+        <ol class="first-use-steps">
+          <li><strong>${t("安装：")}</strong>${t("入口已打开，不代表 Host 与工具全流程已验收。")}</li>
+          <li><strong>${t("授权：")}</strong>${t("检查当前项目范围、服务商账号权限和额度。")}</li>
+          <li><strong>${t("工具发现：")}</strong>${t("核对工具来源和参数；缓存不等于实时可调用。")}</li>
+          <li><strong>${t("业务调用：")}</strong>${t("在 DSH 中自行发送并按 Host 审批，只有真实返回与目标一致才算成功。本面板不自动判成功。")}</li>
+        </ol>
+        <div class="first-use-status">
+          <p id="first-use-result" class="first-use-result" data-state="loading" role="status" aria-live="polite">${t("正在读取当前范围…")}</p>
+          <button class="btn ghost first-use-retry" id="first-use-retry" type="button">${t("重新读取状态")}</button>
+        </div>
+        <details><summary>${t("查看只读任务示例")}</summary><pre class="tool-schema">${esc(FIRST_USE_PROMPT)}</pre></details>
+        <p class="field-help">${t("示例：一次企业简介查询。插件开源不代表服务商免费；只读也可能收费。无需上传业务数据或完整日志。")}</p>
+        <label class="first-use-consent"><input id="first-use-consent" type="checkbox" disabled /><span>${t("我会核对账号权限、费用及参数；带入草稿后由我自行发送，保留 Host 审批。")}</span></label>
+        <div class="first-use-more" role="group" aria-label="${t('更多操作')}">
+          <button class="btn ghost" id="first-use-market" type="button">${t("去市场连接")}</button>
+          <button class="btn ghost" id="first-use-tools" type="button">${t("查找工具／检查连接")}</button>
+          <button class="btn ghost" id="first-use-sharing" type="button">${t("整理使用体验")}</button>
+          <button class="btn ghost" id="first-use-template" type="button">${t("生成安全连接模板")}</button>
+        </div>
+        <div class="m-actions">
+          <button class="btn ghost" type="button" onclick="window.__mcp.closeModal()">${t("关闭")}</button>
+          <button class="btn" id="first-use-launch" type="button" disabled>${t("带入 DSH 会话草稿")}</button>
+        </div>
       </div>`);
-    $('#first-use-market').onclick = () => firstUseNavigate('market');
-    $('#first-use-tools').onclick = () => firstUseNavigate('tools');
-    $('#first-use-retry').onclick = openFirstUse;
-    $('#first-use-sharing').onclick = openSharingExperience;
-    $('#first-use-template').onclick = openSafeTemplate;
-    const [status, tools] = await Promise.all([
-      call('status', workspaceParams()),
-      call('toolExplorer', { ...workspaceParams(), serverName: 'qcc-company', query: 'get_company_profile', limit: 100 }),
-    ]);
-    if (sequence !== firstUseSequence || workspace !== viewStateKey() || !$('#first-use-result')) return;
-    const readiness = firstUseReadiness(status, tools);
-    $('#first-use-result').textContent = readiness.message;
+    const result = $('#first-use-result');
     const consent = $('#first-use-consent');
     const launch = $('#first-use-launch');
-    consent.disabled = !readiness.ready;
-    consent.onchange = () => { launch.disabled = !readiness.ready || !consent.checked || promptRequestId !== null; };
+    const retry = $('#first-use-retry');
+    let readiness = { ready: false };
+    let refreshing = false;
+
+    const syncLaunch = () => {
+      launch.disabled = !readiness.ready || !consent.checked || promptRequestId !== null;
+    };
+
+    // 重新读取只刷新状态与勾选可用性，不重建弹窗：用户已展开的示例、
+    // 已勾选的确认和滚动位置都保留。
+    const refreshFirstUse = async () => {
+      if (refreshing || sequence !== firstUseSequence) return;
+      refreshing = true;
+      retry.disabled = true;
+      result.dataset.state = 'loading';
+      result.textContent = t('正在读取当前范围…');
+      const [status, tools] = await Promise.all([
+        call('status', workspaceParams()),
+        call('toolExplorer', { ...workspaceParams(), serverName: 'qcc-company', query: 'get_company_profile', limit: 100 }),
+      ]);
+      refreshing = false;
+      if (sequence !== firstUseSequence || workspace !== viewStateKey() || !$('#first-use-result')) return;
+      retry.disabled = false;
+      readiness = firstUseReadiness(status, tools);
+      result.dataset.state = readiness.ready ? 'ready' : 'blocked';
+      result.textContent = readiness.message;
+      consent.disabled = !readiness.ready;
+      if (!readiness.ready) consent.checked = false;
+      syncLaunch();
+    };
+
+    $('#first-use-market').onclick = () => firstUseNavigate('market');
+    $('#first-use-tools').onclick = () => firstUseNavigate('tools');
+    retry.onclick = () => { refreshFirstUse(); };
+    $('#first-use-sharing').onclick = openSharingExperience;
+    $('#first-use-template').onclick = openSafeTemplate;
+    consent.onchange = syncLaunch;
     launch.onclick = () => {
-      if (!readiness.ready || !consent.checked || promptRequestId !== null) return;
+      if (launch.disabled || !readiness.ready || !consent.checked || promptRequestId !== null) return;
       if (window.parent === window || !currentWorkspace) {
-        $('#first-use-result').textContent = t('请在正常 DSH Web／Desktop 中选择工作区后重试。未创建会话、未发送任务。');
+        result.dataset.state = 'blocked';
+        result.textContent = t('请在正常 DSH Web／Desktop 中选择工作区后重试。未创建会话、未发送任务。');
         return;
       }
       launch.disabled = true;
-      $('#first-use-result').textContent = t('正在带入会话草稿；尚未发送或调用工具…');
+      result.dataset.state = 'loading';
+      result.textContent = t('正在带入会话草稿；尚未发送或调用工具…');
       window.__mcp.sendPrompt(FIRST_USE_PROMPT);
     };
+    await refreshFirstUse();
   }
 
   function normalizeWorkspaceOptions(input) {
@@ -2151,7 +2247,16 @@
     $('#modal').innerHTML = `<h3 id="modal-title">${esc(title)}</h3>${bodyHtml}`;
     $('#modalMask').classList.add('show');
     $('#modalMask').setAttribute('aria-hidden', 'false');
-    setTimeout(() => $('#modal').querySelector('input, textarea, select, button')?.focus(), 0);
+    // Prefer the first usable field; dialogs whose only controls are disabled
+    // buttons focus the dialog itself so keyboard and screen-reader entry both
+    // start inside the dialog. A disabled checkbox must not swallow the focus.
+    setTimeout(() => {
+      const modal = $('#modal');
+      const field = modal.querySelector(
+        'input:not([type="checkbox"]):not([type="radio"]):not([disabled]), textarea:not([disabled]), select:not([disabled])',
+      );
+      (field || modal).focus();
+    }, 0);
   }
 
   async function openToolDetail(serverName, toolName) {
@@ -3778,7 +3883,7 @@
         const focusable = [...$('#modal').querySelectorAll('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled])')];
         if (!focusable.length) return;
         const first = focusable[0]; const last = focusable[focusable.length - 1];
-        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        if (e.shiftKey && (document.activeElement === first || document.activeElement === $('#modal'))) { e.preventDefault(); last.focus(); }
         else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
       return;

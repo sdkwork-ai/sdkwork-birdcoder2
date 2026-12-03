@@ -50,7 +50,8 @@
     "@sdkwork/mcp-app-sdk": "workspace:*"
   },
   "scripts": {
-    "bundle": "tsdown --config tsdown.config.ts"
+    "bundle": "tsdown --config tsdown.config.ts",
+    "test": "node --test tests/*.test.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -72,7 +72,7 @@
  * down, so the panels below draw a registrant's view without a slot call of
  * their own and the seat set lives in exactly one place.
  */
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { Fragment, type ComponentType } from 'react'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -424,6 +424,21 @@ export function MarketsPage({
     activation: (owner, name) => renderSlot('plugins.bundle.activation', owner, { entryKey: name }),
   }
   const hostSnapshot = useHostSnapshot(current => current)
+  // The connector panel's Host half cannot read this browser's IAM session, and
+  // `/app` catalog reads require `Authorization: Bearer <auth_token>`. Hand the
+  // current credential over whenever it changes; signed out, the panel keeps
+  // its previous static-token path.
+  const connectorCredential = useMemo(() => {
+    const authToken = hostSnapshot.session?.authToken?.trim() ?? ''
+    if (authToken === '') return undefined
+    const accessToken = hostSnapshot.session?.accessToken || hostSnapshot.accessToken
+    return { apiBaseUrl: hostSnapshot.apiBaseUrl, accessToken, authToken }
+  }, [
+    hostSnapshot.apiBaseUrl,
+    hostSnapshot.accessToken,
+    hostSnapshot.session?.authToken,
+    hostSnapshot.session?.accessToken,
+  ])
   const [tab, setTab] = useState<MarketsTab>('plugins')
   // The SDKWork Plugins catalog is the default landing view.
   const [pluginSubTab, setPluginSubTab] = useState<PluginsSubTab>('market')
@@ -821,6 +836,7 @@ export function MarketsPage({
                 addSeq={connectorAddSeq}
                 refreshSeq={connectorRefreshSeq}
                 onState={onConnectorState}
+                credential={connectorCredential}
               />
             )
             : showLocalPanel

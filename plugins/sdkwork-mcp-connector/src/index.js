@@ -366,11 +366,22 @@ export async function apply(ctx, config) {
     return `sdkwork-mcp:${source?.apiBaseUrl ?? ''}`;
   }
 
-  /** 当前部署的云端目录来源（配置覆盖 → 设置段 → 宿主环境变量）。 */
+  /**
+   * 浏览器半区注入的 IAM 会话凭据（`setCredentials`）。
+   *
+   * app-api 的 `/app` 路由要求双令牌：静态访问令牌解决租户隔离，IAM 用户令牌
+   * 解决 `Authorization: Bearer`。插件 Host 进程本身拿不到浏览器里的 IAM 会话，
+   * 所以同源的 markets 页面在挂载和登录态变化时把当前会话送进来；凭据只存在内存
+   * 里，进程退出即消失，不写入设置、日志或目录缓存。
+   */
+  let sessionCredential = { apiBaseUrl: '', accessToken: '', authToken: '' };
+
+  /** 当前部署的云端目录来源（配置覆盖 → 设置段 → 宿主环境变量 → IAM 会话）。 */
   function currentCatalogSource() {
     return readSdkworkCatalogSource(ctx, {
-      apiBaseUrl: config.catalogApiBaseUrl,
-      accessToken: config.catalogAccessToken,
+      apiBaseUrl: config.catalogApiBaseUrl || sessionCredential.apiBaseUrl,
+      accessToken: config.catalogAccessToken || sessionCredential.accessToken,
+      authToken: sessionCredential.authToken,
     });
   }
 
@@ -2044,6 +2055,30 @@ export async function apply(ctx, config) {
   const customAuthorizations = new Map();
   ctx.effect(() => () => { for (const controller of customAuthorizations.values()) controller.abort(); });
   const api = {
+    async setCredentials({ apiBaseUrl, accessToken, authToken } = {}) {
+      const normalize = (value) => (typeof value === 'string' ? value.trim() : '');
+      const next = {
+        apiBaseUrl: normalize(apiBaseUrl),
+        accessToken: normalize(accessToken),
+        authToken: normalize(authToken),
+      };
+      const changed = next.apiBaseUrl !== sessionCredential.apiBaseUrl
+        || next.accessToken !== sessionCredential.accessToken
+        || next.authToken !== sessionCredential.authToken;
+      sessionCredential = next;
+      if (!changed) return { ok: true, message: t('凭据未变化，目录保持现状') };
+      if (!next.authToken) return { ok: true, message: t('已清除 IAM 会话凭据') };
+      // 目录首次加载发生在面板挂载时，那时会话往往还没送达；收到凭据后立刻
+      // 重取一次，让市场不必等用户手动刷新。
+      try {
+        clearTimeout(catalogTimer);
+        await updateRemoteCatalog();
+        const visibleCount = listCatalog(state.merged, { publishedOnly: true }).length;
+        return { ok: true, message: t(`凭据已生效，市场共 {count} 个连接器`, { count: visibleCount }) };
+      } catch (error) {
+        return { ok: false, message: t(`凭据已保存，但目录加载失败: {error}`, { error: error.message }) };
+      }
+    },
     async connectionStatistics() {
       return { ok: true, detail: { ...connectionStatistics.snapshot(), persistent: config.persistSecrets === true }, message: t("本 profile 成功连接过的卡片数；不是连接次数或社区总量，不上传数据") };
     },

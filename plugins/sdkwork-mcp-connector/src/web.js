@@ -28,6 +28,9 @@ const UI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 /** GET /mcp-connector/api 允许调度的方法 → api 门面（白名单，杜绝任意反射调用）。 */
 const API_WHITELIST = new Map([
   ['versionStatus', (api, p) => api.versionStatus(p?.force === true)],
+  // 同源 markets 页面把当前 IAM 会话送进来；app-api 的 `/app` 路由要求
+  // `Authorization: Bearer`，Host 进程自己拿不到浏览器会话。
+  ['setCredentials', (api, p) => api.setCredentials(p ?? {})],
   ['governance', (api) => api.governance()],
   ['previewPolicy', (api, p) => api.previewPolicy(p ?? {})],
   ['applyPolicy', (api, p) => api.applyPolicy(p ?? {})],

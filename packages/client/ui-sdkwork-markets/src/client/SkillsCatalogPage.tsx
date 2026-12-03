@@ -4,6 +4,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   PageInfo,
   SdkworkSkillsAppClient,
+  SkillArtifactRecord,
   SkillCategoryRecord,
   SkillInstallationRecord,
   SkillRecord,
@@ -51,6 +52,42 @@ function skillSource(skill: SkillRecord): string | undefined {
 /** Display tags, without the internal install-coordinate tag. */
 function displayTags(skill: SkillRecord): readonly string[] {
   return skill.tags.filter(entry => !entry.startsWith(SOURCE_TAG_PREFIX))
+}
+
+/** Compare two version labels segment by segment (`1.0.10` > `1.0.9`). */
+function compareVersionLabels(left: string, right: string): number {
+  const split = (value: string): number[] => value.split(/[.+-]/u).map((part) => {
+    const numeric = Number.parseInt(part, 10)
+    return Number.isNaN(numeric) ? 0 : numeric
+  })
+  const a = split(left)
+  const b = split(right)
+  for (let index = 0; index < Math.max(a.length, b.length); index += 1) {
+    const difference = (a[index] ?? 0) - (b[index] ?? 0)
+    if (difference !== 0) return difference
+  }
+  return left.localeCompare(right)
+}
+
+/**
+ * Choose the artifact a catalog skill installs.
+ *
+ * A skill's `version` is the catalog revision (a monotonic bigint such as
+ * `"1"`), while an artifact carries the published semantic label (`"1.0.0"`),
+ * so an exact string match installs nothing even when the package is fully
+ * published. Prefer the label that does match (a catalog that publishes
+ * semantic revisions), otherwise take the newest published artifact; a
+ * withdrawn or draft-only package has none and stays uninstallable.
+ */
+function pickInstallableArtifact(
+  artifacts: readonly SkillArtifactRecord[],
+  skillVersion: string,
+): SkillArtifactRecord | undefined {
+  const published = artifacts.filter(artifact => artifact.status === 'published')
+  if (published.length === 0) return undefined
+  const exact = published.filter(artifact => artifact.versionLabel === skillVersion)
+  if (exact.length > 0) return exact[0]
+  return [...published].sort((left, right) => compareVersionLabels(right.versionLabel, left.versionLabel))[0]
 }
 
 type SkillsSort = 'comprehensive' | 'installs' | 'latest'
@@ -652,9 +689,7 @@ export function SkillsCatalogPage({
         (page, signal) => actions.listArtifacts(skill.packageId, { page, pageSize: 20 }, { signal }),
         controller.signal,
       )
-      const artifact = artifacts.find(candidate =>
-        candidate.status === 'published' && candidate.versionLabel === skill.version,
-      )
+      const artifact = pickInstallableArtifact(artifacts, skill.version)
       if (artifact === undefined) {
         setNotice(t('skills.catalog.missingArtifact', { version: skill.version }))
         return

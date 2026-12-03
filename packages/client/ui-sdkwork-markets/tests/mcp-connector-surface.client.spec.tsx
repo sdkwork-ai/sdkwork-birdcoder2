@@ -8,12 +8,12 @@
  * application's origin, may ask for the Workspace scope or open a conversation.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render } from '@testing-library/react'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { McpConnectorSurface } from '../src/client/McpConnectorSurface.tsx'
 import type { McpConnectorBridge } from '../src/client/connectorBridge.ts'
 import {
-  MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_SURFACE_PATH, type McpConnectorPanel,
+  MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_HOST_API_PATH, MCP_CONNECTOR_SURFACE_PATH, type McpConnectorPanel,
 } from '../src/client/mcpConnectorPanel.ts'
 import { applyConnectorTheme, readConnectorTheme } from '../src/client/connectorTheme.ts'
 import type { MarketsKey } from '../src/client/locales.ts'
@@ -60,6 +60,7 @@ function surface(options: {
   locale?: 'zh-CN' | 'en'
   addSeq?: number
   refreshSeq?: number
+  credential?: { apiBaseUrl: string; accessToken: string; authToken: string }
 } = {}) {
   reported.length = 0
   return render(
@@ -74,6 +75,7 @@ function surface(options: {
       addSeq={options.addSeq ?? 0}
       refreshSeq={options.refreshSeq ?? 0}
       onState={(state) => { reported.push(state) }}
+      credential={options.credential}
     />,
   )
 }
@@ -287,6 +289,48 @@ describe('McpConnectorSurface', () => {
     })
   })
 
+  it('hands the Host the signed-in IAM credential so it can read the catalog', async () => {
+    // `/app` catalog reads need `Authorization: Bearer`, which the Host process
+    // cannot read from this browser; the surface forwards the session once per
+    // credential change and the Host refreshes its catalog with it.
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      surface({
+        credential: {
+          apiBaseUrl: 'https://gw.example',
+          accessToken: 'static-token',
+          authToken: 'iam-token',
+        },
+      })
+      await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+      const [route, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+      expect(route).toBe(MCP_CONNECTOR_HOST_API_PATH)
+      expect(init.method).toBe('POST')
+      expect(JSON.parse(String(init.body))).toEqual({
+        method: 'setCredentials',
+        params: {
+          apiBaseUrl: 'https://gw.example',
+          accessToken: 'static-token',
+          authToken: 'iam-token',
+        },
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('stays silent while signed out', () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      surface()
+      expect(fetchMock).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('repaints the open panel when the application scheme changes', () => {
     vi.mocked(applyConnectorTheme).mockClear()
     const view = surface({ colorScheme: 'light' })
@@ -295,7 +339,18 @@ describe('McpConnectorSurface', () => {
     fireEvent.load(frame)
     expect(vi.mocked(applyConnectorTheme).mock.calls.at(-1)?.[1]).toMatchObject({ scheme: 'light' })
     view.rerender(
-      <McpConnectorSurface t={t} panel={panel} bridge={bridge()} colorScheme="dark" />,
+      <McpConnectorSurface
+        t={t}
+        panel={panel}
+        bridge={bridge()}
+        colorScheme="dark"
+        view="market"
+        query=""
+        locale="zh-CN"
+        addSeq={0}
+        refreshSeq={0}
+        onState={() => undefined}
+      />,
     )
     expect(vi.mocked(applyConnectorTheme).mock.calls.at(-1)?.[1]).toMatchObject({ scheme: 'dark' })
   })

@@ -34,7 +34,7 @@ import type { MarketsKey } from './locales.ts'
 import type { McpConnectorBridge } from './connectorBridge.ts'
 import { applyConnectorTheme, readConnectorTheme } from './connectorTheme.ts'
 import {
-  MCP_CONNECTOR_FRAME_TYPES, type McpConnectorHostState, type McpConnectorPanel,
+  MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_HOST_API_PATH, type McpConnectorHostState, type McpConnectorPanel,
   type McpConnectorView, type McpConnectorWorkspace,
 } from './mcpConnectorPanel.ts'
 import css from './MarketsPage.module.css'
@@ -65,6 +65,17 @@ export interface McpConnectorSurfaceProps {
   onState: (state: McpConnectorHostState) => void
   /** One-shot reload requests, raised by the header's refresh control. */
   refreshSeq: number
+  /**
+   * The signed-in application credential, as the connector's Host half needs it.
+   *
+   * The framed page talks to its own Host process, which cannot read this
+   * browser's IAM session. `/app` routes require both the static access token
+   * and `Authorization: Bearer <auth_token>`, so the Host learns the user token
+   * from here (same-origin `setCredentials`) and can finally read the cloud
+   * connector catalog. Absent while signed out, which leaves the panel on its
+   * own static-token path exactly as before.
+   */
+  credential?: { readonly apiBaseUrl: string; readonly accessToken: string; readonly authToken: string }
 }
 
 /** The shape of a message the embedded page sends this frame. */
@@ -130,9 +141,36 @@ function workspaceScope(bridge: McpConnectorBridge): ConnectorWorkspaceMessage {
  * @returns the Connectors tab's panel content.
  */
 export function McpConnectorSurface({
-  t, panel, bridge, colorScheme, view, query, locale, addSeq, refreshSeq, onState,
+  t, panel, bridge, colorScheme, view, query, locale, addSeq, refreshSeq, onState, credential,
 }: McpConnectorSurfaceProps) {
   const frame = useRef<HTMLIFrameElement | null>(null)
+  // The Host half cannot read this browser's IAM session; hand it over once per
+  // credential change. The Host refreshes the catalog when the user token
+  // arrives, which is what makes a connector market load at all.
+  const credentialBaseUrl = credential?.apiBaseUrl ?? ''
+  const credentialAccessToken = credential?.accessToken ?? ''
+  const credentialAuthToken = credential?.authToken ?? ''
+  useEffect(() => {
+    if (credentialAuthToken === '') return
+    const controller = new AbortController()
+    void fetch(MCP_CONNECTOR_HOST_API_PATH, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        method: 'setCredentials',
+        params: {
+          apiBaseUrl: credentialBaseUrl,
+          accessToken: credentialAccessToken,
+          authToken: credentialAuthToken,
+        },
+      }),
+      signal: controller.signal,
+    }).catch(() => {
+      // A host without the method keeps its previous static-token path; the
+      // panel reports the empty catalog itself, so this is not a user error.
+    })
+    return () => { controller.abort() }
+  }, [credentialBaseUrl, credentialAccessToken, credentialAuthToken])
   useEffect(() => {
     // The framed page is a separate document: it inherits neither this page's
     // stylesheet nor its color scheme, so the resolved host theme is projected

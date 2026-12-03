@@ -49,6 +49,15 @@ export const MCP_CONNECTOR_PANEL_ID = 'mcp-connector'
 export const MCP_CONNECTOR_SURFACE_PATH = '/mcp-connector/ui/'
 
 /**
+ * The plugin Host half's JSON dispatch route (`POST { method, params }`).
+ *
+ * The framed page talks to this route itself; the embedding market uses it only
+ * to hand the Host the browser's IAM credential (`setCredentials`), which the
+ * Host cannot read on its own and which `/app` catalog reads require.
+ */
+export const MCP_CONNECTOR_HOST_API_PATH = '/mcp-connector/api'
+
+/**
  * The plugin's frame protocol. The names are its constants, not ours; a
  * rename upstream is what the bundle acceptance spec pins.
  *
