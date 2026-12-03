@@ -1,5 +1,6 @@
 /* Collections page: a flat, borderless three-column surface. Panes separate by
-   background layer alone — no rules, no strokes, no card outlines. Rows and
+   fill, never by a rule — the category rail sits one step back on a tinted
+   pane while the list and detail columns share the base surface. Rows and
    controls paint only on hover or selection, following the Search page list.
    Tokens only: no literal colours. */
 
@@ -16,13 +17,16 @@
 
 /* ── Category rail ───────────────────────────────────────────────────── */
 
+/* Retiring the rail belongs to its own pane, one fill step behind the reading
+   surface. bg-skeleton is the low-veil alias that darkens in the light theme
+   and lightens in the dark one, so both themes move in the same direction. */
 .rail {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 12px 8px;
   overflow-y: auto;
-  background: var(--dsw-alias-bg-base);
+  background: var(--dsw-alias-bg-skeleton);
 }
 
 .railGroupTitle {
@@ -67,6 +71,8 @@
 
 /* ── List column ─────────────────────────────────────────────────────── */
 
+/* The list and detail columns share the reading surface; only the rail
+   retires. Fields inside the list therefore need a fill one step above it. */
 .listColumn {
   display: flex;
   flex-direction: column;
@@ -88,7 +94,7 @@
   padding: 8px 12px;
   border: none;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
   font-size: 13px;
@@ -338,7 +344,7 @@
   padding: 8px 12px;
   border: none;
   border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
+  background: var(--dsw-alias-interactive-bg-active);
   color: var(--dsw-alias-label-primary);
   font-family: inherit;
   font-size: 13px;
@@ -346,8 +352,11 @@
   cursor: pointer;
 }
 
+/* Hover deepens the fill one more veil step. Mixing into `transparent` keeps
+   the fill composited over the pane beneath it, so the stack stays coherent
+   in both themes instead of naming an absolute colour. */
 .newItem:hover {
-  background: var(--dsw-alias-interactive-bg-active);
+  background: color-mix(in srgb, var(--dsw-alias-label-primary) 8%, transparent);
 }
 
 .newItem:focus-visible {
