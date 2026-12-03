@@ -7,6 +7,8 @@
 
 /** English dictionary. */
 export const en = {
+  'mode.collections': 'Collections',
+  'mode.collections.label': 'Collections mode',
   title: 'Collections',
   all: 'All',
   recent: 'Recent',
@@ -64,6 +66,8 @@ export type CollectionsKey = keyof typeof en
 
 /** Chinese dictionary. */
 export const zh: Record<CollectionsKey, string> = {
+  'mode.collections': '收藏',
+  'mode.collections.label': '收藏模式',
   title: '收藏',
   all: '全部收藏',
   recent: '最近使用',

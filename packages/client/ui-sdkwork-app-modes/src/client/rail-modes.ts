@@ -8,7 +8,8 @@ import type { AppModeId } from '@deepseek-ai/dsh-client-ui-layout/client'
 
 /** The rail's mode ids, in display order (top-down, WeChat-desktop style; 'work' temporarily hidden). */
 const RAIL_MODE_ORDER = [
-  'code', 'bot', 'chat', 'contacts', 'video', 'image', 'browser', 'appstore', 'knowledge', 'course', 'drive',
+  'code', 'bot', 'chat', 'contacts', 'video', 'image', 'browser', 'appstore', 'knowledge', 'course', 'collections',
+  'drive',
   'assets', 'search', 'token-plan',
 ] as const satisfies readonly AppModeId[]
 

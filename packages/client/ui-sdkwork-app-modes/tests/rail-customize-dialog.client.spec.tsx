@@ -126,17 +126,17 @@ describe('RailCustomizeDialog', () => {
     const chatCheck = rows[2].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(chatCheck.checked).toBe(false)
     fireEvent.click(chatCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'course', 'drive', 'search'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'course', 'collections', 'drive', 'search'])
     expect((rows[2].querySelector('input[type="checkbox"]') as HTMLInputElement).checked).toBe(true)
     // Show another hidden one (Course).
     const courseCheck = rows[CUSTOMIZABLE_MODES.indexOf('course')].querySelector('input[type="checkbox"]') as HTMLInputElement
     fireEvent.click(courseCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'drive', 'search'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'collections', 'drive', 'search'])
     // App Store ships checked but stays user-owned: unchecking it hides the row.
     const appstoreCheck = rows[CUSTOMIZABLE_MODES.indexOf('appstore')].querySelector('input[type="checkbox"]') as HTMLInputElement
     expect(appstoreCheck.checked).toBe(true)
     fireEvent.click(appstoreCheck)
-    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'drive', 'search', 'appstore'])
+    expect(layout.get().hidden).toEqual(['contacts', 'browser', 'collections', 'drive', 'search', 'appstore'])
     // Reset puts everything back.
     fireEvent.click(screen.getByRole('button', { name: 'rail.customize.reset' }))
     expect(layout.get().order).toEqual(CUSTOMIZABLE_MODES)
@@ -164,7 +164,7 @@ describe('RailCustomizeDialog', () => {
 
       fireEvent.pointerUp(chatRow, { pointerId: 1, clientY: 425 })
       expect(layout.get().order).toEqual([
-        'code', 'bot', 'contacts', 'video', 'chat', 'image', 'browser', 'appstore', 'knowledge', 'course', 'drive',
+        'code', 'bot', 'contacts', 'video', 'chat', 'image', 'browser', 'appstore', 'knowledge', 'course', 'collections', 'drive',
         'assets', 'search',
       ])
       expect(JSON.parse(localStorage.getItem('dsh.railLayout')!).order).toEqual(layout.get().order)

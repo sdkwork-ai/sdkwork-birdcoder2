@@ -35,6 +35,7 @@ import { CollectionsMode, type CollectionsPageInjected } from './CollectionsMode
 import { CollectionsSettingsSection, type CollectionsSettingsInjected } from './SettingsSection.tsx'
 import { SaveMessageAction, type SaveMessageActionInjected } from './SaveMessageAction.tsx'
 import { ComposerEntry, type ComposerEntryInjected } from './ComposerEntry.tsx'
+import { CollectionsRailEntry, type CollectionsRailEntryInjected } from './RailEntry.tsx'
 import { en, zh, type CollectionsKey } from './locales.ts'
 
 export type { CollectionItemView, CollectionKind, CollectionsPort } from './collectionsPort.ts'
@@ -111,6 +112,15 @@ export function apply(ctx: ClientContext): void {
     }),
     'ui-sdkwork-collections: sidebar page',
   )
+
+  // Mode-rail cell: without this the mode is absent from 自定义模式栏, because
+  // the customize dialog lists only modes whose rail entry is registered.
+  ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
+    name: 'mode.rail.entry',
+    key: 'collections',
+    locale: NS,
+    inject: (): CollectionsRailEntryInjected => ({ mode: 'collections' }),
+  }, CollectionsRailEntry))
 
   // Save action before the message copy control on finalized assistant turns.
   ctx.slots.inject('conversation.chat.message.leading', () => ctx.slots.register({
