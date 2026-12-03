@@ -68,7 +68,7 @@ export interface AssistantActionOwnerProps {
   messageId: MessageId
 }
 
-/** Owner currency of controls rendered before the message copy control. */
+/** Owner currency of controls rendered after the branch (share) control. */
 export interface MessageLeadingActionOwnerProps {
   /** Durable message the control acts on. */
   messageId: MessageId
@@ -544,26 +544,26 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
      */
     'conversation.chat.assistant-actions': { kind: 'list'; scope: 'session'; owner: AssistantActionOwnerProps }
     /**
-     * Leading actions rendered *before* the message copy control on one
-     * finalized assistant message. Each entry renders one control that acts on
-     * the message itself, such as saving it to a collection; a fresh `id` adds
-     * an entry and reusing one replaces that entry. The owner supplies the
-     * durable message id and the message's plain text, so a contribution never
-     * reads the Session log to recover them.
+     * Actions rendered after the branch (share) control on one finalized
+     * assistant message. Each entry renders one control that acts on the
+     * message itself, such as saving it to a collection; a fresh `id` adds an
+     * entry and reusing one replaces that entry. The owner supplies the durable
+     * message id and the message's plain text, so a contribution never reads
+     * the Session log to recover them.
      */
-    'conversation.chat.message.leading': {
+    'conversation.chat.message.trailing': {
       kind: 'list'
       scope: 'session'
       owner: MessageLeadingActionOwnerProps
     }
     /**
-     * Leading actions rendered *before* the copy control on one finalized user
-     * message. The user side keeps its own seat because a slot is declared by
-     * exactly one entry and the assistant tail already owns
-     * `conversation.chat.message.leading`; the owner share is identical, so a
+     * Actions rendered after the copy control on one finalized user message.
+     * The user side keeps its own seat because a slot is declared by exactly
+     * one entry and the assistant tail already owns
+     * `conversation.chat.message.trailing`; the owner share is identical, so a
      * contribution can register both seats and render the same control.
      */
-    'conversation.chat.user.leading': {
+    'conversation.chat.user.trailing': {
       kind: 'list'
       scope: 'session'
       owner: MessageLeadingActionOwnerProps

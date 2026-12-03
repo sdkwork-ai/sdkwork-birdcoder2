@@ -39,6 +39,12 @@ export interface MessageIconActionsProps {
    * branch control at the end of the icon cluster.
    */
   usageAction?: ReactNode
+  /**
+   * Slot-rendered actions seated after the branch control and before the usage
+   * pill. A feature that belongs beside the row's other message actions — such
+   * as a save control to the right of the branch/share icon — reads this seat.
+   */
+  trailingActions?: ReactNode
   /** The owning view's locale seat, passed down as a plain prop. */
   t: ChatViewSlotProps['t']
 }
@@ -50,7 +56,7 @@ export interface MessageIconActionsProps {
  */
 export function MessageIconActions({
   text, time, clock, onBranch, branchUnavailable = false, className,
-  leadingActions, extraActions, usageAction, t,
+  leadingActions, extraActions, trailingActions, usageAction, t,
 }: MessageIconActionsProps) {
   const day = useCalendarDay()
   const reasonId = useId()
@@ -89,6 +95,7 @@ export function MessageIconActions({
       {onBranch !== undefined && branchUnavailable && (
         <span id={reasonId} className={css.visuallyHidden}>{t('message.branchUnavailable')}</span>
       )}
+      {trailingActions}
       {clock === 'end'
         ? <span className={css.endInfo}>{usageAction}{clockEl}</span>
         : usageAction}

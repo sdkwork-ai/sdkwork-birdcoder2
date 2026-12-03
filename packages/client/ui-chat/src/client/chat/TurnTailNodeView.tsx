@@ -11,7 +11,7 @@ import css from './TurnTailNodeView.module.css'
 
 type TurnTailNodeViewProps = ChatNodeViewProps<'turn-tail'>
   & PropsRenderSlots<
-    'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.message.leading'
+    'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.message.trailing'
   >
   & InjectFace<PerformanceUsageInjected>
 
@@ -56,11 +56,12 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const assistantActions = messageId === undefined
     ? null
     : renderSlot('conversation.chat.assistant-actions', { messageId })
-  // Before the copy control: features that act on the message itself (such as
-  // saving it to a collection) sit where the reader reaches for the text first.
-  const leadingActions = messageId === undefined
+  // After the branch (share) control: a feature that acts on the message itself
+  // — such as saving it to a collection — sits beside the row's other message
+  // actions rather than ahead of the copy control.
+  const trailingActions = messageId === undefined
     ? null
-    : renderSlot('conversation.chat.message.leading', {
+    : renderSlot('conversation.chat.message.trailing', {
       messageId,
       text: assistantText(closing.blocks),
     })
@@ -80,7 +81,7 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         onBranch={forkAllowed ? () => { forkAt(data.seq) } : undefined}
         branchUnavailable={data.branchUnavailable || hasLaterChatNode}
         className={css.actions}
-        leadingActions={leadingActions}
+        trailingActions={trailingActions}
         extraActions={assistantActions}
         usageAction={detailed && data.tokenUsage !== undefined
           ? <TurnUsagePanel usage={data.tokenUsage} t={t} />

@@ -108,8 +108,8 @@ export function apply(ctx: ClientContext): void {
     inject: (): CollectionsRailEntryInjected => ({ mode: 'collections' }),
   }, CollectionsRailEntry))
 
-  // Save action before the message copy control, on both speaker sides. Each
-  // side owns its own leading seat because a slot is declared once; the owner
+  // Save action after the branch (share) control, on both speaker sides. Each
+  // side owns its own trailing seat because a slot is declared once; the owner
   // share is identical, so one component serves both.
   const saveInjected = (): SaveMessageActionInjected => ({
     hooks: { collections: collectionsSource },
@@ -123,7 +123,7 @@ export function apply(ctx: ClientContext): void {
       })
     },
   })
-  for (const seat of ['conversation.chat.message.leading', 'conversation.chat.user.leading'] as const) {
+  for (const seat of ['conversation.chat.message.trailing', 'conversation.chat.user.trailing'] as const) {
     ctx.slots.inject(seat, () => ctx.slots.register({
       name: seat,
       id: 'collections-save',

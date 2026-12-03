@@ -451,15 +451,15 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
   /**
-   * The user side's leading seat, declared by the `user` registration only.
+   * The user side's trailing seat, declared by the `user` registration only.
    * `steering` shares this renderer without declaring the seat, so the member
    * is optional and the row simply omits the action when it is absent.
    */
   renderSlot?: unknown
 }) {
   const data = node.data
-  const renderLeading = renderSlot as
-    | PropsRenderSlots<'conversation.chat.user.leading'>['renderSlot']
+  const renderTrailing = renderSlot as
+    | PropsRenderSlots<'conversation.chat.user.trailing'>['renderSlot']
     | undefined
   return (
     <UserStyleBubble
@@ -478,9 +478,9 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           time={data.time}
           clock="start"
           className={css.actions}
-          leadingActions={data.messageId === undefined || renderLeading === undefined
+          trailingActions={data.messageId === undefined || renderTrailing === undefined
             ? null
-            : renderLeading('conversation.chat.user.leading', {
+            : renderTrailing('conversation.chat.user.trailing', {
               messageId: data.messageId,
               text,
             })}
