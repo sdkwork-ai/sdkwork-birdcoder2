@@ -67,6 +67,30 @@
   }
 }
 
+/* A leading action that must stay discoverable marks itself with
+   data-leading-always. The row that carries one no longer hides on hover: a
+   save affordance nobody can find is not a capability. Earlier rows keep the
+   quieter resting state, and the row returns to full contrast on hover. */
+@media (hover: hover) {
+  [data-actions-reveal='hover'] .actions:has([data-leading-always]),
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
+    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
+  ) .actions:has([data-leading-always]) {
+    opacity: 0.7;
+  }
+
+  [data-actions-reveal='hover']:hover .actions:has([data-leading-always]),
+  [data-actions-reveal='hover']:focus-within .actions:has([data-leading-always]),
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
+    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
+  ):hover .actions:has([data-leading-always]),
+  :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering']):has(
+    ~ :is([data-chat-flow-kind='user'], [data-chat-flow-kind='steering'])
+  ):focus-within .actions:has([data-leading-always]) {
+    opacity: 1;
+  }
+}
+
 .action {
   display: inline-flex;
   align-items: center;

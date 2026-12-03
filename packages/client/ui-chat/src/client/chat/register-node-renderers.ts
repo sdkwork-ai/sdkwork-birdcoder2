@@ -25,6 +25,13 @@ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
  * @param performanceUsage - live statistics detail preference.
  * @param presentation - live presentation policy.
  */
+/**
+ * Register every Chat node renderer and the seats they own.
+ *
+ * @param ctx - the Chat plugin context.
+ * @param performanceUsage - the Turn-usage display preference.
+ * @param presentation - the Chat presentation policy.
+ */
 export function registerChatNodeRenderers(
   ctx: Context,
   performanceUsage: ObservableSnapshot<PerformanceUsageMode>,
@@ -42,9 +49,18 @@ export function registerChatNodeRenderers(
   }, DefaultReasoningBody))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'user', locale: NS,
-    children: { 'conversation.chat.user.before': { kind: 'chain', scope: 'session' } },
+    children: {
+      'conversation.chat.user.before': { kind: 'chain', scope: 'session' },
+      // The user side's own leading seat. A slot may be declared by exactly one
+      // entry, so the assistant tail's `conversation.chat.message.leading`
+      // cannot be reused here; this parallel seat keeps both speaker sides
+      // offering the same per-message actions.
+      'conversation.chat.user.leading': { kind: 'list', scope: 'session' },
+    },
   }, UserMessageNodeView))
-  // Steering rows share the renderer without owning the message-source seat.
+  // Steering rows reuse the bubble without the message-source or leading
+  // seats: a slot may be declared by one entry only, and these rows are
+  // synthetic echoes with no durable message id to act on.
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'steering', locale: NS,
     inject: () => ({ renderSlotChain: () => null }),

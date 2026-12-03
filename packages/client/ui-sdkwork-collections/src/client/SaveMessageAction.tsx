@@ -84,6 +84,7 @@ export function SaveMessageAction({
         aria-pressed={saved}
         aria-invalid={failed || undefined}
         data-action-ongoing={busy || undefined}
+        data-leading-always=""
         disabled={busy || saved}
         onClick={() => {
           setBusy(true)

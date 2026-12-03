@@ -8,7 +8,8 @@ import {
   InspectButton, JsonBlock, StateDot,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
-  ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps, UserContentAttachment, UserContentData, UserContentInput,
+  ChatNodeOwnerProps, ChatNodeViewProps, ChatViewSlotProps,
+  UserContentAttachment, UserContentData, UserContentInput,
 } from '../contract/slots.ts'
 import type { ModelRetryNode, TurnErrorNode, UserMessageNode } from '../contract/snapshot.ts'
 import { CommandStatusRow } from './CommandStatusRow.tsx'
@@ -437,13 +438,29 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
  * declared by the `user` registration alone, so a steering row renders the same
  * bubble without asking for it.
  */
+/**
+ * The `user` key renderer: the message bubble plus the leading action seat.
+ *
+ * A slot is declared by exactly one entry, so the leading seat belongs to the
+ * `user` registration; the `steering` registration injects no renderer and
+ * therefore renders the bubble without a per-message action.
+ */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
-  node, renderFactorySlot, loadImage, renderSlotChain, t,
+  node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, t,
 }: ChatNodeViewProps<'user' | 'steering'> & {
   /** Bound by the `user` keyed registration, the only entry that declares the seat. */
   renderSlotChain: PropsRenderSlots<'conversation.chat.user.before'>['renderSlotChain']
+  /**
+   * The user side's leading seat, declared by the `user` registration only.
+   * `steering` shares this renderer without declaring the seat, so the member
+   * is optional and the row simply omits the action when it is absent.
+   */
+  renderSlot?: unknown
 }) {
   const data = node.data
+  const renderLeading = renderSlot as
+    | PropsRenderSlots<'conversation.chat.user.leading'>['renderSlot']
+    | undefined
   return (
     <UserStyleBubble
       node={node}
@@ -461,12 +478,19 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
           time={data.time}
           clock="start"
           className={css.actions}
+          leadingActions={data.messageId === undefined || renderLeading === undefined
+            ? null
+            : renderLeading('conversation.chat.user.leading', {
+              messageId: data.messageId,
+              text,
+            })}
           t={t}
         />
       )}
     />
   )
 })
+
 
 /** Injected-context keyed Chat renderer. */
 export const ContextMessageNodeView = memo(function ContextMessageNodeView({ node, t }: ChatNodeViewProps<'context'>) {

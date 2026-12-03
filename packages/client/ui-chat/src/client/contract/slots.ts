@@ -557,6 +557,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       owner: MessageLeadingActionOwnerProps
     }
     /**
+     * Leading actions rendered *before* the copy control on one finalized user
+     * message. The user side keeps its own seat because a slot is declared by
+     * exactly one entry and the assistant tail already owns
+     * `conversation.chat.message.leading`; the owner share is identical, so a
+     * contribution can register both seats and render the same control.
+     */
+    'conversation.chat.user.leading': {
+      kind: 'list'
+      scope: 'session'
+      owner: MessageLeadingActionOwnerProps
+    }
+    /**
      * The in-sentence fix a terminal failure row offers for a missing model
      * credential: a feature makes the phrase the row already carries act as a
      * sign-in link, or leaves it plain text when it has no such gesture. The

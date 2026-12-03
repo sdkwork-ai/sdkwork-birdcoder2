@@ -108,24 +108,29 @@ export function apply(ctx: ClientContext): void {
     inject: (): CollectionsRailEntryInjected => ({ mode: 'collections' }),
   }, CollectionsRailEntry))
 
-  // Save action before the message copy control on finalized assistant turns.
-  ctx.slots.inject('conversation.chat.message.leading', () => ctx.slots.register({
-    name: 'conversation.chat.message.leading',
-    id: 'collections-save',
-    locale: NS,
-    inject: (): SaveMessageActionInjected => ({
-      hooks: { collections: collectionsSource },
-      save: async (payload) => {
-        await store.actions.saveMessage({
-          sourceMessageId: payload.messageId,
-          text: payload.text,
-          ...(payload.conversationId === undefined
-            ? {}
-            : { sourceConversationId: payload.conversationId }),
-        })
-      },
-    }),
-  }, SaveMessageAction))
+  // Save action before the message copy control, on both speaker sides. Each
+  // side owns its own leading seat because a slot is declared once; the owner
+  // share is identical, so one component serves both.
+  const saveInjected = (): SaveMessageActionInjected => ({
+    hooks: { collections: collectionsSource },
+    save: async (payload) => {
+      await store.actions.saveMessage({
+        sourceMessageId: payload.messageId,
+        text: payload.text,
+        ...(payload.conversationId === undefined
+          ? {}
+          : { sourceConversationId: payload.conversationId }),
+      })
+    },
+  })
+  for (const seat of ['conversation.chat.message.leading', 'conversation.chat.user.leading'] as const) {
+    ctx.slots.inject(seat, () => ctx.slots.register({
+      name: seat,
+      id: 'collections-save',
+      locale: NS,
+      inject: saveInjected,
+    }, SaveMessageAction))
+  }
 
   // Composer add-menu entry, hidden until enabled on the Collections page.
   ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
