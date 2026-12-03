@@ -159,7 +159,7 @@ describe('new collection dialog', () => {
 describe('composer entry', () => {
   it('renders nothing while the entry is disabled', () => {
     const view = render(
-      <ComposerEntry useCollections={() => snapshot()} open={vi.fn()} t={t} />,
+      <ComposerEntry useCollections={selector => selector(snapshot())} open={vi.fn()} t={t} />,
     )
     expect(view.container.innerHTML).toBe('')
   })
@@ -167,7 +167,7 @@ describe('composer entry', () => {
   it('renders the entry once enabled and opens collections', () => {
     const open = vi.fn()
     const view = render(
-      <ComposerEntry useCollections={() => snapshot({ showInComposer: true })} open={open} t={t} />,
+      <ComposerEntry useCollections={selector => selector(snapshot({ showInComposer: true }))} open={open} t={t} />,
     )
     const button = view.getByRole('button', { name: en.composerEntry })
     button.click()
@@ -180,7 +180,7 @@ describe('save message action', () => {
     const save = vi.fn(async () => {})
     const view = render(
       <SaveMessageAction
-        useCollections={() => snapshot()}
+        useCollections={selector => selector(snapshot())}
         save={save}
         messageId="msg-1"
         text="message body"
@@ -197,7 +197,7 @@ describe('save message action', () => {
   it('shows the saved state once collected', () => {
     const view = render(
       <SaveMessageAction
-        useCollections={() => snapshot({ savedIds: new Set(['msg-1']) })}
+        useCollections={selector => selector(snapshot({ savedIds: new Set(['msg-1']) }))}
         save={vi.fn(async () => {})}
         messageId="msg-1"
         text="message body"

@@ -32,7 +32,8 @@ export interface ComposerEntryInjected {
 /** Props rendered by the composer entry. */
 export interface ComposerEntryProps {
   /** Live store snapshot; the entry hides itself while disabled. */
-  useCollections: () => CollectionsSnapshot
+  /** Selector hook over the plugin store snapshot. */
+  useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
   /** Open the Collections mode page. */
   open: () => void
   /** Localized copy seat. */
@@ -45,7 +46,7 @@ export interface ComposerEntryProps {
  * @returns the entry element, or `null` while the entry is disabled.
  */
 export function ComposerEntry({ useCollections, open, t }: ComposerEntryProps): ReactNode {
-  const snapshot = useCollections()
+  const snapshot = useCollections(state => state)
   // Hidden by default: the shipped state contributes nothing to the composer.
   if (!snapshot.showInComposer) return null
 

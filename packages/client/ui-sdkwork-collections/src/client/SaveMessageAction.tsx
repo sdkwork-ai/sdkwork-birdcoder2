@@ -41,7 +41,8 @@ export interface SaveMessageActionInjected {
 /** Props rendered by the control. */
 export interface SaveMessageActionProps {
   /** Live store snapshot. */
-  useCollections: () => CollectionsSnapshot
+  /** Selector hook over the plugin store snapshot. */
+  useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
   /** Capture one message into the caller's collections. */
   save: (payload: SaveMessagePayload) => Promise<void>
   /** Durable message id, supplied by the owner seat. */
@@ -64,7 +65,7 @@ export function SaveMessageAction({
   text,
   t,
 }: SaveMessageActionProps): ReactNode {
-  const snapshot = useCollections()
+  const snapshot = useCollections(state => state)
   const saved = snapshot.savedIds.has(messageId)
   const [busy, setBusy] = useState<boolean>(false)
   const [failed, setFailed] = useState<boolean>(false)

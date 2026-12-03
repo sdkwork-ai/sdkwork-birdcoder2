@@ -26,7 +26,8 @@ export interface CollectionsSettingsInjected {
 /** Props rendered by the settings card. */
 export interface CollectionsSettingsSectionProps {
   /** Live store snapshot. */
-  useCollections: () => CollectionsSnapshot
+  /** Selector hook over the plugin store snapshot. */
+  useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
   /** Enable or disable the composer add-menu entry. */
   setShowInComposer: (enabled: boolean) => void
   /** Localized copy seat. */
@@ -43,7 +44,7 @@ export function CollectionsSettingsSection({
   setShowInComposer,
   t,
 }: CollectionsSettingsSectionProps): ReactNode {
-  const snapshot = useCollections()
+  const snapshot = useCollections(state => state)
 
   return (
     <div className={css.card}>

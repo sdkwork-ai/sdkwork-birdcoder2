@@ -25,12 +25,15 @@ export interface CollectionsPageInjected {
   actions: CollectionsActions
   /** Loads the first page when the page mounts. */
   ensureLoaded: () => void
+  /** Store creation action for the new-item dialog. */
+  create: (input: CreateItemInput) => Promise<void>
 }
 
 /** Props rendered by the collections mode page. */
 export interface CollectionsModeProps {
   /** Live store snapshot. */
-  useCollections: () => CollectionsSnapshot
+  /** Selector hook over the plugin store snapshot. */
+  useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
   /** Store mutation API. */
   actions: CollectionsActions
   /** Loads the first page when the page mounts. */
@@ -53,7 +56,7 @@ export function CollectionsMode({
   create,
   t,
 }: CollectionsModeProps): ReactNode {
-  const snapshot = useCollections()
+  const snapshot = useCollections(state => state)
   // The first visit issues exactly one load; repeat visits keep the loaded
   // list so switching modes does not refetch what the user just browsed.
   if (snapshot.page === 0 && !snapshot.loading && snapshot.error === undefined) {
