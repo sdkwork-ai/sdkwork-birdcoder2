@@ -75,6 +75,11 @@ describe('seedBirdCoderProvider', () => {
     })
     const apiConfig = instances[relayInstanceId(BIRDCODER_BRAND)]?.config as { managedModels?: readonly string[] }
     expect(apiConfig.managedModels?.length).toBe(BIRDCODER_BRAND.models.length)
+    // The brand's own model leads the list and is the instance default, so neither
+    // a "first entry" reader nor the application listing can start a bot on another.
+    const relayConfig = instances[relayInstanceId(BIRDCODER_BRAND)]?.config as { managedModels?: readonly string[]; model?: string }
+    expect(relayConfig.managedModels?.[0]).toBe(BIRDCODER_BRAND.defaultModel)
+    expect(relayConfig.model).toBe(BIRDCODER_BRAND.defaultModel)
     // A new bot works in its own browser: this computer is never granted here.
     expect((config.newBotDefaults as { profile?: { computer?: string } }).profile?.computer).toBe('browser')
     expect(instances.grok).toEqual({ driver: 'grok' })

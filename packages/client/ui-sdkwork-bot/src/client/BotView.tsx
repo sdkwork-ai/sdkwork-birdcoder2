@@ -55,7 +55,7 @@ type Phase =
   | { readonly kind: 'opening' }
   | { readonly kind: 'shown' }
   | { readonly kind: 'desktop-only' }
-  | { readonly kind: 'unavailable' }
+  | { readonly kind: 'unavailable'; readonly reason: string }
 
 /**
  * Render the embedded application, or the state that explains its absence.
@@ -128,8 +128,10 @@ export function BotView({ t }: BotViewProps) {
         if (stopped()) return
         shown = true
         setPhase({ kind: 'shown' })
-      } catch {
-        if (!stopped()) setPhase({ kind: 'unavailable' })
+      } catch (error) {
+        // The shell knows why it refused (a taken data directory, a missing
+        // payload, a busy port); the page repeats that reason instead of guessing.
+        if (!stopped()) setPhase({ kind: 'unavailable', reason: error instanceof Error ? error.message : '' })
       }
     })()
     // The centre column resizes with the window, the rail, and the right column;
@@ -154,7 +156,9 @@ export function BotView({ t }: BotViewProps) {
           <p className={css.detail}>
             {phase.kind === 'opening'
               ? t('view.probing')
-              : phase.kind === 'desktop-only' ? t('view.desktopOnly') : t('view.unavailable')}
+              : phase.kind === 'desktop-only'
+                ? t('view.desktopOnly')
+                : t('view.unavailable', { reason: phase.reason === '' ? t('view.unavailableReason') : phase.reason })}
           </p>
           {phase.kind === 'unavailable' ? (
             <button

@@ -86,7 +86,12 @@ export async function birdCoderInstances(options: {
       apiKeyEnv: profile.credentialEnv,
       // The relay answers `/v1/models` with an empty list for a valid session, so
       // the catalog this brand ships stands in when discovery returns nothing.
-      managedModels: [...models],
+      // The brand's own model leads the list: a reader that takes the first entry,
+      // and the application's own listing order, both land on it.
+      managedModels: [profile.defaultModel, ...models.filter(model => model !== profile.defaultModel)],
+      // And it is this instance's default, so a bot without a saved selection
+      // starts on it rather than on whatever the catalog happens to lead with.
+      model: profile.defaultModel,
     },
   }
   // One provider, two ways in: a key the person adds is `config.key` and wins;
@@ -342,7 +347,14 @@ export async function seedBirdCoderProvider(options: {
     const next: Record<string, unknown> = {
       ...ours,
       ...before,
-      config: { ...ownConfig(ours), ...ownConfig(before), managedModels: ownConfig(ours).managedModels },
+      // This brand's own model list and default replace whatever an older build
+      // wrote: the relay serves them, and the default is this product's pick.
+      config: {
+        ...ownConfig(ours),
+        ...ownConfig(before),
+        managedModels: ownConfig(ours).managedModels,
+        model: ownConfig(ours).model,
+      },
       // The credential this module supplies follows the variable the driver reads,
       // so a value it no longer sets is not left behind in the instance.
       ...(ours.environment === undefined ? {} : { environment: ours.environment }),

@@ -139,7 +139,14 @@ export class OpenMausBotRuntime {
     })
     this.dataDirectory = resources === undefined
       ? undefined
-      : resolveDataDirectory({ userData: options.userData, environment: options.environment })
+      // A development lane keeps its own workspace: the application leases a data
+      // directory to one process, so a packaged build and a dev lane sharing
+      // `~/.openmausbot` would make whichever starts second refuse to open.
+      : resolveDataDirectory({
+        userData: options.userData,
+        environment: options.environment,
+        separate: !options.packaged,
+      })
     this.applicationResources = resources
     this.server = resources === undefined || this.dataDirectory === undefined ? undefined : new OpenMausBotServer({
       entry: serverEntryFor(resources),

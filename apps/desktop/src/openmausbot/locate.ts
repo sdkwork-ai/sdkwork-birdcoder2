@@ -138,9 +138,20 @@ export function resolveDataDirectory(options: {
   readonly userData: string
   readonly environment: NodeJS.ProcessEnv
   readonly name?: string
+  /**
+   * Whether this launch keeps its own workspace instead of the person's.
+   *
+   * A data directory is leased to one process at a time, so two environments
+   * running side by side (a packaged release and a development lane, say) would
+   * fight over `~/.openmausbot` and one of them would refuse to start. A lane
+   * that declares its data directory gets its own; everything else shares the
+   * application's, so the person still sees one workspace.
+   */
+  readonly separate?: boolean
 }): string {
   const explicit = options.environment[OPENMAUSBOT_DATA_ENV]?.trim()
   if (explicit !== undefined && explicit !== '') return explicit
+  if (options.separate === true) return join(options.userData, options.name ?? 'openmausbot-data')
   // `electron/main.mjs` defaults to `~/.openmausbot`; matching it is what makes
   // the embedded surface the same workspace the installed application shows.
   return options.name === undefined
