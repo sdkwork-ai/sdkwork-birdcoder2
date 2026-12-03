@@ -27,6 +27,9 @@ const IPC = {
   localRetry: 'local-control:retry',
   ownPage: 'desktop:own-page',
   setUnread: 'desktop:set-unread',
+  noticesState: 'desktop-notices:state',
+  noticesSeen: 'desktop-notices:seen',
+  noticesShown: 'desktop-notices:shown',
   credentialSet: 'credential:set',
   credentialUnreadable: 'credential-store:unreadable',
   credentialReset: 'credential-store:reset',
@@ -75,6 +78,11 @@ const bridge = {
   openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke(IPC.openFolder, folderPath),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   setUnreadCount: (count: number): Promise<unknown> => ipcRenderer.invoke(IPC.setUnread, count),
+  desktopNotices: {
+    state: (): Promise<unknown> => ipcRenderer.invoke(IPC.noticesState),
+    seen: (id: string): Promise<unknown> => ipcRenderer.invoke(IPC.noticesSeen, id),
+    shown: (): Promise<unknown> => ipcRenderer.invoke(IPC.noticesShown),
+  },
   desktopNotifications: {
     show: (note: unknown): Promise<unknown> => ipcRenderer.invoke('desktop-notifications:show', note),
     onOpen: (callback: (note: unknown) => void): (() => void) => {

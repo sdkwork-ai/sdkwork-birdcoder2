@@ -29,11 +29,20 @@ import { useOwnBrowserForLocalBots } from './bot-settings.ts'
 import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './cua.ts'
 import { clearProviderKeys, instanceForSlot, saveProviderKey } from './credentials.ts'
 import { registerDesktopBridge } from './obg-bridge.ts'
+import { markNoticeSeen, markNoticeShown, readNoticeState } from './notices.ts'
 import { registerUpdaterBridge, type UpdaterHost, type UpdaterState } from './updater-bridge.ts'
 export { createUpdaterHost, toUpdaterState } from './updater-host.ts'
 export type { UpdateCoordinatorLike } from './updater-host.ts'
 import { resolveBotBrandProfile, type BotBrandProfile, type ShellBrandFacts } from './profile.ts'
 import { OpenMausBotView } from './view.ts'
+
+/**
+ * Today as `YYYY-MM-DD`, in the machine's own calendar.
+ * @returns the day the notice record refers to.
+ */
+function today(): string {
+  return new Date().toISOString().slice(0, 10)
+}
 
 export { BOT_PANEL_IPC, viewBounds } from './bridge.ts'
 export type { BotPanelBridge, BotPanelOpened, ViewBounds } from './bridge.ts'
@@ -115,6 +124,31 @@ export class OpenMausBotRuntime {
   private readonly report: (message: string) => void
   /** The origin the panel currently shows, for pp.ownPage. */
   private panelUrl: string | undefined
+  /**
+   * The notice record, kept beside the shell's data, or empty when the shell has
+   * no user-data directory to keep it in.
+   */
+  private readonly notices = {
+    state: () => {
+      const file = this.noticesFile
+      return file === undefined ? { seen: [], shownToday: false } : readNoticeState(file, today())
+    },
+    seen: (id: string) => {
+      const file = this.noticesFile
+      return file === undefined ? { seen: [], shownToday: false } : markNoticeSeen(file, id, today())
+    },
+    shown: () => {
+      const file = this.noticesFile
+      if (file === undefined) return false
+      const before = readNoticeState(file, today())
+      if (before.shownToday) return false
+      markNoticeShown(file, today())
+      return true
+    },
+  }
+
+  /** Where the notice record lives. */
+  private readonly noticesFile: string | undefined
   /** Whether the last grant attempt handed this computer to the server. */
   private thisComputerGranted = false
   private shown = false
@@ -183,6 +217,7 @@ export class OpenMausBotRuntime {
       ownPage: () => this.panelUrl,
       saveKey: (slot, value) => this.saveProviderKey(slot, value),
       resetKeys: () => this.resetProviderKeys(),
+      notices: this.notices,
       notifyOpened: (note) => { this.view.send('desktop-notifications:open', note) },
     })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
@@ -239,8 +274,14 @@ export class OpenMausBotRuntime {
     ipcMain.handle(BOT_PANEL_IPC.visible, (event, visible: unknown) => {
       assertSender(event)
       // A native view paints above the page, so the page conceals it while one
-      // of its own overlays is open and restores it afterwards.
+      // of its own overlays is over the column and restores it afterwards.
       this.view.setVisible(visible === true)
+    })
+    ipcMain.handle(BOT_PANEL_IPC.capture, async (event): Promise<string> => {
+      assertSender(event)
+      // The page stamps this frame under an overlay that needs the view out of
+      // the way, so the column keeps its picture instead of going blank.
+      return await this.view.capture()
     })
     ipcMain.handle(BOT_PANEL_IPC.close, (event) => {
       assertSender(event)

@@ -31,6 +31,13 @@ export interface DesktopBridgeOptions {
   readonly disableThisComputer?: () => Promise<void>
   /** The page's own URL, when it asks to be opened in a window of its own. */
   readonly ownPage?: () => string | undefined
+  /** The notice record this shell keeps, when it keeps one. */
+  readonly notices?: {
+    state(): { seen: readonly string[]; shownToday: boolean }
+    seen(id: string): { seen: readonly string[]; shownToday: boolean }
+    /** Marks today's first showing; answers whether this call was the first. */
+    shown(): boolean
+  }
   /** Called when the person opens a notification the page asked the shell to show. */
   readonly notifyOpened?: (note: Record<string, unknown>) => void
   /** Save one provider key the page received; resolves when it is stored. */
@@ -120,6 +127,14 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['local-control:disable', async () => { await options.disableThisComputer?.() }],
     ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
     ['desktop:own-page', () => options.ownPage?.() ?? ''],
+    // Notices the desktop shows once: what was seen, and whether today's showing passed.
+    ['desktop-notices:state', () => options.notices?.state() ?? { seen: [], shownToday: false }],
+    ['desktop-notices:seen', (_event, id) => (options.notices === undefined || typeof id !== 'string'
+      ? { ok: false }
+      : { ok: true, state: options.notices.seen(id) })],
+    ['desktop-notices:shown', () => (options.notices === undefined
+      ? { shown: false }
+      : { shown: options.notices.shown() })],
     // The page's unread count on the app icon, where the platform shows one.
     // A bot's notification, shown by the shell so its click outlives the page.
     ['desktop-notifications:show', (_event, note) => {
