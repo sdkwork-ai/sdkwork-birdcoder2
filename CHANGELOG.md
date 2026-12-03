@@ -101,4 +101,16 @@
 * **submodule 与依赖规范**：四个子模块（`dsh-better-sidebar`、`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-deepseekbot`）均已在各自远端分支最新，无需前移；本地仍走 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout。
 * **本地验证**：Windows x64 本地打包通过（`PACKAGE_EXIT=0`，产物 `BirdCoder-0.2.3-alpha.3-win-x64.exe` 约 488 MB / `.zip` 约 486 MB），运行时冒烟含 CLI 离线插件装卸、打包 Office 技能加载与 DOCX/XLSX/PPTX 转换、`dsh web` 启动均通过；`pnpm install --frozen-lockfile`、`build:artifacts`（11 项构件门禁）、`verify-package-dependencies`、`verify:container` 均通过。
 
+### 同版本重建（2026-12-03，tag 前移到本轮 `main` HEAD）
+
+本轮仍在 `0.2.3-alpha.3` 内重建：`birdcoder-v0.2.3-alpha.3` 从 `0d6a840ae3` 前移到本轮提交，六个桌面目标与两个容器镜像全部重打，Release 的 31 个资产按同版本整体替换。上游合并内容与 11-28 那轮一致，本轮只含 fork 自有变更：
+
+* **内嵌浏览器把组合键、右键菜单与历史交回外壳**（`feat(client): give the browser page the chords, menu and history a reader expects`）：焦点落在页面里时，外壳现在接收浏览器组合键（`guestShortcut`：Ctrl/Cmd+L/F/D/H/`+`/`-`/`0`、Alt+←/→、F5、F12、Cmd+Shift+I），并刻意把 Ctrl/Cmd+T/W/R 留给外壳的快捷键注册表（含用户改键），否则改过的绑定在页面里按不到；右键弹出原生页面菜单（后退/前进/重新加载、复制、全选、打印，开发版附检查元素）；主进程推送文档图标、读取并跳转页面自身历史（`browserFavicon` / `browserHistory` / `browserHistoryGo`）；侧栏 chrome 渲染地址栏图标、历史下拉与菜单入口，未就绪的 guest 只记下缩放与静音、等 `dom-ready` 再生效。
+* **连接器市场用浏览器的 IAM 会话读目录**（`feat(sdkwork): let the connector market read the catalog with the browser's IAM session`）：framed 页面背后的 Host 进程读不到浏览器的 IAM 会话，而 `app-api` 的 `/app` 路由要求静态访问令牌加 `Authorization: Bearer`。市场页在挂载与登录态变化时经 `setCredentials` 把凭据送进 Host（只存内存，不写设置、日志或目录缓存）；凭据到达即重取一次目录，市场不必等用户手动刷新。
+* **运行时补丁范围收窄**（`fix(desktop): stop claiming the usage-billing plugin carries the patched Markdown parsers`）：`mdast-util-gfm-autolink-literal` / `micromark-extension-gfm-autolink-literal` 已不再随 usage-billing 插件进入 runtime payload，补丁范围从 `shared` 收回 `workspace-only`，并删掉只为旧插件存在的 `2.0.1` override。
+* **升级指南乱码修复**（`docs(upgrade-guide): restore the mangled copy in the single-owner guide`）：`v0.2.2-rc.1/desktop-profile-single-owner` 英文正文里被替换成 `r` 的字母（`Host` → `Hrst`、`Desktop` → `Desktrp`、`for` → `frr` 等）恢复为原文，配对记录用 `verify-translation-pairing --write` 重录。
+* **依赖规范与子模块**：四个子模块（`dsh-better-sidebar`、`dsh-skill-market`、`dsh-ui-usage-billing`、`sdkwork-OpenMausBot`）fetch 后各自与远端分支对齐（0 落后，无需前移 gitlink）；本地仍走 `pnpm-workspace.yaml` 的 `../sdkwork-*` 相对路径与 `workspace:*`，release 仍按 `sdkwork-sources.manifest.json` + `agent.workflow.json` 双 pin 的 git 仓库依赖 checkout，符合 sdkwork-specs。
+
+* **本地验证**：`pnpm run typecheck` 两面 0 错误（`build:lib:host` + `tsc -b tsconfig.client.tests.json`），浏览器 chrome 的 110 个客户端用例与连接器的 4 个 `node --test` 全绿；Windows x64 本地打包通过（`PACKAGE_EXIT=0`，`BirdCoder-0.2.3-alpha.3-win-x64.exe` 约 465 MB / `.zip` 约 464 MB），运行时冒烟含打包 Office 技能加载与 DOCX/XLSX/PPTX 转换、`dsh web` 启动。
+
 本文件只保留当前版本一节；往期条目随各自版本的提交留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 就是本节内容。
