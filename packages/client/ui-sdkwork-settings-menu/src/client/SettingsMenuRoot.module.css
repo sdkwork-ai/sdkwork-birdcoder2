@@ -206,14 +206,9 @@
   white-space: nowrap;
 }
 
-/* Settings popover width: wide enough for the account figures and the wallet
- * actions without turning the menu into a page. The doubled class lifts it
- * over SubmenuMenu's base `max-width` without depending on stylesheet
- * injection order; the second clause keeps the card inside a narrow window. */
-.menuPanel.menuPanel {
-  width: 306px;
-  max-width: min(306px, calc(100vw - 24px));
-}
+/* Settings popover width lives on the menu itself (SubmenuMenu's `width`
+ * prop), so the card and every family card it opens share one row width and
+ * their labels line up rather than following each card's own longest label. */
 
 /* Menu header row (the account identity above the scroll region): user glyph
  * + username, padded like a menu cell. */

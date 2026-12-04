@@ -52,7 +52,9 @@ const standard = {
 
 /** Props for one cell render with an explicit selection. */
 function cellProps(active: boolean, enter = vi.fn(async () => {})) {
-  return { ...standard, active, enter, t }
+  // The rail owner's `setMode` is part of `mode.rail.entry`; the cell reads only
+  // `active`, but the owner contract still requires the seat to be present.
+  return { ...standard, active, setMode: vi.fn(), enter, t }
 }
 
 describe('BotRailEntry', () => {

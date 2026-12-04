@@ -66,6 +66,14 @@ const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
 const CARD_ATTRIBUTE = 'data-dsh-submenu-card'
 
 /**
+ * Row width shared by a menu and every card it opens, in pixels — the size a
+ * caller sets through the `width` prop so all its rows line up as one column.
+ * Chosen to fit a two- to four-word destination label without truncation while
+ * staying close to the primary menu card's own width.
+ */
+export const MENU_SURFACE_WIDTH = 256
+
+/**
  * A non-interactive block rendered in place among a menu's rows — the fork's
  * extension for content that is not a command: the settings menu's account
  * card sits under the account identity label and opens its own surface.
@@ -114,6 +122,8 @@ interface RowContext {
   readonly onSelect: (id: string) => void
   /** Whether the owning surface is still showing; a row's card unmounts with it. */
   readonly open: boolean
+  /** Row width the caller fixed for the whole chain, or undefined for the built-in. */
+  readonly sharedWidth: number | undefined
 }
 
 /** Props of {@link SubmenuRow}: one row plus the card it opens. */
@@ -165,8 +175,15 @@ export interface SubmenuMenuProps {
   getAnchorRect?: () => DOMRect | null
   /** Extra class on the anchor wrapper. */
   className?: string | undefined
-  /** Extra class on the portaled/anchored list card (surface-specific width). */
+  /** Extra class on the anchored list card (non-portal layouts only). */
   listClassName?: string | undefined
+  /**
+   * Row width in pixels for the list and every card it opens, so all menus of
+   * one chain share a width and line up as one column regardless of label
+   * length (see {@link MENU_SURFACE_WIDTH}). Omitted keeps the card's own
+   * design width: 218px for the list, and content-sized cards.
+   */
+  width?: number | undefined
 }
 
 /**
@@ -181,6 +198,7 @@ export interface SubmenuMenuProps {
  * @returns the row wrapper and its card.
  */
 function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) {
+  const { sharedWidth } = context
   const wrapRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
   const pointerRef = useRef<PointerPoint | null>(null)
@@ -220,9 +238,16 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
       const wrap = wrapRef.current
       const card = cardRef.current
       if (wrap === null || card === null) return
+      // `placeSubmenu` reads the measured box as the card's fixed size, so the
+      // shared row width is asked for here rather than the card's built-in
+      // content width: a shared-width card below the track's width would
+      // otherwise be placed as if the wider, unwrapped card were on screen.
+      const width = sharedWidth === undefined
+        ? card.offsetWidth
+        : Math.min(sharedWidth, card.offsetWidth)
       setPlacement(placeSubmenu(
         toRect(wrap.getBoundingClientRect()),
-        { width: card.offsetWidth, height: card.offsetHeight },
+        { width, height: card.offsetHeight },
         { width: window.innerWidth, height: window.innerHeight },
       ))
     }
@@ -235,7 +260,7 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
     }
-  }, [showing])
+  }, [showing, sharedWidth])
 
   // Continuous geometric sweep while the card is on screen. React's enter/leave
   // only reports the discrete boxes it is handed, so a diagonal approach
@@ -263,6 +288,16 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
     if (!hasSub) return
     cancel()
     setSubmenuOpen(true)
+  }
+
+  // The card is portaled to the document body, so it cannot inherit a width
+  // from the menu's root wrapper: the shared row width is written here, and a
+  // deeper card repeats it from the same context value.
+  const cardStyle: CSSProperties = {
+    ...(placement === null
+      ? MEASURE_STYLE
+      : { left: placement.left, top: placement.top, maxHeight: placement.maxHeight }),
+    ...(sharedWidth === undefined ? {} : { width: `${sharedWidth}px` }),
   }
 
   const selected = entry.id === context.selectedId || context.selectedIds?.includes(entry.id) === true
@@ -306,9 +341,7 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
         <MenuSurface
           ref={cardRef}
           className={css.flyout}
-          style={placement === null
-            ? MEASURE_STYLE
-            : { left: placement.left, top: placement.top, maxHeight: placement.maxHeight }}
+          style={cardStyle}
           role="menu"
           // Consumed by the root's outside-click test: every nested card counts
           // as inside, so a click on a deep row is not an outside click.
@@ -359,7 +392,7 @@ function MenuLevel({ entries, depth, context, onCloserChange }: MenuLevelProps) 
 export function SubmenuMenu({
   open, anchor, items, footer, selectedId, selectedIds, onSelect, onClose,
   align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false,
-  getAnchorRect, className, listClassName,
+  getAnchorRect, className, listClassName, width,
 }: SubmenuMenuProps) {
   const rootRef = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -472,6 +505,7 @@ export function SubmenuMenu({
     selectedIds,
     onSelect,
     open,
+    sharedWidth: width,
   }
 
   const list = open && (
@@ -480,7 +514,12 @@ export function SubmenuMenu({
       // Always scroll-capped: a card is portaled, so the overflow clip that
       // upstream's in-place nested card had to avoid cannot crop it.
       className={clsx(css.list, css.scrollable, portal && css.portal, side === 'top' && !portal && css.sideTop, align === 'end' && !portal && css.alignEnd, listClassName)}
-      style={portal ? fixedPos ?? MEASURE_STYLE : undefined}
+      // The shared row width is set here directly, not through a custom
+      // property on the wrapper: a portaled card sits under the body, so it
+      // would inherit nothing.
+      style={width === undefined
+        ? (portal ? fixedPos ?? MEASURE_STYLE : undefined)
+        : { ...(portal ? fixedPos ?? MEASURE_STYLE : {}), width: `${width}px` }}
       role="menu"
       onClick={(event) => { event.stopPropagation() }}
     >

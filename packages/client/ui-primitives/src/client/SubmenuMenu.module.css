@@ -53,6 +53,11 @@
   z-index: 1100;
 }
 
+/* A caller that fixes a shared row width (`SubmenuMenu`'s `width` prop) writes
+ * it inline on the root card and on every card below it: a portaled card sits
+ * under the body, so neither can inherit it from the menu's wrapper. In-place
+ * menus keep the 218px design width. */
+
 /* Open above the anchor (in-place mode only; portal mode resolves the side in JS). */
 .sideTop {
   top: auto;
@@ -100,25 +105,18 @@
  * taller than the viewport; its rows scroll in `.flyoutViewport` rather than
  * in the card, which keeps the absolutely positioned material layer in place
  * instead of carrying the fill off with the scrolled rows.
- * Sizing follows the rows the card actually holds. A fixed box shrinks to fit
- * through its block-level children, and a row's button keeps `width: 100%`, so
- * the card would settle on a width that truncates a label the card could have
- * shown. Inline-block rows make the card's intrinsic width the width of its
- * widest row, the 163px floor keeps the short option list of a theme switcher
- * from collapsing, and `placeSubmenu` clamps the result inside the viewport. */
+ * Width is the shared row width, not the content: every menu surface takes one
+ * size (`MENU_SURFACE_WIDTH` in SubmenuMenu.tsx), so a card holding two short
+ * labels is exactly as wide as one holding a long name, and the label column
+ * starts at the same offset in every card of a chain. `placeSubmenu` clamps the
+ * result inside the viewport when the window is narrower than that width. */
 .flyout {
   position: fixed;
   top: auto;
   left: auto;
   z-index: 1101;
-  min-width: 163px;
-  max-width: 360px;
-}
-
-.flyout .item {
-  display: inline-flex;
-  width: auto;
-  align-self: flex-start;
+  width: var(--dsh-submenu-width);
+  min-width: 0;
 }
 
 .flyoutViewport {

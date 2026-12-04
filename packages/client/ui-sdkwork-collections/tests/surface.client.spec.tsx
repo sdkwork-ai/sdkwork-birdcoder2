@@ -45,6 +45,7 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     openId: undefined,
     savedIds: new Set<string>(),
     showInComposer: false,
+    notice: undefined,
     ...overrides,
   }
 }

@@ -105,7 +105,9 @@ function harness(options: {
   const state = { signedIn: options.signedIn ?? true }
   const requestSignIn = vi.fn(options.requestSignIn ?? (async () => true))
   const authToken = vi.fn(() => (state.signedIn ? TOKEN : undefined))
-  const useSignedIn = (selector: (value: boolean) => unknown) => selector(state.signedIn)
+  // The injected hook is a generic snapshot selector: it returns whatever the
+  // caller's selector projects, not `unknown`, so keep `S` flowing through.
+  const useSignedIn = <S,>(selector: (value: boolean) => S): S => selector(state.signedIn)
   const props = { ...standard, useSignedIn, requestSignIn, authToken, t }
   return { state, props, requestSignIn, authToken }
 }

@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { POINTER_GRACE_MS } from '../src/client/pointer-grace.ts'
-import { SubmenuMenu } from '../src/client/index.ts'
+import { SubmenuMenu, MENU_SURFACE_WIDTH } from '../src/client/index.ts'
 import type { MenuEntry } from '../src/client/index.ts'
 
 /** The viewport the browser measurement used; jsdom installs 1024x768. */
@@ -380,6 +380,47 @@ const NESTED_ITEMS: readonly MenuEntry[] = [
     ],
   },
 ]
+
+describe('SubmenuMenu shared width', () => {
+  it('applies the caller width to the list and every card it opens', () => {
+    render(
+      <SubmenuMenu
+        open
+        portal
+        side="right"
+        anchor={<span>trigger</span>}
+        items={NESTED_ITEMS}
+        onSelect={() => undefined}
+        onClose={() => undefined}
+        width={MENU_SURFACE_WIDTH}
+      />,
+    )
+    expect(screen.getByRole('menu').style.width).toBe(`${MENU_SURFACE_WIDTH}px`)
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement)
+    const thirdLevel = screen.getAllByRole('menu')[1]
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement)
+    // Every card repeats the width on its own style: a portaled card cannot
+    // inherit it from the menu wrapper, so each one has to carry it.
+    for (const menu of [thirdLevel, screen.getAllByRole('menu')[2]]) {
+      expect(menu.style.width).toBe(`${MENU_SURFACE_WIDTH}px`)
+    }
+  })
+
+  it('leaves the width alone when the caller fixes none', () => {
+    render(
+      <SubmenuMenu
+        open
+        anchor={<span>trigger</span>}
+        items={NESTED_ITEMS}
+        onSelect={() => undefined}
+        onClose={() => undefined}
+      />,
+    )
+    expect(screen.getByRole('menu').style.width).toBe('')
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement)
+    expect(screen.getAllByRole('menu')[1].style.width).toBe('')
+  })
+})
 
 describe('SubmenuMenu nesting', () => {
   it('opens a third level from a row inside a card, marking both levels as expanded', () => {

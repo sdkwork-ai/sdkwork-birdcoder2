@@ -40,7 +40,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconCoinOutline16, IconCrownOutline16, IconKeyOutline16, IconLogoutOutline14, IconPowerOutline14 } from './sdkwork-icons.tsx'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { SubmenuMenu, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MENU_SURFACE_WIDTH, SubmenuMenu, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsMenuRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
 import css from './SettingsMenuRoot.module.css'
@@ -452,7 +452,11 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
         selectedIds={[theme.preference]}
         onSelect={onSelect}
         onClose={() => { setMenuOpen(false) }}
-        listClassName={css.menuPanel}
+        // One row width for the card and every card it opens: grouping moved
+        // destinations into right-hand families, and a family card sized to
+        // its own labels would be narrower than the card that opened it, with
+        // each card's text column starting somewhere else.
+        width={MENU_SURFACE_WIDTH}
       />
       {/* The API-key management modal is a root-scoped feature seat, not a
           settings section: the key table needs more width than the panel.

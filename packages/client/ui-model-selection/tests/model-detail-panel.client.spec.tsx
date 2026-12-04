@@ -22,8 +22,10 @@ beforeEach(() => {
   // instead: the detail panel and its docked pick sit side by side, and the
   // viewport coordinates a test moves the pointer to are relative to the panel.
   // The stubs are plain records, the way a laid-out box reaches the picker.
-  const box = (left: number, top: number, right: number, bottom: number): DOMRect =>
-    ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top })
+  const box = (left: number, top: number, right: number, bottom: number): DOMRect => {
+    const rect = { left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top }
+    return { ...rect, toJSON: () => rect }
+  }
   const boxes = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect')
   Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
     configurable: true,
