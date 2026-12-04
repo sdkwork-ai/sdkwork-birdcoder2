@@ -9,11 +9,13 @@
  * verification cannot resolve them.
  *
  * The plugins packed here are the ones this deployment mounts:
- * `dsh-ui-usage-billing` (the settings-menu usage card) and
+ * `dsh-ui-usage-billing` (the settings-menu usage card),
  * `sdkwork-mcp-connector` (the in-tree fork of `dsh-mcp-connector`, whose own
  * `@sdkwork/mcp-app-sdk` dependency is a registry package that must be
  * published at the version the packed manifest names before the bundle is
- * released).
+ * released), and `ds-harness-remote` (a git-linked plugin whose pinned version
+ * the registry does not serve — the packed-install verification would otherwise
+ * fail with ETARGET, exactly like `@xmanrui/dsh-im` before it).
  */
 
 import { existsSync, mkdirSync } from 'node:fs'
@@ -29,7 +31,7 @@ import { capture, pnpmCommand } from './process.ts'
  * bundle declares it as a `workspace:*` dependency, so its tarball has to exist
  * in the release input set for the packed manifest to resolve.
  */
-const FORK_PLUGINS = ['plugins/dsh-ui-usage-billing', 'plugins/sdkwork-mcp-connector'] as const
+const FORK_PLUGINS = ['plugins/dsh-ui-usage-billing', 'plugins/sdkwork-mcp-connector', 'plugins/ds-harness-remote'] as const
 
 function packDirectory(directory: string, destination: string): void {
   const [pnpm, ...args] = pnpmCommand()
