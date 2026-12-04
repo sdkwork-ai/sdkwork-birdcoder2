@@ -22,7 +22,7 @@ export interface UpdateCoordinatorLike {
 }
 
 /** Preferences the page keeps, outside the release state. */
-interface UpdatePreferences {
+export interface UpdatePreferences {
   readonly automatic: boolean
   /** Version whose notice the person has seen. */
   readonly seen: string
@@ -95,6 +95,11 @@ export function createUpdaterHost(
  * @param file - the preferences file.
  * @returns the preferences in effect.
  */
+export function readUpdatePreferences(file: string): UpdatePreferences {
+  return readPreferences(file)
+}
+
+/** Read the saved preferences, or the defaults. */
 function readPreferences(file: string): UpdatePreferences {
   if (!existsSync(file)) return DEFAULT_PREFERENCES
   try {

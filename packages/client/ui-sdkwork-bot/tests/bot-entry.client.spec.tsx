@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Bot rail cell spec: the 44px cell below Home renders the robot glyph, selects
- * the `bot` mode on click, paints its selection from the owner's `active` flag,
- * and labels itself Bot / Bot.
+ * Bot rail cell spec: the 44px cell below Home renders the robot glyph, hands its
+ * activation to the gated entry (one demand at a time, reading busy meanwhile),
+ * paints its selection from the owner's `active` flag, and labels itself Bot.
  */
 import { describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, render } from '@testing-library/react'
@@ -51,14 +51,14 @@ const standard = {
 }
 
 /** Props for one cell render with an explicit selection. */
-function cellProps(active: boolean, setMode = vi.fn()) {
-  return { ...standard, mode: 'bot' as const, active, setMode, t }
+function cellProps(active: boolean, enter = vi.fn(async () => {})) {
+  return { ...standard, active, enter, t }
 }
 
 describe('BotRailEntry', () => {
-  it('renders the robot glyph and selects the bot mode on click', () => {
-    const setMode = vi.fn()
-    const { container } = render(<BotRailEntry {...cellProps(false, setMode)} />)
+  it('renders the robot glyph and hands its activation to the gated entry', () => {
+    const enter = vi.fn(async () => {})
+    const { container } = render(<BotRailEntry {...cellProps(false, enter)} />)
     const button = container.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('entry.aria')
     expect(button.getAttribute('aria-pressed')).toBe('false')
@@ -66,7 +66,7 @@ describe('BotRailEntry', () => {
     expect(button.querySelectorAll('svg')).toHaveLength(1)
     expect(button.querySelector('svg')?.getAttribute('data-variant')).toBe('outline')
     fireEvent.click(button)
-    expect(setMode).toHaveBeenCalledExactlyOnceWith('bot')
+    expect(enter).toHaveBeenCalledTimes(1)
   })
 
   it('paints the selection from the owner flag, with the filled glyph', () => {
@@ -80,6 +80,24 @@ describe('BotRailEntry', () => {
     expect(svg?.getAttribute('data-variant')).toBe('filled')
     expect(svg?.querySelectorAll('[stroke]')).toHaveLength(0)
     expect(svg?.querySelector('[fill-rule="evenodd"]')).not.toBeNull()
+  })
+
+  it('reads busy while the gated entry is outstanding, and ignores a second click', async () => {
+    let settle!: () => void
+    const enter = vi.fn(() => new Promise<void>((resolve) => { settle = resolve }))
+    const { container } = render(<BotRailEntry {...cellProps(false, enter)} />)
+    const button = container.querySelector('button')!
+
+    act(() => { fireEvent.click(button) })
+    expect(enter).toHaveBeenCalledTimes(1)
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.disabled).toBe(true)
+    act(() => { fireEvent.click(button) })
+    expect(enter).toHaveBeenCalledTimes(1)
+
+    await act(async () => { settle(); await Promise.resolve() })
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-busy')).toBeNull()
   })
 
   it('labels the cell with the bot copy on hover', () => {

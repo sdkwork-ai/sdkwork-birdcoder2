@@ -11,6 +11,19 @@
  * back to the trigger. A drilled pane focuses the current effort or model
  * search field. Provider headings paint their background only while pinned
  * by scrolling. Clearing a query restores the full list and search focus.
+ * Pointing at a model row — or highlighting one with ↑/↓ while searching —
+ * opens that row's detail panel beside the card: name, badge, catalog
+ * description and provider, then the `conversation.input.model.details` rows
+ * plugins contribute for it (the model price group among them). A detail row
+ * that marks itself `data-model-flyout` also opens its
+ * `conversation.input.model.detail.flyout` contribution in a flyout next to
+ * that row, so a one-of-N choice is a hover and a click rather than a drill;
+ * the marker stays on the row and the flyout so the pointer can cross between
+ * them. The flyout hangs below its row and moves above it when the viewport's
+ * end is too close — it never crosses back over the model list. It takes the
+ * panel's own width, so it lines up with the panel edge to edge. The panel is
+ * hover-only, so phones and tablets keep those rows in the root menu for the
+ * current selection instead, with no flyout.
  * Selecting restores trigger focus without a ring until the trigger loses focus
  * or the menu reopens. Mobile devices restore button focus when opening or
  * drilling; model search takes focus only after explicit user input.
@@ -45,7 +58,10 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: contributes the `useMobile` standard prop this seat picks up.
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
-import type { ModelLabelOwner, ModelMenuControls, ModelMenuOptions, ModelMenuPaneRef, ModelSelectInjected } from './slots.ts'
+import type {
+  ModelDetailFlyoutOwner, ModelDetailOwner, ModelLabelOwner, ModelMenuControls, ModelMenuOptions, ModelMenuPaneOptions,
+  ModelMenuPaneRef, ModelMenuTarget, ModelSelectInjected,
+} from './slots.ts'
 import type { ModelDirectoryState } from './directory.ts'
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
@@ -122,10 +138,17 @@ interface ModelPickerSeats {
   renderLabel?: (owner: ModelLabelOwner) => ReactNode
   /** Render the root menu's rows placed directly below the model row. */
   renderAfterModel?: (owner: ModelMenuOptions) => ReactNode
+  /** Render the model detail panel's rows for the previewed model. */
+  renderDetails?: (owner: ModelDetailOwner) => ReactNode
+  /**
+   * Render the detail panel's flyout for one entry, opened when the pointer
+   * enters the row carrying that entry's `data-model-flyout`.
+   */
+  renderFlyout?: (key: string, owner: ModelDetailFlyoutOwner) => ReactNode
   /** Render the root menu's additional option rows. */
   renderOptions?: (owner: ModelMenuOptions) => ReactNode
   /** Render one plugin-owned detail pane selected by `openPane`. */
-  renderPane?: (key: string, controls: ModelMenuControls) => ReactNode
+  renderPane?: (key: string, controls: ModelMenuPaneOptions) => ReactNode
 }
 
 /** Complete props of the picker component. */
@@ -152,7 +175,7 @@ export type ModelPickerProps = ModelPickerInputs & ModelPickerSeats & {
 export function ModelPicker(
   {
     state, load, select, available = true, locked, requestSignIn, waitForSignedInModel, resolveText, t,
-    renderLabel, renderAfterModel, renderOptions, renderPane, useMobile,
+    renderLabel, renderAfterModel, renderDetails, renderFlyout, renderOptions, renderPane, useMobile,
   }: ModelPickerProps,
 ) {
   const mobile = useMobile?.() ?? false
@@ -160,6 +183,11 @@ export function ModelPicker(
   const [pane, setPane] = useState<Pane>(ROOT_PANE)
   const [query, setQuery] = useState('')
   const [highlightedIndex, setHighlightedIndex] = useState<number | null>(null)
+  // The model the detail panel describes: the row the pointer rests on, or
+  // the row ↑/↓ highlights while the search field keeps focus.
+  const [preview, setPreview] = useState<ModelMenuTarget | null>(null)
+  // The panel row whose flyout is open: a plugin entry the pointer entered.
+  const [flyoutKey, setFlyoutKey] = useState<string | null>(null)
   const [selectionFocus, setSelectionFocus] = useState(false)
   // Whether a pick is waiting on the product's sign-in surface and the
   // credential it installs; the trigger shows the working state meanwhile.
@@ -178,8 +206,9 @@ export function ModelPicker(
   const groupsRef = useRef<HTMLDivElement | null>(null)
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([])
   const id = useId()
-  const anchorStyle: CSSProperties & Record<'--dsh-model-anchor', string> = {
+  const anchorStyle: CSSProperties & Record<'--dsh-model-anchor' | '--dsh-model-detail-anchor', string> = {
     '--dsh-model-anchor': `--dsh-model-${id.replaceAll(':', '')}`,
+    '--dsh-model-detail-anchor': `--dsh-model-detail-${id.replaceAll(':', '')}`,
   }
 
   const accountProviderName = t('provider.account')
@@ -219,6 +248,10 @@ export function ModelPicker(
     ? -1
     : choices.findIndex(c => c.selection.provider === state.current?.provider && c.selection.model === state.current.model)
   const currentChoice = choices[selectedIndex]
+  const previewChoice = preview === null
+    ? undefined
+    : choices.find(choice => choice.group.id === preview.provider && choice.model.id === preview.model)
+  const detailFlyoutKey = flyoutKey !== null && previewChoice !== undefined && renderFlyout !== undefined ? flyoutKey : null
   const reasoning = currentChoice?.model.reasoning
   const effectiveEffort = state.current?.reasoningEffort ?? reasoning?.defaultEffort
   const effortLabel = currentChoice === undefined
@@ -252,22 +285,93 @@ export function ModelPicker(
     load()
   }
 
+  /**
+   * Point the detail panel at one catalog row. Repeating the row it already
+   * describes keeps the same state, so moving across a row's own content does
+   * not re-render the panel. Another row closes the flyout the previous row
+   * opened: its entry may not exist for the new model.
+   * @param provider - provider route owning the row.
+   * @param model - provider-owned model id of the row.
+   */
+  const previewModel = (provider: string, model: string): void => {
+    setPreview((current) => {
+      if (current !== null && current.provider === provider && current.model === model) return current
+      setFlyoutKey(null)
+      return { provider, model }
+    })
+  }
+
+  // A flyout stays open while the pointer is inside the row that opened it or
+  // the flyout itself, so the pointer can travel the gap between them. Both
+  // carry data-model-flyout with the open entry's key.
+  const flyoutOwner = (event: MouseEvent): Element | null => {
+    const { target } = event
+    return target instanceof Element ? target.closest('[data-model-flyout]') : null
+  }
+  // The element the pointer was last inside, across both events: a leave is
+  // decided against where the pointer actually went, not only against the
+  // leave's own related target (which a leave for a child, a window edge, or
+  // a synthetic event may omit).
+  const flyoutFrom = useRef<Element | null>(null)
+  // The first entry the pointer reaches opens its flyout; entering another
+  // entry's row replaces it, and leaving every marked element closes it.
+  const onPointerOver = (event: MouseEvent): void => {
+    const owner = flyoutOwner(event)
+    flyoutFrom.current = owner
+    setFlyoutKey(owner === null ? null : owner.getAttribute('data-model-flyout'))
+  }
+  const onPointerOut = (event: MouseEvent): void => {
+    const owner = flyoutOwner(event)
+    if (owner === null) return
+    flyoutFrom.current = null
+    // Only a destination that is not the open entry itself (a point inside
+    // the row, the panel, or the flyout) closes it. A destination the entry
+    // leads to — the flyout it opened, or one of its rows — keeps it open, and
+    // so does a leave without a destination: the press that follows settles
+    // that case.
+    const { relatedTarget } = event
+    if (relatedTarget instanceof Node && owner.contains(relatedTarget)) return
+    const next = relatedTarget instanceof Element ? relatedTarget.closest('[data-model-flyout]') : null
+    if (next?.getAttribute('data-model-flyout') === owner.getAttribute('data-model-flyout')) return
+    if (relatedTarget === null) return
+    setFlyoutKey(null)
+  }
+  // A press decides with the element the pointer was last inside: one that
+  // lands elsewhere closes the flyout before the click, so the click cannot
+  // act on a row the pointer has already left.
+  const onPress = (event: MouseEvent): void => {
+    if (flyoutFrom.current === null) return
+    if (event.target instanceof Node && flyoutFrom.current.contains(event.target)) return
+    flyoutFrom.current = null
+    setFlyoutKey(null)
+  }
+
   useEffect(() => {
     if (!open) return
+    // A body portal is outside the trigger subtree, so the card is checked too.
     const closeOutside = (event: MouseEvent): void => {
-      // The portaled card is outside the trigger subtree; check both.
-      if (rootRef.current?.contains(event.target as Node) === true) return
-      if (menuRef.current?.contains(event.target as Node) === true) return
+      const inside = (node: Element | null): boolean => node?.contains(event.target as Node) === true
+      if (inside(rootRef.current) || inside(menuRef.current)) return
+      flyoutFrom.current = null
+      setFlyoutKey(null)
       setOpen(false)
     }
     // WebKit touch taps on non-clickable areas dispatch pointerdown without mousedown.
+    document.addEventListener('pointerdown', onPress)
     document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('mousedown', onPress)
     document.addEventListener('mousedown', closeOutside)
+    document.addEventListener('mouseover', onPointerOver)
+    document.addEventListener('mouseout', onPointerOut)
     return () => {
+      document.removeEventListener('pointerdown', onPress)
       document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('mousedown', onPress)
       document.removeEventListener('mousedown', closeOutside)
+      document.removeEventListener('mouseover', onPointerOver)
+      document.removeEventListener('mouseout', onPointerOut)
     }
-  }, [open])
+  })
 
   useLayoutEffect(() => {
     if (!showSearch) {
@@ -279,6 +383,10 @@ export function ModelPicker(
   // Pane switches unmount the focused row; restore focus inside the menu so
   // keyboard navigation remains available.
   const paneFocus = useRef<'drill' | DrilledPane | null>(null)
+  // Whether the next row focus is the surface restoring the keyboard on its
+  // own. Opening a pane should not also open a row's detail panel; only a
+  // pointer or the person's own keys do.
+  const restoredFocus = useRef(false)
   const previousShowSearch = useRef(showSearch)
   useEffect(() => {
     const changedSearchMode = previousShowSearch.current !== showSearch
@@ -303,7 +411,9 @@ export function ModelPicker(
       const target = checked ?? itemRefs.current.find(item => item !== null && !item.disabled)
       // Rows a selection in flight disabled cannot take the keyboard; the
       // trigger does, so the card's keys still reach the menu.
+      restoredFocus.current = true
       ;(target ?? triggerRef.current)?.focus()
+      restoredFocus.current = false
       return
     }
     const cell = intent.kind === 'detail'
@@ -332,6 +442,8 @@ export function ModelPicker(
     triggerRef.current?.focus()
     setQuery('')
     setHighlightedIndex(null)
+    setPreview(null)
+    setFlyoutKey(null)
     if (currentChoice === undefined) paneFocus.current = 'drill'
     setPane(currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
     setOpen(true)
@@ -341,11 +453,16 @@ export function ModelPicker(
   const changeQuery = (next: string): void => {
     setQuery(next)
     setHighlightedIndex(0)
+    // The row under the pointer is gone once the list is re-filtered.
+    setPreview(null)
+    setFlyoutKey(null)
   }
 
   const close = (restoreFocus = false): void => {
     setOpen(false)
     setPane(ROOT_PANE)
+    setPreview(null)
+    setFlyoutKey(null)
     if (restoreFocus) queueMicrotask(() => { triggerRef.current?.focus() })
   }
 
@@ -357,12 +474,15 @@ export function ModelPicker(
   const drill = (next: DrilledPane): void => {
     setQuery('')
     setHighlightedIndex(null)
+    setPreview(null)
+    setFlyoutKey(null)
     paneFocus.current = 'drill'
     setPane(next)
   }
 
   /** Leave a drilled pane for the root one, handing the keyboard back to its cell. */
   const back = (from: DrilledPane): void => {
+    setFlyoutKey(null)
     paneFocus.current = from
     setPane(ROOT_PANE)
   }
@@ -410,7 +530,13 @@ export function ModelPicker(
       event.preventDefault()
       if (!busy && visibleModels.length > 0) {
         const direction = event.key === 'ArrowDown' ? 1 : -1
-        setHighlightedIndex((activeModelIndex + direction + visibleModels.length) % visibleModels.length)
+        const next = (activeModelIndex + direction + visibleModels.length) % visibleModels.length
+        setHighlightedIndex(next)
+        // The search field keeps focus, so the detail panel follows the
+        // highlight instead of a row's focus event. The modulo keeps `next`
+        // inside the non-empty list.
+        const target = visibleModels[next]
+        previewModel(target.provider, target.model)
         searchRef.current?.focus()
       }
       return
@@ -497,6 +623,8 @@ export function ModelPicker(
    * A provider group the Host advertises before its credential exists: ask for
    * the product sign-in, wait for the route to become selectable, then submit.
    * Compositions without a sign-in surface fall through to the Host's refusal.
+   * A rejected pick leaves the card and its flyout as they were, so another
+   * group can be tried without reopening the menu.
    * @param selection - the picked model.
    */
   const chooseAfterSignIn = (selection: ModelSelection): void => {
@@ -506,6 +634,7 @@ export function ModelPicker(
     }
     setSelectionFocus(true)
     triggerRef.current?.focus()
+    setFlyoutKey(null)
     setSignInPending(true)
     void (async () => {
       try {
@@ -660,6 +789,16 @@ export function ModelPicker(
                 <IconChevronRightOutlineRegular className={css.cellChevron} />
               </button>
               {renderAfterModel?.({ ...controls, openPane: (pane) => { drill({ kind: 'detail', pane }) } })}
+              {/* No hover on a phone or tablet, so the rows the model detail
+                  panel would carry stay in the root menu for the selection.
+                  selectedIndex is -1 when the current model is not in the catalog. */}
+              {mobile && selectedIndex >= 0 && renderDetails?.({
+                ...controls,
+                provider: currentChoice.group.id,
+                model: currentChoice.model.id,
+                flyout: '',
+                openPane: (pane) => { drill({ kind: 'detail', pane }) },
+              })}
               {reasoning !== undefined && (
                 <button ref={itemRef()} type="button" role="menuitem" className={css.cell} onClick={() => { drill(EFFORT_PANE) }}>
                   <span className={css.cellLabel}>{t('menu.effort')}</span>
@@ -731,6 +870,7 @@ export function ModelPicker(
                       {group.models.map((model) => {
                         const index = modelIndex++
                         const selected = state.current?.provider === group.id && state.current.model === model.id
+                        const previewed = preview?.provider === group.id && preview.model === model.id
                         return (
                           <button
                             ref={itemRef()}
@@ -739,11 +879,19 @@ export function ModelPicker(
                             aria-checked={selected}
                             id={`${id}-model-${index}`}
                             tabIndex={showSearch ? -1 : 0}
-                            onFocus={() => { setHighlightedIndex(index) }}
+                            onFocus={() => {
+                              setHighlightedIndex(index)
+                              if (!restoredFocus.current) previewModel(group.id, model.id)
+                            }}
                             data-highlighted={index === activeModelIndex ? '' : undefined}
+                            // Marks the anchor the detail panel hangs off; at
+                            // most one row carries it, so the panel tracks the
+                            // row the pointer (or the keyboard) is on.
+                            data-model-detail={previewed ? '' : undefined}
                             className={clsx(
                               css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
                             )}
+                            onMouseEnter={busy ? undefined : () => { previewModel(group.id, model.id) }}
                             onMouseMove={busy || index === activeModelIndex ? undefined : () => {
                               if (showSearch) setHighlightedIndex(index)
                               else itemRefs.current[index]?.focus()
@@ -815,7 +963,70 @@ export function ModelPicker(
           )}
           {pane.kind === 'detail' && (
             <div className={clsx(css.groups, 'scrollable')}>
-              {renderPane?.(pane.pane.key, controls)}
+              {renderPane?.(pane.pane.key, { ...controls, target: pane.pane.target })}
+            </div>
+          )}
+          {/* Sits beside the previewed row (CSS anchor positioning on
+              data-model-detail), outside the card's flow: the card keeps its
+              width and the panel is never clipped by its scroll area. */}
+          {pane.kind === 'model' && previewChoice !== undefined && (
+            <div className={css.detail} role="group" aria-label={previewChoice.model.name} data-model-detail-panel="">
+              <div className={css.detailSurface} />
+              <div className={css.detailBody}>
+                <div className={css.detailHeading}>
+                  <span className={css.detailName}>{previewChoice.model.name}</span>
+                  {previewChoice.model.badge !== undefined && (
+                    <Tag className={css.badge} tone={previewChoice.model.badge.tone}>
+                      {resolveText(previewChoice.model.badge.text)}
+                    </Tag>
+                  )}
+                </div>
+                {previewChoice.model.description !== undefined && (
+                  <p className={css.detailDescription}>{previewChoice.model.description}</p>
+                )}
+                <dl className={css.detailFacts}>
+                  <div className={css.detailFact}>
+                    <dt>{t('detail.provider')}</dt>
+                    <dd>{previewChoice.group.provider.name}</dd>
+                  </div>
+                  <div className={css.detailFact}>
+                    <dt>{t('detail.modelId')}</dt>
+                    <dd className={css.detailModelId} title={previewChoice.model.id}>{previewChoice.model.id}</dd>
+                  </div>
+                </dl>
+                <div className={css.detailActions}>
+                  {renderDetails?.({
+                    ...controls,
+                    provider: previewChoice.group.id,
+                    model: previewChoice.model.id,
+                    flyout: flyoutKey ?? '',
+                    openPane: (next) => { drill({ kind: 'detail', pane: next }) },
+                  })}
+                </div>
+              </div>
+              {/* The open entry's quick pick, beside the panel and beside the row
+                  that opened it: the row carries the same data-model-flyout, so
+                  the pointer can travel from one to the other without closing
+                  it. It lives inside the panel's box because the panel scopes
+                  the anchor name to its own subtree — a flyout outside that
+                  scope cannot see the row it must answer for. */}
+              {detailFlyoutKey !== null && (
+                <div
+                  className={css.detailFlyout}
+                  data-model-flyout={detailFlyoutKey}
+                  aria-label={t('flyout.aria', { name: previewChoice.model.name })}
+                  onMouseEnter={() => { setFlyoutKey(detailFlyoutKey) }}
+                >
+                  {renderFlyout?.(detailFlyoutKey, {
+                    ...controls,
+                    provider: previewChoice.group.id,
+                    model: previewChoice.model.id,
+                    target: { provider: previewChoice.group.id, model: previewChoice.model.id },
+                    flyout: detailFlyoutKey,
+                    openPane: (next) => { drill({ kind: 'detail', pane: next }) },
+                  })}
+                </div>
+              )}
             </div>
           )}
         </MenuSurface>,
@@ -848,6 +1059,8 @@ export function ModelSelect(
     & Omit<PropsRenderSlots<
       | 'conversation.input.model.label'
       | 'conversation.input.model.afterModel'
+      | 'conversation.input.model.details'
+      | 'conversation.input.model.detail.flyout'
       | 'conversation.input.model.options'
       | 'conversation.input.model.pane'
     >, 'SessionProvider'>,
@@ -872,6 +1085,8 @@ export function ModelSelect(
         fallback: defaultModelLabel(owner, resolveText),
       })}
       renderAfterModel={owner => renderSlot('conversation.input.model.afterModel', owner)}
+      renderDetails={owner => renderSlot('conversation.input.model.details', owner)}
+      renderFlyout={(key, owner) => renderSlot('conversation.input.model.detail.flyout', owner, { entryKey: key })}
       renderOptions={owner => renderSlot('conversation.input.model.options', owner)}
       renderPane={(key, controls) => renderSlot('conversation.input.model.pane', controls, { entryKey: key })}
     />

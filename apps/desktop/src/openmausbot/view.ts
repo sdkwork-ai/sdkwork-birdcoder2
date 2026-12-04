@@ -209,10 +209,36 @@ export class OpenMausBotView {
   setVisible(visible: boolean): void {
     const view = this.view
     if (view === undefined) return
+    if (view.getVisible() === visible) {
+      // The page's overlay watcher reports the same state several times per
+      // gesture; a no-op here keeps those reports from re-triggering a paint.
+      if (visible && this.lastBounds !== undefined) view.setBounds(this.lastBounds)
+      return
+    }
     view.setVisible(visible)
     // Concealing a view can leave it without a paint region: a revealed view is
     // only drawn once its rectangle is applied again.
     if (visible && this.lastBounds !== undefined) view.setBounds(this.lastBounds)
+  }
+
+  /**
+   * Capture the current frame as a JPEG data URL.
+   *
+   * A native view always paints above the page, so a page overlay opened over
+   * this column has to make room: the page takes this frame as its placeholder
+   * and conceals the view, which keeps the application area looking live instead
+   * of blank while the overlay is up.
+   * @returns a `data:image/jpeg` URL of the view's current paint.
+   * @throws If no view is mounted or it captured nothing.
+   */
+  async capture(): Promise<string> {
+    const view = this.view
+    if (view === undefined) throw new Error('openmausbot: no view to capture')
+    const image = await view.webContents.capturePage()
+    if (image.isEmpty()) throw new Error('openmausbot: the view captured no frame')
+    // JPEG keeps the frame small enough to cross IPC on every conceal; the
+    // placeholder is a frozen picture, so quality 82 is indistinguishable.
+    return `data:image/jpeg;base64,${image.toJPEG(82).toString('base64')}`
   }
 
   /** Remove the view and release its process. Safe when nothing is shown. */

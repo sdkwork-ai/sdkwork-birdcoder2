@@ -1,5 +1,5 @@
 ---
-description: "SDKWork 技能页的 Host 半边：SkillHub 目录代理，以及由五条仅限 owner 的 webServer 路由提供的本机技能安装器（安装、启用、停用、卸载、上游详情）。"
+description: "SDKWork 技能页的 Host 半边：SkillHub 目录代理、本机技能安装器（安装、启用、停用、卸载、上游详情、分类计数）、本地技能包导入与收藏架，全部挂在仅限 owner 的 webServer 路由上。"
 kind: "package-reference"
 ---
 
@@ -10,9 +10,12 @@ kind: "package-reference"
 ## 概要
 
 `dsh-sdkwork-skillhub` 是 SDKWork 技能页（[`dsh-client-ui-sdkwork-markets`](../../client/ui-sdkwork-markets/README.zh.md)）的 Host 半边。
-SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以两件事都放在这里：为页面的详情抽屉代理上游目录读取，并把目录技能的
+SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以两件事都放在这里：为页面的详情抽屉与分类导轨代理上游目录读取，并把目录技能的
 真实文件安装到 `$DSH_HOME/skills`——内置技能 provider 本来就会扫描的根目录。安装规则与 SkillHub 市场一致：按版本固定的文件清单、
 逐文件大小与 SHA-256 校验、全部通过后才换入暂存目录，以及把"启用/停用"实现为目录在启用根与本包停用根之间移动。
+
+目录流程旁边还有两个本地面，同样因为浏览器写不了：从磁盘选中的技能包（`.zip` 或单个 `SKILL.md`）在这里解包、校验后才发布；
+目录记录的收藏架则是本包自己维护的一份小文档。
 
 ## 目录
 
@@ -32,12 +35,18 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
 | --- | --- | --- |
 | `/sdkwork-skillhub/api/installed` | GET | 启用根与停用根里实际存在的技能，附台账元数据。 |
 | `/sdkwork-skillhub/api/install` | POST | `{ packageKey, version? }`——安装或更新一个技能。 |
-| `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }`——删除目录与台账记录。 |
+| `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }` 或 `{ id }`——删除目录与台账记录。 |
 | `/sdkwork-skillhub/api/enabled` | POST | `{ packageKey, enabled }`——在两个根之间移动目录。 |
 | `/sdkwork-skillhub/api/detail` | GET | `?packageKey=&version=`——版本、安全报告与文件清单。 |
+| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName? }`——base64 的技能包字节；解包、校验并发布一个技能。 |
+| `/sdkwork-skillhub/api/favorites` | GET / POST | 收藏架；POST 收 `{ favorite, on }`。 |
+| `/sdkwork-skillhub/api/category-counts` | GET | `{ counts }`——每个上游分类的记录数，缓存十分钟。 |
+| `/sdkwork-skillhub/api/file` | GET | `?packageKey=&version=&path=` 或 `?id=&path=`——供抽屉的概述与文件预览读取单个文件正文。 |
 
 `packageKey` 是目录里的 `skillhub.<handle>/<slug>`。上游 handle 与 slug 都不允许 `/`，所以切分没有歧义；不带这个形状的 key 会
 以 `unsupported-coordinate` 拒绝，而不是猜一个技能。
+
+`id` 是一次安装占用的目录名（目录安装为 `<handle>--<slug>`，本地包为 `local--<技能名>`）。本地包没有上游坐标，所以它的删除按该 id 寻址。
 
 ```yaml
 - name: '@deepseek-ai/dsh-sdkwork-skillhub'
@@ -45,7 +54,7 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
     apiBaseUrl: https://api.skillhub.cn
 ```
 
-省略的根目录都落在 Harness home 下：启用根是 `$DSH_HOME/skills`，停用根与台账在 `$DSH_HOME/data/sdkwork-skillhub/`。
+省略的根目录都落在 Harness home 下：启用根是 `$DSH_HOME/skills`，停用根、台账、收藏文档与导入暂存目录在 `$DSH_HOME/data/sdkwork-skillhub/`。
 
 ### 何时选择它
 
@@ -61,6 +70,9 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
   它就是目录位置，因此磁盘永远是事实。
 - `src/registry.ts`——实时发布。已安装技能通过 `ctx.skills.register()` 注册，停用或卸载时调用返回的 disposer 注销，因此安装、
   启用、停用在运行中的会话里立即生效；没有注册表服务的 profile 仍然照常写入文件并提供路由。
+- `src/import.ts`——本地技能包。压缩包在路由请求体上限内于内存解压，每个条目路径都按与目录安装器相同的规则拒绝穿越，
+  包根是包含指令文件的最浅层目录，结果先写进暂存目录再整体换入，被拒的包永远不会落到技能根目录；重新导入同名技能会替换其目录。
+- `src/favorites.ts`——收藏文档，只存目录元数据：读取时丢弃格式错误的记录，写入时拒绝超长记录，架子上限 500 条。
 - `src/index.ts`——插件本体：配置 schema、owner 校验、有上限的 JSON 请求体、每次变更后发一次 `skills/change`，
   并在安装、卸载、启停后同步一次注册表。
 - `src/shared.ts`——通过 `./shared` 子路径与浏览器包共享的路由路径与传输类型。
@@ -82,8 +94,10 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
 - **安装时从 SkillHub 取文件。** `sdkwork-skills` 的镜像只带目录元数据，不带文件内容；不支持离线安装。
 - **被清洗过的 package key 不可安装。** 上游 handle 或 slug 需要清洗（或 key 带碰撞后缀）的记录会被列出，但以
   `unsupported-coordinate` 拒绝，不做猜测。
-- **本机导入只列出、不托管。** 用户自己拷进 `$DSH_HOME/skills` 的目录会出现在已安装列表中，没有版本与台账记录；启停与卸载
-  仍然对它生效。
+- **手拷目录与本地包的区别只是来源。** 用户自己拷进 `$DSH_HOME/skills` 的目录与经 `/api/import` 导入的包都会出现在已安装列表中；
+  导入包没有上游版本，重新导入同名技能才更新它。启停对两者都生效，卸载按目录 id 寻址。
+- **收藏是元数据，不是安装。** 收藏一条目录记录不会下载任何文件；它只是把记录留在本机的收藏架上。
+- **分类计数来自上游探测。** 每个分类一次 `pageSize=1` 请求，结果缓存十分钟；上游失败时该分类不带数字，而不是报错。
 
 <a id="dev-note"></a>
 ## 开发说明

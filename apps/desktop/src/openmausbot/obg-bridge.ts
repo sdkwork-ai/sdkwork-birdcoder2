@@ -31,6 +31,13 @@ export interface DesktopBridgeOptions {
   readonly disableThisComputer?: () => Promise<void>
   /** The page's own URL, when it asks to be opened in a window of its own. */
   readonly ownPage?: () => string | undefined
+  /** Hands over the chat link waiting for the page, once. */
+  readonly takeChatLink?: () => string | null
+  /** The always-on home switch, when the shell drives one. */
+  readonly alwaysOn?: {
+    state(): { on: boolean; updates: string }
+    set(on: boolean): Promise<{ on: boolean; updates: string }>
+  }
   /** The notice record this shell keeps, when it keeps one. */
   readonly notices?: {
     state(): { seen: readonly string[]; shownToday: boolean }
@@ -128,6 +135,13 @@ export function registerDesktopBridge(options: DesktopBridgeOptions): () => void
     ['local-control:retry', async () => options.enableThisComputer?.() ?? { available: false }],
     ['desktop:own-page', () => options.ownPage?.() ?? ''],
     // Notices the desktop shows once: what was seen, and whether today's showing passed.
+    // A chat link the shell received (a brand deep link) reaches the page once,
+    // through the same channel the page listens on.
+    ['chat-link:peek', () => ({ link: options.takeChatLink?.() ?? null })],
+    ['always-on-home:state', () => options.alwaysOn?.state() ?? { on: false, updates: 'none' }],
+    ['always-on-home:set', async (_event, on) => (options.alwaysOn === undefined
+      ? { on: false, updates: 'none' }
+      : await options.alwaysOn.set(on === true))],
     ['desktop-notices:state', () => options.notices?.state() ?? { seen: [], shownToday: false }],
     ['desktop-notices:seen', (_event, id) => (options.notices === undefined || typeof id !== 'string'
       ? { ok: false }

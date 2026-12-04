@@ -298,7 +298,6 @@
     "@deepseek-ai/dsh-storage": "workspace:*",
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-storage-json": "workspace:*",
-    "@montersy123/dsh-skill-market": "workspace:*",
     "dsh-better-sidebar": "workspace:*",
     "@sdkwork/dsh-mcp-connector": "workspace:*",
     "@kenz1117/dsh-ui-usage-billing": "workspace:*"

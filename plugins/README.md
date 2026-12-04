@@ -1,10 +1,11 @@
 # Git-linked plugins
 
 Third-party DSH plugins this fork ships **inside the repository** rather than
-asking the user to install them. Each entry is a Git submodule that is also a
-pnpm workspace member, so `pnpm install` links the plugin and installs its own
-runtime dependencies, and a bundle patch can mount it by name like any other
-package.
+asking the user to install them. Each entry is a pnpm workspace member, so
+`pnpm install` links the plugin and installs its own runtime dependencies, and a
+bundle patch can mount it by name like any other package. An entry is either a
+Git submodule pinned to an upstream commit or a first-party fork committed in
+tree ([`sdkwork-mcp-connector`](./sdkwork-mcp-connector)).
 
 This directory is deliberately neither of the two neighbours it resembles:
 
@@ -12,7 +13,7 @@ This directory is deliberately neither of the two neighbours it resembles:
 |---|---|---|
 | `vendor/` | Source copies of the Cordis framework, rescoped to `@deepseek-ai/*` | This fork (edited here) |
 | `packages/` | Packages this repository authors | This fork (edited here) |
-| `plugins/` | Whole external plugins, pinned to an upstream commit | The upstream project (never edited here) |
+| `plugins/` | Whole external plugins, pinned to an upstream commit, plus first-party forks that own their surface here | The upstream project (submodules are never edited here) |
 
 Nothing here is rescoped or edited. A local fix belongs upstream, followed by a
 pin bump; the [naming contract](../AGENTS.md#sdkwork-fork-naming-contract)
@@ -35,6 +36,13 @@ data, categories and teams are initialized from `sdkwork-specs` and owned by
 `sdkwork-agents`. Do not re-add the submodule: a second link would ship a second
 expert market whose data does not come from `sdkwork-agents` (the bundle
 acceptance spec fails if `.gitmodules` or the working tree mentions it again).
+
+**The skill market left this directory too.** `dsh-skill-market` was the
+SkillHub market until the fork grew its own: the catalog is now the Skills tab of
+[`ui-sdkwork-markets`](../packages/client/ui-sdkwork-markets/README.md) over
+[`sdkwork-skillhub`](../packages/host/sdkwork-skillhub/README.md), which owns
+the proxy, the installer and the live registrations. Its submodule is removed
+from `.gitmodules`, so nothing here pins it any more.
 
 `plugins/*` is outside tsdown's build globs (`vendor/*`, `packages/*/*`): each
 plugin ships its own build, and its artifacts are committed upstream instead of
@@ -123,99 +131,27 @@ renames a descriptor field, update
 `packages/client/ui-sdkwork-sidebar/src/client/service.ts` in the same commit —
 the contract spec fails until it matches.
 
-## dsh-skill-market — the SkillHub skill market
+## dsh-skill-market — retired (superseded by the SDKWork skill market)
 
-[`dsh-skill-market`](https://github.com/montersy123/dsh-skill-market) is the
-SkillHub market: a full-page panel that browses, searches, installs, updates and
-disables the community skills published on `skillhub.cn`, with categories,
-detail tabs, a local `.zip` import, favourites, and installed management. It is
-**mounted by default** as the `montersy-skill-market` row in
-`packages/bundle/web-app/cordis.patch.yml`, so a shipped build — and the
-desktop layer patched over it — offers the market with no installer step.
+[`dsh-skill-market`](https://github.com/montersy123/dsh-skill-market) used to
+be mounted here as the `montersy-skill-market` row: a full-page SkillHub
+market with its own `/skill-market/api/*` host routes, its own storage domain
+and its own `skill-market` `main` panel. It is **retired from this repository**.
+The submodule, its `.gitmodules` entry, its gitlink, its web-app row and its
+`workspace:*` dependency rows are gone, and the market it provided is now the
+fork's own stack so one implementation owns the whole flow:
 
-One row carries both halves. The host half registers the same-origin
-`/skill-market/api/*` prefix on `ctx.webServer` (SkillHub answers browsers
-without CORS, so the page cannot call it directly) and owns installation: it
-downloads the skill's whole file bundle, validates every path and byte, writes
-it under `$DSH_HOME/skills/<handle>--<slug>/`, and publishes it to `ctx.skills`
-as a **live runtime registration**. That last part is the integration with this
-harness's skill system rather than with a market of its own: an installed skill
-is an ordinary skill the filesystem provider also discovers, so the Skills
-settings page lists it, and the running session's model can invoke it without a
-process restart. Disabling a skill moves its directory out of the harness skill
-root, so the on/off state is the filesystem instead of a flag. The browser half
-registers the `skill-market` keyed `main` panel plus its `sidebar.panellist`
-row, and binds the DSH locale service (Chinese/English dictionaries follow
-设置 → 常规).
+| Former `dsh-skill-market` responsibility | Owner now |
+|---|---|
+| Catalog browse/search, categories, sort, featured shelves, version history, security reports, install/update/uninstall to the local skill root, enable/disable by moving the directory | [`ui-sdkwork-markets`](../packages/client/ui-sdkwork-markets/README.md) Skills tab + [`sdkwork-skillhub`](../packages/host/sdkwork-skillhub/README.md) routes |
+| Live publication of an installed skill into the running session | `sdkwork-skillhub` runtime registrations (`provider: 'skillhub'`) |
+| Per-skill enable state in Settings → 技能 | [`ui-sdkwork-skills`](../packages/client/ui-sdkwork-skills/README.md) suppression provider (rank 0) |
 
-**Skills tab integration.** The fork's market page
-(`packages/client/ui-sdkwork-markets`) cannot draw another plugin's page, and
-this plugin publishes no client service, so the Skills tab integrates by
-navigation and by a pinned panel key: its leading `技能市场` chip renders the
-market entry surface and hands over through `ctx.layout.selectPanel`, and the
-skills add menu carries the same destination. The key (`skill-market`) is the
-one soft contract between the two packages — `SKILL_MARKET_PANEL_ID` in
-`packages/client/ui-sdkwork-markets/src/client/skillMarketPanel.ts` — and the
-acceptance spec fails if the shipped client no longer registers it. While the
-panel is not registered — the row is disabled, or the plugin's client half has
-not loaded yet — the chip explains that instead of offering a navigation that
-would throw.
-
-**Settings management.** An installed skill is listed by the fork's Settings →
-技能 page under its own `技能市场` group, with `SkillHub 技能市场` as its source.
-The row is classified by provider (`skill-market`) because the Host reports the
-market's own `source` string as `unknown` by design; the provider is also the
-winning fact, since the runtime registration (rank 250) outranks the
-user-level filesystem copy of the same directory (400). The page's enable switch
-writes the durable `disabledSkills` suppression, which wins the catalog merge at
-rank 0 — so Settings can turn a market skill off without moving a file, while
-the market panel's own switch keeps owning the directory. The two switches are
-not mirrored; the README of `packages/client/ui-sdkwork-skills` records that
-split under its known limitations.
-
-**Pin.** The gitlink is `4cda930`, the `v2.0.7` release commit (also upstream
-`main`'s tip at pin time). Upstream commits `lib/`, so this
-repository runs the shipped artifacts rather than rebuilding them, and the pin
-must be a revision where `lib/` and the sources agree — a release tag is that
-point. Prefer a tag over a later `main` tip for exactly that reason.
-
-**Dependencies.** The package declares no runtime dependencies of its own; its
-two halves are self-contained ESM and the browser half requires only the
-baseline `react` / `@deepseek-ai/dsh-client-ui-primitives` modules. Host side it
-needs Node >= 20, `ctx.webServer`, and the optional `ctx.skills` service (a
-profile without the skill registry still serves market data and installs to
-disk, it just has no catalog to publish into). Browsing and installing need
-network access to `api.skillhub.cn`; enable, disable and uninstall do not.
-
-**Update.**
-
-```sh
-git submodule update --remote plugins/dsh-skill-market   # follows `branch = main`
-cd plugins/dsh-skill-market && git checkout vX.Y.Z       # prefer a release tag
-cd ../.. && pnpm install                                 # relink and refresh the lockfile
-pnpm exec vitest run packages/bundle/web-app/tests/built-in-skill-market.spec.ts
-pnpm exec vitest run packages/client/ui-sdkwork-markets/tests
-```
-
-Then commit the new gitlink with the refreshed `pnpm-lock.yaml`. If a release
-renames the panel key, update `SKILL_MARKET_PANEL_ID` in the same commit — the
-acceptance spec fails until it matches. Re-check upstream for a new release
-before each release of this fork: nothing here notices one, so an unreviewed pin
-silently ships the previous market.
-
-**Verification.**
-`packages/bundle/web-app/tests/built-in-skill-market.spec.ts` asserts the
-composed row, the linked manifest's `dsh.client` web declaration and
-`dsh.bundle.patch`, both built entry artifacts, the host half's `webServer`
-injection and `ctx.skills` publication, and the client's `skill-market` panel
-and sidebar registrations, and proves the check rejects each incomplete form.
-
-**Turning it off.** Disable the row from a later patch layer
-(`- id: montersy-skill-market` with `disabled: true`) or delete it from the
-web-app patch. The market page, its routes, and its entry points go with it;
-already-installed skills stay — they are ordinary files under
-`$DSH_HOME/skills`, and the filesystem provider keeps serving them. The
-Skills tab's market chip explains the disabled state rather than breaking.
+Do not re-add the submodule. An installed skill keeps living under
+`$DSH_HOME/skills/<namespace>--<slug>` and is discovered by the filesystem
+provider, so nothing an earlier version installed is lost; only the retired
+plugin's own settings data (`$DSH_HOME/storages/@montersy123/dsh-skill-market`)
+becomes dead weight and can be deleted.
 
 ## sdkwork-mcp-connector — the MCP connector market, connections and tool workbench
 

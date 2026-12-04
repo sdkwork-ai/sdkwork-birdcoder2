@@ -40,7 +40,8 @@
   "license": "MIT",
   "dependencies": {
     "@deepseek-ai/dsh-home-paths": "workspace:*",
-    "@deepseek-ai/schemastery": "workspace:~"
+    "@deepseek-ai/schemastery": "workspace:~",
+    "fflate": "^0.8.3"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "workspace:~"

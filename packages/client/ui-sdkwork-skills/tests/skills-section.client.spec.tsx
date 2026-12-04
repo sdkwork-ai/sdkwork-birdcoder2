@@ -214,8 +214,9 @@ describe('SkillsSection', () => {
   })
 
   it('lists a SkillHub market skill under the market tab and manages it like any other', () => {
-    // The market registers its skills at runtime under provider `skill-market`
-    // (the Host wire vocabulary reports the market's own source as `unknown`),
+    // The SDKWork SkillHub installer registers its skills at runtime under
+    // provider `skillhub` (the Host wire vocabulary reports the installer's own
+    // source as `unknown`),
     // so the page must recognize the provider: the row leads the market tab,
     // names its real origin, and its enable switch writes the same durable
     // suppression every other skill uses — the host turns that into catalog
@@ -223,7 +224,7 @@ describe('SkillsSection', () => {
     // market-installed skills too.
     const marketRow: SkillCatalogRow = {
       name: 'market-pdf-skill', description: 'Installed from SkillHub.', whenToUse: undefined,
-      modelInvocable: true, userInvocable: true, source: 'unknown', provider: 'skill-market',
+      modelInvocable: true, userInvocable: true, source: 'unknown', provider: 'skillhub',
     }
     const { setEnabled } = mount({ rows: [...ROWS, marketRow] })
 
@@ -235,7 +236,7 @@ describe('SkillsSection', () => {
 
     fireEvent.click(disclosureOf('market-pdf-skill'))
     expect(within(rowOf('market-pdf-skill')).getByText(en['row.source.market'])).toBeTruthy()
-    expect(within(rowOf('market-pdf-skill')).getByText('skill-market')).toBeTruthy()
+    expect(within(rowOf('market-pdf-skill')).getByText('skillhub')).toBeTruthy()
 
     fireEvent.click(switchOf('market-pdf-skill'))
     expect(setEnabled).toHaveBeenCalledWith('market-pdf-skill', false)

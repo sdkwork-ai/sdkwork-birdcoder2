@@ -19,6 +19,9 @@
       "path": "../ui-layout"
     },
     {
+      "path": "../ui-primitives"
+    },
+    {
       "path": "../ui-sdkwork-app-modes"
     },
     {

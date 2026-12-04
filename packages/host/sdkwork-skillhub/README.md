@@ -1,5 +1,5 @@
 ---
-description: "Host half of the SDKWork Skills page: the SkillHub catalog proxy and the local skill installer (install, enable, disable, uninstall, upstream detail) as five owner-only webServer routes."
+description: "Host half of the SDKWork Skills page: the SkillHub catalog proxy, the local skill installer (install, enable, disable, uninstall, upstream detail, category counts), local package imports and the favourites shelf, as owner-only webServer routes."
 kind: "package-reference"
 ---
 
@@ -13,12 +13,17 @@ English | [中文](README.zh.md)
 ([`dsh-client-ui-sdkwork-markets`](../../client/ui-sdkwork-markets/README.md)).
 SkillHub sends no CORS headers and a browser cannot write the Harness skill
 root, so both jobs live here: it proxies the upstream catalog reads the page's
-detail drawer needs, and it installs a catalog skill's real files into
+detail drawer and category rail need, and it installs a catalog skill's real files into
 `$DSH_HOME/skills` — the root the bundled skill provider already scans — using
 the same rules as the SkillHub market: a version-pinned file manifest, a
 per-file size and SHA-256 check, a staged directory swapped in only after every
 file passes, and enable/disable as a directory move between the enabled root
 and this package's disabled root.
+
+Two more local surfaces sit beside the catalog flow, because the browser cannot
+write them either: a package picked from disk (`.zip` or a single `SKILL.md`) is
+unpacked and validated here before it is published, and the favourites shelf of
+catalog records is a small durable document this package owns.
 
 ## Table of Contents
 
@@ -39,14 +44,22 @@ and answer `403` to any other caller:
 | --- | --- | --- |
 | `/sdkwork-skillhub/api/installed` | GET | Everything the enabled and disabled roots hold, with ledger metadata. |
 | `/sdkwork-skillhub/api/install` | POST | `{ packageKey, version? }` — install or update one skill. |
-| `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }` — remove the directory and its ledger row. |
+| `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }` or `{ id }` — remove the directory and its ledger row. |
 | `/sdkwork-skillhub/api/enabled` | POST | `{ packageKey, enabled }` — move the directory between roots. |
 | `/sdkwork-skillhub/api/detail` | GET | `?packageKey=&version=` — versions, security reports and the file list. |
+| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName? }` — base64 package bytes; unpacks, validates and publishes one skill. |
+| `/sdkwork-skillhub/api/favorites` | GET / POST | The favourites shelf; POST takes `{ favorite, on }`. |
+| `/sdkwork-skillhub/api/category-counts` | GET | `{ counts }` — records per upstream category, cached for ten minutes. |
+| `/sdkwork-skillhub/api/file` | GET | `?packageKey=&version=&path=` or `?id=&path=` — one file's text for the drawer's overview and previews. |
 
 `packageKey` is the catalog's `skillhub.<handle>/<slug>`. `/` cannot appear in
 an upstream handle or slug, so the split is unambiguous; a key that does not
 carry that shape is refused with `unsupported-coordinate` instead of guessing a
 skill.
+
+`id` is the directory id an install occupies (`<handle>--<slug>` for a catalog
+install, `local--<skill-name>` for a local package). A local package has no
+upstream coordinate, so its removal is addressed by that id.
 
 ```yaml
 - name: '@deepseek-ai/dsh-sdkwork-skillhub'
@@ -55,7 +68,8 @@ skill.
 ```
 
 Omitted roots resolve under the Harness home: enabled is `$DSH_HOME/skills`,
-disabled and the ledger are under `$DSH_HOME/data/sdkwork-skillhub/`.
+disabled, the ledger, the favourites document and the import staging directory
+are under `$DSH_HOME/data/sdkwork-skillhub/`.
 
 ### When to choose it
 
@@ -85,6 +99,15 @@ same ledger.
   install, enable and disable take effect in the running session instead of
   waiting for the next one. A profile without the registry still gets the files
   and the routes.
+- `src/import.ts` — local packages. The archive is unzipped in memory under the
+  route's body bound, every entry path is checked against the same traversal
+  rule the catalog installer applies, the package root is the shallowest
+  directory holding an instruction file, and the result is written into a
+  staging directory before the swap, so a refused package never lands in the
+  skill root. Re-importing the same skill replaces its directory.
+- `src/favorites.ts` — the favourites document. Catalog metadata only; a
+  malformed row is dropped on read, an over-long one is refused on write, and
+  the shelf is capped at 500 records.
 - `src/index.ts` — the plugin: config schema, owner gate, bounded JSON bodies,
   one `skills/change` emission after every mutation, and a registry sync after
   every install, uninstall and toggle.
@@ -120,9 +143,16 @@ which is the same cache behavior as any skill appearing between sessions.
 - **A sanitised package key is not installable.** A record whose upstream handle
   or slug needed sanitising (or whose key carries a collision suffix) is listed
   but refused with `unsupported-coordinate`; it is not guessed.
-- **Local imports are listed, not managed.** A directory a person copied into
-  `$DSH_HOME/skills` shows up in the installed list with no version and no
-  ledger row; enable/disable and uninstall still apply to it.
+- **A copied directory and an imported package differ only in origin.** A
+  directory a person copied into `$DSH_HOME/skills` and a package installed
+  through `POST /api/import` both appear in the installed list. An imported
+  package has no upstream version; re-importing the same skill name replaces it.
+  Enable/disable applies to both, and removal addresses the directory id.
+- **A favourite is metadata, not an installation.** Keeping a catalog record on
+  the shelf downloads nothing.
+- **Category counts are upstream probes.** One `pageSize=1` request per
+  category, cached for ten minutes; a category the upstream refused answers no
+  figure instead of failing the page.
 
 <a id="dev-note"></a>
 ## Dev Note

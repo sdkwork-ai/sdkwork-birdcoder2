@@ -502,26 +502,6 @@
     - id: ui-sdkwork-markets
       name: '@deepseek-ai/dsh-client-ui-sdkwork-markets'
 
-    # Skill market: the third-party @montersy123/dsh-skill-market plugin is
-    # linked into this repository as the `plugins/dsh-skill-market` git
-    # submodule and mounts here by default, so a shipped build — and the
-    # desktop layer patched over this bundle — offers SkillHub browsing,
-    # search and install with no installer step. One row carries both halves:
-    # the host half proxies `api.skillhub.cn` under the same-origin
-    # `/skill-market/api/*` prefix and publishes every installed skill to
-    # `ctx.skills` (the skill itself lands in `$DSH_HOME/skills`, so the skill
-    # manager lists it and the model can call it in the running session); the
-    # browser half registers the `skill-market` main panel plus its sidebar
-    # entry. The Skills tab of `ui-sdkwork-markets` above links into that
-    # panel. The package's own `dsh.bundle.patch` is deliberately NOT in the
-    # profile's bundle list — this row is the single mount, so its
-    # double-mount guard never has to reason about a second instance. Removing
-    # this row (or a profile `disabled: true` overlay) turns the whole surface
-    # off; the desktop profile inherits it, because dsh-sdkwork-desktop-app
-    # patches over this bundle.
-    - id: montersy-skill-market
-      name: '@montersy123/dsh-skill-market'
-
     # MCP connector: the first-party SDKWork MCP connector plugin lives in this
     # repository at `plugins/sdkwork-mcp-connector` (committed `lib/` + `ui/`,
     # not a git submodule) and mounts here by default, so a shipped build — and
@@ -665,10 +645,12 @@
     - id: ui-sdkwork-import-to
       name: '@deepseek-ai/dsh-client-ui-sdkwork-import-to'
 
-    # Model price group: the composer model menu's 模型价格分组 row and its
-    # group picker. Only the BirdCoder relay provider renders it; the picker
-    # lists the account groups that can serve the selected model through the
-    # CloudRouter app API and pins the signed-in user's per-model group.
+    # Model price group: the 模型价格分组 row of the model list's detail panel
+    # and the quick pick it opens under that row (above it when the viewport's
+    # end is too close). Only the BirdCoder relay
+    # provider renders it; the picker lists the account groups that can serve
+    # the previewed model through the CloudRouter app API and pins the
+    # signed-in user's per-model group.
     - id: ui-sdkwork-model-price-group
       name: '@deepseek-ai/dsh-client-ui-sdkwork-model-price-group'
 

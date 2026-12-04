@@ -19,8 +19,9 @@
  * @module @deepseek-ai/dsh-desktop/openmausbot
  */
 
-import type { BrowserWindow, IpcMain, IpcMainInvokeEvent } from 'electron'
-import { BOT_PANEL_IPC, viewBounds, type BotPanelOpened } from './bridge.ts'
+import { join } from 'node:path'
+import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from 'electron'
+import { BOT_PANEL_IPC, readSessionToken, viewBounds, type BotPanelOpened } from './bridge.ts'
 import { resolveDataDirectory, resolveResources, resolveStaticDirectory, serverEntryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
@@ -30,6 +31,8 @@ import { LOCAL_COMPUTER_GRANT, startLocalComputer, stopLocalComputer } from './c
 import { clearProviderKeys, instanceForSlot, saveProviderKey } from './credentials.ts'
 import { registerDesktopBridge } from './obg-bridge.ts'
 import { markNoticeSeen, markNoticeShown, readNoticeState } from './notices.ts'
+import { resumeAlwaysOn, setAlwaysOn, state } from './always-on.ts'
+import { readUpdatePreferences } from './updater-host.ts'
 import { registerUpdaterBridge, type UpdaterHost, type UpdaterState } from './updater-bridge.ts'
 export { createUpdaterHost, toUpdaterState } from './updater-host.ts'
 export type { UpdateCoordinatorLike } from './updater-host.ts'
@@ -44,7 +47,7 @@ function today(): string {
   return new Date().toISOString().slice(0, 10)
 }
 
-export { BOT_PANEL_IPC, viewBounds } from './bridge.ts'
+export { BOT_PANEL_IPC, readSessionToken, viewBounds } from './bridge.ts'
 export type { BotPanelBridge, BotPanelOpened, ViewBounds } from './bridge.ts'
 export { OpenMausBotServer } from './server.ts'
 export type { ForkChild, OpenMausBotServerOptions, ServerChild } from './server.ts'
@@ -147,8 +150,14 @@ export class OpenMausBotRuntime {
     },
   }
 
+  /** A chat link received before the page could take it. */
+  private pendingChatLink: string | null = null
+  /** Where the always-on home record lives. */
+  private readonly alwaysOnFile: string | undefined
   /** Where the notice record lives. */
   private readonly noticesFile: string | undefined
+  /** Where the update preferences live, so the always-on switch can read them. */
+  private readonly updatePreferencesFile: string
   /** Whether the last grant attempt handed this computer to the server. */
   private thisComputerGranted = false
   private shown = false
@@ -190,6 +199,10 @@ export class OpenMausBotRuntime {
       report: options.report,
     })
     this.view = new OpenMausBotView(options.owner, options.environment, options.preload)
+    this.noticesFile = join(options.userData, 'openmausbot-notices.json')
+    this.alwaysOnFile = join(options.userData, 'always-on-home.json')
+    this.updatePreferencesFile = join(options.userData, 'openmausbot-update-prefs.json')
+    resumeAlwaysOn(this.alwaysOnFile)
   }
 
   /** Whether this installation carries an application to embed at all. */
@@ -218,10 +231,22 @@ export class OpenMausBotRuntime {
       saveKey: (slot, value) => this.saveProviderKey(slot, value),
       resetKeys: () => this.resetProviderKeys(),
       notices: this.notices,
+      takeChatLink: () => {
+        const link = this.pendingChatLink
+        this.pendingChatLink = null
+        return link
+      },
+      alwaysOn: {
+        state: () => this.alwaysOnState(),
+        set: (on: boolean) => this.setAlwaysOnHome(on),
+      },
       notifyOpened: (note) => { this.view.send('desktop-notifications:open', note) },
     })
-    ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown): Promise<BotPanelOpened> => {
+    ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown, session: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
+      // The page reports the session it just established; seeding reads it ahead of
+      // the mirrored file so the first open after sign-in is already authenticated.
+      const sessionToken = readSessionToken(session)
       const server = this.server
       if (server === undefined) throw new Error('openmausbot: this build carries no application')
       // Before the child starts: the application reads its providers at boot.
@@ -250,6 +275,7 @@ export class OpenMausBotRuntime {
           profile: this.profile,
           environment: {
             ...this.environment,
+            ...(sessionToken === undefined ? {} : { [this.profile.tokenEnv]: sessionToken }),
             // Where the packaged shell keeps its own CLI, so the agent provider
             // resolves without anything installed on the person's PATH.
             DSH_DESKTOP_EXEC_PATH: process.execPath,
@@ -383,5 +409,41 @@ export class OpenMausBotRuntime {
     const cleared = clearProviderKeys(dataDirectory)
     if (cleared > 0) this.server?.stop()
     return cleared
+  }
+
+  /**
+   * Hand one chat link to the page, or keep it for the page's first listener.
+   * @param link - the deep link the shell received.
+   */
+  openChatLink(link: string): void {
+    if (this.shown) {
+      this.view.send('chat-link', link)
+      return
+    }
+    this.pendingChatLink = link
+  }
+
+  /**
+   * The always-on home switch's reading.
+   * @returns the state the page shows.
+   */
+  private alwaysOnState(): { on: boolean; updates: string } {
+    return state({ automaticUpdates: () => true })
+  }
+
+  /**
+   * Turn the always-on home switch on or off.
+   * @param on - the switch's new position.
+   * @returns the state after the change.
+   */
+  private async setAlwaysOnHome(on: boolean): Promise<{ on: boolean; updates: string }> {
+    const file = this.alwaysOnFile
+    if (file === undefined) return { on: false, updates: 'none' }
+    return await setAlwaysOn(file, on, {
+      loginItem: () => app.getLoginItemSettings().openAtLogin,
+      setLoginItem: (next) => { app.setLoginItemSettings({ openAtLogin: next }) },
+      automaticUpdates: () => readUpdatePreferences(this.updatePreferencesFile).automatic,
+      setAutomaticUpdates: async (next) => { await this.updater?.setAutomatic(next) },
+    })
   }
 }

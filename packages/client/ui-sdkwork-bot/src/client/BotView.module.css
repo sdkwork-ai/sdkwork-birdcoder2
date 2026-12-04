@@ -1,7 +1,8 @@
 /* The Bot mode page: the centre column the shell's native view covers.
    The application draws its whole interface inside that view, so this sheet owns
-   only the column's box and the states shown while no view is up. Every rule
-   uses the semantic theme tokens. */
+   only the column's box, the frame stamped under an overlay that needs the view
+   out of the way, and the states shown while no view is up. Every rule uses the
+   semantic theme tokens. */
 
 .host {
   position: relative;
@@ -9,6 +10,19 @@
   height: 100%;
   min-height: 0;
   background: var(--dsw-alias-bg-layer-1);
+}
+
+/* The view's last frame, shown while a page overlay has to draw over the column.
+   It fills the column exactly like the view did, and never intercepts a pointer:
+   the overlay above it owns the interaction. */
+.frozen {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
 }
 
 .state {
@@ -21,6 +35,47 @@
   padding: 24px;
   color: var(--dsw-alias-label-primary);
   text-align: center;
+}
+
+/* The sign-in gate: one mark, one reason, one action, centred in the column the
+   application would have filled. It is the whole page while no session is held. */
+.gate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  height: 100%;
+  padding: 32px 24px;
+  color: var(--dsw-alias-label-primary);
+  text-align: center;
+}
+
+.gateMark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  margin-bottom: 2px;
+  border-radius: 16px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.checking {
+  margin: 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.note {
+  margin: 0;
+  max-width: 46ch;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 1.6;
 }
 
 .heading {

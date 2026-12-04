@@ -20,12 +20,25 @@ const MODE_PAGE = 'mode.page'
 const SIDEBAR_ACTION = 'sidebar.actions'
 const MAIN = 'main'
 
-async function bench() {
+async function bench(iam?: {
+  signedIn?: boolean
+  requestSignInInPlace?: () => Promise<boolean>
+}) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
   const layout = { setMode: vi.fn(), selectPanel: vi.fn() }
   ctx.provide('layout', layout)
+  const requestSignInInPlace = vi.fn(iam?.requestSignInInPlace ?? (async () => true))
+  if (iam !== undefined) {
+    const state = { signedIn: iam.signedIn ?? false }
+    ctx.provide('iam', {
+      isSignedIn: () => state.signedIn,
+      subscribe: () => () => {},
+      requestSignInInPlace,
+      authToken: () => (state.signedIn ? 'session-token' : undefined),
+    })
+  }
   // The merged ui-renderer registry also augments the 'slots' key, so the
   // accessor's static type is that class; the mounted service is the runtime's.
   const slots = ctx.get('slots') as unknown as SlotRegistry
@@ -44,7 +57,7 @@ async function bench() {
     } as never,
     () => null,
   )
-  return { ctx, slots, layout }
+  return { ctx, slots, layout, requestSignInInPlace }
 }
 
 describe('ui-sdkwork-bot apply', () => {
@@ -75,7 +88,7 @@ describe('ui-sdkwork-bot apply', () => {
     expect(cell?.options.key).toBe('bot')
     expect(cell?.component).toBe(BotRailEntry)
     const cellInjected = (cell?.inject as unknown as () => BotRailEntryInjected)()
-    expect(cellInjected.mode).toBe('bot')
+    expect(typeof cellInjected.enter).toBe('function')
 
     const [action] = b.slots.entries(SIDEBAR_ACTION)
     expect(action?.options.id).toBe('sdkwork-bot')
@@ -88,11 +101,48 @@ describe('ui-sdkwork-bot apply', () => {
       .toContain((action?.options.label as () => string)())
 
     const actionInjected = (action?.inject as unknown as () => BotActionInjected)()
-    actionInjected.open()
+    await actionInjected.open()
     expect(b.layout.setMode).toHaveBeenCalledExactlyOnceWith('bot')
     // A panel selection would open the column over the code surface, which is
     // exactly the arrangement this mode replaces.
     expect(b.layout.selectPanel).not.toHaveBeenCalled()
+  })
+
+  it('enters signed in without a prompt', async () => {
+    const b = await bench({ signedIn: true })
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [cell] = b.slots.entries(RAIL_ENTRY)
+    const injected = (cell?.inject as unknown as () => BotRailEntryInjected)()
+    await injected.enter()
+    expect(b.requestSignInInPlace).not.toHaveBeenCalled()
+    expect(b.layout.setMode).toHaveBeenCalledWith('bot')
+  })
+
+  it('demands a session before entering, and only enters once it exists', async () => {
+    let grant!: (signedIn: boolean) => void
+    const b = await bench({
+      signedIn: false,
+      requestSignInInPlace: () => new Promise<boolean>((resolve) => { grant = resolve }),
+    })
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [cell] = b.slots.entries(RAIL_ENTRY)
+    const injected = (cell?.inject as unknown as () => BotRailEntryInjected)()
+    const entering = injected.enter()
+    expect(b.requestSignInInPlace).toHaveBeenCalledTimes(1)
+    expect(b.layout.setMode).not.toHaveBeenCalled()
+    grant(true)
+    await entering
+    expect(b.layout.setMode).toHaveBeenCalledExactlyOnceWith('bot')
+  })
+
+  it('stays out of the mode when the sign-in demand is dismissed', async () => {
+    const b = await bench({ signedIn: false, requestSignInInPlace: async () => false })
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [action] = b.slots.entries(SIDEBAR_ACTION)
+    const injected = (action?.inject as unknown as () => BotActionInjected)()
+    await injected.open()
+    expect(b.requestSignInInPlace).toHaveBeenCalledTimes(1)
+    expect(b.layout.setMode).not.toHaveBeenCalled()
   })
 
   it('names the entries and explains every absent-application state', () => {
@@ -100,7 +150,10 @@ describe('ui-sdkwork-bot apply', () => {
     expect(zh['entry.aria']).toBe('打开 Bot')
     expect(en['entry.label']).toBe('Bot')
     expect(en['entry.aria']).toBe('Open Bot')
-    for (const key of ['view.title', 'view.probing', 'view.unavailable', 'view.desktopOnly', 'view.retry'] as const) {
+    for (const key of [
+      'view.title', 'view.probing', 'view.unavailable', 'view.desktopOnly', 'view.retry',
+      'gate.checking', 'gate.title', 'gate.detail', 'gate.action', 'gate.pending', 'gate.dismissed',
+    ] as const) {
       expect(typeof zh[key]).toBe('string')
       expect(typeof en[key]).toBe('string')
     }

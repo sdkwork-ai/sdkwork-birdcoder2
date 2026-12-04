@@ -1109,7 +1109,8 @@ async function main(): Promise<void> {
 
   if (initialChannel.kind === 'error') updates.suspendConfiguration(initialChannel.error.path)
   // The panel's own update controls read the same coordinator state.
-  openMausBot.attachUpdater(createUpdaterHost(updates, join(app.getPath('userData'), 'openmausbot-update-prefs.json')).host)
+  const updaterHost = createUpdaterHost(updates, join(app.getPath('userData'), 'openmausbot-update-prefs.json'))
+  openMausBot.attachUpdater(updaterHost.host)
   const publishChannel = (state: DesktopChannelState): DesktopChannelState => {
     channelState = state
     for (const window of BrowserWindow.getAllWindows()) {

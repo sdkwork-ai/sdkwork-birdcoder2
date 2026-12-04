@@ -67,6 +67,9 @@ describe('SkillhubSkillRegistry', () => {
       whenToUse: 'When a demo is needed',
       source: 'skillhub',
       provider: 'skillhub',
+      // The Skills settings page opens this path in the right-hand resource
+      // pane, so it must be the directory the installer manages.
+      path: enabledDirectory,
       resourceBase: { kind: 'directory', path: enabledDirectory },
       content: VALID,
     })

@@ -48,6 +48,16 @@
   text-overflow: ellipsis;
 }
 
+/* The 倍率 rides directly behind the group name, as a lighter trailing token:
+   it qualifies that name rather than competing with it. */
+.summaryMultiplier {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .chevron {
   flex: none;
   width: 12px;
@@ -143,6 +153,19 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* Fixed width and tabular figures so the multipliers form a column the eye can
+   scan down; the cell keeps its width when a group has none, so the names and
+   the check marks stay aligned with their neighbours. */
+.optionMultiplier {
+  flex: none;
+  min-width: 34px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
 }
 
 .check {

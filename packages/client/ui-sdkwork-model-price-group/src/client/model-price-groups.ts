@@ -39,6 +39,13 @@ export interface PriceGroupOption {
   readonly code: string
   /** Operator-authored group name. */
   readonly name: string
+  /**
+   * The group's sale multiplier ("倍率") as the open-api spells it — what a
+   * caller on this group pays relative to the catalog price, `1.00` being list
+   * price. Null when the catalog did not send one, so the row can fall back to
+   * the list-price caption instead of inventing a number.
+   */
+  readonly multiplier: string | null
   /** Whether the account level declares this group as its default. */
   readonly isDefault: boolean
   /** Whether this group is the caller's effective default for the model. */
@@ -154,6 +161,7 @@ export function createCloudRouterPriceGroupApi(
       return (list.data ?? []).map(group => ({
         code: group.code,
         name: group.name === '' ? group.code : group.name,
+        multiplier: normalizeMultiplier(group.saleMultiplier),
         isDefault: false,
         selected:  group.defaultForModel,
       }))
@@ -186,6 +194,63 @@ export function pinnedGroupOf(
 ): string | null {
   const rule = defaults.find(entry => entry.scope === 'model' && entry.model === model)
   return rule === undefined || rule.accountGroupCode === '' ? null : rule.accountGroupCode
+}
+
+/**
+ * Read a 倍率 off the open-api row, rejecting anything that is not a plain
+ * positive number so a malformed catalog row degrades to "no multiplier"
+ * instead of printing something nonsensical next to a group name.
+ * @param raw - the `saleMultiplier` the open-api sent, when it sent one.
+ * @returns the number as written, or null.
+ */
+export function normalizeMultiplier(raw: string | undefined): string | null {
+  const text = raw?.trim() ?? ''
+  if (text === '' || !/^\d+(?:\.\d+)?$/u.test(text)) return null
+  return Number(text) > 0 ? text : null
+}
+
+/**
+ * The 倍率 caption shown beside a group name.
+ *
+ * One decimal is the convention the console uses for the same number (`×1.0`,
+ * `×1.5`), and it is what the person comparing groups needs: a trailing
+ * hundredths digit is noise when the choice is between `×1.0` and `×1.5`.
+ * @param multiplier - a value from {@link PriceGroupOption.multiplier}.
+ * @returns the caption, or null when there is no usable multiplier.
+ */
+export function multiplierLabel(multiplier: string | null): string | null {
+  if (multiplier === null) return null
+  const value = Number(multiplier)
+  if (!Number.isFinite(value) || value <= 0) return null
+  return `×${value.toFixed(1)}`
+}
+
+/**
+ * The 倍率 of the group a model routes to when it follows its account default,
+ * i.e. the group the "follow the default" row stands for.
+ * @param state - loaded price-group state.
+ * @returns the caption, or null when no group is marked as the effective one.
+ */
+export function inheritedMultiplierLabel(state: PriceGroupState): string | null {
+  if (state.status !== 'ready') return null
+  const effective = state.groups.find(group => group.selected)
+    ?? state.groups.find(group => group.isDefault)
+  return multiplierLabel(effective?.multiplier ?? null)
+}
+
+/**
+ * The 倍率 of whichever group the model actually routes to: the pinned group
+ * when the person chose one, otherwise the group the account default resolves
+ * to. Used by the summary row, which describes the effective choice rather
+ * than any single list entry.
+ * @param state - loaded price-group state.
+ * @returns the caption, or null before the groups are known.
+ */
+export function effectiveMultiplierLabel(state: PriceGroupState): string | null {
+  if (state.status !== 'ready') return null
+  if (state.pinned === null) return inheritedMultiplierLabel(state)
+  const pinned = state.groups.find(group => group.code === state.pinned)
+  return multiplierLabel(pinned?.multiplier ?? null)
 }
 
 /**

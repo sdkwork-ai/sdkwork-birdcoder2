@@ -7,12 +7,12 @@
  * reads the generated Skills SDK directly; the Experts and Connectors cloud
  * catalogs render their SDKWork App Store pages through the host adapter
  * configured from the shared environment, IAM, and locale services. Each cloud
- * catalog is the category's landing view. Behind it the page draws the
- * third-party panels described below: the expert market on the Experts tab,
- * the SkillHub market on the Skills tab, and the MCP connector on the Connectors
- * tab. The Plugins tab hosts the SDKWork Plugins catalog and this application's
- * own plugin management surface. Create requests dispatch a composed prompt
- * into a fresh conversation through sessions/workspaces.
+ * catalog is the category's landing view. The Skills tab is that catalog end to
+ * end — no second package owns the SkillHub surface. The MCP connector on the
+ * Connectors tab is the one embedded third-party panel. The Plugins tab hosts
+ * the SDKWork Plugins catalog and this application's own plugin management
+ * surface. Create requests dispatch a composed prompt into a fresh
+ * conversation through sessions/workspaces.
  *
  * The Plugins tab is also the product's plugin surface, so this plugin declares
  * the seven seats the upstream Plugins page declares — `plugins.item`,
@@ -30,12 +30,12 @@
  * contributes a configuration card registers against the same contract it
  * always did.
  *
- * The Skills tab hosts the SkillHub market, which is the independent
- * `@montersy123/dsh-skill-market` plugin's own panel: this plugin reads that
- * registration off the live `main` ledger, draws the panel inside the tab, and
- * tells the fork sidebar that the panel's row is not a second entry to the same
- * page. Nothing of that market is copied here, and the package stays
- * unmodified ([skillMarketPanel.ts](./skillMarketPanel.ts)).
+ * The Skills tab hosts the SDKWork skill market itself: the cloud catalog of
+ * `SkillsCatalogPage` plus the local installer routes of
+ * `@deepseek-ai/dsh-sdkwork-skillhub` (install, update, enable/disable,
+ * uninstall, upstream detail). The third-party `@montersy123/dsh-skill-market`
+ * panel this tab used to embed is retired; nothing here reads a foreign
+ * `main` panel for skills.
  *
  * The Experts tab hosts the expert market, which is the built-in
  * `@deepseek-ai/dsh-client-ui-sdkwork-experts` package's own roster panel: the
@@ -110,7 +110,6 @@ import { configLedgerSource } from './configItems.ts'
 import { createConfigForms, isServed, namespaceOfEntry } from './settingsForms.ts'
 import { createPluginStore } from './pluginStore.ts'
 import { createPluginNavigation } from './plugin-navigation.ts'
-import { SKILL_MARKET_PANEL_ID } from './skillMarketPanel.ts'
 import { EXPERT_LIBRARY_PANEL_ID } from './expertUsage.ts'
 import { createMcpConnectorPanelSource, MCP_CONNECTOR_PANEL_ID } from './mcpConnectorPanel.ts'
 import { createMcpConnectorBridge } from './connectorBridge.ts'
@@ -132,12 +131,6 @@ export type { SkillsCatalogActions, SkillsCatalogPageProps } from './SkillsCatal
 export type {
   ExpertRecord, ExpertsCatalogActions, ExpertsCatalogPageProps,
 } from './ExpertsCatalogPage.tsx'
-export type {
-  SkillMarketSurfaceProps,
-} from './SkillMarketSurface.tsx'
-export type {
-  SkillMarketPanel, SkillMarketPanelLedger, SkillMarketPanelSource,
-} from './skillMarketPanel.ts'
 export type {
   McpConnectorPanel, McpConnectorPanelLedger, McpConnectorPanelSource, McpConnectorWorkspace,
 } from './mcpConnectorPanel.ts'
@@ -424,18 +417,13 @@ export function apply(ctx: ClientContext): void {
     copy: t,
   })
 
-  // The market's content now lives on the Skills tab, so the plugin's own
-  // sidebar row would be a second navigation entry to the same page. The fork
-  // sidebar publishes which panel rows the column draws, and this is where the
-  // embedding surface declares that it owns that panel's navigation. Optional:
-  // a deployment without the fork column (a bare web shell) has no panel list
-  // to filter.
+  // A tab that embeds another package's panel makes that panel's own sidebar
+  // row a second navigation entry to the same page. The fork sidebar publishes
+  // which panel rows the column draws, and this is where the embedding surface
+  // declares which ones it owns. Optional: a deployment without the fork column
+  // (a bare web shell) has no panel list to filter.
   ctx.inject(['sdkworkSidebar'], (scope: ClientContext) => {
-    scope.effect(
-      () => scope.sdkworkSidebar.suppressPanel(SKILL_MARKET_PANEL_ID),
-      'ui-sdkwork-markets: embedded skill market sidebar row',
-    )
-    // The Connectors tab embeds the connector's page the same way, so the
+    // The Connectors tab embeds the connector's page, so the
     // plugin's row is that panel's second entry and the column leaves it out.
     scope.effect(
       () => scope.sdkworkSidebar.suppressPanel(MCP_CONNECTOR_PANEL_ID),

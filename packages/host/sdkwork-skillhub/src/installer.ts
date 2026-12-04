@@ -14,6 +14,7 @@ import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/p
 import { dirname, join } from 'node:path'
 import {
   SkillhubError,
+  isSafeSkillFilePath,
   parseSkillhubPackageKey,
   sha256Hex,
   type SkillhubClient,
@@ -56,6 +57,15 @@ const PREVIOUS_PREFIX = '.previous-'
 const DEFAULT_CONCURRENCY = 6
 
 /**
+ * The directory-name grammar an install may address by id.
+ *
+ * `directoryId` builds names from the same alphabet, and local packages add
+ * the `local--` prefix; anything else (a path separator, a dot-only name, a
+ * traversal) is refused before it can reach the filesystem.
+ */
+const SAFE_DIRECTORY_ID = /^(?!\.)[A-Za-z0-9._-]{1,160}$/
+
+/**
  * Validate the installed instruction file before the swap.
  *
  * The Harness registry only accepts a kebab-case name and a non-empty
@@ -81,7 +91,13 @@ async function assertInstallableManifest(staging: string): Promise<void> {
   }
 }
 
-function directoryId(namespace: string, slug: string): string {
+/**
+ * The directory one upstream coordinate occupies under the skill root.
+ * @param namespace - the SkillHub handle.
+ * @param slug - the skill slug.
+ * @returns the stable directory name (`<handle>--<slug>`).
+ */
+export function directoryId(namespace: string, slug: string): string {
   const safe = (value: string): string => value.replaceAll(/[^A-Za-z0-9._-]+/g, '_').slice(0, 96)
   return `${safe(namespace)}--${safe(slug)}`
 }
@@ -282,6 +298,27 @@ export class SkillhubInstaller {
       throw new SkillhubError('unsupported-coordinate', `${packageKey} does not carry a SkillHub namespace and slug`, 400)
     }
     const id = directoryId(coord.namespace, coord.slug)
+    return this.#remove(id)
+  }
+
+  /**
+   * Remove one install by its directory id.
+   *
+   * A local package has no upstream coordinate, so it is addressed the way the
+   * ledger and the roots already address everything: by the directory the
+   * installer owns and the ledger row that names it.
+   * @param id - the directory name under the skill root.
+   * @returns whether anything was removed.
+   * @throws {SkillhubError} when the id could not name a directory of this root.
+   */
+  async uninstallDirectory(id: string): Promise<boolean> {
+    if (!SAFE_DIRECTORY_ID.test(id)) {
+      throw new SkillhubError('invalid-request', `${id} is not a skill directory this installer owns`, 400)
+    }
+    return this.#remove(id)
+  }
+
+  async #remove(id: string): Promise<boolean> {
     let removed = false
     for (const root of [this.#skillsRoot, this.#disabledRoot]) {
       const path = join(root, id)
@@ -327,6 +364,35 @@ export class SkillhubInstaller {
   }
 
   /**
+   * One file's text from a directory this installer holds.
+   *
+   * A local package, or an install whose catalog record left the catalog, has
+   * no upstream coordinate left to read from, so its overview and previews come
+   * from the published directory. The roots are the boundary: a path that does
+   * not exist under the addressed directory answers `not-found`.
+   * @param id - the install's directory id.
+   * @param path - package-relative path; `SKILL.md` when omitted.
+   * @returns the file text and whether it was cut short.
+   */
+  async localFileText(id: string, path: string): Promise<{ path: string; bytes: Buffer }> {
+    if (!SAFE_DIRECTORY_ID.test(id)) {
+      throw new SkillhubError('invalid-request', `${id} is not a skill directory this installer owns`, 400)
+    }
+    if (!isSafeSkillFilePath(path)) throw new SkillhubError('invalid-request', `unsafe skill file path: ${path}`, 400)
+    for (const root of [this.#skillsRoot, this.#disabledRoot]) {
+      const directory = join(root, id)
+      if (!await exists(directory)) continue
+      try {
+        const bytes = await readFile(join(directory, ...path.split('/')))
+        return { path, bytes }
+      } catch {
+        throw new SkillhubError('not-found', `${id} does not carry ${path}`, 404)
+      }
+    }
+    throw new SkillhubError('not-found', `${id} is not installed`, 404)
+  }
+
+  /**
    * Upstream detail for one skill: versions (with security reports) and the
    * file list of the requested or latest version.
    * @param packageKey - catalog package key carrying the upstream coordinate.
@@ -352,7 +418,30 @@ export class SkillhubInstaller {
       versions: detail.versions,
     }
   }
-}
 
-/** Directory id for one upstream coordinate (exported for tests and callers). */
-export { directoryId }
+  /**
+   * One file's text from a version's package.
+   *
+   * The drawer's overview is the package's own `SKILL.md` — the file the
+   * Harness loads — so it is read exactly like the installer would read it:
+   * the path is checked against the same traversal rule and the request is
+   * pinned to the version whose manifest listed it.
+   * @param packageKey - catalog package key carrying the upstream coordinate.
+   * @param path - package-relative path; `SKILL.md` when omitted.
+   * @param version - exact version; omitted reads the current latest.
+   * @returns the file text and whether it was cut short.
+   */
+  async fileText(packageKey: string, path: string, version?: string): Promise<{ path: string; bytes: Buffer }> {
+    const coord = parseSkillhubPackageKey(packageKey)
+    if (coord === undefined) {
+      throw new SkillhubError('unsupported-coordinate', `${packageKey} does not carry a SkillHub namespace and slug`, 400)
+    }
+    if (!isSafeSkillFilePath(path)) throw new SkillhubError('invalid-request', `unsafe skill file path: ${path}`, 400)
+    const pinned = version ?? (await this.#client.files(coord)).version
+    const bytes = await this.#client.readFile(coord, path, pinned)
+    if (bytes === undefined) {
+      throw new SkillhubError('not-found', `SkillHub does not list ${path} at ${pinned}`, 404)
+    }
+    return { path, bytes }
+  }
+}

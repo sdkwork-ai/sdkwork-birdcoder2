@@ -93,7 +93,6 @@ import { McpConnectorSurface } from './McpConnectorSurface.tsx'
 import type { McpConnectorHostState, McpConnectorView } from './mcpConnectorPanel.ts'
 import type { McpConnectorPanel } from './mcpConnectorPanel.ts'
 import type { McpConnectorBridge } from './connectorBridge.ts'
-import { ImportSkillDialog } from './ImportSkillDialog.tsx'
 import {
   ExpertsCatalogSurface, SkillsCatalogSurface, SdkworkPluginsMarketplace,
   type MarketsHostRenderSnapshot,
@@ -447,13 +446,14 @@ export function MarketsPage({
   // installing one from it. Both share one dialog so the three source forms
   // are described once.
   const [sourceMode, setSourceMode] = useState<'create' | 'install' | undefined>(undefined)
-  const [skillDialogOpen, setSkillDialogOpen] = useState(false)
-  // The Skills catalog's installed filter and its count. Both live here because
-  // the header row — not the catalog panel — draws the chip: the catalog is
-  // controlled by the filter and publishes the count it derives from the data
-  // it loaded, so the chip and the panel can never disagree.
-  const [skillsInstalledOnly, setSkillsInstalledOnly] = useState(false)
+  // The Skills catalog's installed count lives here because the header row —
+  // not the catalog panel — draws the chip: the catalog publishes the count it
+  // derives from the data it loaded, so the chip and the panel can never
+  // disagree.
   const [skillsInstalledCount, setSkillsInstalledCount] = useState(0)
+  // The header's import affordance asks the catalog page to open its import
+  // dialog; a counter makes each press a fresh request.
+  const [skillImportSeq, setSkillImportSeq] = useState(0)
   // The Experts tab's my-catalog affordance swaps the whole market chrome for
   // the My-experts page; its back control restores the market exactly as it
   // stood (the market's own tab/query state lives above this flag).
@@ -491,10 +491,10 @@ export function MarketsPage({
     setTab(id)
     setQuery('')
     setPluginSubTab('market')
-    // A search field and a filter belong to the tab that showed them; entering
-    // a category starts from its unfiltered catalog. The connector panel is
-    // remounted with the tab, so its own view and search reset with it.
-    setSkillsInstalledOnly(false)
+    // A search field belongs to the tab that showed it, so entering a category
+    // starts from its unfiltered catalog. The connector panel is remounted with
+    // the tab, so its own view and search reset with it; the skills count is
+    // cleared because the remounted catalog publishes it again as it loads.
     setSkillsInstalledCount(0)
     setConnectorView('market')
     setConnectorQuery('')
@@ -676,24 +676,21 @@ export function MarketsPage({
         <div className={css.tools}>
           {!embeddedPanelSubTab && pageSearch}
           {/* The Skills catalog's row carries its own tools: the installed
-              filter the catalog obeys and the add affordance, in the order the
-              category pages use (search, filter, add). */}
+              count and the add affordance, after the header search. */}
           {tab === 'skills' && (
             <>
-              <button
-                type="button"
-                className={clsx(css.installedFilter, skillsInstalledOnly && css.installedFilterActive)}
-                aria-pressed={skillsInstalledOnly}
-                data-skills-installed=""
-                onClick={() => { setSkillsInstalledOnly(value => !value) }}
-              >
+              {/* The installed count is a statement, not a filter: the shelf
+                  that lists installed skills is the settings manager, which
+                  owns their enable state, and hiding the uninstalled records of
+                  this catalog would take away the ones a person installs from. */}
+              <span className={css.installedFilter} data-skills-installed="" role="status">
                 <CheckPlateIcon size={15} className={css.toolIcon} />
                 {t('skills.catalog.installedCount', { count: String(skillsInstalledCount) })}
-              </button>
+              </span>
               <SkillsAdd
                 t={t}
                 dispatchPrompt={dispatchPrompt}
-                onImportSkill={() => { setSkillDialogOpen(true) }}
+                onImportSkill={() => { setSkillImportSeq(sequence => sequence + 1) }}
               />
             </>
           )}
@@ -884,9 +881,9 @@ export function MarketsPage({
                         t={t}
                         searchQuery={query}
                         onClearSearch={() => { setQuery('') }}
-                        installedOnly={skillsInstalledOnly}
-                        onInstalledOnlyChange={setSkillsInstalledOnly}
                         onInstalledCountChange={setSkillsInstalledCount}
+                        onImported={() => { onSkillAdded(t('tab.skills')) }}
+                        importRequest={skillImportSeq}
                       />
                     </div>
                   )
@@ -919,16 +916,6 @@ export function MarketsPage({
             dispatchPrompt(createFromSourcePrompt(t, submission))
           }}
           onClose={() => { setSourceMode(undefined) }}
-        />
-      )}
-      {skillDialogOpen && (
-        <ImportSkillDialog
-          t={t}
-          onSubmit={(text) => {
-            setSkillDialogOpen(false)
-            dispatchPrompt(text)
-          }}
-          onClose={() => { setSkillDialogOpen(false) }}
         />
       )}
     </div>

@@ -38,31 +38,24 @@
   word-break: break-all;
 }
 
-/* The folder-picker input stays off-render; the dropzone triggers it. */
+/* The package-picker input stays off-render; the dropzone triggers it. */
 .hiddenInput {
   display: none;
 }
 
-.gate {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 14px;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
+/* A refused package states why in place, so the picked file stays on screen. */
+.notice {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
+  color: var(--dsw-alias-state-error-primary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
-.gateBox {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--dsw-alias-interactive-bg-active);
-  cursor: pointer;
-}
-
-/* The file-requirements block: the title, the bullet list, and the zip-only
-   pick link. */
+/* The file-requirements block: the title and the bullet list. */
 .requirements {
   margin-top: 16px;
 }
@@ -83,23 +76,6 @@
   gap: 4px;
   font-size: 13px;
   line-height: 20px;
-  color: var(--dsw-alias-label-secondary);
-}
-
-.zipLink {
-  margin-top: 10px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  font-size: 13px;
-  line-height: 20px;
-  color: var(--dsw-alias-label-primary);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-
-.zipLink:hover {
   color: var(--dsw-alias-label-secondary);
 }
 

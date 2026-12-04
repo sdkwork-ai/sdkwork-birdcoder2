@@ -17,11 +17,13 @@ describe('webApp (the real web profile)', () => {
     expect(WEB_PROFILE_BUNDLES).toEqual(['@deepseek-ai/dsh-base', '@deepseek-ai/dsh-web-app'])
     const names = webApp.rows.map(row => row.name)
     expect(new Set(names).size).toBe(names.length)
-    // FORK: the SkillHub skill market is a shipped browser row, mounted by the
-    // web-app patch from the `plugins/dsh-skill-market` submodule. Removing the
-    // row (or losing the submodule checkout) must fail here and in the bundle's
-    // own acceptance spec, not only at boot.
-    expect(names).toContain('@montersy123/dsh-skill-market')
+    // FORK: the SkillHub skill market is the first-party skills catalog of the
+    // market page (`ui-sdkwork-markets`). The third-party
+    // `@montersy123/dsh-skill-market` row this repository used to mount is
+    // retired, so it must stay ABSENT from the roster; the skills page that
+    // consumes the installer stays present.
+    expect(names).not.toContain('@montersy123/dsh-skill-market')
+    expect(names).toContain('@deepseek-ai/dsh-client-ui-sdkwork-markets')
     // FORK: the MCP connector is a first-party browser row of this repository
     // (`plugins/sdkwork-mcp-connector`, committed lib/ + ui/); its panel is what
     // the Connectors tab of the market page embeds. Losing the row must fail

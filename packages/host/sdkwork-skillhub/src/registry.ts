@@ -3,14 +3,14 @@
  *
  * Writing a directory under `$DSH_HOME/skills` is not enough on its own: in a
  * profile without a file-watching skill provider, nothing re-reads the root, so
- * a freshly installed skill stays invisible until the process restarts. The
- * SkillHub market solves this by registering each installed skill as a runtime
- * skill (`ctx.skills.register()`), whose disposer withdraws it again — that is
- * what makes install, enable and disable take effect in the running session.
+ * a freshly installed skill stays invisible until the process restarts.
+ * Registering each installed skill as a runtime skill (`ctx.skills.register()`),
+ * with a disposer that withdraws it again, is what makes install, enable and
+ * disable take effect in the running session.
  *
- * This module mirrors that mechanism: `sync()` reads the enabled installs,
- * registers the ones that are not live yet, and disposes registrations whose
- * directory disappeared or moved to the disabled root.
+ * `sync()` reads the enabled installs, registers the ones that are not live
+ * yet, and disposes registrations whose directory disappeared or moved to the
+ * disabled root.
  * @module @deepseek-ai/dsh-sdkwork-skillhub/registry
  */
 import { readFile } from 'node:fs/promises'
@@ -38,6 +38,13 @@ export interface SkillRegistrar {
     name: string
     description: string
     whenToUse?: string
+    /**
+     * The skill directory, not its instruction file: the Skills settings page
+     * calls `openReference('/<name>')`, which opens this path in the right-hand
+     * resource pane, and a directory is what that pane lists. The registry
+     * resolves its siblings through `resourceBase`, which carries the same
+     * directory.
+     */
     path?: string
     resourceBase?: { kind: 'directory'; path: string }
     content: string
@@ -149,7 +156,7 @@ export class SkillhubSkillRegistry {
         name: definition.manifest.name,
         description: definition.manifest.description,
         ...(definition.manifest.whenToUse === undefined ? {} : { whenToUse: definition.manifest.whenToUse }),
-        path: join(installedSkill.directory, SKILL_INSTRUCTION_FILE),
+        path: installedSkill.directory,
         resourceBase: { kind: 'directory', path: installedSkill.directory },
         content: definition.content,
         source: 'skillhub',

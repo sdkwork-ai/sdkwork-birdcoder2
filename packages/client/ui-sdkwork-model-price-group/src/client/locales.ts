@@ -7,7 +7,9 @@ export const NS = 'model-price-group'
 export const zh = {
   'row.label': '模型价格分组',
   'row.value.inherited': '默认',
-  'pane.description': '选择当前模型请求使用的账号分组。分组决定该模型可用的账号池与价格档位。',
+  'row.value.pending': '…',
+  'row.multiplier': '倍率：相对模型标价的价格系数，×1.0 即标价。',
+  'pane.description': '选择该模型请求使用的账号分组。分组决定该模型可用的账号池与价格档位；分组名称后的倍率即该分组相对模型标价的价格系数，×1.0 为标价。',
   'pane.inherit': '跟随默认分组',
   'pane.loading': '正在加载分组…',
   'pane.empty': '当前模型没有可选分组。',
@@ -23,7 +25,9 @@ export type PriceGroupKey = keyof typeof zh
 export const en = {
   'row.label': 'Model price group',
   'row.value.inherited': 'Default',
-  'pane.description': 'Choose the account group that serves this model. The group decides the usable account pool and the price tier.',
+  'row.value.pending': '…',
+  'row.multiplier': 'Multiplier: what this group charges relative to the model list price; ×1.0 is list price.',
+  'pane.description': 'Choose the account group that serves this model. The group decides the usable account pool and the price tier; the multiplier after each name is what that group charges relative to the model list price, ×1.0 being list price.',
   'pane.inherit': 'Follow the default group',
   'pane.loading': 'Loading groups…',
   'pane.empty': 'No group can serve this model.',

@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 /**
- * Bot sidebar entry spec: the quick-entry row in the New Session button
- * area renders the robot glyph and the Bot label with the same geometry as the
- * scheduled-tasks entry, keeps no background behind the text, and opens the
- * linked layer's main panel on click.
+ * Bot sidebar entry spec: the quick-entry row in the New Session button area
+ * renders the robot glyph and the Bot label with the same geometry as the
+ * scheduled-tasks entry, keeps no background behind the text, and hands the
+ * activation to the gated entry — one demand at a time, with the row reading busy
+ * until that demand settles.
  */
 import { describe, expect, it, vi } from 'vitest'
-import { fireEvent, render } from '@testing-library/react'
+import { act, fireEvent, render } from '@testing-library/react'
 import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import { allowAllAccess, contextMenuHook, responsiveHooks, themeHooks } from '@deepseek-ai/dsh-client-test-runtime'
@@ -47,13 +48,13 @@ const standard = {
 }
 
 /** Props for one row render at a given sidebar width. */
-function actionProps(wide: boolean, open = vi.fn()) {
+function actionProps(wide: boolean, open = vi.fn(async () => {})) {
   return { ...standard, wide, active: false, open, startSession: vi.fn(), t }
 }
 
 describe('BotAction', () => {
   it('renders the icon and label in the wide row without any artwork background', () => {
-    const open = vi.fn()
+    const open = vi.fn(async () => {})
     const { container } = render(<BotAction {...actionProps(true, open)} />)
     const button = container.querySelector('button')!
     expect(button.getAttribute('aria-label')).toBe('entry.aria')
@@ -71,5 +72,23 @@ describe('BotAction', () => {
     const button = container.querySelector('button')!
     expect(button.textContent).toBe('')
     expect(button.querySelectorAll('svg')).toHaveLength(1)
+  })
+
+  it('reads busy while the gated entry is outstanding, and ignores a second click', async () => {
+    let settle!: () => void
+    const open = vi.fn(() => new Promise<void>((resolve) => { settle = resolve }))
+    const { container } = render(<BotAction {...actionProps(true, open)} />)
+    const button = container.querySelector('button')!
+
+    act(() => { fireEvent.click(button) })
+    expect(open).toHaveBeenCalledTimes(1)
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.disabled).toBe(true)
+    act(() => { fireEvent.click(button) })
+    expect(open).toHaveBeenCalledTimes(1)
+
+    await act(async () => { settle(); await Promise.resolve() })
+    expect(button.disabled).toBe(false)
+    expect(button.getAttribute('aria-busy')).toBeNull()
   })
 })

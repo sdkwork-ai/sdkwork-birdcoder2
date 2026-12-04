@@ -275,6 +275,239 @@
   max-width: 100%;
 }
 
+/* The row the detail panel describes is the panel's anchor, so the panel
+   follows it while the list scrolls. Only one row carries this at a time. */
+.option[data-model-detail] {
+  anchor-name: var(--dsh-model-detail-anchor);
+}
+
+/* Beside the previewed row's end edge, top-aligned with it: the card's own
+   width and scroll area stay untouched because the panel is out of flow, and
+   the card's `overflow: hidden` cannot crop a fixed descendant. The card must
+   keep its blur on the `.material` child (MenuSurface) rather than on itself:
+   a `backdrop-filter`/`transform`/`contain` on the card would become the
+   panel's containing block and pull the anchor geometry off the viewport.
+   When the end side has no room, the first fallback that fits places it on the
+   start side; a panel too tall for the space below holds the viewport's end
+   and bottom margins instead of crossing the row it describes.
+
+   The box is a frame only: it carries no padding and no material of its own.
+   Its children own the surface (`.detailSurface`, stretched edge to edge) and
+   the inset (`.detailBody`), so a plugin row's hover fill and the separator
+   above it can bleed to the card's real edges rather than stopping at a
+   content box. */
+.detail {
+  position: fixed;
+  z-index: 1;
+  box-sizing: border-box;
+  position-anchor: var(--dsh-model-detail-anchor);
+  position-area: inline-end span-block-end;
+  inset: 0 8px 8px;
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 0;
+  border-radius: var(--dsw-radius-lg);
+  color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  /* The action rows anchor the flyout they open; the name is scoped here so
+     only this panel's rows answer for it. The flyout itself must live inside
+     this scope — an anchor-scope hides the name from the elements outside it,
+     so a flyout rendered as a sibling of the panel could not see the row it
+     answers for and would fall back to the viewport's inset. */
+  anchor-scope: --dsh-model-flyout-anchor;
+  position-try-fallbacks:
+    flip-inline,
+    --dsh-model-detail-low,
+    --dsh-model-detail-low flip-inline,
+    --dsh-model-detail-held;
+}
+
+/* The panel's material, painted behind the content and stretched over the
+   whole frame so the card's edges are the frame's edges. It stays out of flow
+   (and out of the content's way) and holds no content, so the blur never
+   becomes an ancestor of anything the flyout anchors to. */
+.detailSurface {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  pointer-events: none;
+}
+
+/* The panel's inset. Rows inside `.detailActions` cancel it horizontally so
+   their hover fill reaches the card edges (see that rule). */
+.detailBody {
+  position: relative;
+  padding: 12px;
+}
+
+@position-try --dsh-model-detail-low {
+  position-area: inline-end span-all;
+  align-self: end;
+}
+
+@position-try --dsh-model-detail-held {
+  position-area: span-all;
+  justify-self: end;
+  align-self: end;
+}
+
+.detailHeading {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.detailName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailDescription {
+  margin: 6px 0 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.detailFacts {
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.detailFact {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.detailFact dt {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.detailFact dd {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  text-align: end;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detailModelId {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plugin rows keep the menu's 34px rhythm. The negative inset cancels
+   `.detailBody`'s 12px padding so the separator and the row's hover fill reach
+   the card's edges while the row's own 8px padding still lines its label up
+   with the panel's text. The bottom edge goes with it, and the body's bottom
+   padding returns as this block's, so the card's height is unchanged. An empty
+   share leaves neither the rule nor the gap. */
+.detailActions {
+  margin: 8px -12px -12px;
+  padding-top: 4px;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+}
+
+.detailActions:empty {
+  display: none;
+}
+
+/* The row a flyout contribution opens from is the flyout's anchor. */
+.detailActions [data-model-flyout] {
+  anchor-name: --dsh-model-flyout-anchor;
+}
+
+/* Attached to the row that opened it, out of the panel's flow and scroll area,
+   so the panel keeps its width and its `overflow: hidden` cannot crop a fixed
+   descendant. The panel carries no transform or filter, so this fixed box is
+   still placed against the viewport.
+
+   Placement is deliberately NOT `inline-end`: that area means "try the row's
+   end side", and when the row sits near the viewport's end the browser flips
+   the box to the row's start side on its own — which is back across the model
+   menu the panel belongs to. Instead the box prefers the row's BELOW edge and
+   only then its ABOVE edge, so a quick pick that has no room beside the panel
+   drops under the row it belongs to rather than covering unrelated UI.
+   `span-inline-end` takes the row's full width for its inline axis and aligns
+   the box to that width's end edge, which lines it up with the panel's trailing
+   edge. The row spans the panel's whole width (`.detailActions` cancels the
+   body's inset), so giving the box the panel's own width keeps the two
+   columns flush instead of leaving a narrower box floating inboard. */
+.detailFlyout {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  position-anchor: --dsh-model-flyout-anchor;
+  position-area: block-end span-inline-end;
+  /* The viewport margins live in the `@position-try` rules below; an `inset`
+     here would pin the box to the viewport's own edges and override the area
+     the browser resolved. */
+  inset: auto;
+  margin-block-start: 4px;
+  /* The same width as the detail panel, so the quick pick reads as a second
+     row of the panel's column rather than a narrower box hanging off it. */
+  width: min(300px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--dsw-radius-lg);
+  background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+  /* Below the row, else above it; each first with the row's width as its inline
+     axis, then falling back to the row's end edge alone when even the row's own
+     width would leave the viewport. */
+  position-try-fallbacks:
+    --dsh-model-flyout-above,
+    --dsh-model-flyout-narrow,
+    --dsh-model-flyout-narrow-above;
+}
+
+/* The quick pick sits 4px off the row it answers for, on whichever side it
+   ends up, and never closer than the panel's own 8px viewport margin. */
+@position-try --dsh-model-flyout-above {
+  position-area: block-start span-inline-end;
+  margin-block: 0 4px;
+}
+
+@position-try --dsh-model-flyout-narrow {
+  position-area: block-end inline-end;
+  margin-block-start: 4px;
+}
+
+@position-try --dsh-model-flyout-narrow-above {
+  position-area: block-start inline-end;
+  margin-block: 0 4px;
+}
+
 @media (hover: hover) {
   .option:not(.modelOption):hover:not(:disabled) {
     background: var(--dsw-alias-interactive-bg-hover);

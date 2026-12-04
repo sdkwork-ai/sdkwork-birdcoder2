@@ -765,10 +765,10 @@
   overflow-wrap: anywhere;
 }
 
-/* An embedded panel drawn in place — the Skills tab's SkillHub market and the
-   Connectors tab's MCP connector. Both panels size themselves to `height: 100%`
-   and scroll their own content, so this host only supplies the definite height
-   that `height: 100%` resolves against and never scrolls. */
+/* An embedded panel drawn in place — the Connectors tab's MCP connector. The
+   panel sizes itself to `height: 100%` and scrolls its own content, so this host
+   only supplies the definite height that `height: 100%` resolves against and
+   never scrolls. */
 .embeddedPanel {
   flex: 1;
   min-height: 0;

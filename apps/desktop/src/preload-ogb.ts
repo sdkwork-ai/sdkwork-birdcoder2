@@ -27,6 +27,9 @@ const IPC = {
   localRetry: 'local-control:retry',
   ownPage: 'desktop:own-page',
   setUnread: 'desktop:set-unread',
+  chatLinkPeek: 'chat-link:peek',
+  alwaysOnState: 'always-on-home:state',
+  alwaysOnSet: 'always-on-home:set',
   noticesState: 'desktop-notices:state',
   noticesSeen: 'desktop-notices:seen',
   noticesShown: 'desktop-notices:shown',
@@ -78,6 +81,20 @@ const bridge = {
   openFolder: (folderPath: string): Promise<void> => ipcRenderer.invoke(IPC.openFolder, folderPath),
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   setUnreadCount: (count: number): Promise<unknown> => ipcRenderer.invoke(IPC.setUnread, count),
+  onChatLink: (callback: (link: string) => void): (() => void) => {
+    const listener = (_event: unknown, link: unknown): void => { if (typeof link === 'string') callback(link) }
+    ipcRenderer.on('chat-link', listener)
+    // A link that arrived before the page listened reaches it now, once.
+    void ipcRenderer.invoke(IPC.chatLinkPeek).then((answer: unknown) => {
+      const pending = (answer as { link?: unknown } | undefined)?.link
+      if (typeof pending === 'string') callback(pending)
+    }).catch(() => {})
+    return () => { ipcRenderer.off('chat-link', listener) }
+  },
+  alwaysOnHome: {
+    state: (): Promise<unknown> => ipcRenderer.invoke(IPC.alwaysOnState),
+    set: (on: boolean): Promise<unknown> => ipcRenderer.invoke(IPC.alwaysOnSet, on),
+  },
   desktopNotices: {
     state: (): Promise<unknown> => ipcRenderer.invoke(IPC.noticesState),
     seen: (id: string): Promise<unknown> => ipcRenderer.invoke(IPC.noticesSeen, id),

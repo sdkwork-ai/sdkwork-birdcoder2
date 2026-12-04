@@ -117,8 +117,14 @@ export function exposeSdkworkDesktopBridge(contextBridge: IamPreloadContextBridg
     // It never names the application's origin: the module owns discovery, so
     // `open` answers with the origin it mounted.
     botPanel: {
-      open: async (bounds: unknown): Promise<{ url: string }> => {
-        const value: unknown = await ipcRenderer.invoke(BOT_PANEL_IPC.open, bounds)
+      open: async (bounds: unknown, sessionToken?: unknown): Promise<{ url: string }> => {
+        // Only a string can carry a session; the main process validates its shape
+        // and ignores anything it cannot use.
+        const value: unknown = await ipcRenderer.invoke(
+          BOT_PANEL_IPC.open,
+          bounds,
+          typeof sessionToken === 'string' ? sessionToken : undefined,
+        )
         const url = typeof value === 'object' && value !== null ? (value as { url?: unknown }).url : undefined
         if (typeof url !== 'string' || url === '') throw new Error('the Bot panel returned no origin')
         return { url }
@@ -128,6 +134,13 @@ export function exposeSdkworkDesktopBridge(contextBridge: IamPreloadContextBridg
       },
       setVisible: async (visible: boolean): Promise<void> => {
         await ipcRenderer.invoke(BOT_PANEL_IPC.visible, visible)
+      },
+      capture: async (): Promise<string> => {
+        const value: unknown = await ipcRenderer.invoke(BOT_PANEL_IPC.capture)
+        if (typeof value !== 'string' || !value.startsWith('data:image/')) {
+          throw new Error('the Bot panel captured no frame')
+        }
+        return value
       },
       close: async (): Promise<void> => {
         await ipcRenderer.invoke(BOT_PANEL_IPC.close)

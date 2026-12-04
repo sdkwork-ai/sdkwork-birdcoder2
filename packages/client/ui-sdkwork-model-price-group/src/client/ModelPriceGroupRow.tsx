@@ -1,5 +1,6 @@
 /**
- * Root-menu summary row for the selected relay model's price group.
+ * Price-group row of the model list's detail panel: the group that serves the
+ * previewed model, and the trigger of the quick pick beside it.
  * @module @deepseek-ai/dsh-client-ui-sdkwork-model-price-group/ModelPriceGroupRow
  */
 import { useEffect } from 'react'
@@ -8,53 +9,79 @@ import type { InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-cli
 import type {} from '@deepseek-ai/dsh-client-ui-model-selection/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
-import { PANE_KEY, type PriceGroupState } from './model-price-groups.ts'
-import { relayModelOf } from './selection.ts'
+import { BIRDCODER_PROVIDER, PANE_KEY, effectiveMultiplierLabel, type PriceGroupState } from './model-price-groups.ts'
 import type { ModelPriceGroupInjected } from './face.ts'
 import type { NS } from './locales.ts'
 import css from './ModelPriceGroup.module.css'
 
-/** Full props of the model-menu price-group summary. */
-export type ModelPriceGroupRowProps = PropsRuntime<'conversation.input.model.afterModel'>
+/**
+ * Hover dwell before a previewed model's groups are read. Sweeping the pointer
+ * down the model list would otherwise ask the app-api about every row it
+ * crosses; only the row the pointer rests on is worth the round trip.
+ */
+const LOAD_DELAY_MS = 200
+
+/** Full props of the model-menu price-group row. */
+export type ModelPriceGroupRowProps = PropsRuntime<'conversation.input.model.details'>
   & InjectFace<ModelPriceGroupInjected> & PropsLocale<typeof NS>
 
 /**
- * Show the model's current price group and open its picker.
+ * Show the previewed model's current price group and open its quick pick.
  *
- * The row is invisible for every provider except the BirdCoder relay route, so
- * the menu only grows this entry where the app-api can answer for the model.
- * @param props - model selection projection, price-group state, and menu controls.
- * @returns the summary row, or nothing outside the relay provider.
+ * The row describes the model the detail panel is showing, not the Session's
+ * current selection, so a group can be read — and pinned — for a model the
+ * person is still deciding on. Pointing at the row opens the picker beside it
+ * (`data-model-flyout`), which lets a group be chosen without another click;
+ * clicking the row still drills into the full pane, where the same choice is
+ * offered with its description. It is invisible for every provider except the
+ * BirdCoder relay route, so the panel only grows this entry where the app-api
+ * can answer for the model.
+ * @param props - previewed model, price-group state, and menu controls.
+ * @returns the row, or nothing outside the relay provider.
  */
 export function ModelPriceGroupRow(props: ModelPriceGroupRowProps) {
-  const model = relayModelOf(props.useProjection('modelSelection'))
+  const model = props.provider === BIRDCODER_PROVIDER ? props.model : null
   const { load } = props
   useEffect(() => {
-    if (model !== null) load(model)
+    if (model === null) return
+    const timer = setTimeout(() => { load(model) }, LOAD_DELAY_MS)
+    return () => { clearTimeout(timer) }
   }, [load, model])
   const state = props.usePriceGroup(value => value)
   if (model === null) return null
+  const multiplier = state.model === model ? effectiveMultiplierLabel(state) : null
   return (
     <button
       type="button"
       role="menuitem"
       className={css.summary}
       data-model-menu-pane={PANE_KEY}
+      data-model-flyout={PANE_KEY}
+      aria-haspopup="menu"
+      aria-expanded={props.flyout === PANE_KEY}
       disabled={props.locked || state.saving}
       onClick={() => {
-        props.openPane({ key: PANE_KEY, title: props.t('row.label') })
+        props.openPane({ key: PANE_KEY, title: props.t('row.label'), target: { provider: props.provider, model } })
       }}
     >
       <span className={css.summaryLabel}>{props.t('row.label')}</span>
       <span className={css.summaryValue}>{currentGroupLabel(state, model, props.t)}</span>
+      {multiplier === null ? null : (
+        // Named, so a pointer user gets the explanation on hover while the
+        // row's own name stays "模型价格分组 · 高级池" for assistive technology.
+        <span className={css.summaryMultiplier} aria-label={`${props.t('row.multiplier')} ${multiplier}`}>
+          {multiplier}
+        </span>
+      )}
       <IconChevronRightOutlineRegular className={css.chevron} aria-hidden="true" />
     </button>
   )
 }
 
 /**
- * The value cell: the pinned group, the effective default it inherits, or the
- * neutral caption before anything has loaded.
+ * The value cell: the pinned group, the effective default it inherits, the
+ * neutral caption while the described model's groups are still being read, or
+ * nothing at all before the picker has answered for any model.
  * @param state - loaded price-group state.
  * @param model - model the row describes.
  * @param t - localized text lookup.
@@ -65,7 +92,7 @@ function currentGroupLabel(
   model: string,
   t: ModelPriceGroupRowProps['t'],
 ): string {
-  if (state.model !== model) return t('row.value.inherited')
+  if (state.model !== model) return state.status === 'idle' ? '' : t('row.value.pending')
   if (state.pinned !== null) {
     const pinned = state.groups.find(group => group.code === state.pinned)
     return pinned?.name ?? state.pinned

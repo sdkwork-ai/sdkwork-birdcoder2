@@ -102,6 +102,22 @@ export const SearchIcon = ({ size = 24, className }: ModeIconProps) => (
   </svg>
 )
 
+/**
+ * Favourite toggle: an outline star when the record is not kept, a filled one
+ * when it is. One component for both states keeps the tile's metric stable.
+ */
+export const StarIcon = ({ size = 24, className, filled = false }: ModeIconProps & { filled?: boolean }) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="m12 3.8 2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.6-5 2.6 1-5.6-4.1-4 5.6-.8z"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+      fill={filled ? 'currentColor' : 'none'}
+    />
+  </svg>
+)
+
 /** The my-catalog affordance glyph. */
 export const MineIcon = ({ size = 24, className }: ModeIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

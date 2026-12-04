@@ -91,4 +91,4 @@ SDKWork 自定义插件统一以 **`sdkwork`** 标识，一眼可辨：
 
 | 包路径 | npm 包名 | 作用 |
 |--------|----------|------|
-| `packages/client/ui-sdkwork-model-price-group` | `@deepseek-ai/dsh-client-ui-sdkwork-model-price-group` | 模型价格分组：选中 `birdcoder` 中转模型时，在输入框模型菜单中贡献「模型价格分组」一级行与二级选择面板；经 CloudRouter 公开 open-api SDK（`models.groups.list`，`GET /v1/models/{model}/groups`）列出该模型可用的账号分组，再经 app-api SDK（`ai.routing.modelGroupDefaults`）读取用户已存规则并以 `model` 作用域写入选择；写入的列表由 `ai_user_account_group_route` 以有序多分组存储。 |
+| `packages/client/ui-sdkwork-model-price-group` | `@deepseek-ai/dsh-client-ui-sdkwork-model-price-group` | 模型价格分组：鼠标指向模型列表中某个 `birdcoder` 中转模型时，在该模型的详情面板中贡献「模型价格分组」行，指向该行即在该行下方弹出分组快捷选择（与模型详情面板同宽、两侧对齐；视口末端空间不足时改到该行上方，绝不横穿回模型列表；手机与平板改在一级模型菜单中按当前选中项显示）；经 CloudRouter 公开 open-api SDK（`models.groups.list`，`GET /v1/models/{model}/groups`）列出该模型可用的账号分组，再经 app-api SDK（`ai.routing.modelGroupDefaults`）读取用户已存规则并以 `model` 作用域写入选择；写入的列表由 `ai_user_account_group_route` 以有序多分组存储。 |

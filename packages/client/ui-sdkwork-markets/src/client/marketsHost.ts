@@ -33,6 +33,7 @@ import { MarketplacePage, type MarketplaceInstallationState } from '@sdkwork/plu
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
 import { createDriveAppClient } from '@sdkwork/drive-app-sdk'
 import type { SdkworkSkillsAppClient } from '@sdkwork/skills-app-sdk'
+import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import { createSkillsAppClient } from '@sdkwork/skills-app-sdk'
 import { syncSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@deepseek-ai/dsh-plugin-manager/source'
@@ -979,11 +980,11 @@ export interface SkillsCatalogSurfaceProps {
   onClearSearch?: () => void
   onAdded: (name: string) => void
   onAddFailed: () => void
+  /** A package imported from disk landed in this machine's skill root. */
+  onImported?: (imported: SkillhubLocalImport) => void
+  /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
+  importRequest?: number
   searchQuery?: string
-  /** The page header's installed filter, which the catalog obeys. */
-  installedOnly: boolean
-  /** Toggle that filter from the catalog's empty state. */
-  onInstalledOnlyChange: (value: boolean) => void
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
   t: TranslateNS<'markets'>
@@ -997,9 +998,9 @@ export function SkillsCatalogSurface({
   onClearSearch,
   onAdded,
   onAddFailed,
+  onImported,
+  importRequest,
   searchQuery,
-  installedOnly,
-  onInstalledOnlyChange,
   onInstalledCountChange,
   t,
 }: SkillsCatalogSurfaceProps): ReactNode {
@@ -1017,11 +1018,11 @@ export function SkillsCatalogSurface({
     locale: snapshot.locale,
     t,
     ...(onClearSearch === undefined ? {} : { onClearSearch }),
-    installedOnly,
-    onInstalledOnlyChange,
     onInstalledCountChange,
     onAdded,
     onAddFailed,
+    ...(onImported === undefined ? {} : { onImported }),
+    ...(importRequest === undefined ? {} : { importRequest }),
     onAuthRequired: () => { setAuthRequired(true) },
   })
 }

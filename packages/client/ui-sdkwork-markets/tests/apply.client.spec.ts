@@ -226,10 +226,12 @@ describe('ui-sdkwork-markets apply', () => {
     expect(injected.bundleRequest.getSnapshot()).toBe('@deepseek-ai/dsh-experimental-voice-input-bundle')
     injected.onBundleRequestHandled()
     expect(injected.bundleRequest.getSnapshot()).toBeUndefined()
-    // The market's content lives on the Skills tab now, so the plugin's own
-    // sidebar row is suppressed instead of listed twice. The declaration is an
-    // owned effect: unloading this plugin restores the row.
-    expect(b.sdkworkSidebar.suppressPanel).toHaveBeenCalledWith('skill-market')
+    // A tab that embeds another package's panel suppresses that package's own
+    // sidebar row instead of listing it twice. The declaration is an owned
+    // effect: unloading this plugin restores the rows. The Skills tab embeds no
+    // foreign panel any more — its market is this page's own catalog — so no
+    // skill-market key is suppressed here.
+    expect(b.sdkworkSidebar.suppressPanel).not.toHaveBeenCalledWith('skill-market')
     // The expert library's row is suppressed the same way: the Experts tab is
     // the expert navigation entry, so the built-in experts package's own
     // sidebar row would be a second entry to the same experts.

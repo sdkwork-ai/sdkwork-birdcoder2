@@ -1,8 +1,10 @@
 /**
- * Model price-group plugin, browser half: one summary row in the composer's
- * model menu and its detail pane. Both read the Session's shared model
- * selection projection and only appear for the BirdCoder relay provider, where
- * the CloudRouter app-api can answer which account groups serve the model.
+ * Model price-group plugin, browser half: one row in the model list's detail
+ * panel and the quick pick it opens beside the panel. Both describe the model
+ * the detail panel is previewing — the row carries it, and the picker receives
+ * it as the pane's `target` — and only appear for the BirdCoder relay
+ * provider, where the CloudRouter app-api can answer which account groups
+ * serve the model.
  *
  * The plugin owns no Host state: the generated CloudRouter app client talks to
  * the app-api from the browser with the shared IAM credential transport, so a
@@ -58,15 +60,15 @@ export function apply(ctx: ClientContext): void {
     },
   }
 
-  ctx.slots.inject('conversation.input.model.afterModel', () => ctx.slots.register({
-    name: 'conversation.input.model.afterModel',
+  ctx.slots.inject('conversation.input.model.details', () => ctx.slots.register({
+    name: 'conversation.input.model.details',
     id: 'model-price-group',
     locale: NS,
     inject: () => face,
   }, ModelPriceGroupRow))
 
-  ctx.slots.inject('conversation.input.model.pane', () => ctx.slots.register({
-    name: 'conversation.input.model.pane',
+  ctx.slots.inject('conversation.input.model.detail.flyout', () => ctx.slots.register({
+    name: 'conversation.input.model.detail.flyout',
     key: 'model-price-group',
     locale: NS,
     inject: () => face,

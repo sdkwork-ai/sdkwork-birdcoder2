@@ -49,18 +49,19 @@ vi.mock('../src/client/marketsHost.ts', async () => {
         Market surface {page} {t(`panel.${page}.empty`)}
       </div>
     ),
-    // The catalog double stands in for the real panel: it obeys the page's
-    // installed filter, publishes the count the header chip reads, and reports
-    // its own filtering so the page contract can be asserted without the SDK.
-    SkillsCatalogSurface: ({ searchQuery, t, installedOnly, onInstalledCountChange }: {
+    // The catalog double stands in for the real panel: it takes the header's
+    // search query, publishes the count the header chip reads, and takes the
+    // import request the header's add menu raises, so the page contract can be
+    // asserted without the SDK.
+    SkillsCatalogSurface: ({ searchQuery, importRequest, t, onInstalledCountChange }: {
       searchQuery?: string
+      importRequest?: number
       t: (key: string) => string
-      installedOnly: boolean
       onInstalledCountChange: (count: number) => void
     }) => (
       <div
         data-testid="markets-app-skills"
-        data-installed-only={installedOnly ? 'true' : 'false'}
+        data-import-request={String(importRequest ?? 0)}
         {...(searchQuery === undefined ? {} : { 'data-search-query': searchQuery })}
       >
         Market surface skills {t('panel.skills.empty')}
@@ -777,7 +778,7 @@ describe('MarketsPage', () => {
     expect(view.container.querySelector('[data-markets-tab]')).toBeNull()
   })
 
-  it('drives the skills installed filter and its count from the header chip', () => {
+  it('shows the skills installed count in the header without turning it into a filter', () => {
     const view = page()
     clickTab(view, 'tab.skills')
     const chip = view.container.querySelector('[data-skills-installed]') as HTMLElement
@@ -786,20 +787,24 @@ describe('MarketsPage', () => {
     expect(chip.textContent).toContain(spelled('skills.catalog.installedCount', '0'))
     fireEvent.click(view.getByRole('button', { name: 'catalog.report.installed' }))
     expect(chip.textContent).toContain(spelled('skills.catalog.installedCount', '3'))
+    // The installed set is curated in Settings → 技能, which owns the enable
+    // switch; a filter here would hide the records a person installs from.
+    expect(chip.tagName).toBe('SPAN')
+    expect(chip.getAttribute('aria-pressed')).toBeNull()
+  })
 
-    const surface = view.getByTestId('markets-app-skills')
-    expect(surface.getAttribute('data-installed-only')).toBe('false')
-    expect(chip.getAttribute('aria-pressed')).toBe('false')
-    fireEvent.click(chip)
-    expect(chip.getAttribute('aria-pressed')).toBe('true')
-    expect(view.getByTestId('markets-app-skills').getAttribute('data-installed-only')).toBe('true')
-
-    // Leaving the category retires the filter with the row that showed it.
-    clickTab(view, 'tab.experts')
+  it('asks the catalog page to open its import dialog on every add-menu pick', () => {
+    const view = page()
     clickTab(view, 'tab.skills')
-    const restored = view.container.querySelector('[data-skills-installed]') as HTMLElement
-    expect(restored.getAttribute('aria-pressed')).toBe('false')
-    expect(view.getByTestId('markets-app-skills').getAttribute('data-installed-only')).toBe('false')
+    const surface = view.getByTestId('markets-app-skills')
+    expect(surface.getAttribute('data-import-request')).toBe('0')
+    fireEvent.click(view.getByRole('button', { name: 'skills.add.aria' }))
+    fireEvent.click(view.getByRole('menuitem', { name: 'skills.upload.title' }))
+    expect(view.getByTestId('markets-app-skills').getAttribute('data-import-request')).toBe('1')
+    // A second pick is a second request, not the same value again.
+    fireEvent.click(view.getByRole('button', { name: 'skills.add.aria' }))
+    fireEvent.click(view.getByRole('menuitem', { name: 'skills.upload.title' }))
+    expect(view.getByTestId('markets-app-skills').getAttribute('data-import-request')).toBe('2')
   })
 
   it('lands the Experts tab on one cloud catalog with no sub-tab split', () => {
@@ -898,7 +903,9 @@ describe('MarketsPage', () => {
     expect(titles).toEqual(['skills.find.title', 'skills.upload.title', 'skills.create.title'])
     fireEvent.click(view.getByRole('menuitem', { name: 'skills.upload.title' }))
     expect(view.queryByRole('menu')).toBeNull()
-    expect(view.getByRole('dialog', { name: 'dialog.skill.title' })).not.toBeNull()
+    // The import dialog belongs to the catalog page (it uploads to the Host
+    // installer), so the header only raises the request.
+    expect(view.getByTestId('markets-app-skills').getAttribute('data-import-request')).toBe('1')
   })
 
   it('opens the my-experts page from the experts tab and returns through back', () => {
@@ -1214,46 +1221,6 @@ describe('MarketsPage', () => {
     expect(dispatchPrompt).toHaveBeenCalledTimes(1)
     expect(dispatchPrompt).toHaveBeenCalledWith('prompt.skills.create')
     expect(view.queryByRole('menu')).toBeNull()
-  })
-
-  it('opens the import-skill dialog from the skills add menu and submits after a file pick', () => {
-    const view = page()
-    clickTab(view, 'tab.skills')
-    fireEvent.click(view.getByRole('button', { name: 'skills.add.aria' }))
-    fireEvent.click(view.getByRole('menuitem', { name: 'skills.upload.title' }))
-    expect(view.queryByRole('menu')).toBeNull()
-
-    const dialog = view.getByRole('dialog', { name: 'dialog.skill.title' })
-    expect(dialog).not.toBeNull()
-
-    // The gated submit: no file picked keeps the button disabled.
-    const submit = view.getByRole('button', { name: 'dialog.skill.submit' }) as HTMLButtonElement
-    expect(submit.disabled).toBe(true)
-
-    // Picking a file through the hidden input arms the submit.
-    const input = dialog.querySelector('input[type="file"]') as HTMLInputElement
-    expect(input).not.toBeNull()
-    Object.defineProperty(input, 'files', { value: [new File(['x'], 'my-skill.zip')] })
-    fireEvent.change(input)
-    expect(view.getByRole('button', { name: 'dialog.skill.submit' }).textContent)
-      .toBe('dialog.skill.submit')
-    expect((view.getByRole('button', { name: 'dialog.skill.submit' }) as HTMLButtonElement).disabled)
-      .toBe(false)
-
-    fireEvent.click(view.getByRole('button', { name: 'dialog.skill.submit' }))
-    expect(dispatchPrompt).toHaveBeenCalledTimes(1)
-    expect(dispatchPrompt).toHaveBeenCalledWith('prompt.skills.import')
-    expect(view.queryByRole('dialog')).toBeNull()
-  })
-
-  it('dismisses the import-skill dialog without dispatching', () => {
-    const view = page()
-    clickTab(view, 'tab.skills')
-    fireEvent.click(view.getByRole('button', { name: 'skills.add.aria' }))
-    fireEvent.click(view.getByRole('menuitem', { name: 'skills.upload.title' }))
-    fireEvent.click(view.getByRole('button', { name: 'dialog.cancel' }))
-    expect(view.queryByRole('dialog')).toBeNull()
-    expect(dispatchPrompt).not.toHaveBeenCalled()
   })
 
   it('filters the cloud skills catalog on Enter without dispatching a conversation prompt', () => {

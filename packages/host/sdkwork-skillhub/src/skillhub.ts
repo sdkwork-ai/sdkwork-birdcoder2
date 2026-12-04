@@ -1,6 +1,6 @@
 /**
  * SkillHub catalog client: the upstream reads the installer needs, trimmed to
- * the documented surface (`dsh-skill-market`'s `docs/skillhub-api.md`).
+ * the surface this package actually uses.
  *
  * Every request is pinned to a version where the upstream supports it: a file
  * download without `version` silently returns the latest file, which mixes
@@ -140,6 +140,48 @@ export class SkillhubClient {
     return `${this.#baseUrl}/api/v1/skills/${encodeURIComponent(coord.slug)}${suffix}?${params.toString()}`
   }
 
+  /**
+   * The upstream category table.
+   *
+   * `pay-skill` is a commercial tier rather than a subject, so it is dropped:
+   * the catalogue page filters nothing else, and a tier chip beside subject
+   * chips would read as one more topic.
+   * @returns the categories in upstream sort order.
+   */
+  async categories(): Promise<{ key: string; name: string; nameEn: string; sortOrder: number }[]> {
+    const payload = asRecord(await this.#json(`${this.#baseUrl}/api/v1/categories`))
+    const rows = Array.isArray(payload?.items) ? payload.items : []
+    const categories: { key: string; name: string; nameEn: string; sortOrder: number }[] = []
+    for (const row of rows) {
+      const entry = asRecord(row)
+      const key = asString(entry?.key)
+      if (entry === undefined || key === undefined || key === '' || key === 'pay-skill') continue
+      if (entry.active === false) continue
+      categories.push({
+        key,
+        name: asString(entry.name) ?? key,
+        nameEn: asString(entry.nameEn) ?? key,
+        sortOrder: asNumber(entry.sortOrder) ?? 0,
+      })
+    }
+    return categories.sort((left, right) => left.sortOrder - right.sortOrder)
+  }
+
+  /**
+   * How many records one category holds.
+   *
+   * The catalogue answers `{ code, message, data: { skills, total } }` and has
+   * no count endpoint, so one minimal page is the only way to read a total.
+   * @param category - the upstream category key.
+   * @returns the record count, `0` when the page answered no `total`.
+   */
+  async categoryCount(category: string): Promise<number> {
+    const params = new URLSearchParams({ page: '1', pageSize: '1', category })
+    const payload = asRecord(await this.#json(`${this.#baseUrl}/api/skills?${params.toString()}`))
+    const data = asRecord(payload?.data)
+    return asNumber(data?.total) ?? 0
+  }
+
   /** Published versions, newest first, plus the latest label and display copy. */
   async versions(coord: SkillhubCoordinate): Promise<{ latest: string; name: string; summary: string; versions: SkillhubVersionInfo[] }> {
     const payload = asRecord(await this.#json(this.#skillUrl(coord, '/versions', {})))
@@ -216,6 +258,27 @@ export class SkillhubClient {
     const bytes = Buffer.from(await response.arrayBuffer())
     if (bytes.byteLength > MAX_FILE_BYTES) throw new SkillhubError('unavailable', `skill file ${path} exceeds the per-file bound`, 502)
     return bytes
+  }
+
+  /**
+   * One file's bytes as an upstream path may reference them.
+   *
+   * Same request as {@link file}, except that a missing file answers undefined
+   * instead of throwing: a preview asks for whatever the manifest listed, and a
+   * file the publisher withdrew should leave the previewer empty rather than
+   * fail the whole drawer.
+   * @param coord - the upstream identity.
+   * @param path - package-relative path, already checked by the caller.
+   * @param version - the exact version the file must come from.
+   * @returns the bytes, or undefined when the upstream no longer lists the path.
+   */
+  async readFile(coord: SkillhubCoordinate, path: string, version: string): Promise<Buffer | undefined> {
+    try {
+      return await this.file(coord, path, version)
+    } catch (error) {
+      if (error instanceof SkillhubError && error.code === 'not-found') return undefined
+      throw error
+    }
   }
 }
 

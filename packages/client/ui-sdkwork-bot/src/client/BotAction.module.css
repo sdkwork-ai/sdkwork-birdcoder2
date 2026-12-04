@@ -18,6 +18,12 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+/* The sign-in demand is outstanding: the row reads as busy and is disabled. */
+.action.pending {
+  cursor: progress;
+  opacity: 0.7;
+}
+
 .wide {
   height: 34px;
   margin: 2px 2px 4px;

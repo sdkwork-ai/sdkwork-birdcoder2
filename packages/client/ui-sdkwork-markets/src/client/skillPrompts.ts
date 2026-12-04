@@ -1,9 +1,11 @@
 /**
- * The Skills market's composed-prompt helpers: the find/create/upload flows
- * all ride the page's prompt-dispatch channel (no direct host skill-install
- * API exists yet, so the agent-side skills execute the request). Each helper
- * fills its template's placeholders from the flow's inputs, with fallbacks
- * for the optional ones.
+ * The market's composed-prompt helpers: the flows that author files (find a
+ * skill, create one, open a plugin's settings) ride the page's prompt-dispatch
+ * channel and the agent-side skills execute the request. Installing a package
+ * that already exists on disk does not belong here — that is a Host route
+ * (`/sdkwork-skillhub/api/import`), not a prompt. Each helper fills its
+ * template's placeholders from the flow's inputs, with fallbacks for the
+ * optional ones.
  */
 import type { MarketsKey } from './locales.ts'
 
@@ -17,13 +19,6 @@ type Translate = (key: MarketsKey) => string
 export function skillSearchPrompt(t: Translate, query: string): string {
   return t('prompt.skills.find')
     .replace('{query}', query.trim() === '' ? t('prompt.skills.query.fallback') : query.trim())
-}
-
-/** Compose the import-skill prompt from the picked file and the risk gate. */
-export function skillImportPrompt(t: Translate, fileName: string, autoInstall: boolean): string {
-  return t('prompt.skills.import')
-    .replace('{file}', fileName)
-    .replace('{auto}', autoInstall ? t('prompt.skills.auto.yes') : t('prompt.skills.auto.no'))
 }
 
 /**

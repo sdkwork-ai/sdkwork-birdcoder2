@@ -1,12 +1,21 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
+import { zipSync, strToU8 } from 'fflate'
 import { apply, name, type Config } from '../src/index.ts'
-import { SKILLHUB_INSTALL_PATH, SKILLHUB_INSTALLED_PATH, SKILLHUB_UNINSTALL_PATH } from '../src/shared.ts'
+import {
+  SKILLHUB_CATEGORY_COUNTS_PATH,
+  SKILLHUB_FAVORITES_PATH,
+  SKILLHUB_FILE_PATH,
+  SKILLHUB_IMPORT_PATH,
+  SKILLHUB_INSTALL_PATH,
+  SKILLHUB_INSTALLED_PATH,
+  SKILLHUB_UNINSTALL_PATH,
+} from '../src/shared.ts'
 
 type Handler = (req: IncomingMessage, res: ServerResponse, peer?: { principal: { kind: string } }) => Promise<void>
 
@@ -23,10 +32,30 @@ function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-function stubUpstream(): void {
-  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+/** Build a zip archive from text files, the way a person's skill package looks. */
+function zipOf(files: Record<string, string>): Uint8Array {
+  return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])))
+}
+
+function stubUpstream(): ReturnType<typeof vi.fn> {
+  const mock = vi.fn(async (input: string | URL | Request) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url)
     const version = url.searchParams.get('version') ?? '1.0.0'
+    if (url.pathname === '/api/v1/categories') {
+      return Response.json({
+        count: 3,
+        items: [
+          { key: 'office-efficiency', name: '办公效率', nameEn: 'Office', sortOrder: 2, active: true },
+          { key: 'pay-skill', name: '付费', nameEn: 'Paid', sortOrder: 1, active: true },
+          { key: 'dev-programming', name: '开发', nameEn: 'Dev', sortOrder: 3, active: true },
+          { key: 'retired', name: '退役', nameEn: 'Retired', sortOrder: 4, active: false },
+        ],
+      })
+    }
+    if (url.pathname === '/api/skills') {
+      const category = url.searchParams.get('category')
+      return Response.json({ code: 0, message: 'ok', data: { skills: [], total: category === 'dev-programming' ? 42 : 7 } })
+    }
     if (url.pathname.endsWith('/files')) {
       return Response.json({
         version,
@@ -39,7 +68,9 @@ function stubUpstream(): void {
     if (url.pathname.endsWith('/file')) return new Response(new Uint8Array(SKILL_FILES['SKILL.md']!))
     if (url.pathname.endsWith('/versions')) return Response.json({ versions: [] })
     return Response.json({ latestVersion: { version }, skill: { displayName: 'Demo', summary_zh: '演示' } })
-  }))
+  })
+  vi.stubGlobal('fetch', mock)
+  return mock
 }
 
 function harnessContext(skills?: { register: (skill: unknown) => () => void }) {
@@ -111,7 +142,7 @@ afterEach(async () => {
 })
 
 async function harness(skills?: { register: (skill: unknown) => () => void }) {
-  stubUpstream()
+  const fetchMock = stubUpstream()
   const root = await mkdtemp(join(tmpdir(), 'skillhub-routes-'))
   temporaryRoots.push(root)
   const { ctx, registrations, emitted } = harnessContext(skills)
@@ -120,20 +151,26 @@ async function harness(skills?: { register: (skill: unknown) => () => void }) {
     skillsRoot: join(root, 'skills'),
     disabledRoot: join(root, 'disabled'),
     ledgerPath: join(root, 'installed.json'),
+    favoritesPath: join(root, 'favorites.json'),
+    stagingRoot: join(root, 'staging'),
     concurrency: 2,
     requestTimeoutMs: 5_000,
   }
   apply(ctx, config)
-  return { registrations, emitted, root, skills }
+  return { registrations, emitted, root, skills, fetchMock }
 }
 
 describe('sdkwork-skillhub plugin', () => {
-  it('registers the five installer routes under one prefix', async () => {
+  it('registers the installer, import, favourites and count routes under one prefix', async () => {
     const { registrations } = await harness()
     expect(name).toBe('sdkwork-skillhub')
     expect(registrations.map(entry => entry.path).sort()).toEqual([
+      '/sdkwork-skillhub/api/category-counts',
       '/sdkwork-skillhub/api/detail',
       '/sdkwork-skillhub/api/enabled',
+      '/sdkwork-skillhub/api/favorites',
+      '/sdkwork-skillhub/api/file',
+      '/sdkwork-skillhub/api/import',
       '/sdkwork-skillhub/api/install',
       '/sdkwork-skillhub/api/installed',
       '/sdkwork-skillhub/api/uninstall',
@@ -186,5 +223,147 @@ describe('sdkwork-skillhub plugin', () => {
     expect(await call(install, { method: 'POST', body: {} })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
     expect(await call(install, { method: 'POST', body: { packageKey: 'skillhub.demo.dev' } }))
       .toMatchObject({ status: 400, body: { code: 'unsupported-coordinate' } })
+  })
+
+  it('imports a picked package into the skill root and publishes it live', async () => {
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
+    const { registrations, emitted, root } = await harness({ register })
+    const archive = Buffer.from(zipOf({
+      'picked-skill/SKILL.md': '---\nname: picked-skill\ndescription: Picked from disk\n---\n\n# body\n',
+      'picked-skill/scripts/run.mjs': 'console.log(1)\n',
+    })).toString('base64')
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: { archive, fileName: 'picked-skill.zip' },
+    })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      restartRequired: false,
+      imported: {
+        name: 'picked-skill',
+        description: 'Picked from disk',
+        skill: { id: 'local--picked-skill', enabled: true, files: 2 },
+      },
+    })
+    // The archive's own folder is the package root, so both files land at the
+    // top of the published directory.
+    expect(await readFile(join(root, 'skills', 'local--picked-skill', 'SKILL.md'), 'utf8'))
+      .toBe('---\nname: picked-skill\ndescription: Picked from disk\n---\n\n# body\n')
+    expect(await readFile(join(root, 'skills', 'local--picked-skill', 'scripts', 'run.mjs'), 'utf8')).toBe('console.log(1)\n')
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(register.mock.calls[0]![0]).toMatchObject({ name: 'picked-skill', source: 'skillhub' })
+    expect(emitted).toEqual(['skills/change'])
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body).toMatchObject({
+      skills: [{ id: 'local--picked-skill' }],
+    })
+  })
+
+  it('removes a local install by its directory id and refuses an id that escapes the root', async () => {
+    const { registrations } = await harness()
+    const uninstall = routeOf(registrations, SKILLHUB_UNINSTALL_PATH)
+    expect(await call(uninstall, { method: 'POST', body: { id: '../escape' } }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+
+    await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archive: Buffer.from('---\nname: loose-skill\ndescription: One file\n---\n').toString('base64'),
+        fileName: 'SKILL.md',
+      },
+    })
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body)
+      .toMatchObject({ skills: [{ id: 'local--loose-skill' }] })
+    // A local package has no upstream coordinate, so the ledger's directory id
+    // is what a removal addresses.
+    expect((await call(uninstall, { method: 'POST', body: { id: 'local--loose-skill' } })).body)
+      .toEqual({ removed: true })
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body).toMatchObject({ skills: [] })
+  })
+
+  it('imports a single loose SKILL.md and refuses a package the registry cannot load', async () => {
+    const { registrations } = await harness()
+    const imported = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archive: Buffer.from('---\nname: loose-skill\ndescription: One file\n---\n').toString('base64'),
+        fileName: 'SKILL.md',
+      },
+    })
+    expect(imported.body).toMatchObject({ imported: { name: 'loose-skill', files: [{ path: 'SKILL.md' }] } })
+
+    const broken = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: { archive: Buffer.from('---\nname: Not A Name\ndescription: d\n---\n').toString('base64'), fileName: 'SKILL.md' },
+    })
+    expect(broken).toMatchObject({ status: 422, body: { code: 'invalid-package' } })
+    expect(await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), { method: 'POST', body: {} }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), { method: 'GET' })).toMatchObject({ status: 405 })
+  })
+
+  it('keeps favourites and refuses a malformed one', async () => {
+    const { registrations, emitted } = await harness()
+    const favorites = routeOf(registrations, SKILLHUB_FAVORITES_PATH)
+    expect((await call(favorites)).body).toEqual({ favorites: [] })
+    const favorite = { id: 'rec-1', name: 'Demo', summary: 's', version: '1.0.0', packageKey: 'skillhub.demo/example', addedAt: '2026-01-01T00:00:00.000Z' }
+    const added = await call(favorites, { method: 'POST', body: { favorite, on: true } })
+    expect(added.body).toMatchObject({ favorites: [{ id: 'rec-1', name: 'Demo' }] })
+    expect((await call(favorites)).body).toMatchObject({ favorites: [{ id: 'rec-1' }] })
+    const removed = await call(favorites, { method: 'POST', body: { favorite, on: false } })
+    expect(removed.body).toEqual({ favorites: [] })
+    // A favourite is catalog metadata: it never moves a skill, so it must not
+    // invalidate the skill catalog.
+    expect(emitted).toEqual([])
+    expect(await call(favorites, { method: 'POST', body: { favorite: { name: 'no id' }, on: true } }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(favorites, { method: 'POST', body: { favorite, on: 'yes' } }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(favorites, { method: 'DELETE' })).toMatchObject({ status: 405 })
+  })
+
+  it('counts each catalog category once and caches the answer', async () => {
+    const { registrations, fetchMock } = await harness()
+    const counts = routeOf(registrations, SKILLHUB_CATEGORY_COUNTS_PATH)
+    expect((await call(counts)).body).toEqual({ counts: { 'office-efficiency': 7, 'dev-programming': 42 } })
+    const probes = fetchMock.mock.calls.filter(([input]) => String(input).includes('/api/skills?'))
+    // One probe per kept category: the paid tier and an inactive category are
+    // not catalogue subjects and are never counted.
+    expect(probes).toHaveLength(2)
+    fetchMock.mockClear()
+    expect((await call(counts)).body).toEqual({ counts: { 'office-efficiency': 7, 'dev-programming': 42 } })
+    expect(fetchMock).not.toHaveBeenCalled()
+    expect(await call(counts, { method: 'POST' })).toMatchObject({ status: 405 })
+  })
+
+  it('reads one file from a package version and from this machine', async () => {
+    const { registrations, root } = await harness()
+    const file = routeOf(registrations, SKILLHUB_FILE_PATH)
+    // The drawer's overview is the package's own SKILL.md, pinned to a version.
+    const upstream = await call(file, {
+      method: 'GET',
+      url: `${SKILLHUB_FILE_PATH}?packageKey=skillhub.demo/example&version=1.0.0&path=SKILL.md`,
+    })
+    expect(upstream.status).toBe(200)
+    expect(upstream.body).toMatchObject({ path: 'SKILL.md', truncated: false })
+    expect(String((upstream.body as { text: string }).text)).toContain('demo-example')
+
+    // A local package has no upstream left to read from, so it is addressed by
+    // the directory id the ledger reports.
+    await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archive: Buffer.from('---\nname: loose-skill\ndescription: One file\n---\nbody\n').toString('base64'),
+        fileName: 'SKILL.md',
+      },
+    })
+    expect(await call(file, { method: 'GET', url: `${SKILLHUB_FILE_PATH}?id=local--loose-skill` }))
+      .toMatchObject({ status: 200, body: { path: 'SKILL.md', text: '---\nname: loose-skill\ndescription: One file\n---\nbody\n' } })
+    expect(await call(file, { method: 'GET', url: `${SKILLHUB_FILE_PATH}?id=local--loose-skill&path=../escape` }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(file, { method: 'GET', url: `${SKILLHUB_FILE_PATH}?id=local--loose-skill&path=missing.md` }))
+      .toMatchObject({ status: 404, body: { code: 'not-found' } })
+    expect(await call(file, { method: 'GET', url: SKILLHUB_FILE_PATH }))
+      .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    void root
   })
 })

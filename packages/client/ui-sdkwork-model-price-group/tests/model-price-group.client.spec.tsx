@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import { ModelPriceGroupPane, type ModelPriceGroupPaneProps } from '../src/client/ModelPriceGroupPane.tsx'
 import { ModelPriceGroupRow, type ModelPriceGroupRowProps } from '../src/client/ModelPriceGroupRow.tsx'
@@ -16,8 +16,8 @@ const READY: PriceGroupState = {
   status: 'ready',
   model: MODEL,
   groups: [
-    { code: 'cheap', name: '经济池', isDefault: true, selected: true },
-    { code: 'premium', name: '高级池', isDefault: false, selected: false },
+    { code: 'cheap', name: '经济池', multiplier: '1.00', isDefault: true, selected: true },
+    { code: 'premium', name: '高级池', multiplier: '1.50', isDefault: false, selected: false },
   ],
   pinned: null,
   saving: false,
@@ -28,13 +28,21 @@ function projection(provider = 'birdcoder') {
   return { lastUsed: null, next: { provider, model: MODEL } }
 }
 
-function rowProps(state: PriceGroupState = READY, provider = 'birdcoder'): ModelPriceGroupRowProps {
+function rowProps(
+  state: PriceGroupState = READY,
+  provider = 'birdcoder',
+  model = MODEL,
+  flyout = '',
+): ModelPriceGroupRowProps {
   return {
     sessionId: 's1' as never,
     useSession: () => undefined,
     useSessions: () => undefined,
     useProjection: () => projection(provider),
     usePriceGroup: (select: (value: PriceGroupState) => unknown) => select(state),
+    provider,
+    model,
+    flyout,
     load: vi.fn(),
     select: vi.fn(async () => null),
     locked: false,
@@ -51,30 +59,41 @@ function paneProps(state: PriceGroupState = READY, provider = 'birdcoder'): Mode
 }
 
 it('renders nothing for a provider other than the relay route', () => {
-  const props = rowProps(READY, 'deepseek-official')
-  const view = render(<ModelPriceGroupRow {...props} />)
+  const view = render(<ModelPriceGroupRow {...rowProps(READY, 'deepseek-official')} />)
   expect(screen.queryByRole('menuitem')).toBeNull()
   expect(view.container.textContent).toBe('')
-  const empty = { ...props, useProjection: () => undefined }
-  view.rerender(<ModelPriceGroupRow {...empty} />)
-  expect(screen.queryByRole('menuitem')).toBeNull()
 })
 
-it('shows the effective default and opens the picker', () => {
+it('shows the effective default, opens the picker on hover, and drills on click', async () => {
   const props = rowProps()
   render(<ModelPriceGroupRow {...props} />)
   const row = screen.getByRole('menuitem', { name: /模型价格分组/ })
-  expect(row.textContent).toBe('模型价格分组经济池')
+  expect(row.textContent).toBe('模型价格分组经济池×1.0')
   expect(row.getAttribute('data-model-menu-pane')).toBe('model-price-group')
+  // The row is the flyout's opener: the panel watches this marker for the
+  // pointer, and the row reports whether its flyout is the one open.
+  expect(row.getAttribute('data-model-flyout')).toBe('model-price-group')
+  expect(row.getAttribute('aria-expanded')).toBe('false')
+  // The read waits out the hover dwell so a sweep down the list costs nothing.
+  expect(props.load).not.toHaveBeenCalled()
+  await waitFor(() => { expect(props.load).toHaveBeenCalledExactlyOnceWith(MODEL) })
   fireEvent.click(row)
-  expect(props.openPane).toHaveBeenCalledExactlyOnceWith({ key: 'model-price-group', title: '模型价格分组' })
-  expect(props.load).toHaveBeenCalledWith(MODEL)
+  expect(props.openPane).toHaveBeenCalledExactlyOnceWith({
+    key: 'model-price-group',
+    title: '模型价格分组',
+    target: { provider: 'birdcoder', model: MODEL },
+  })
 })
 
-it('shows the pinned group and blocks the picker while locked', () => {
+it('reports its flyout as expanded while the panel shows it', () => {
+  render(<ModelPriceGroupRow {...rowProps(READY, 'birdcoder', MODEL, 'model-price-group')} />)
+  expect(screen.getByRole('menuitem').getAttribute('aria-expanded')).toBe('true')
+})
+
+it('shows the pinned group and its 倍率, and blocks the picker while locked', () => {
   const props = rowProps({ ...READY, pinned: 'premium' })
   const view = render(<ModelPriceGroupRow {...props} />)
-  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组高级池')
+  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组高级池×1.5')
   view.rerender(<ModelPriceGroupRow {...props} locked />)
   const row = screen.getByRole('menuitem')
   expect(row.hasAttribute('disabled')).toBe(true)
@@ -82,14 +101,65 @@ it('shows the pinned group and blocks the picker while locked', () => {
   expect(props.openPane).not.toHaveBeenCalled()
 })
 
+it('holds the value while another model\'s groups are the ones loaded', () => {
+  const view = render(<ModelPriceGroupRow {...rowProps({ ...READY, status: 'loading' }, 'birdcoder', 'openai/gpt-6')} />)
+  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组…')
+  view.rerender(<ModelPriceGroupRow {...rowProps({ ...READY, status: 'idle', model: null }, 'birdcoder', 'openai/gpt-6')} />)
+  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组')
+})
+
 it('lists the inherited default and every group, checked on the pinned one', () => {
   const props = paneProps({ ...READY, pinned: 'premium' })
   render(<ModelPriceGroupPane {...props} />)
-  const options = screen.getAllByRole('menuitemradio')
-  expect(options.map(option => option.textContent)).toEqual(['跟随默认分组', '经济池', '高级池'])
+  const menu = screen.getByRole('menu', { name: '模型价格分组' })
+  const options = within(menu).getAllByRole('menuitemradio')
+  // Every row carries its own 倍率, the inherited row included: it quotes the
+  // group the account default resolves to, which is where the choice lands.
+  expect(options.map(option => option.textContent)).toEqual([
+    '跟随默认分组×1.0',
+    '经济池×1.0',
+    '高级池×1.5',
+  ])
   expect(options.map(option => option.getAttribute('aria-checked'))).toEqual(['false', 'false', 'true'])
   expect(screen.getByText('跟随默认分组').closest('button')).toBe(options[0])
   expect(options[2].getAttribute('title')).toBe('premium')
+})
+
+it('keeps a multiplier column even for a group the catalog priced without one', () => {
+  const unpriced = {
+    ...READY,
+    groups: [
+      { code: 'cheap', name: '经济池', multiplier: '1.00', isDefault: true, selected: true },
+      { code: 'legacy', name: '旧池', multiplier: null, isDefault: false, selected: false },
+    ],
+  }
+  render(<ModelPriceGroupPane {...paneProps(unpriced)} />)
+  const options = screen.getAllByRole('menuitemradio')
+  expect(options.map(option => option.textContent)).toEqual(['跟随默认分组×1.0', '经济池×1.0', '旧池'])
+  // The empty cell still renders, so the names and checks below it stay aligned.
+  const cells = options.map(option => option.lastElementChild?.previousElementSibling?.textContent)
+  expect(cells).toEqual(['×1.0', '×1.0', ''])
+})
+
+it('shows no multiplier on the row before the groups are known', () => {
+  // Still reading this model's groups: the caption is pending, so there is
+  // nothing to quote a 倍率 for yet. The state still names another model, which
+  // is what a first load of the previewed row looks like.
+  const pending = { ...READY, status: 'loading' as const, groups: [] }
+  const view = render(<ModelPriceGroupRow {...rowProps(pending, 'birdcoder', 'openai/gpt-6')} />)
+  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组…')
+  // Loaded, but the catalog priced no group: the name stands alone.
+  view.rerender(<ModelPriceGroupRow {...rowProps({ ...READY, groups: READY.groups.map(group => ({ ...group, multiplier: null })) })} />)
+  expect(screen.getByRole('menuitem').textContent).toBe('模型价格分组经济池')
+})
+
+it('describes the model its opener named instead of the current selection', () => {
+  const props = {
+    ...paneProps(READY, 'birdcoder'),
+    target: { provider: 'birdcoder', model: 'anthropic/claude-fable-5-1' },
+  }
+  render(<ModelPriceGroupPane {...props} />)
+  expect(props.load).toHaveBeenCalledWith('anthropic/claude-fable-5-1')
 })
 
 it('saves the chosen group and dismisses the menu', async () => {
@@ -149,17 +219,13 @@ it('shows the loading, failed, and empty states', async () => {
   expect(screen.getByRole('status').textContent).toBe('当前模型没有可选分组。')
 })
 
-it('reloads when the Session switches to another relay model', () => {
+it('reads the previewed model again when the pointer moves to another row', async () => {
   const props = rowProps()
   const view = render(<ModelPriceGroupRow {...props} />)
   const other = 'anthropic/claude-fable-5-1'
-  const next = {
-    ...props,
-    useProjection: () => ({ lastUsed: null, next: { provider: 'birdcoder', model: other } }),
-  }
-  view.rerender(<ModelPriceGroupRow {...next} />)
-  expect(props.load).toHaveBeenNthCalledWith(1, MODEL)
-  expect(props.load).toHaveBeenNthCalledWith(2, other)
+  await waitFor(() => { expect(props.load).toHaveBeenCalledWith(MODEL) })
+  view.rerender(<ModelPriceGroupRow {...props} model={other} />)
+  await waitFor(() => { expect(props.load).toHaveBeenCalledWith(other) })
 })
 
 it('renders nothing when the Session is outside the relay provider', () => {

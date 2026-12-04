@@ -1,49 +1,66 @@
 /**
- * The import-skill dialog: the modal that accepts a skill package — drag &
- * drop or click to pick a folder/zip/.md file — with the "install
- * non-high-risk automatically" gate, and submits it as one composed prompt
- * into a fresh conversation (the harness's execution channel; no direct host
- * skill-install API exists yet, so the entry rides the same dispatch as the
- * other flows). Escape, the close button, and an overlay click dismiss; the
- * submit stays gated on a picked file.
+ * The import-skill dialog: pick a skill package from disk and install it on
+ * this machine.
+ *
+ * A package is a `.zip` bundle or a single `SKILL.md`; the picker accepts both,
+ * and a drag & drop does the same. The upload goes to the Host installer route
+ * (`/sdkwork-skillhub/api/import`), which unpacks, validates `SKILL.md` against
+ * the registry's rules and publishes the directory — so the result is a real
+ * skill on disk, not a promise to a model. Success closes the dialog through
+ * {@link ImportSkillDialogProps.onImported}; a refusal stays on screen with the
+ * Host's reason, because the file is still in the reader's hands.
  */
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { DragEvent } from 'react'
+import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import type { MarketsKey } from './locales.ts'
-import { skillImportPrompt } from './skillPrompts.ts'
+import { SkillInstallerError, importSkillPackage } from './skillsInstaller.ts'
 import { UploadIcon } from './icons.tsx'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import css from './ImportSkillDialog.module.css'
 
 /** Translate seat (the locale render currency, keys rendered verbatim in tests). */
-type Translate = (key: MarketsKey) => string
+type Translate = (key: MarketsKey, params?: Record<string, string>) => string
 
 /** Full props for the dialog. */
 export interface ImportSkillDialogProps {
   /** The locale seat. */
   t: Translate
-  /** Submit the composed import prompt (the dialog closes itself). */
-  onSubmit: (text: string) => void
-  /** Dismiss without submitting. */
+  /** The package was installed; the page refreshes its installed list. */
+  onImported: (imported: SkillhubLocalImport) => void
+  /** Dismiss without importing. */
   onClose: () => void
 }
 
-/** The file picker's accepted extensions (folders pick through the same input). */
+/** The picker's accepted package kinds. */
 const ACCEPT = '.zip,.md'
+
+/** A coded refusal the dialog words itself, or the Host's own sentence. */
+function failureText(t: Translate, error: unknown): string {
+  if (error instanceof SkillInstallerError) {
+    if (error.code === 'invalid-package') return t('skills.import.invalid')
+    if (error.code === 'unreachable') return t('skills.import.unreachable')
+    return error.message
+  }
+  return error instanceof Error ? error.message : String(error)
+}
 
 /**
  * Render the modal form.
- * @param props - the locale seat plus the submit and dismiss callbacks.
+ * @param props - the locale seat plus the imported and dismiss callbacks.
  * @returns the dialog element tree.
  */
-export function ImportSkillDialog({ t, onSubmit, onClose }: ImportSkillDialogProps) {
+export function ImportSkillDialog({ t, onImported, onClose }: ImportSkillDialogProps) {
   const [file, setFile] = useState<File | undefined>(undefined)
-  const [autoInstall, setAutoInstall] = useState(false)
   const [dragOver, setDragOver] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const input = useRef<HTMLInputElement>(null)
 
   const pick = (picked: File | undefined): void => {
-    if (picked !== undefined) setFile(picked)
+    if (picked === undefined) return
+    setNotice(null)
+    setFile(picked)
   }
 
   const onDrop = (event: DragEvent<HTMLDivElement>): void => {
@@ -52,25 +69,35 @@ export function ImportSkillDialog({ t, onSubmit, onClose }: ImportSkillDialogPro
     pick(event.dataTransfer.files[0])
   }
 
+  const submit = useCallback((): void => {
+    if (file === undefined || busy) return
+    setBusy(true)
+    setNotice(null)
+    void importSkillPackage(file).then((result) => {
+      onImported(result.imported)
+    }).catch((error: unknown) => {
+      setNotice(failureText(t, error))
+      setBusy(false)
+    })
+  }, [busy, file, onImported, t])
+
   return (
     <MarketsDialog
       open
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       title={t('dialog.skill.title')}
       closeLabel={t('dialog.close')}
       footer={(
         <div className={css.footer}>
-          <button type="button" className={css.cancel} onClick={onClose}>{t('dialog.cancel')}</button>
+          <button type="button" className={css.cancel} disabled={busy} onClick={onClose}>{t('dialog.cancel')}</button>
           <button
             type="button"
             className={css.submit}
-            disabled={file === undefined}
-            onClick={() => {
-              if (file === undefined) return
-              onSubmit(skillImportPrompt(t, file.name, autoInstall))
-            }}
+            disabled={file === undefined || busy}
+            data-import-submit=""
+            onClick={submit}
           >
-            {t('dialog.skill.submit')}
+            {busy ? t('skills.import.installing') : t('dialog.skill.submit')}
           </button>
         </div>
       )}
@@ -96,43 +123,20 @@ export function ImportSkillDialog({ t, onSubmit, onClose }: ImportSkillDialogPro
         ref={input}
         type="file"
         accept={ACCEPT}
-        // webkitdirectory lets folder picks through (a skill package is a
-        // folder carrying SKILL.md); the accept filter still guides file picks.
-        // @ts-expect-error -- non-standard attribute, TS DOM lib lacks it
-        webkitdirectory=""
         className={css.hiddenInput}
         aria-hidden="true"
         tabIndex={-1}
         onChange={(e) => { pick(e.target.files?.[0]); e.target.value = '' }}
       />
-      <label className={css.gate}>
-        <input
-          type="checkbox"
-          className={css.gateBox}
-          checked={autoInstall}
-          onChange={(e) => { setAutoInstall(e.target.checked) }}
-        />
-        {t('dialog.skill.auto')}
-      </label>
+      {notice !== null && (
+        <p className={css.notice} role="alert" data-import-error="">{notice}</p>
+      )}
       <div className={css.requirements}>
         <p className={css.requirementsTitle}>{t('dialog.skill.requirements')}</p>
         <ul className={css.requirementsList}>
           <li>{t('dialog.skill.req.zip')}</li>
           <li>{t('dialog.skill.req.md')}</li>
         </ul>
-        <button
-          type="button"
-          className={css.zipLink}
-          onClick={() => {
-            const zip = document.createElement('input')
-            zip.type = 'file'
-            zip.accept = '.zip'
-            zip.onchange = () => { pick(zip.files?.[0]); zip.remove() }
-            zip.click()
-          }}
-        >
-          {t('dialog.skill.zip.link')}
-        </button>
       </div>
     </MarketsDialog>
   )

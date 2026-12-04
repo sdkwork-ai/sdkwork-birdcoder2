@@ -2,7 +2,7 @@
  * Watch one keyed entry of the `main` panel ledger.
  *
  * Three panels this page draws belong to other packages — the expert market,
- * the SkillHub skill market and the MCP connector — and none publishes a client
+ * the expert library and the MCP connector — and none publishes a client
  * service: the only identity they share with this page is the `main` key their
  * registration carries. This module owns the watching all three need: the
  * keyed lookup through the type-erased ledger, the registration's injected

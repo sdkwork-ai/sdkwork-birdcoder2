@@ -242,10 +242,10 @@ function SkillRowView({
 /**
  * The locale key naming a row's root class.
  *
- * The market is named by provider rather than by the wire source: the market
- * declares `source: 'skill-market'`, which the Host's closed wire vocabulary
- * honestly reports as `unknown`, so the provider is the one fact that says
- * where the skill came from.
+ * The market is named by provider rather than by the wire source: the SDKWork
+ * SkillHub installer declares `source: 'skillhub'`, which the Host's closed wire
+ * vocabulary honestly reports as `unknown`, so the provider is the one fact
+ * that says where the skill came from.
  * @param row - the catalog row.
  * @returns the dictionary key.
  */

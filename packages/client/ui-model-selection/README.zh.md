@@ -69,7 +69,13 @@ Host 标记为 `requiresSignIn` 的提供方分组表示该路由尚未取得凭
 
 当会话被其他写句柄占用时，模型选择失败提示用户退出其他正在运行的 DSH 后重试。
 
-会话级列表 slot `conversation.input.model.afterModel` 在「模型」行下方、推理等级上方渲染一级控件。其贡献项与 options 列表收到相同的 `ModelMenuOptions` 注入面，因此与所选模型绑定的设置（例如模型价格分组）可以紧贴模型行展示，而不改动模型与推理等级行。
+会话级列表 slot `conversation.input.model.afterModel` 在「模型」行下方、推理等级上方渲染一级控件。其贡献项与 options 列表收到相同的 `ModelMenuOptions` 注入面，因此与所选模型绑定的设置可以紧贴模型行展示，而不改动模型与推理等级行。
+
+会话级列表 slot `conversation.input.model.details` 在模型列表的详情面板中渲染行：鼠标指向某个模型行——或在搜索时用 ↑/↓ 高亮某个模型行——列表右侧会弹出该模型的名称、徽标、目录描述、提供商与模型 ID，并在其后渲染这些贡献行。每个贡献项在注入面中收到被预览行的 `provider` 与 `model`，因此它回答的是正在预览的模型，而不是会话当前选中的模型。`openPane({ key, title, target })` 为同一个模型打开 keyed 面板：把注入面的 `provider`/`model` 作为 `target` 传入，面板会以 `props.target` 收到它（缺省表示会话当前选中项）。手机与平板没有 hover，这些行改在一级菜单中按当前选中项渲染，触屏上同样可达。
+
+详情行还可以在该行旁边带一个快捷选择。把指针会进入的元素（通常是该行自己的 `button`）标记为 `data-model-flyout="<key>"`，菜单就会在该行旁边打开注册在会话级 keyed slot `conversation.input.model.detail.flyout` 下、键为同一 `<key>` 的贡献项，因此「多选一」只需一次 hover 加一次点击，不必逐级下钻。浮层默认挂在该行下方，视口末端空间不够时改挂到上方；它不会横穿回模型列表——inline-end 的摆法在空间不足时会翻到该行的起始侧，正是压住列表的原因。浮层与模型详情面板同宽，因此两侧边缘对齐，像同一栏的下一行而不是一条窄窄的挂片。行与浮层都保留该标记，指针可以在两者之间移动；指针离开两者、被预览的模型改变、另一标记接管，或在外部按下时，浮层关闭。点击该行仍会下钻到面板中呈现同一选择的长表单。
+
+详情行会收到 `flyout`——当前打开的浮层键，没有打开时为 `''`——因此该行可以判断自己打开的浮层是否正是当前打开的那个（`aria-expanded`）。浮层贡献项收到的是面板贡献项的注入面（`target`、`locked`、`dismiss`、`reportFailure`），再加上被描述模型的 `provider`/`model`、`flyout` 键与 `openPane`，因此不只是快捷选择的浮层也能为同一个模型下钻到完整面板。浮层本身只是一个不带标题的纯表面：`role`（例如 `menu` 配 `menuitemradio` 行）、加载与失败状态、以及通过 `dismiss()` 关闭，都由贡献项自己负责。移动端不渲染浮层。
 
 会话级列表 slot `conversation.input.model.options` 在模型与推理等级选项下方追加控件。每个可交互的贡献项都应渲染为 `button`，role 取 `menuitem`、`menuitemradio` 或 `switch`；方向键与 Tab 只会到达这些行。贡献项调用 `openPane({ key, title })`，显示注册到会话级 keyed slot `conversation.input.model.pane` 的内容；入口按钮的 `data-model-menu-pane` 必须与注册键一致。一级与二级贡献项均收到 `locked`、`reportFailure(message)` 和 `dismiss()`：锁定包含模型或推理等级保存中状态，失败由菜单宿主的 toast 提示，关闭时同步聚焦触发按钮，供贡献方随后打开其他浮层。设置与确认逻辑由贡献插件负责。一级与二级面板共用 240px 宽度，并保持视口两侧的 12px 边距；模型与推理等级列表仍按内容定宽。菜单把二级面板呈现为以 `title` 命名的分组；面板自行设置初始焦点，未设置时焦点停留在菜单容器上。Escape 将焦点还给入口行；Tab 关闭二级面板而不激活开关。
 

@@ -239,10 +239,10 @@ describe('MarketsHostRuntime', () => {
     const adapter = createMarketsHostRuntime(h)
     adapter.start()
     const onClearSearch = vi.fn()
-    const onInstalledOnlyChange = vi.fn()
     const onInstalledCountChange = vi.fn()
     const onAdded = vi.fn()
     const onAddFailed = vi.fn()
+    const onImported = vi.fn()
     const actions = adapter.skillsCatalog
     const requestSignIn = () => { adapter.requestSignIn() }
     const renderCatalog = (snapshot: ReturnType<typeof adapter.getHostSnapshot>) => (
@@ -251,11 +251,11 @@ describe('MarketsHostRuntime', () => {
         snapshot,
         actions,
         requestSignIn,
-        installedOnly: true,
-        onInstalledOnlyChange,
         onInstalledCountChange,
         onAdded,
         onAddFailed,
+        onImported,
+        importRequest: 2,
         searchQuery: 'docs',
         onClearSearch,
       })
@@ -267,11 +267,11 @@ describe('MarketsHostRuntime', () => {
         actions,
         searchQuery: 'docs',
         onClearSearch,
-        installedOnly: true,
-        onInstalledOnlyChange,
         onInstalledCountChange,
         onAdded,
         onAddFailed,
+        onImported,
+        importRequest: 2,
         locale: 'zh-CN',
       })
       expect(skillsPage.render.mock.calls[0][0].actions).toBe(actions)
@@ -352,8 +352,6 @@ describe('MarketsHostRuntime', () => {
         snapshot: adapter.getHostSnapshot(),
         actions: adapter.skillsCatalog,
         requestSignIn: () => { adapter.requestSignIn() },
-        installedOnly: false,
-        onInstalledOnlyChange: vi.fn(),
         onInstalledCountChange: vi.fn(),
         onAdded: vi.fn(),
         onAddFailed: vi.fn(),
