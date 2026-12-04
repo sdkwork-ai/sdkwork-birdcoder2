@@ -177,12 +177,13 @@ function violations(
   // built the package skips this arm rather than failing on missing output.
   const builtClient = built.find(entry => entry.path.endsWith('client.js'))
   if (builtClient?.exists === true && builtClient.source !== undefined) {
-    const panels = panelBindings(builtClient.source)
+    const source = builtClient.source
+    const panels = panelBindings(source)
     if (panels.length === 0) {
       found.push(`${PACKAGE_NAME} declares no ${PANEL_ID} panel id`)
-    } else if (!panels.some(panel => new RegExp(`key:\\s*${panel}\\b`, 'u').test(builtClient.source))) {
+    } else if (!panels.some(panel => new RegExp(`key:\\s*${panel}\\b`, 'u').test(source))) {
       found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} main panel`)
-    } else if (!panels.some(panel => new RegExp(`id:\\s*${panel}\\b`, 'u').test(builtClient.source))) {
+    } else if (!panels.some(panel => new RegExp(`id:\\s*${panel}\\b`, 'u').test(source))) {
       found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} sidebar entry`)
     }
   }

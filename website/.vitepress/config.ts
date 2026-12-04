@@ -366,8 +366,8 @@ export default withMermaid({
       {
         name: 'deepseek-harness-doc-projector',
         configureServer(server) {
-          watchCanonicalDocs(server)
-          serveRawMarkdown(server)
+          watchCanonicalDocs(server as unknown as ViteDevServer)
+          serveRawMarkdown(server as unknown as ViteDevServer)
         },
       },
     ],
