@@ -364,3 +364,128 @@ describe('SubmenuMenu dismissal', () => {
     expect(handles.onClose).toHaveBeenCalledTimes(1)
   })
 })
+
+/** A two-level fixture: the family card holds a row that opens a third card. */
+const NESTED_ITEMS: readonly MenuEntry[] = [
+  {
+    id: 'support',
+    label: 'Support',
+    submenu: [
+      {
+        id: 'appearance',
+        label: 'Appearance',
+        submenu: [{ id: 'dark', label: 'Dark' }],
+      },
+      { id: 'help', label: 'Help' },
+    ],
+  },
+]
+
+describe('SubmenuMenu nesting', () => {
+  it('opens a third level from a row inside a card, marking both levels as expanded', () => {
+    const onSelect = vi.fn()
+    render(
+      <SubmenuMenu
+        open
+        anchor={<span>trigger</span>}
+        items={NESTED_ITEMS}
+        onSelect={onSelect}
+        onClose={() => undefined}
+      />,
+    )
+    const family = screen.getByRole('menuitem', { name: 'Support' })
+    fireEvent.mouseEnter(family.parentElement as HTMLElement)
+    expect(family.getAttribute('aria-expanded')).toBe('true')
+    // Each level states up front that it opens one, like the root row does.
+    const appearance = screen.getByRole('menuitem', { name: 'Appearance' })
+    expect(appearance.getAttribute('aria-haspopup')).toBe('menu')
+    expect(appearance.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.mouseEnter(appearance.parentElement as HTMLElement)
+    expect(appearance.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByRole('menu')).toHaveLength(3)
+    // A leaf at the deepest level reports its own id, never its ancestors'.
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Dark' }))
+    expect(onSelect).toHaveBeenCalledWith('dark')
+    expect(onSelect).not.toHaveBeenCalledWith('appearance')
+  })
+
+  it('does not treat a click inside a third-level card as an outside click', () => {
+    const onClose = vi.fn()
+    render(
+      <SubmenuMenu
+        open
+        anchor={<span>trigger</span>}
+        items={NESTED_ITEMS}
+        onSelect={() => undefined}
+        onClose={onClose}
+      />,
+    )
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement)
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement)
+    fireEvent.pointerDown(screen.getByRole('menuitem', { name: 'Dark' }))
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('keeps the inner card while the pointer crosses back over the row that opened it', () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <SubmenuMenu
+          open
+          anchor={<span>trigger</span>}
+          items={NESTED_ITEMS}
+          onSelect={() => undefined}
+          onClose={() => undefined}
+        />,
+      )
+      const familyRow = screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement
+      fireEvent.mouseEnter(familyRow)
+      const appearanceRow = screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement
+      fireEvent.mouseEnter(appearanceRow)
+      const inner = screen.getAllByRole('menu')[2]
+      // jsdom lays nothing out, so the geometry is stubbed: the third level
+      // sits to the right of its row, the second level wraps it.
+      stubRect(familyRow, { left: 24, top: 216, right: 234, bottom: 256 })
+      stubRect(appearanceRow, { left: 244, top: 216, right: 444, bottom: 256 })
+      stubRect(screen.getAllByRole('menu')[1], { left: 244, top: 212, right: 450, bottom: 400 })
+      stubRect(inner, { left: 454, top: 216, right: 654, bottom: 300 })
+
+      // Back over the row that opened the third level, which sits inside the
+      // second card, and outside the third level's own card.
+      fireEvent.pointerMove(document, { clientX: 300, clientY: 236 })
+      act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
+      expect(screen.getAllByRole('menu')).toHaveLength(3)
+
+      // Leaving the region for good still closes, innermost card first.
+      fireEvent.pointerMove(document, { clientX: 900, clientY: 700 })
+      act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
+      expect(screen.getAllByRole('menu').length).toBeLessThan(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('peels the levels one Escape at a time, innermost card first', () => {
+    const onClose = vi.fn()
+    render(
+      <SubmenuMenu
+        open
+        anchor={<span>trigger</span>}
+        items={NESTED_ITEMS}
+        onSelect={() => undefined}
+        onClose={onClose}
+      />,
+    )
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement)
+    fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement)
+    expect(screen.getAllByRole('menu')).toHaveLength(3)
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getAllByRole('menu')).toHaveLength(2)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(screen.getAllByRole('menu')).toHaveLength(1)
+    expect(onClose).not.toHaveBeenCalled()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+})

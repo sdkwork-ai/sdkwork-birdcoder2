@@ -108,6 +108,21 @@ export function buildGates(
       needs: [],
       env,
     })
+    // The remote-access plugin is mounted by name too, but it commits the two
+    // artifacts this repository loads (`dist/index.js`, `dist/client.github.js`)
+    // instead of gitignoring them, so there is nothing to build: what a pin bump
+    // can silently break is the contract around them — the manifest entries,
+    // the mounted row, and the peer ranges that decide whether this harness
+    // version can load the plugin at all. This gate asserts that contract.
+    gates.push({
+      id: 'ds-harness-remote',
+      label: 'Remote-access plugin contract',
+      displayCommand: 'node scripts/verify-ds-harness-remote.mjs',
+      command: process.execPath,
+      args: [resolve(root, 'scripts', 'verify-ds-harness-remote.mjs')],
+      needs: [],
+      env,
+    })
     // The in-tree MCP connector vendors its modules under `src/` and ships a
     // generated `lib/`: the catalog module is bundled with its SDKWork SDK
     // inlined, because that SDK is a source-only workspace member a packaged

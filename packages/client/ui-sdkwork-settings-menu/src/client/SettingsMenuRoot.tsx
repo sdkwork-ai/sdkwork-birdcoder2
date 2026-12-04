@@ -5,11 +5,14 @@
  * hover/focus/click: a header row with the account identity, the account
  * group (the usage card, the Token Plan wallet card, a sign-in row while a
  * provider advertises one, membership/points rows when the account provider
- * publishes them), the feature group (settings →
- * panel, appearance → theme submenu, help → placeholder toast), the public
- * surface group (official account → 公众号账号 modal, mini program → 小程序账号
- * modal, domain → 域名管理 modal, certificate → 证书管理 modal, deployed apps
- * and templates → 我的应用 modal, relay API keys → key modal), and the desktop shell
+ * publishes them), then two ungrouped destinations (设置 → panel, 角色与兴趣 →
+ * persona picker) and three families whose rows open a right-hand flyout: 账号与平台
+ * (official account → 公众号账号 modal, mini program → 小程序账号 modal, relay
+ * API keys → key modal), 业务与部署 (domain → 域名管理 modal, certificate →
+ * 证书管理 modal, deployed apps and templates → 我的应用 modal), and 偏好与支持
+ * (appearance → theme submenu, help → placeholder toast, feedback, About). The
+ * families keep the card one screen tall however many destinations the
+ * deployment adds. Grouping does not change what a row does. The desktop shell
  * group (desktop plugins → plugin
  * manager window, check-for-updates → desktop updater, quit) migrated from the
  * native application menu the shell hides on Windows/Linux, plus the pinned
@@ -250,6 +253,11 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
       entries.push({ id: 'points', label: t('menu.points'), icon: <IconCoinOutline16 size={16} /> })
     }
     if (entries.length > 0) entries.push({ type: 'separator', id: 'account-separator' })
+    // The two destinations used on every visit stay flat: 设置 opens the panel
+    // and 角色与兴趣 opens the persona picker. Everything else is grouped, so
+    // the card keeps a short list of self-describing families instead of one
+    // row per destination — the flat list ran past the viewport once the
+    // deployment surfaces were added.
     entries.push({ id: 'settings', label: t('menu.settings'), icon: <IconSettingsOutlineRegular size={14} /> })
     // The persona row exists only while the persona feature is mounted and its
     // settings section is served; the chosen role rides the label so the menu
@@ -263,65 +271,85 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
         icon: <IconUsersOutlineRegular size={16} />,
       })
     }
-    // The official-account row sits above the relay API-key row: both open a
-    // root-scoped modal (their surfaces need more width than the settings
-    // panel), and the account/credential pair reads in that order.
-    entries.push({ id: 'official-accounts', label: t('menu.officialAccounts'), icon: <IconGlobeOutlineRegular size={16} /> })
-    // 小程序账号 sits directly below the official-account row: both are the
-    // account surfaces of the WeChat provider family.
-    entries.push({ id: 'mini-programs', label: t('menu.miniPrograms'), icon: <IconAppsAddOutlineRegular size={16} /> })
-    // Domain and certificate management sit below the account rows: the
-    // deployment's public surface, configured where the account that publishes
-    // it is configured. The app inventory follows them for the same reason —
-    // it is the same deployment surface as a ledger. All five are root-scoped
-    // modals for the same width reason.
-    entries.push({ id: 'dns', label: t('menu.dns'), icon: <IconLinkOutlineRegular size={16} /> })
-    entries.push({ id: 'certificates', label: t('menu.certificates'), icon: <IconShieldOutlineRegular size={16} /> })
-    entries.push({ id: 'my-deployments', label: t('menu.myDeployments'), icon: <IconLayersOutlineRegular size={16} /> })
-    entries.push({ id: 'api-keys', label: t('menu.apiKeys'), icon: <IconKeyOutline16 size={16} /> })
+    // 账号与平台: the account surfaces and the relay credential, in the order
+    // account → mini program → credential. The 小程序账号 row sits directly
+    // below 公众号账号 because both are the WeChat provider family, and the
+    // key pair closes the group because it is the one credential that is not
+    // an account. All four open root-scoped modals (their surfaces need more
+    // width than the settings panel).
     entries.push({
-      id: 'appearance',
-      label: t('menu.appearance'),
-      icon: <IconLightOutlineRegular size={16} />,
+      id: 'account-platforms',
+      label: t('menu.account'),
+      icon: <IconGlobeOutlineRegular size={16} />,
       submenu: [
-        {
-          id: 'light',
-          label: t('menu.appearance.light'),
-          icon: theme.preference === 'light'
-            ? <><IconLightOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
-            : <IconLightOutlineRegular size={16} />,
-        },
-        {
-          id: 'dark',
-          label: t('menu.appearance.dark'),
-          icon: theme.preference === 'dark'
-            ? <><IconDarkOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
-            : <IconDarkOutlineRegular size={16} />,
-        },
-        {
-          id: 'system',
-          label: t('menu.appearance.system'),
-          icon: theme.preference === 'system'
-            ? <><IconFollowsystemOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
-            : <IconFollowsystemOutlineRegular size={16} />,
-        },
+        { id: 'official-accounts', label: t('menu.officialAccounts'), icon: <IconGlobeOutlineRegular size={16} /> },
+        { id: 'mini-programs', label: t('menu.miniPrograms'), icon: <IconAppsAddOutlineRegular size={16} /> },
+        { id: 'api-keys', label: t('menu.apiKeys'), icon: <IconKeyOutline16 size={16} /> },
       ],
     })
-    entries.push({ id: 'help', label: t('menu.help'), icon: <IconQuestionOutlineRegular size={14} /> })
+    // 业务与部署: the deployment's public surface — domains, certificates, and
+    // the app inventory — configured where the account that publishes it is
+    // configured. All three are root-scoped modals for the same width reason.
+    entries.push({
+      id: 'business-deployment',
+      label: t('menu.publicSurfaces'),
+      icon: <IconLayersOutlineRegular size={16} />,
+      submenu: [
+        { id: 'dns', label: t('menu.dns'), icon: <IconLinkOutlineRegular size={16} /> },
+        { id: 'certificates', label: t('menu.certificates'), icon: <IconShieldOutlineRegular size={16} /> },
+        { id: 'my-deployments', label: t('menu.myDeployments'), icon: <IconLayersOutlineRegular size={16} /> },
+      ],
+    })
+    // 偏好与支持: theme, help, feedback, and About. The appearance choices are
+    // a third level under this family, which the flyout opens on hover the
+    // same way it opens any other child.
+    const support: MenuEntry[] = [
+      {
+        id: 'appearance',
+        label: t('menu.appearance'),
+        icon: <IconLightOutlineRegular size={16} />,
+        submenu: [
+          {
+            id: 'light',
+            label: t('menu.appearance.light'),
+            icon: theme.preference === 'light'
+              ? <><IconLightOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
+              : <IconLightOutlineRegular size={16} />,
+          },
+          {
+            id: 'dark',
+            label: t('menu.appearance.dark'),
+            icon: theme.preference === 'dark'
+              ? <><IconDarkOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
+              : <IconDarkOutlineRegular size={16} />,
+          },
+          {
+            id: 'system',
+            label: t('menu.appearance.system'),
+            icon: theme.preference === 'system'
+              ? <><IconFollowsystemOutlineRegular size={16} /><IconCheckOutlineRegular className={css.check} size={14} /></>
+              : <IconFollowsystemOutlineRegular size={16} />,
+          },
+        ],
+      },
+      { id: 'help', label: t('menu.help'), icon: <IconQuestionOutlineRegular size={14} /> },
+    ]
     if (feedback.available) {
-      entries.push({ id: 'feedback', label: t('menu.feedback'), icon: <IconEditOutlineRegular size={14} /> })
+      support.push({ id: 'feedback', label: t('menu.feedback'), icon: <IconEditOutlineRegular size={14} /> })
     }
     // The desktop application menu's About command in the web surface: the row
     // opens the same About dialog ui-sdkwork-about seats on the shell overlay
     // layer, so the settings page and the app menu share one design. Absent
     // without the plugin.
     if (aboutAvailable) {
-      entries.push({ id: 'about', label: t('menu.about'), icon: <IconInfoOutlineRegular size={16} /> })
+      support.push({ id: 'about', label: t('menu.about'), icon: <IconInfoOutlineRegular size={16} /> })
     }
+    entries.push({ id: 'support', label: t('menu.support'), icon: <IconQuestionOutlineRegular size={16} />, submenu: support })
     // The desktop shell group: the entries the native application menu owned
     // before the shell dropped its menu bar (Windows/Linux). Each row is
     // gated on its bridge face, so web compositions render neither the rows
-    // nor the group separator.
+    // nor the group separator. They stay flat: the group is short, and the
+    // updater and quit are one-click commands rather than destinations.
     if (updatesAvailable || desktopPluginsAvailable || quitAvailable) {
       entries.push({ type: 'separator', id: 'desktop-separator' })
     }
@@ -342,7 +370,8 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
     return entries
   }, [
     account.membership, account.points, account.signInAvailable, account.signedIn, account.username,
-    feedback.available, aboutAvailable, persona.available, persona.roleLabel, t, renderSlot, closeMenu, openPointsRecharge,
+    feedback.available, aboutAvailable, persona.available, persona.roleLabel, theme.preference, t, renderSlot, closeMenu,
+    openPointsRecharge,
     updatesAvailable, desktopPluginsAvailable, desktopPluginsUsable, quitAvailable,
   ])
 

@@ -19,9 +19,14 @@
  * `conversation.input.model.detail.flyout` contribution in a flyout next to
  * that row, so a one-of-N choice is a hover and a click rather than a drill;
  * the marker stays on the row and the flyout so the pointer can cross between
- * them. The flyout hangs below its row and moves above it when the viewport's
- * end is too close — it never crosses back over the model list. It takes the
- * panel's own width, so it lines up with the panel edge to edge. The panel is
+ * them. What keeps a pick open is the region the pointer is in, not the element
+ * it happens to name: the row that opened it, the panel, the flyout, and the
+ * band joining the panel to the flyout. A capture-phase sweep reads every
+ * pointer interaction against that region, so leaving the row starts a short
+ * grace instead of a close and entering the region again cancels it. The pick is
+ * docked beside the panel on the model list's side, where it always has room,
+ * and its height follows its content up to the viewport. It takes the panel's
+ * own width, so it lines up with the panel edge to edge. The panel is
  * hover-only, so phones and tablets keep those rows in the root menu for the
  * current selection instead, with no flyout.
  * Selecting restores trigger focus without a ring until the trigger loses focus
@@ -50,7 +55,7 @@ import clsx from 'clsx'
 import type { ModelReasoningEffort, ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
-  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, StateDot, Tag, Toast,
+  IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, StateDot, Tag, Toast, usePointerGrace,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol'
 import type {
@@ -80,6 +85,45 @@ type DrilledPane = Exclude<Pane, { kind: 'root' }>
 const ROOT_PANE: Pane = { kind: 'root' }
 const MODEL_PANE: DrilledPane = { kind: 'model' }
 const EFFORT_PANE: DrilledPane = { kind: 'effort' }
+
+/**
+ * A laid-out box in viewport coordinates. Read structurally rather than as a
+ * `DOMRect`, so the containment test accepts the plain numbers it computes.
+ */
+interface ViewportRect {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+/** Whether a viewport point falls inside `rect`, edges included. */
+function insideRect(rect: ViewportRect, x: number, y: number): boolean {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+}
+
+/** Narrow a laid-out box to the plain numbers {@link insideRect} reads. */
+function viewportRect(rect: ViewportRect): ViewportRect {
+  return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }
+}
+
+/**
+ * The region that keeps a panel's flyout open: the flyout itself, plus the band
+ * from the panel's inside edge where the pointer enters it to the flyout's near
+ * edge. The band is the flyout's own marker stretched across the visual gap, so
+ * the quick pick can be reached from its row, from the panel beside it, and
+ * from below it, and the pointer may stream over anything between.
+ * @param flyout - the open flyout's viewport box.
+ * @param panel - the detail panel's viewport box.
+ * @returns the keeping region, minus the flyout itself.
+ */
+function flyoutJoin(flyout: ViewportRect, panel: ViewportRect): ViewportRect {
+  // The flyout sits outside the panel, so its near edge is on the side of the
+  // panel edge nearest to it; reaching into the panel bridges the gap.
+  return flyout.left >= panel.right
+    ? { left: panel.right, right: flyout.left, top: flyout.top, bottom: flyout.bottom }
+    : { left: flyout.right, right: panel.left, top: flyout.top, bottom: flyout.bottom }
+}
 
 /** One dynamic effort row; undefined means preserve the provider default. */
 interface EffortChoice {
@@ -285,6 +329,46 @@ export function ModelPicker(
     load()
   }
 
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const flyoutRef = useRef<HTMLDivElement | null>(null)
+  /**
+   * Where the pointer was last seen. A leave is settled from this position as
+   * well as from its own related target, which the browser omits when the
+   * pointer crosses the viewport edge.
+   */
+  const pointerAt = useRef<{ x: number; y: number } | null>(null)
+  const trackPointer = (event: MouseEvent): void => {
+    pointerAt.current = { x: event.clientX, y: event.clientY }
+  }
+  /**
+   * The boxes that count as "inside the open quick pick": the flyout, the detail
+   * panel it belongs to, the row in that panel which opened it, and the band
+   * joining the panel to the flyout. The panel and the band are how the pointer
+   * reaches the pick — it is docked beyond the model card, so the way there
+   * crosses neither marked element — and the row is where the pick starts.
+   * The boxes of a closing pick are still read during its grace, so a pointer
+   * arriving there finds it where it is rather than after a re-render.
+   * @returns the boxes, or none while the panel has never shown a pick.
+   */
+  const flyoutRegion = (): ViewportRect[] => {
+    const panel = panelRef.current
+    const flyout = flyoutRef.current
+    if (panel === null || flyout === null) return []
+    const panelBox = viewportRect(panel.getBoundingClientRect())
+    const flyoutBox = viewportRect(flyout.getBoundingClientRect())
+    // The row that opened the pick, found inside the panel it belongs to rather
+    // than across the document, where another surface may carry the marker too.
+    const opener = panel.querySelector('[data-model-flyout]')
+    return [
+      flyoutBox,
+      panelBox,
+      flyoutJoin(flyoutBox, panelBox),
+      ...opener instanceof Element ? [viewportRect(opener.getBoundingClientRect())] : [],
+    ]
+  }
+  const withinFlyout = (point: { x: number; y: number }): boolean =>
+    flyoutRegion().some(box => insideRect(box, point.x, point.y))
+
   /**
    * Point the detail panel at one catalog row. Repeating the row it already
    * describes keeps the same state, so moving across a row's own content does
@@ -296,63 +380,110 @@ export function ModelPicker(
   const previewModel = (provider: string, model: string): void => {
     setPreview((current) => {
       if (current !== null && current.provider === provider && current.model === model) return current
+      // The picker is docked beyond the panel, so the way to it crosses the
+      // model list and reports the rows passed on the way as entered. While the
+      // pointer is inside the open pick, the row it started on keeps the panel:
+      // swapping the preview would unmount the pick under the pointer. The
+      // sweep over the same region already ran on that identical move, so a
+      // pointer that is not merely passing through ends up outside the region
+      // and the list takes over there. Both run in one transaction, so they
+      // cannot disagree about where the pointer is.
+      const point = pointerAt.current
+      if (flyoutKey !== null && point !== null && withinFlyout(point)) return current
       setFlyoutKey(null)
       return { provider, model }
     })
   }
-
-  // A flyout stays open while the pointer is inside the row that opened it or
-  // the flyout itself, so the pointer can travel the gap between them. Both
-  // carry data-model-flyout with the open entry's key.
+  // Both the row and the flyout carry data-model-flyout with the open entry's
+  // key, which is how one finds the other, and the pointer the plugin rows are
+  // reached with.
   const flyoutOwner = (event: MouseEvent): Element | null => {
     const { target } = event
     return target instanceof Element ? target.closest('[data-model-flyout]') : null
   }
-  // The element the pointer was last inside, across both events: a leave is
-  // decided against where the pointer actually went, not only against the
-  // leave's own related target (which a leave for a child, a window edge, or
-  // a synthetic event may omit).
-  const flyoutFrom = useRef<Element | null>(null)
-  // The first entry the pointer reaches opens its flyout; entering another
-  // entry's row replaces it, and leaving every marked element closes it.
+  // The first entry the pointer reaches opens its flyout. Another entry's row
+  // replaces it, and reaching the same row again reopens a pick its own close
+  // took away — landing on a row reports no enter, so the open is decided here.
+  // When the pointer meets no marker nothing is decided here at all: the pick's
+  // region below, not one element under the pointer, is what keeps it alive.
   const onPointerOver = (event: MouseEvent): void => {
     const owner = flyoutOwner(event)
-    flyoutFrom.current = owner
-    setFlyoutKey(owner === null ? null : owner.getAttribute('data-model-flyout'))
-  }
-  const onPointerOut = (event: MouseEvent): void => {
-    const owner = flyoutOwner(event)
     if (owner === null) return
-    flyoutFrom.current = null
-    // Only a destination that is not the open entry itself (a point inside
-    // the row, the panel, or the flyout) closes it. A destination the entry
-    // leads to — the flyout it opened, or one of its rows — keeps it open, and
-    // so does a leave without a destination: the press that follows settles
-    // that case.
-    const { relatedTarget } = event
-    if (relatedTarget instanceof Node && owner.contains(relatedTarget)) return
-    const next = relatedTarget instanceof Element ? relatedTarget.closest('[data-model-flyout]') : null
-    if (next?.getAttribute('data-model-flyout') === owner.getAttribute('data-model-flyout')) return
-    if (relatedTarget === null) return
-    setFlyoutKey(null)
+    setFlyoutKey(owner.getAttribute('data-model-flyout'))
   }
-  // A press decides with the element the pointer was last inside: one that
-  // lands elsewhere closes the flyout before the click, so the click cannot
-  // act on a row the pointer has already left.
+  // A leave keeps the pick for its grace: the next position is what decides.
+  // The sweep below records it, before React's handlers run.
+  const onPointerOut = (event: MouseEvent): void => {
+    if (flyoutOwner(event) === null) return
+    armFlyoutClose()
+  }
+  // A press outside the pick closes it before the click lands, so the click
+  // cannot act on a row the pointer has already left. A press inside the pick —
+  // its flyout, the row that opened it, or the panel it belongs to — leaves it
+  // to the click.
   const onPress = (event: MouseEvent): void => {
-    if (flyoutFrom.current === null) return
-    if (event.target instanceof Node && flyoutFrom.current.contains(event.target)) return
-    flyoutFrom.current = null
+    if (flyoutKey === null) return
+    if (event.target instanceof Element
+      && event.target.closest('[data-model-flyout], [data-model-detail-panel]') !== null) return
+    cancelFlyoutClose()
     setFlyoutKey(null)
   }
-
+  // The grace is the only automatic close of the pick. Enter and leave report
+  // the one element under the pointer, while the region that keeps the pick
+  // open is the row, the panel, the flyout, and the band joining them; passing
+  // from one box to the next reports a leave with no destination, which cannot
+  // be told apart from leaving the card. The leave therefore only arms this
+  // grace, an event that finds the pointer still inside the region cancels it
+  // again, and a close that runs out re-tests the position it was armed from.
+  const { arm: armFlyoutClose, cancel: cancelFlyoutClose } = usePointerGrace(() => {
+    const point = pointerAt.current
+    if (point !== null && withinFlyout(point)) return
+    setFlyoutKey(null)
+  })
+  // A pick that is already closed has no grace of its own left to run.
+  useEffect(() => {
+    if (flyoutKey !== null) cancelFlyoutClose()
+  }, [flyoutKey, cancelFlyoutClose])
+  // The continuous half of the reachability fix, and the reason a leave never
+  // closes the pick on its own. The pick is docked beyond the model card, so
+  // reaching it crosses the card — rows report themselves as entered, and no
+  // enter or leave ever names both ends of that journey. Each interaction is
+  // read against the whole region instead, for as long as this picker shows a
+  // pick: inside it cancels a pending close (or reopens a pick that just
+  // closed), and outside it starts one. A capture listener, so the very same
+  // event that reports a row entered also settles the pick before React's own
+  // handlers take that row as the previewed model.
+  useEffect(() => {
+    if (!open || flyoutRef.current === null) return
+    const onInteraction = (event: MouseEvent): void => {
+      trackPointer(event)
+      if (flyoutRef.current === null) return
+      const point = pointerAt.current
+      if (point !== null && withinFlyout(point)) {
+        setFlyoutKey(flyoutKey ?? flyoutRef.current.getAttribute('data-model-flyout') ?? null)
+        cancelFlyoutClose()
+        return
+      }
+      // A leave is where the old element stops being under the pointer, not
+      // where the pointer went: the sweep decides on the move that follows.
+      if (flyoutKey !== null && event.type !== 'mouseout') armFlyoutClose()
+    }
+    document.addEventListener('mousemove', onInteraction, true)
+    document.addEventListener('mouseover', onInteraction, true)
+    document.addEventListener('mouseout', onInteraction, true)
+    return () => {
+      document.removeEventListener('mousemove', onInteraction, true)
+      document.removeEventListener('mouseover', onInteraction, true)
+      document.removeEventListener('mouseout', onInteraction, true)
+    }
+  })
   useEffect(() => {
     if (!open) return
     // A body portal is outside the trigger subtree, so the card is checked too.
     const closeOutside = (event: MouseEvent): void => {
       const inside = (node: Element | null): boolean => node?.contains(event.target as Node) === true
       if (inside(rootRef.current) || inside(menuRef.current)) return
-      flyoutFrom.current = null
+      cancelFlyoutClose()
       setFlyoutKey(null)
       setOpen(false)
     }
@@ -363,6 +494,7 @@ export function ModelPicker(
     document.addEventListener('mousedown', closeOutside)
     document.addEventListener('mouseover', onPointerOver)
     document.addEventListener('mouseout', onPointerOut)
+    document.addEventListener('mousemove', trackPointer)
     return () => {
       document.removeEventListener('pointerdown', onPress)
       document.removeEventListener('pointerdown', closeOutside)
@@ -370,6 +502,7 @@ export function ModelPicker(
       document.removeEventListener('mousedown', closeOutside)
       document.removeEventListener('mouseover', onPointerOver)
       document.removeEventListener('mouseout', onPointerOut)
+      document.removeEventListener('mousemove', trackPointer)
     }
   })
 
@@ -888,10 +1021,10 @@ export function ModelPicker(
                             // most one row carries it, so the panel tracks the
                             // row the pointer (or the keyboard) is on.
                             data-model-detail={previewed ? '' : undefined}
+                            onMouseEnter={busy ? undefined : () => { previewModel(group.id, model.id) }}
                             className={clsx(
                               css.option, css.modelOption, selected && css.selected, index === activeModelIndex && css.optionActive,
                             )}
-                            onMouseEnter={busy ? undefined : () => { previewModel(group.id, model.id) }}
                             onMouseMove={busy || index === activeModelIndex ? undefined : () => {
                               if (showSearch) setHighlightedIndex(index)
                               else itemRefs.current[index]?.focus()
@@ -970,7 +1103,13 @@ export function ModelPicker(
               data-model-detail), outside the card's flow: the card keeps its
               width and the panel is never clipped by its scroll area. */}
           {pane.kind === 'model' && previewChoice !== undefined && (
-            <div className={css.detail} role="group" aria-label={previewChoice.model.name} data-model-detail-panel="">
+            <div
+              ref={panelRef}
+              className={css.detail}
+              role="group"
+              aria-label={previewChoice.model.name}
+              data-model-detail-panel=""
+            >
               <div className={css.detailSurface} />
               <div className={css.detailBody}>
                 <div className={css.detailHeading}>
@@ -1004,18 +1143,24 @@ export function ModelPicker(
                   })}
                 </div>
               </div>
-              {/* The open entry's quick pick, beside the panel and beside the row
-                  that opened it: the row carries the same data-model-flyout, so
-                  the pointer can travel from one to the other without closing
-                  it. It lives inside the panel's box because the panel scopes
-                  the anchor name to its own subtree — a flyout outside that
-                  scope cannot see the row it must answer for. */}
+              {/* The open entry's quick pick, beside the panel on the side
+                  facing the card. It hangs off the panel rather than off the
+                  row that opened it: a box placed against the row would cover
+                  the panel it belongs to, and a box under the row has no room
+                  — the row is the panel's last one. It carries its own marker
+                  as the row does, so the pointer can cross between them, and it
+                  lives inside the panel's box so the pointer region around the
+                  two cards is one subtree. */}
               {detailFlyoutKey !== null && (
                 <div
+                  ref={flyoutRef}
                   className={css.detailFlyout}
                   data-model-flyout={detailFlyoutKey}
                   aria-label={t('flyout.aria', { name: previewChoice.model.name })}
-                  onMouseEnter={() => { setFlyoutKey(detailFlyoutKey) }}
+                  onMouseEnter={() => {
+                    setFlyoutKey(detailFlyoutKey)
+                    cancelFlyoutClose()
+                  }}
                 >
                   {renderFlyout?.(detailFlyoutKey, {
                     ...controls,

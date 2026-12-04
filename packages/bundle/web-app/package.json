@@ -299,6 +299,7 @@
     "@deepseek-ai/dsh-storage-domain": "workspace:*",
     "@deepseek-ai/dsh-storage-json": "workspace:*",
     "dsh-better-sidebar": "workspace:*",
+    "ds-harness-remote": "workspace:*",
     "@sdkwork/dsh-mcp-connector": "workspace:*",
     "@kenz1117/dsh-ui-usage-billing": "workspace:*"
   },

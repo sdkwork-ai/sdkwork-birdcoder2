@@ -30,3 +30,16 @@
 	# Advance the pin with `git submodule update --remote plugins/sdkwork-OpenMausBot`.
 	branch = main
 	shallow = true
+[submodule "plugins/ds-harness-remote"]
+	path = plugins/ds-harness-remote
+	# SDKWork's mirror of liguobao/ds-harness-remote — P2P, end-to-end encrypted
+	# remote access to this Harness from web and mobile clients. Unlike the
+	# fork-owned entries above, the code this repository ships is the plugin's
+	# OWN source: its `packages/plugin` is the authority for the Host entry, the
+	# browser bundle and the `ds-harness-remote` bundle row, so an upgrade is a
+	# pin bump here rather than an edit in this checkout (see plugins/README.md).
+	url = https://github.com/sdkwork-ai/sdkwork-dsh-harness-remote.git
+	# Advance the pin with `git submodule update --remote plugins/ds-harness-remote`,
+	# which follows this branch; the committed gitlink stays the release pin
+	# (currently the `0.6.10` commit on `main`).
+	branch = main

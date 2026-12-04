@@ -247,6 +247,104 @@ disappear with the row's composition. The plugin's own `showSidebarEntry`
 config is unrelated to this page: the tab embeds the panel and suppresses the
 row, so the row's stand-alone page is not a second entry either way.
 
+## ds-harness-remote — P2P remote access to this Harness
+
+[`ds-harness-remote`](https://github.com/sdkwork-ai/sdkwork-dsh-harness-remote) is
+SDKWork's mirror of [`liguobao/ds-harness-remote`](https://github.com/liguobao/ds-harness-remote)
+(MIT): remote access to the Harness running on your own machine from the web and
+the mobile clients, over a bidirectional end-to-end encrypted channel that needs
+no public port or public IP — P2P first, with TURN relay nodes and Server Relays
+as fallbacks. It is **mounted by default** as the `ds-harness-remote` row in
+[`packages/bundle/web-app/cordis.patch.yml`](../packages/bundle/web-app/cordis.patch.yml),
+so a shipped build — and the desktop layer patched over it — offers remote
+access with no installer step.
+
+One row carries both halves. The host half opens the remote-access channel, the
+pairing surface and the relay connection, and serves the routes remote clients
+call; the browser half registers the remote sidebar over the slots its
+`dsh.client.inject` list names. The row declares `inject: [webServer]` exactly as
+the plugin's own patch does. The package's own `dsh.bundle.patch` is deliberately
+**not** added to the profile's bundle list: the web-app row is the single mount.
+
+**The pin is the plugin's own source.** This is the `plugins/` entry whose *code*
+this repository ships: `packages/plugin` upstream owns the Host entry, the
+browser bundle and the `dsh.bundle.patch`, and its `.gitignore` excludes `dist/`
+while re-including exactly `dist/index.js` and `dist/client.github.js`. Every
+upstream commit therefore carries the build it shipped with, and this repository
+runs those committed artifacts instead of rebuilding them — the same shape as
+`dsh-ui-usage-billing`, and the reason an upgrade here is a pin bump rather than
+a merge of source changes.
+
+**Pin.** The gitlink is `b2a28c5`, the `0.6.10` commit on `main`. Its peer
+ranges name this fork's harness line (`0.2.3-alpha.3`) explicitly, so the pin is
+loadable here as it stands.
+
+**What holds the pin to this checkout.**
+`scripts/verify-ds-harness-remote.mjs` asserts the contract a pin bump can
+silently break, and it runs from `postinstall` (`--optional`) and from the
+`build:artifacts` gate graph:
+
+- the submodule's root and npm packages are both named `ds-harness-remote` and
+  agree on a version;
+- both committed artifacts exist, and the manifest's `.` export still resolves
+  through its `index.js` shim to `packages/plugin/dist/index.js`, with `./client`
+  at `packages/plugin/dist/client.github.js`;
+- the package still declares `dsh.bundle.patch` and a `web` client platform, and
+  its own patch still inserts a `ds-harness-remote` row that this repository's
+  row id matches;
+- **every `@deepseek-ai/dsh-*` peer range admits this repository's harness
+  version**, evaluated with the repository's `semver` — the check that fails when
+  an upgrade starts targeting a harness this fork does not run;
+- `@deepseek-ai/dsh-web-app` still declares the package as a `workspace:*`
+  dependency.
+
+`packages/bundle/web-app/tests/built-in-ds-harness-remote.spec.ts` covers the
+composition half — the enabled row, its `webServer` injection, the linked
+manifest's two halves, both shipped artifacts, the Host bundle's own entry
+contract, and that neither desktop override layer disables or re-points the row
+— and proves the check rejects each incomplete form.
+
+**Dependencies.** `plugins/*` joins `pnpm-workspace.yaml`, so `pnpm install` links
+the host-half peers into `plugins/ds-harness-remote/node_modules` and installs its
+runtime closure (`qrcode`, `zod`, `ws`, `@xterm/headless`,
+`@xterm/addon-serialize`) plus the optional `@roamhq/wrtc` native peer. The
+submodule ships its own `pnpm-workspace.yaml` (packages only, no settings), so
+pnpm reports that it is ignored in favour of the root; that notice is expected
+and harmless. Connecting needs network access to the relay the row configures,
+and every credential stays on this machine.
+
+**Developing it.** Source changes belong in the plugin repository, not in the
+submodule directory as a local edit: commit there, push, then advance the gitlink
+here. To work on a change locally inside the submodule, its own build is
+`pnpm --dir plugins/ds-harness-remote/packages/plugin run build` (typecheck plus
+an esbuild bundle of both entries, rewriting absolute `node_modules` paths so the
+committed JS stays identical across installs); its suite is
+`pnpm --dir plugins/ds-harness-remote/packages/plugin run test`. Commit the
+rebuilt `dist/` there — that committed artifact is what this repository ships.
+
+**Update.**
+
+```sh
+git submodule update --remote plugins/ds-harness-remote   # follows `branch = main`
+cd ../.. && pnpm install                                  # relink and refresh the lockfile
+node scripts/verify-ds-harness-remote.mjs                 # contract + harness compatibility
+pnpm exec vitest run packages/bundle/web-app/tests/built-in-ds-harness-remote.spec.ts
+```
+
+Then commit the new gitlink with the refreshed `pnpm-lock.yaml`. If the verifier
+reports that a peer range no longer admits this harness version, the upgrade has
+moved past this fork's line: either take the release that still declares
+compatibility, or bring that plugin repository's peer ranges along in the same
+iteration — never relax the check here. If it reports a renamed export, artifact
+path or row id, update this repository's row and the artifact expectations in the
+same commit as the pin.
+
+**Turning it off.** Disable the row from a later patch layer
+(`- id: ds-harness-remote` with `disabled: true`) or delete it from the web-app
+patch. The remote channel, the pairing surface and the browser half's sidebar go
+with it; the plugin's identity, session and log files already written under
+`$DSH_HOME` stay on disk and are simply not read.
+
 ## dsh-ui-usage-billing — the usage and cost dashboard
 
 [`dsh-ui-usage-billing`](https://github.com/sdkwork-ai/sdkwork-dsh-usage-billing)

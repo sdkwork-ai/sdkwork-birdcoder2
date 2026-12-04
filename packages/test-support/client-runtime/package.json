@@ -100,7 +100,8 @@
     "@kenz1117/dsh-ui-usage-billing": "workspace:*",
     "@types/js-yaml": "^4.0.9",
     "@deepseek-ai/dsh-client-ui-primitives": "workspace:*",
-    "dsh-better-sidebar": "workspace:*"
+    "dsh-better-sidebar": "workspace:*",
+    "ds-harness-remote": "workspace:*"
   },
   "files": [
     "lib/index.js",

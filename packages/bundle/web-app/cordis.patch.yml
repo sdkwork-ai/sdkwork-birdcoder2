@@ -717,6 +717,28 @@
     - id: better-sidebar
       name: 'dsh-better-sidebar'
 
+    # ds-harness-remote (pinned as the `plugins/ds-harness-remote` git submodule,
+    # mounted here by name so a shipped build offers it with no installer step):
+    # P2P, end-to-end encrypted remote access to this Harness from the web and
+    # the mobile clients. One row carries both halves — the host half opens the
+    # remote-access channel, the pairing surface and the relay connection, and
+    # the browser half registers the remote sidebar over the slots its
+    # `dsh.client.inject` list names. The package's own `dsh.bundle.patch`
+    # inserts this same `ds-harness-remote` row, so it is deliberately NOT added
+    # to the profile's bundle list: this row is the single mount, and its
+    # `config` restates the plugin's own shipped defaults (the plugin's config
+    # schema is strict, so every key below must stay one it declares).
+    - id: ds-harness-remote
+      name: 'ds-harness-remote'
+      inject:
+        - webServer
+      config:
+        enabled: true
+        role: host
+        serverUrl: https://dsh.r2049.cn
+        codex:
+          enabled: true
+          binary: codex
 
     - id: office-kit
       name: '@deepseek-ai/dsh-office-kit'

@@ -66,12 +66,15 @@ describe('web e2e: the settings rail menu', () => {
     // The installed ui-sdkwork-iam plugin's account seam advertises the sign-in row
     // while signed out, with no IAM configuration required.
     expect(await page.getByRole('menuitem', { name: '登录 / 注册', exact: true }).count()).toBe(1)
-    expect(await page.getByRole('menuitem', { name: '设置', exact: true }).count()).toBe(1)
-    expect(await page.getByRole('menuitem', { name: '外观', exact: true }).count()).toBe(1)
-    expect(await page.getByRole('menuitem', { name: '帮助', exact: true }).count()).toBe(1)
-    // The installed ui-sdkwork-feedback plugin's seam advertises the feedback row
-    // over the default api.birdcoder.com base URL.
-    expect(await page.getByRole('menuitem', { name: '反馈', exact: true }).count()).toBe(1)
+    // The card lists two destinations and three families: the destinations
+    // behind each family open in a card to the right instead of extending this
+    // one, which is what keeps a deployment with many surfaces readable.
+    expect(await menu.getByRole('menuitem').allTextContents())
+      .toEqual(['登录 / 注册', '设置', '账号与平台', '业务与部署', '偏好与支持', '退出登录'])
+    // A family's rows stay out of the card until it is hovered.
+    for (const behind of ['外观', '帮助', '反馈']) {
+      expect(await page.getByRole('menuitem', { name: behind, exact: true }).count()).toBe(0)
+    }
     // The desktop-only update row never appears on the web composition.
     expect(await page.getByRole('menuitem', { name: '检查更新', exact: true }).count()).toBe(0)
     const signOut = page.getByRole('menuitem', { name: '退出登录', exact: true })
@@ -96,17 +99,33 @@ describe('web e2e: the settings rail menu', () => {
     expect(tripwire.pageErrors).toEqual([])
   }, 60_000)
 
+  /**
+   * Open the settings popover and hover a family row so its card is on screen.
+   * @param name - the family row's accessible name.
+   */
+  const openFamily = async (name: string): Promise<void> => {
+    const trigger = page.getByRole('button', { name: '设置', exact: true })
+    await trigger.hover()
+    await page.getByRole('menu').first().waitFor({ timeout: 10_000 })
+    await page.getByRole('menuitem', { name, exact: true }).hover()
+    await expect.poll(() => page.getByRole('menu').count(), { timeout: 10_000 }).toBe(2)
+  }
+
   it('opens the domain and certificate dialogs from the rows below 公众号账号', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-menu-surfaces'))
     const trigger = page.getByRole('button', { name: '设置', exact: true })
+    // The card behind the trigger stays short: two destinations plus three
+    // families, with each family's destinations in its own right-hand card.
+    const countLabels = async (): Promise<string[]> => page.getByRole('menu').first()
+      .getByRole('menuitem').allTextContents()
     await trigger.hover()
-    const menu = page.getByRole('menu')
-    await menu.waitFor({ timeout: 10_000 })
-    const labels = await page.getByRole('menuitem').allTextContents()
-    // Public surface order below the account row: domain, then certificate,
-    // then the relay credential.
-    expect(labels.indexOf('域名管理')).toBeGreaterThan(labels.indexOf('公众号账号'))
-    expect(labels.indexOf('证书管理')).toBeGreaterThan(labels.indexOf('域名管理'))
+    await page.getByRole('menu').first().waitFor({ timeout: 10_000 })
+    expect(await countLabels()).toEqual(['设置', '账号与平台', '业务与部署', '偏好与支持', '退出登录'])
+
+    await openFamily('业务与部署')
+    // Deployment surface order inside the card: domain, certificate, apps.
+    const surfaces = await page.getByRole('menu').nth(1).getByRole('menuitem').allTextContents()
+    expect(surfaces).toEqual(['域名管理', '证书管理', '我的应用'])
 
     await page.getByRole('menuitem', { name: '域名管理', exact: true }).click()
     const domainDialog = page.getByRole('dialog', { name: '域名管理' })
@@ -117,8 +136,7 @@ describe('web e2e: the settings rail menu', () => {
     await page.keyboard.press('Escape')
     await domainDialog.waitFor({ state: 'detached', timeout: 10_000 })
 
-    await trigger.hover()
-    await menu.waitFor({ timeout: 10_000 })
+    await openFamily('业务与部署')
     await page.getByRole('menuitem', { name: '证书管理', exact: true }).click()
     const certificateDialog = page.getByRole('dialog', { name: '证书管理' })
     await certificateDialog.waitFor({ timeout: 10_000 })
@@ -130,13 +148,10 @@ describe('web e2e: the settings rail menu', () => {
 
   it('opens the mini-program account dialog from the row directly below 公众号账号', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-menu-mini-programs'))
-    const trigger = page.getByRole('button', { name: '设置', exact: true })
-    await trigger.hover()
-    const menu = page.getByRole('menu')
-    await menu.waitFor({ timeout: 10_000 })
-    const labels = await page.getByRole('menuitem').allTextContents()
-    expect(labels.indexOf('小程序账号')).toBeGreaterThan(labels.indexOf('公众号账号'))
-    expect(labels.indexOf('域名管理')).toBeGreaterThan(labels.indexOf('小程序账号'))
+    await openFamily('账号与平台')
+    // Family order: the WeChat account pair, then the relay credential.
+    const accounts = await page.getByRole('menu').nth(1).getByRole('menuitem').allTextContents()
+    expect(accounts).toEqual(['公众号账号', '小程序账号', '中转站 API Key 管理'])
 
     await page.getByRole('menuitem', { name: '小程序账号', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '小程序账号' })
@@ -155,7 +170,10 @@ describe('web e2e: the settings rail menu', () => {
     const trigger = page.getByRole('button', { name: '设置', exact: true })
     const openAppearance = async (): Promise<void> => {
       await trigger.hover()
-      await page.getByRole('menu').waitFor({ timeout: 10_000 })
+      await page.getByRole('menu').first().waitFor({ timeout: 10_000 })
+      // Appearance lives under 偏好与支持: its choices are the third level.
+      await page.getByRole('menuitem', { name: '偏好与支持', exact: true }).hover()
+      await expect.poll(() => page.getByRole('menu').count(), { timeout: 10_000 }).toBe(2)
       await page.getByRole('menuitem', { name: '外观', exact: true }).hover()
       await page.getByRole('menuitem', { name: '深色', exact: true }).waitFor({ timeout: 10_000 })
     }
@@ -198,9 +216,7 @@ describe('web e2e: the settings rail menu', () => {
 
   it('shows the help placeholder toast from the Help row', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-menu-help'))
-    const trigger = page.getByRole('button', { name: '设置', exact: true })
-    await trigger.hover()
-    await page.getByRole('menu').waitFor({ timeout: 10_000 })
+    await openFamily('偏好与支持')
     await page.getByRole('menuitem', { name: '帮助', exact: true }).click()
     const toast = page.getByRole('alert')
     await toast.waitFor({ timeout: 10_000 })
@@ -216,9 +232,7 @@ describe('web e2e: the settings rail menu', () => {
 
   it('opens the feedback dialog from the Feedback row and closes it by Escape', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-settings-menu-feedback'))
-    const trigger = page.getByRole('button', { name: '设置', exact: true })
-    await trigger.hover()
-    await page.getByRole('menu').waitFor({ timeout: 10_000 })
+    await openFamily('偏好与支持')
     await page.getByRole('menuitem', { name: '反馈', exact: true }).click()
     const dialog = page.getByRole('dialog', { name: '意见反馈' })
     await dialog.waitFor({ timeout: 10_000 })
@@ -258,7 +272,9 @@ describe('web e2e: the settings rail menu', () => {
       await envPage.waitForSelector('[class*="frame"]', { timeout: 30_000 })
       const envTrigger = envPage.getByRole('button', { name: '设置', exact: true })
       await envTrigger.hover()
-      await envPage.getByRole('menu').waitFor({ timeout: 10_000 })
+      await envPage.getByRole('menu').first().waitFor({ timeout: 10_000 })
+      await envPage.getByRole('menuitem', { name: '偏好与支持', exact: true }).hover()
+      await expect.poll(() => envPage.getByRole('menu').count(), { timeout: 10_000 }).toBe(2)
       // The testing profile carries a configured base URL, so the feedback
       // row appears exactly like the production default.
       expect(await envPage.getByRole('menuitem', { name: '反馈', exact: true }).count()).toBe(1)

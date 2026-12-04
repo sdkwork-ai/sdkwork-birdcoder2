@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import type { ComponentProps } from 'react'
 import type { OwnerOf } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -17,9 +17,28 @@ afterEach(cleanup)
 beforeEach(() => {
   const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
   Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: vi.fn() })
+  // jsdom reports every box at the origin, which would put the pointer wherever
+  // it moves inside the quick pick's region. Boxes are laid out explicitly
+  // instead: the detail panel and its docked pick sit side by side, and the
+  // viewport coordinates a test moves the pointer to are relative to the panel.
+  // The stubs are plain records, the way a laid-out box reaches the picker.
+  const box = (left: number, top: number, right: number, bottom: number): DOMRect =>
+    ({ left, top, right, bottom, x: left, y: top, width: right - left, height: bottom - top })
+  const boxes = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect')
+  Object.defineProperty(Element.prototype, 'getBoundingClientRect', {
+    configurable: true,
+    writable: true,
+    value(this: Element): DOMRect {
+      const panel = this.closest<HTMLElement>('[data-model-detail-panel]')
+      if (panel === null) return box(0, 0, 0, 0)
+      return this === panel ? box(300, 100, 600, 300) : box(604, 100, 904, 220)
+    },
+  })
   onTestFinished(() => {
     if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     else Object.defineProperty(Element.prototype, 'scrollIntoView', descriptor)
+    if (boxes === undefined) Reflect.deleteProperty(Element.prototype, 'getBoundingClientRect')
+    else Object.defineProperty(Element.prototype, 'getBoundingClientRect', boxes)
   })
 })
 
@@ -108,10 +127,10 @@ it('moves the panel, and its anchor, to the row the pointer enters next', () => 
   setup()
   const alpha = screen.getByRole('menuitemradio', { name: 'Alpha' })
   const beta = screen.getByRole('menuitemradio', { name: 'Beta' })
-  fireEvent.mouseEnter(alpha)
+  fireEvent.mouseEnter(alpha, { clientX: 150, clientY: 120 })
   expect(alpha.hasAttribute('data-model-detail')).toBe(true)
   expect(screen.getByRole('group', { name: 'Alpha' }).textContent).toContain('First model')
-  fireEvent.mouseEnter(beta)
+  fireEvent.mouseEnter(beta, { clientX: 150, clientY: 140 })
   expect(alpha.hasAttribute('data-model-detail')).toBe(false)
   expect(beta.hasAttribute('data-model-detail')).toBe(true)
   expect(screen.queryByRole('group', { name: 'Alpha' })).toBeNull()
@@ -159,28 +178,35 @@ it('keeps the flyout inside the panel that scopes its anchor', () => {
   expect(panel.contains(flyout)).toBe(true)
 })
 
-it('hangs the flyout under its row, and above it only when the end is too close', async () => {
+it('docks the flyout beside the panel, on the side that faces the model list', async () => {
   setup()
   fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
   fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
   const flyout = document.querySelector<HTMLElement>('[data-model-flyout="fixture"]:not([role="menuitem"])')
   expect(flyout).not.toBeNull()
   // jsdom resolves no layout and loads no stylesheet, so the placement is
-  // asserted on the rule that produces it: an inline-end area would flip to
-  // the row's START side when the row sits near the viewport's end, which
-  // lands the quick pick back across the model list. The block-end area hangs
-  // it under the row, and the first fallback moves it above rather than
-  // sideways.
+  // asserted on the rule that produces it. The panel sits between the model
+  // list and the flyout, so the flyout takes the panel rectangle's inline-end
+  // side: it always has room there, where a pick placed between the panel and
+  // the viewport's end runs out of it and lands on top of the row that opened
+  // it (the panel's last row), covering the very list being browsed.
   const sheet = await readFile(
     resolve(process.cwd(), 'packages/client/ui-model-selection/src/client/ModelSelect.module.css'),
     'utf8',
   )
   const rule = sheet.slice(sheet.indexOf('.detailFlyout {'))
-  expect(rule.slice(0, rule.indexOf('}'))).toContain('position-area: block-end span-inline-end')
+  expect(rule.slice(0, rule.indexOf('}'))).toContain('position-area: inline-end span-block-start')
   // An `inset` would pin the box to the viewport's own edges and override the
   // area the browser resolved.
   expect(rule.slice(0, rule.indexOf('}'))).toContain('inset: auto')
-  expect(rule).toContain('--dsh-model-flyout-above')
+  // The height follows the content: a box stretched over the whole block
+  // would be taller than its pick and hang past the rows it offers.
+  expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/^\s*height:/m)
+  expect(rule.slice(0, rule.indexOf('}'))).not.toContain('block-end span-inline-end')
+  // No fallback may flip the box to the panel's own side: that side is the
+  // panel's content.
+  expect(rule).not.toContain('position-area: block-end')
+  expect(rule).not.toContain('position-area: block-start')
 })
 
 it('gives the flyout the panel\'s width, so the two read as one column', async () => {
@@ -205,7 +231,7 @@ it('gives the flyout the panel\'s width, so the two read as one column', async (
   expect(widthOf('.detailFlyout')).toBe(widthOf('.detail'))
 })
 
-it('keeps the flyout open while the pointer moves inside it, and closes it on leave', () => {
+it('keeps the flyout open while the pointer moves inside it', () => {
   setup()
   fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
   fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
@@ -219,27 +245,73 @@ it('keeps the flyout open while the pointer moves inside it, and closes it on le
   fireEvent.mouseOut(row, { relatedTarget: option })
   fireEvent.mouseOver(option)
   expect(flyout()).not.toBeNull()
-  // Leaving for anything else closes it, and the panel stays where it was.
-  fireEvent.mouseOut(option, { relatedTarget: document.body })
-  expect(flyout()).toBeNull()
+  // The panel the pick was opened from stays exactly where it was.
   expect(screen.getByRole('group', { name: 'Beta' })).toBeTruthy()
-  // A leave without a related target (jsdom reports none for a synthetic
-  // event) is settled by the press that follows: it landed elsewhere, so the
-  // flyout is gone before its click could act on a row the pointer left.
-  fireEvent.mouseOver(row)
+})
+
+it('drops the flyout before a press elsewhere can act on a row the pointer left', () => {
+  setup()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
+  fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
+  const flyout = (): Element | null => document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')
   expect(flyout()).not.toBeNull()
-  fireEvent.mouseOut(row)
+  // A press outside the pick closes it before its click lands.
   fireEvent.mouseDown(document.body)
   expect(flyout()).toBeNull()
 })
 
-it('closes the flyout when the pointer enters a row without one', () => {
+it('does not close the quick pick when the pointer is on the panel', () => {
   setup()
-  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
-  fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
-  expect(document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')).not.toBeNull()
-  fireEvent.mouseOver(screen.getByRole('menuitemradio', { name: 'Alpha' }))
-  expect(document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')).toBeNull()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }), { clientX: 450, clientY: 220 })
+  const row = screen.getByRole('menuitem', { name: 'Group for beta' })
+  fireEvent.mouseOver(row)
+  const flyout = (): Element | null => document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  expect(flyout()).not.toBeNull()
+  // The pick is docked beyond the panel, so reaching it means leaving the row
+  // and crossing the model list. This leave may not close it on the spot —
+  // doing so is what made the pick unreachable with a real mouse.
+  fireEvent.mouseOut(row, { relatedTarget: screen.getByRole('menuitemradio', { name: 'Alpha' }), clientX: 450, clientY: 220 })
+  // The pointer lands on the panel. The background region puts the pick
+  // back even though the pointer is not on a marked element at all.
+  fireEvent.mouseMove(document.body, { clientX: 450, clientY: 220 })
+  expect(flyout()).not.toBeNull()
+  expect(screen.getByRole('group', { name: 'Beta' })).toBeTruthy()
+})
+
+it('does not close the quick pick when the pointer is on the band to it', () => {
+  setup()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }), { clientX: 450, clientY: 220 })
+  const row = screen.getByRole('menuitem', { name: 'Group for beta' })
+  fireEvent.mouseOver(row)
+  const flyout = (): Element | null => document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  expect(flyout()).not.toBeNull()
+  // The pick is docked beyond the panel, so reaching it means leaving the row
+  // and crossing the model list. This leave may not close it on the spot —
+  // doing so is what made the pick unreachable with a real mouse.
+  fireEvent.mouseOut(row, { relatedTarget: screen.getByRole('menuitemradio', { name: 'Alpha' }), clientX: 602, clientY: 200 })
+  // The pointer lands on the band joining the panel to it. The background region puts the pick
+  // back even though the pointer is not on a marked element at all.
+  fireEvent.mouseMove(document.body, { clientX: 602, clientY: 200 })
+  expect(flyout()).not.toBeNull()
+  expect(screen.getByRole('group', { name: 'Beta' })).toBeTruthy()
+})
+
+it('does not close the quick pick while the pointer stands in its region', () => {
+  vi.useFakeTimers()
+  onTestFinished(() => { vi.useRealTimers() })
+  setup()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }), { clientX: 450, clientY: 220 })
+  const row = screen.getByRole('menuitem', { name: 'Group for beta' })
+  fireEvent.mouseOver(row)
+  const flyout = (): Element | null => document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  expect(flyout()).not.toBeNull()
+  fireEvent.mouseOut(row, { relatedTarget: screen.getByRole('menuitemradio', { name: 'Alpha' }), clientX: 450, clientY: 220 })
+  expect(flyout()).not.toBeNull()
+  // The pointer rests on the panel. Every close the leave started runs out
+  // with the pointer still inside the pick, and the pick stays.
+  act(() => { vi.advanceTimersByTime(400) })
+  expect(flyout()).not.toBeNull()
+  expect(screen.getByRole('group', { name: 'Beta' })).toBeTruthy()
 })
 
 it('picks from the flyout for the previewed model and closes the menu', () => {

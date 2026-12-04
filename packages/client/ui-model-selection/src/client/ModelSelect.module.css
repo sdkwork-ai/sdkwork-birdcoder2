@@ -312,11 +312,9 @@
   color: var(--dsw-alias-label-primary);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  /* The action rows anchor the flyout they open; the name is scoped here so
-     only this panel's rows answer for it. The flyout itself must live inside
-     this scope — an anchor-scope hides the name from the elements outside it,
-     so a flyout rendered as a sibling of the panel could not see the row it
-     answers for and would fall back to the viewport's inset. */
+  /* The action rows mark which contribution opened the flyout; the flyout
+     itself hangs off the panel. The name is scoped here so only this panel's
+     rows answer for it. */
   anchor-scope: --dsh-model-flyout-anchor;
   position-try-fallbacks:
     flip-inline,
@@ -435,40 +433,36 @@
   display: none;
 }
 
-/* The row a flyout contribution opens from is the flyout's anchor. */
+/* Where a flyout contribution's row sits: it opens the quick pick, and the
+   panel docks that pick beside itself rather than growing the row. */
 .detailActions [data-model-flyout] {
   anchor-name: --dsh-model-flyout-anchor;
 }
 
-/* Attached to the row that opened it, out of the panel's flow and scroll area,
-   so the panel keeps its width and its `overflow: hidden` cannot crop a fixed
-   descendant. The panel carries no transform or filter, so this fixed box is
-   still placed against the viewport.
+/* Docked to the panel's end-side edge, out of the panel's flow and scroll
+   area, so the panel keeps its width and height and its `overflow` cannot crop
+   this box. The panel carries no transform, filter, or contain, so this fixed
+   box is still placed against the viewport.
 
-   Placement is deliberately NOT `inline-end`: that area means "try the row's
-   end side", and when the row sits near the viewport's end the browser flips
-   the box to the row's start side on its own — which is back across the model
-   menu the panel belongs to. Instead the box prefers the row's BELOW edge and
-   only then its ABOVE edge, so a quick pick that has no room beside the panel
-   drops under the row it belongs to rather than covering unrelated UI.
-   `span-inline-end` takes the row's full width for its inline axis and aligns
-   the box to that width's end edge, which lines it up with the panel's trailing
-   edge. The row spans the panel's whole width (`.detailActions` cancels the
-   body's inset), so giving the box the panel's own width keeps the two
-   columns flush instead of leaving a narrower box floating inboard. */
+   The inline axis faces the model card: the panel sits between the card and
+   this box, so the box needs room on that side only — unlike a pick placed
+   between the panel and the viewport edge, which runs out of room on a narrow
+   window and lands on top of the row that opened it. `span-block-start`
+   top-aligns the box with the panel and lets it grow downwards; its height
+   follows its content up to the viewport cap, and `position-try-fallbacks`
+   keeps it inside the viewport when the card's own inline-end edge is off
+   screen. There is deliberately no flip to the other inline side: that side is
+   the panel's content. */
 .detailFlyout {
   position: fixed;
   z-index: 2;
   box-sizing: border-box;
   position-anchor: --dsh-model-flyout-anchor;
-  position-area: block-end span-inline-end;
-  /* The viewport margins live in the `@position-try` rules below; an `inset`
-     here would pin the box to the viewport's own edges and override the area
-     the browser resolved. */
+  position-area: inline-end span-block-start;
   inset: auto;
-  margin-block-start: 4px;
+  margin-inline-start: 4px;
   /* The same width as the detail panel, so the quick pick reads as a second
-     row of the panel's column rather than a narrower box hanging off it. */
+     column beside the panel rather than a narrower box hanging off it. */
   width: min(300px, calc(100vw - 24px));
   max-height: calc(100dvh - 24px);
   overflow-x: hidden;
@@ -482,30 +476,26 @@
   color: var(--dsw-alias-label-primary);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  /* Below the row, else above it; each first with the row's width as its inline
-     axis, then falling back to the row's end edge alone when even the row's own
-     width would leave the viewport. */
+  /* Pulled in from the viewport edge when the preferred area overflows it. */
   position-try-fallbacks:
-    --dsh-model-flyout-above,
-    --dsh-model-flyout-narrow,
-    --dsh-model-flyout-narrow-above;
+    --dsh-model-flyout-clamped,
+    --dsh-model-flyout-held;
 }
 
-/* The quick pick sits 4px off the row it answers for, on whichever side it
-   ends up, and never closer than the panel's own 8px viewport margin. */
-@position-try --dsh-model-flyout-above {
-  position-area: block-start span-inline-end;
-  margin-block: 0 4px;
-}
-
-@position-try --dsh-model-flyout-narrow {
-  position-area: block-end inline-end;
+/* The panel's own viewport margin, shared with the panel: the box's other three
+   edges follow from `position-area`, this one keeps it off the viewport's top
+   edge so top-alignment never runs off screen. */
+@position-try --dsh-model-flyout-clamped {
+  position-area: inline-end span-block-start;
   margin-block-start: 4px;
 }
 
-@position-try --dsh-model-flyout-narrow-above {
-  position-area: block-start inline-end;
-  margin-block: 0 4px;
+/* Last resort for a window too narrow to hold both columns: keep the box on
+   screen, pinned to the viewport rather than to the panel. */
+@position-try --dsh-model-flyout-held {
+  position-area: span-all;
+  justify-self: end;
+  align-self: start;
 }
 
 @media (hover: hover) {

@@ -104,6 +104,20 @@ function openMenu() {
   act(() => { fireEvent.pointerEnter(trigger()) })
 }
 
+/** Row labels of the card behind the trigger, in render order. */
+function menuLabels(): string[] {
+  const card = screen.getByRole('menu')
+  return [...card.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(row => row.textContent ?? '')
+}
+
+/** Hover a row to open the flyout it parents, then return the flyout's body. */
+function openFlyout(name: string): HTMLElement {
+  act(() => { fireEvent.mouseEnter(screen.getByRole('menuitem', { name })) })
+  const menus = screen.getAllByRole('menu')
+  expect(menus).toHaveLength(2)
+  return menus[1] as HTMLElement
+}
+
 describe('SettingsMenuRoot', () => {
   it('renders the rail trigger with the trigger slot content and menu semantics', () => {
     const { renderSlot } = root()
@@ -114,28 +128,30 @@ describe('SettingsMenuRoot', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('opens the hover menu with no account identity header, the feature group, and a disabled sign-out footer', () => {
+  it('opens the hover menu with no account identity header, two destinations and three families, and a disabled sign-out footer', () => {
     const { logout } = root()
     openMenu()
     expect(screen.getByRole('menu')).not.toBeNull()
     // No account identity header while signed out: the signed-out surface is
     // the sign-in row, which the anonymous default does not advertise.
     expect(screen.queryByText('未登录')).toBeNull()
-    // Feature group.
-    expect(screen.getByRole('menuitem', { name: '设置' })).not.toBeNull()
-    // The key row names the relay station, so it cannot be mistaken for the
-    // vendor's own API keys.
-    expect(screen.getByRole('menuitem', { name: '中转站 API Key 管理' })).not.toBeNull()
-    // The deployed-applications inventory is a root-scoped surface of the same
-    // public group.
-    expect(screen.getByRole('menuitem', { name: '我的应用' })).not.toBeNull()
-    // The official-account row reads directly above it: account, then
-    // credential.
-    const featureLabels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
-    expect(featureLabels.indexOf('公众号账号')).toBeGreaterThanOrEqual(0)
-    expect(featureLabels.indexOf('公众号账号')).toBeLessThan(featureLabels.indexOf('中转站 API Key 管理'))
-    expect(screen.getByRole('menuitem', { name: '外观' })).not.toBeNull()
-    expect(screen.getByRole('menuitem', { name: '帮助' })).not.toBeNull()
+    // The card is two ungrouped destinations and three destination families
+    // (`menuLabels` walks the pinned footer too, which owns sign-out). The
+    // flat per-destination list is gone: the card stays one screen tall.
+    expect(menuLabels()).toEqual([
+      '设置', '账号与平台', '业务与部署', '偏好与支持', '退出登录',
+    ])
+    // The families advertise their second level before being hovered.
+    for (const family of ['账号与平台', '业务与部署', '偏好与支持']) {
+      const row = screen.getByRole('menuitem', { name: family })
+      expect(row.getAttribute('aria-haspopup')).toBe('menu')
+      expect(row.getAttribute('aria-expanded')).toBe('false')
+    }
+    // The destinations live in their family's flyout, not the root list.
+    expect(screen.queryByRole('menuitem', { name: '中转站 API Key 管理' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '我的应用' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '外观' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '帮助' })).toBeNull()
     // No feedback row without a feedback provider; no update row without the
     // desktop preload surface; no account group.
     expect(screen.queryByRole('menuitem', { name: '反馈' })).toBeNull()
@@ -152,6 +168,7 @@ describe('SettingsMenuRoot', () => {
   it('opens the About dialog from the app menu row when the About service is mounted', () => {
     const { openAbout } = root({ aboutAvailable: true })
     openMenu()
+    openFlyout('偏好与支持')
     act(() => { screen.getByRole('menuitem', { name: '关于' }).click() })
     expect(openAbout).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('menu')).toBeNull()
@@ -160,12 +177,14 @@ describe('SettingsMenuRoot', () => {
   it('hides the About row without the About service', () => {
     root()
     openMenu()
+    openFlyout('偏好与支持')
     expect(screen.queryByRole('menuitem', { name: '关于' })).toBeNull()
   })
 
   it('opens the official-account modal seat from its row', () => {
     const { renderSlot } = root()
     openMenu()
+    openFlyout('账号与平台')
     act(() => { screen.getByRole('menuitem', { name: '公众号账号' }).click() })
     // The shell owns visibility for both feature modals; the row flips this
     // seat open and every dismissal path comes back through onClose.
@@ -176,21 +195,17 @@ describe('SettingsMenuRoot', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('places the mini-program, domain, certificate and deployed-app rows below the official-account row and opens their seats', () => {
+  it('groups the account, mini-program and relay-key rows under 账号与平台 and opens their seats', () => {
     const { renderSlot } = root()
     openMenu()
-    const labels = screen.getAllByRole('menuitem').map(item => item.textContent ?? '')
-    // Public surface order: account, mini program, domain, certificate, deployed apps, relay credential.
-    expect(labels.indexOf('小程序账号')).toBeGreaterThan(labels.indexOf('公众号账号'))
-    expect(labels.indexOf('域名管理')).toBeGreaterThan(labels.indexOf('小程序账号'))
-    expect(labels.indexOf('证书管理')).toBeGreaterThan(labels.indexOf('域名管理'))
-    expect(labels.indexOf('我的应用')).toBeGreaterThan(labels.indexOf('证书管理'))
-    expect(labels.indexOf('中转站 API Key 管理')).toBeGreaterThan(labels.indexOf('我的应用'))
-    // All four seats are mounted closed by the shell before any row opens them.
-    expect(renderSlot).toHaveBeenCalledWith('settings.miniPrograms', { open: false, onClose: expect.any(Function) as () => void })
-    expect(renderSlot).toHaveBeenCalledWith('settings.dns', { open: false, onClose: expect.any(Function) as () => void })
-    expect(renderSlot).toHaveBeenCalledWith('settings.certificates', { open: false, onClose: expect.any(Function) as () => void })
-    expect(renderSlot).toHaveBeenCalledWith('settings.myDeployments', { open: false, onClose: expect.any(Function) as () => void })
+    const flyout = openFlyout('账号与平台')
+    // Account order inside the family: account, mini program, relay credential.
+    expect([...flyout.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(row => row.textContent))
+      .toEqual(['公众号账号', '小程序账号', '中转站 API Key 管理'])
+    // All seats are mounted closed by the shell before any row opens them.
+    for (const seat of ['settings.officialAccounts', 'settings.miniPrograms', 'settings.apiKeys']) {
+      expect(renderSlot).toHaveBeenCalledWith(seat, { open: false, onClose: expect.any(Function) as () => void })
+    }
 
     act(() => { screen.getByRole('menuitem', { name: '小程序账号' }).click() })
     const miniProgramCall = renderSlot.mock.calls.findLast(([name]) => name === 'settings.miniPrograms')!
@@ -198,8 +213,19 @@ describe('SettingsMenuRoot', () => {
     act(() => { (miniProgramCall[1] as { onClose: () => void }).onClose() })
     expect(renderSlot).toHaveBeenCalledWith('settings.miniPrograms', { open: false, onClose: expect.any(Function) as () => void })
     expect(screen.queryByRole('menu')).toBeNull()
+  })
 
+  it('groups the domain, certificate and deployed-app rows under 业务与部署 and opens their seats', () => {
+    const { renderSlot } = root()
     openMenu()
+    const flyout = openFlyout('业务与部署')
+    // Deployment surfaces: domain, certificate, deployed apps.
+    expect([...flyout.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(row => row.textContent))
+      .toEqual(['域名管理', '证书管理', '我的应用'])
+    for (const seat of ['settings.dns', 'settings.certificates', 'settings.myDeployments']) {
+      expect(renderSlot).toHaveBeenCalledWith(seat, { open: false, onClose: expect.any(Function) as () => void })
+    }
+
     act(() => { screen.getByRole('menuitem', { name: '域名管理' }).click() })
     const dnsCall = renderSlot.mock.calls.findLast(([name]) => name === 'settings.dns')!
     expect(dnsCall[1]).toMatchObject({ open: true })
@@ -208,6 +234,7 @@ describe('SettingsMenuRoot', () => {
     expect(screen.queryByRole('menu')).toBeNull()
 
     openMenu()
+    openFlyout('业务与部署')
     act(() => { screen.getByRole('menuitem', { name: '证书管理' }).click() })
     const certificateCall = renderSlot.mock.calls.findLast(([name]) => name === 'settings.certificates')!
     expect(certificateCall[1]).toMatchObject({ open: true })
@@ -216,6 +243,7 @@ describe('SettingsMenuRoot', () => {
     expect(screen.queryByRole('menu')).toBeNull()
 
     openMenu()
+    openFlyout('业务与部署')
     act(() => { screen.getByRole('menuitem', { name: '我的应用' }).click() })
     const deploymentsCall = renderSlot.mock.calls.findLast(([name]) => name === 'settings.myDeployments')!
     expect(deploymentsCall[1]).toMatchObject({ open: true })
@@ -390,7 +418,10 @@ describe('SettingsMenuRoot', () => {
   it('switches the theme through the appearance submenu with the current preference checked', () => {
     const { setTheme } = root({ theme: { preference: 'light', revision: 2 } })
     openMenu()
+    openFlyout('偏好与支持')
+    // Appearance is a third level: its own flyout opens from the support family.
     act(() => { fireEvent.mouseEnter(screen.getByRole('menuitem', { name: '外观' })) })
+    expect(screen.getAllByRole('menu')).toHaveLength(3)
     const dark = screen.getByRole('menuitem', { name: '深色' })
     const light = screen.getByRole('menuitem', { name: '浅色' })
     const system = screen.getByRole('menuitem', { name: '跟随系统' })
@@ -444,6 +475,7 @@ describe('SettingsMenuRoot', () => {
     expect(checkForUpdates).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('menu')).toBeNull()
     openMenu()
+    openFlyout('偏好与支持')
     act(() => { screen.getByRole('menuitem', { name: '帮助' }).click() })
     const toast = screen.getByRole('alert')
     expect(toast.textContent).toContain('帮助功能即将上线')
@@ -453,9 +485,11 @@ describe('SettingsMenuRoot', () => {
   it('renders the feedback row for an available provider and opens the surface on click', () => {
     const { openFeedback } = root({ feedback: { available: true } })
     openMenu()
-    const feedbackRow = screen.getByRole('menuitem', { name: '反馈' })
-    expect(feedbackRow).not.toBeNull()
-    act(() => { feedbackRow.click() })
+    const flyout = openFlyout('偏好与支持')
+    // Appearance, help, and feedback share the support family, in that order.
+    expect([...flyout.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(row => row.textContent))
+      .toEqual(['外观', '帮助', '反馈'])
+    act(() => { screen.getByRole('menuitem', { name: '反馈' }).click() })
     expect(openFeedback).toHaveBeenCalledTimes(1)
     // The selection closes the menu.
     expect(screen.queryByRole('menu')).toBeNull()
@@ -557,9 +591,12 @@ describe('SettingsMenuRoot', () => {
   it('reopens the menu after a selection closes it', () => {
     root()
     openMenu()
+    openFlyout('偏好与支持')
     act(() => { screen.getByRole('menuitem', { name: '帮助' }).click() })
     expect(screen.queryByRole('menu')).toBeNull()
     openMenu()
     expect(screen.getByRole('menu')).not.toBeNull()
+    // The flyout does not survive the reopen: only the root card comes back.
+    expect(screen.getAllByRole('menu')).toHaveLength(1)
   })
 })

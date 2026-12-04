@@ -7,8 +7,8 @@ packages:
   # Third-party plugins shipped inside this repository (entries under
   # `plugins/`). Members for BOTH dependency installation and loading: the row
   # that mounts one is a `packages/bundle/*` patch row, so the plugin's own
-  # runtime dependencies must land in its own node_modules. Only `dsh-better-sidebar`
-  # and `sdkwork-OpenMausBot` are still git submodules;
+  # runtime dependencies must land in its own node_modules. `dsh-better-sidebar`,
+  # `sdkwork-OpenMausBot` and `ds-harness-remote` are still git submodules;
   # `sdkwork-mcp-connector` is a first-party fork committed in-tree.
   # `plugins/*` stays outside tsdown's build globs (`vendor/*`, `packages/*/*`):
   # each plugin ships its own build, and its artifacts are committed upstream

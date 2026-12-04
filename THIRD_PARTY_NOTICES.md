@@ -94,6 +94,7 @@ External packages installed for runtime use or embedded in distributed Host or b
 | [`@radix-ui/react-switch`](https://github.com/radix-ui/primitives) | MIT |
 | [`@radix-ui/react-tabs`](https://github.com/radix-ui/primitives) | MIT |
 | [`@radix-ui/react-tooltip`](https://github.com/radix-ui/primitives) | MIT |
+| [`@roamhq/wrtc`](https://github.com/WonderInventions/node-webrtc) | BSD-2-Clause |
 | [`@shikijs/langs`](https://github.com/shikijs/shiki) | MIT |
 | [`@standard-schema/spec`](https://github.com/standard-schema/standard-schema) | MIT |
 | [`@tabler/icons-react`](https://github.com/tabler/tabler-icons) | MIT |

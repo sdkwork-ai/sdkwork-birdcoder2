@@ -99,7 +99,13 @@
  * viewport edges are respected. The caller's inline max-height caps a card
  * taller than the viewport; its rows scroll in `.flyoutViewport` rather than
  * in the card, which keeps the absolutely positioned material layer in place
- * instead of carrying the fill off with the scrolled rows. */
+ * instead of carrying the fill off with the scrolled rows.
+ * Sizing follows the rows the card actually holds. A fixed box shrinks to fit
+ * through its block-level children, and a row's button keeps `width: 100%`, so
+ * the card would settle on a width that truncates a label the card could have
+ * shown. Inline-block rows make the card's intrinsic width the width of its
+ * widest row, the 163px floor keeps the short option list of a theme switcher
+ * from collapsing, and `placeSubmenu` clamps the result inside the viewport. */
 .flyout {
   position: fixed;
   top: auto;
@@ -107,6 +113,12 @@
   z-index: 1101;
   min-width: 163px;
   max-width: 360px;
+}
+
+.flyout .item {
+  display: inline-flex;
+  width: auto;
+  align-self: flex-start;
 }
 
 .flyoutViewport {
