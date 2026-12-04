@@ -319,11 +319,16 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
       const savedIds = new Set(snapshot.savedIds)
       savedIds.add(item.id)
       // A capture made while the list shows the matching facet appears at once.
+      // Re-saving the same message returns the item already on screen, so the
+      // row is replaced in place rather than prepended a second time.
       const kindMatches = kindOf(snapshot.facet) === undefined || kindOf(snapshot.facet) === item.kind
-      publish({
-        savedIds,
-        ...(kindMatches ? { items: [item, ...snapshot.items] } : {}),
-      })
+      const known = snapshot.items.some(existing => existing.id === item.id)
+      const items = !kindMatches
+        ? snapshot.items
+        : known
+          ? snapshot.items.map(existing => (existing.id === item.id ? item : existing))
+          : [item, ...snapshot.items]
+      publish({ savedIds, items })
       return item
     },
 
@@ -340,10 +345,13 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         ...(input.sizeBytes === undefined ? {} : { sizeBytes: input.sizeBytes }),
       })
       const kindMatches = kindOf(snapshot.facet) === undefined || kindOf(snapshot.facet) === item.kind
-      publish({
-        ...(kindMatches ? { items: [item, ...snapshot.items] } : {}),
-        openId: item.id,
-      })
+      const known = snapshot.items.some(existing => existing.id === item.id)
+      const items = !kindMatches
+        ? snapshot.items
+        : known
+          ? snapshot.items.map(existing => (existing.id === item.id ? item : existing))
+          : [item, ...snapshot.items]
+      publish({ items, openId: item.id })
       return item
     },
 

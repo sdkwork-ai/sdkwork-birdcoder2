@@ -68,6 +68,13 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
     }),
     create: vi.fn(async (input: CreateCollectionItemInput) => {
       calls.created.push(input)
+      // The real service returns the item already stored for a repeated source
+      // message, so the fake does the same; a store that assumed a fresh row
+      // would then be caught by the duplication cases below.
+      const existing = input.sourceMessageId === undefined
+        ? undefined
+        : items.find(entry => entry.sourceMessageId === input.sourceMessageId)
+      if (existing !== undefined) return existing
       const created = item({
         id: `clc_${items.length + 1}`,
         kind: input.kind,
@@ -177,6 +184,35 @@ describe('collections store', () => {
     expect(created.sourceMessageId).toBe('msg-7')
     expect(store.getSnapshot().savedIds.has(created.id)).toBe(true)
     expect(store.getSnapshot().items[0]?.id).toBe(created.id)
+  })
+
+  it('does not duplicate the row when the same message is saved twice', async () => {
+    // A double-clicked save returns the item the server already holds, so the
+    // list must keep one row instead of prepending the same item again.
+    const port = fakePort()
+    const store = createCollectionsStore({ port })
+
+    const first = await store.actions.saveMessage({ sourceMessageId: 'msg-8', text: 'Kept once' })
+    const second = await store.actions.saveMessage({ sourceMessageId: 'msg-8', text: 'Kept once' })
+
+    expect(second.id).toBe(first.id)
+    expect(store.getSnapshot().items).toHaveLength(1)
+    expect(store.getSnapshot().items[0]?.id).toBe(first.id)
+  })
+
+  it('collapses a row the list already holds into one entry', async () => {
+    // The list was loaded before the capture, so the server answers with an
+    // item the store can already see; that row is refreshed in place.
+    const existing = item({ id: 'clc_5', sourceMessageId: 'msg-5', version: 2 })
+    const port = fakePort([existing])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.saveMessage({ sourceMessageId: 'msg-5', text: 'Summarize the diff' })
+
+    const ids = store.getSnapshot().items.map(entry => entry.id)
+    expect(ids).toEqual(['clc_5'])
+    expect(store.getSnapshot().items[0]?.version).toBe(2)
   })
 
   it('reports an already captured message as saved', async () => {
