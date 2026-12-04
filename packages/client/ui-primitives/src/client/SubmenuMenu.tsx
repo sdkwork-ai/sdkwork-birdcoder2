@@ -32,9 +32,13 @@
  *
  * Levels nest: a row inside a card that declares a `submenu` opens a card of
  * its own, so a destination can sit under a family that is itself a child.
- * Each row owns its own open state, grace, and sweep, while the root keeps the
- * document listeners: outside click closes everything, and Escape peels one
- * level at a time, innermost card first.
+ * Every card is portaled to the body, so a card opened from a row inside a card
+ * is a sibling of it in the DOM, not its descendant. Each level therefore keeps
+ * a chain of the cards beneath it: the pointer stays inside a level while it is
+ * over that level's row, its card, the gap between them, or any card deeper in
+ * its chain and the gaps between those. Each row owns its own open state, grace,
+ * and sweep, while the root keeps the document listeners: outside click closes
+ * everything, and Escape peels one level at a time, innermost card first.
  *
  * It is not a general-purpose `Menu` replacement: it implements the prop
  * surface the fork's menus use (`dense` and keyboard `autoFocus` navigation
@@ -66,12 +70,12 @@ const MEASURE_STYLE: CSSProperties = { visibility: 'hidden', left: 0, top: 0 }
 const CARD_ATTRIBUTE = 'data-dsh-submenu-card'
 
 /**
- * Row width shared by a menu and every card it opens, in pixels — the size a
- * caller sets through the `width` prop so all its rows line up as one column.
- * Chosen to fit a two- to four-word destination label without truncation while
- * staying close to the primary menu card's own width.
+ * Width of every card a row opens, in pixels. A primary card lists families and
+ * destinations, which are short; a card that matched the primary width would
+ * spend most of its area on empty space beside three-word labels, so it stays
+ * narrow and lets a long label truncate rather than pushing the chain wide.
  */
-export const MENU_SURFACE_WIDTH = 256
+export const MENU_FLYOUT_WIDTH = 196
 
 /**
  * A non-interactive block rendered in place among a menu's rows — the fork's
@@ -112,6 +116,26 @@ interface PointerPoint {
   readonly y: number
 }
 
+/** One card of an open chain: the element and the rect it last reported. */
+interface ChainCard {
+  /** The mounted card; the root chain fills this in once its card has a DOM node. */
+  element: HTMLElement
+  /** Cards opened beneath it, kept current by those cards. */
+  readonly deeper: Set<ChainCard>
+}
+
+/**
+ * The chain a row can hand its parent: the card it owns and every card opened
+ * below it. Cards are portaled to the document body — a nested card is not a
+ * DOM descendant of the card that opened it — so a level cannot find its
+ * descendants by walking the DOM. Each level registers its own subtree with
+ * its parent instead, which is what keeps a whole chain alive while the
+ * pointer sits anywhere in it.
+ */
+interface CardChain {
+  readonly card: ChainCard
+}
+
 /** Row render data shared by every level of one menu. */
 interface RowContext {
   /** Row shown with the trailing check mark. */
@@ -123,7 +147,12 @@ interface RowContext {
   /** Whether the owning surface is still showing; a row's card unmounts with it. */
   readonly open: boolean
   /** Row width the caller fixed for the whole chain, or undefined for the built-in. */
-  readonly sharedWidth: number | undefined
+  readonly flyoutWidth: number | undefined
+  /**
+   * The chain this level belongs to, so rows opened inside its card can hand
+   * their own cards back as descendants.
+   */
+  readonly chain: CardChain
 }
 
 /** Props of {@link SubmenuRow}: one row plus the card it opens. */
@@ -178,12 +207,11 @@ export interface SubmenuMenuProps {
   /** Extra class on the anchored list card (non-portal layouts only). */
   listClassName?: string | undefined
   /**
-   * Row width in pixels for the list and every card it opens, so all menus of
-   * one chain share a width and line up as one column regardless of label
-   * length (see {@link MENU_SURFACE_WIDTH}). Omitted keeps the card's own
-   * design width: 218px for the list, and content-sized cards.
+   * Width of every card a row opens, in pixels, so all cards of one chain line
+   * up as one column regardless of their labels (see
+   * {@link MENU_FLYOUT_WIDTH}). Omitted leaves those cards content-sized.
    */
-  width?: number | undefined
+  submenuWidth?: number | undefined
 }
 
 /**
@@ -191,16 +219,18 @@ export interface SubmenuMenuProps {
  *
  * A row owns its own open state, its own 200ms grace, and its own pointer
  * sweep: the card is still wanted while the pointer is inside the row, inside
- * the card, or inside the corridor bridging them. Because a deeper card
- * renders inside its parent card, "inside the card" already covers every level
- * below, so an arbitrary depth stays reachable without the levels coordinating.
+ * the card, or inside the corridor bridging them. A card opened below this one
+ * is a separate portal, so the pointer inside it counts as inside this level
+ * too: the chain a level owns travels with the card's ref.
  * @param props - see {@link SubmenuRowProps}.
  * @returns the row wrapper and its card.
  */
 function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) {
-  const { sharedWidth } = context
+  const { flyoutWidth } = context
   const wrapRef = useRef<HTMLDivElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
+  /** This row's own card and every card opened below it. */
+  const chainRef = useRef<CardChain | null>(null)
   const pointerRef = useRef<PointerPoint | null>(null)
   const [submenuOpen, setSubmenuOpen] = useState(false)
   const [placement, setPlacement] = useState<SubmenuPlacement | null>(null)
@@ -211,13 +241,22 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
 
   const keepsOpen = useCallback((point: PointerPoint): boolean => {
     const wrap = wrapRef.current
-    const card = cardRef.current
-    if (wrap === null || card === null) return false
+    const chain = chainRef.current
+    if (wrap === null || chain === null) return false
     const rowRect = toRect(wrap.getBoundingClientRect())
     if (isInsideRect(rowRect, point.x, point.y)) return true
-    const cardRect = toRect(card.getBoundingClientRect())
-    return isInsideRect(cardRect, point.x, point.y)
-      || isInsideRect(submenuCorridor(rowRect, cardRect), point.x, point.y)
+    const cardRect = toRect(chain.card.element.getBoundingClientRect())
+    if (isInsideRect(cardRect, point.x, point.y)) return true
+    if (isInsideRect(submenuCorridor(rowRect, cardRect), point.x, point.y)) return true
+    // Deeper cards of this row's own chain, and the gaps between them: a card
+    // two levels down is portaled beside this one, so its box is never inside
+    // this card's box.
+    for (const deeper of chain.card.deeper) {
+      const deeperRect = toRect(deeper.element.getBoundingClientRect())
+      if (isInsideRect(deeperRect, point.x, point.y)) return true
+      if (isInsideRect(submenuCorridor(cardRect, deeperRect), point.x, point.y)) return true
+    }
+    return false
   }, [])
 
   // Re-decide on the geometry as it stands when the grace elapses: the sweep
@@ -242,9 +281,9 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
       // shared row width is asked for here rather than the card's built-in
       // content width: a shared-width card below the track's width would
       // otherwise be placed as if the wider, unwrapped card were on screen.
-      const width = sharedWidth === undefined
+      const width = flyoutWidth === undefined
         ? card.offsetWidth
-        : Math.min(sharedWidth, card.offsetWidth)
+        : Math.min(flyoutWidth, card.offsetWidth)
       setPlacement(placeSubmenu(
         toRect(wrap.getBoundingClientRect()),
         { width, height: card.offsetHeight },
@@ -256,11 +295,18 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
     place()
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
+    // The card's rows can change height after it mounts (a deeper card opening
+    // under it, a block arriving from its slot), and a placement kept from the
+    // first frame would leave the grown card past the bottom edge.
+    const card = cardRef.current
+    const observer = card === null || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    if (card !== null) observer?.observe(card)
     return () => {
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
+      observer?.disconnect()
     }
-  }, [showing, sharedWidth])
+  }, [showing, flyoutWidth])
 
   // Continuous geometric sweep while the card is on screen. React's enter/leave
   // only reports the discrete boxes it is handed, so a diagonal approach
@@ -284,6 +330,22 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
     return () => { onCloserChange(depth, undefined) }
   }, [depth, showing, close, onCloserChange])
 
+  // Cards are portaled to the body, so the card this row owns is not a DOM
+  // descendant of the card that opened this row. Registering it on mount and
+  // removing it on unmount is how the parent learns about the chain below it.
+  const parentChain = context.chain
+  const attachCard = useCallback((element: HTMLDivElement | null) => {
+    cardRef.current = element
+    const previous = chainRef.current
+    if (previous !== null) parentChain.card.deeper.delete(previous.card)
+    if (element === null) {
+      chainRef.current = null
+      return
+    }
+    chainRef.current = { card: { element, deeper: new Set() } }
+    parentChain.card.deeper.add(chainRef.current.card)
+  }, [parentChain])
+
   const openCard = () => {
     if (!hasSub) return
     cancel()
@@ -297,11 +359,22 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
     ...(placement === null
       ? MEASURE_STYLE
       : { left: placement.left, top: placement.top, maxHeight: placement.maxHeight }),
-    ...(sharedWidth === undefined ? {} : { width: `${sharedWidth}px` }),
+    ...(flyoutWidth === undefined ? {} : { width: `${flyoutWidth}px` }),
   }
 
   const selected = entry.id === context.selectedId || context.selectedIds?.includes(entry.id) === true
   const mirrored = showing && placement?.side === 'left'
+
+  // Rows inside this card register the cards they open as descendants of this
+  // one. A row in this card renders in the same commit as the card itself, so
+  // the chain is resolved lazily: by the time a deeper card actually mounts,
+  // this row's own `attachCard` has run and `chainRef.current` is real.
+  const childChain: CardChain = {
+    get card(): ChainCard {
+      return chainRef.current?.card ?? { element: wrapRef.current ?? document.body, deeper: new Set() }
+    },
+  }
+  const childContext: RowContext = { ...context, chain: childChain }
 
   return (
     <div
@@ -339,7 +412,7 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
       </button>
       {showing && createPortal(
         <MenuSurface
-          ref={cardRef}
+          ref={attachCard}
           className={css.flyout}
           style={cardStyle}
           role="menu"
@@ -354,10 +427,11 @@ function SubmenuRow({ entry, depth, context, onCloserChange }: SubmenuRowProps) 
         >
           {/* Rows scroll inside the card, never the card itself: the material
               layer is an absolutely positioned child of it, so scrolling the
-              card would carry the fill off with the rows. A deeper card renders
-              inside this one, which is why the sweep counts it as still inside. */}
+              card would carry the fill off with the rows. A deeper card is its
+              own portal beside this one, so this card renders the chain claims
+              for it — see `keepsOpen`. */}
           <div className={clsx(css.viewport, css.flyoutViewport)} role="presentation">
-            <MenuLevel entries={submenu} depth={depth + 1} context={context} onCloserChange={onCloserChange} />
+            <MenuLevel entries={submenu} depth={depth + 1} context={childContext} onCloserChange={onCloserChange} />
           </div>
         </MenuSurface>,
         document.body,
@@ -392,7 +466,7 @@ function MenuLevel({ entries, depth, context, onCloserChange }: MenuLevelProps) 
 export function SubmenuMenu({
   open, anchor, items, footer, selectedId, selectedIds, onSelect, onClose,
   align = 'start', side = 'bottom', portal = false, closeOnPointerLeave = false,
-  getAnchorRect, className, listClassName, width,
+  getAnchorRect, className, listClassName, submenuWidth,
 }: SubmenuMenuProps) {
   const rootRef = useRef<HTMLSpanElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -408,6 +482,12 @@ export function SubmenuMenu({
 
   // Portal mode: fixed-position the list from the anchor rect before paint, and
   // track the anchor while open (capture-phase scroll catches nested panes).
+  //
+  // The card's content settles after the first frame — a slot block such as the
+  // account card grows when its figures arrive — so a single measurement taken
+  // on open leaves a taller card pinned at the first, shorter placement and its
+  // last row lands past the bottom edge. The list is therefore re-placed
+  // whenever it changes size.
   useLayoutEffect(() => {
     if (!open || !portal) { setFixedPos(null); return }
     const place = () => {
@@ -444,9 +524,13 @@ export function SubmenuMenu({
     place()
     window.addEventListener('scroll', place, true)
     window.addEventListener('resize', place)
+    const listEl = listRef.current
+    const observer = listEl === null || typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(place)
+    if (listEl !== null) observer?.observe(listEl)
     return () => {
       window.removeEventListener('scroll', place, true)
       window.removeEventListener('resize', place)
+      observer?.disconnect()
     }
   }, [open, portal, align, side, getAnchorRect])
 
@@ -500,26 +584,38 @@ export function SubmenuMenu({
     closersRef.current.clear()
   }, [open, cancelListClose])
 
+  // The root card is the head of the chain: rows in it register the cards they
+  // open here, and those cards carry the chain one level further down.
+  // The root card is the head of the chain: rows in it register the cards they
+  // open here, and those cards carry the chain one level further down. Rows
+  // render in the same commit as the card, so the head starts as a stand-in and
+  // `attachList` fills in the real element in place — rows captured this
+  // object before the ref ran.
+  const rootChainRef = useRef<CardChain>({ card: { element: document.body, deeper: new Set() } })
+  const attachList = useCallback((element: HTMLDivElement | null) => {
+    listRef.current = element
+    if (element !== null) rootChainRef.current.card.element = element
+  }, [])
+  const rootChain = rootChainRef.current
+
   const context: RowContext = {
     selectedId,
     selectedIds,
     onSelect,
     open,
-    sharedWidth: width,
+    flyoutWidth: submenuWidth,
+    chain: rootChain,
   }
 
   const list = open && (
     <MenuSurface
-      ref={listRef}
+      ref={attachList}
       // Always scroll-capped: a card is portaled, so the overflow clip that
-      // upstream's in-place nested card had to avoid cannot crop it.
+      // upstream's in-place nested card had to avoid cannot crop it. The
+      // Primary card keeps its caller-styled width; `submenuWidth` sizes only
+      // the cards a row opens.
       className={clsx(css.list, css.scrollable, portal && css.portal, side === 'top' && !portal && css.sideTop, align === 'end' && !portal && css.alignEnd, listClassName)}
-      // The shared row width is set here directly, not through a custom
-      // property on the wrapper: a portaled card sits under the body, so it
-      // would inherit nothing.
-      style={width === undefined
-        ? (portal ? fixedPos ?? MEASURE_STYLE : undefined)
-        : { ...(portal ? fixedPos ?? MEASURE_STYLE : {}), width: `${width}px` }}
+      style={portal ? fixedPos ?? MEASURE_STYLE : undefined}
       role="menu"
       onClick={(event) => { event.stopPropagation() }}
     >

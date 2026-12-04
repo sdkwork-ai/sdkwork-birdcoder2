@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { POINTER_GRACE_MS } from '../src/client/pointer-grace.ts'
-import { SubmenuMenu, MENU_SURFACE_WIDTH } from '../src/client/index.ts'
+import { SubmenuMenu, MENU_FLYOUT_WIDTH } from '../src/client/index.ts'
 import type { MenuEntry } from '../src/client/index.ts'
 
 /** The viewport the browser measurement used; jsdom installs 1024x768. */
@@ -381,8 +381,85 @@ const NESTED_ITEMS: readonly MenuEntry[] = [
   },
 ]
 
-describe('SubmenuMenu shared width', () => {
-  it('applies the caller width to the list and every card it opens', () => {
+describe('SubmenuMenu viewport fit after growth', () => {
+  /** Observers created while a spec runs, so a test can report a size change. */
+  const observers: ResizeObserverCallback[] = []
+
+  afterEach(() => { observers.length = 0 })
+
+  /** A no-op observer that records its callback for the test to fire. */
+  class RecordingResizeObserver implements ResizeObserver {
+    constructor(readonly callback: ResizeObserverCallback) { observers.push(callback) }
+    observe(): void { /* nothing to wire in jsdom */ }
+    unobserve(): void { /* nothing to wire in jsdom */ }
+    disconnect(): void { /* nothing to wire in jsdom */ }
+  }
+
+  it('re-clamps the primary card when its content grows after it opens', () => {
+    vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
+    try {
+      // A bottom-pinned trigger: a card placed from its top edge in a viewport
+      // this tall cannot fit, and a card that grew after placement would push
+      // its last row past the bottom edge.
+      setViewport(800, 400)
+      render(
+        <SubmenuMenu
+          open
+          portal
+          side="right"
+          anchor={
+            <span>
+              trigger
+            </span>
+          }
+          items={[{ id: 'settings', label: '设置' }, { id: 'help', label: '帮助' }]}
+          onSelect={() => undefined}
+          onClose={() => undefined}
+        />,
+      )
+      const list = screen.getByRole('menu')
+      // Short at first, so it is placed from the anchor's top edge.
+      stubSize(list, 200, 100)
+      const place = observers.at(-1)
+      expect(place).toBeDefined()
+      act(() => { place!([], {} as ResizeObserver) })
+      expect(list.style.top).toBe('12px')
+
+      // The account block arrives and the card no longer fits below the edge.
+      stubSize(list, 200, 380)
+      act(() => { place!([], {} as ResizeObserver) })
+      // Placed at 12 with a 380px body, the card ends at 392 inside the 400px
+      // viewport minus the 12px margin — i.e. it moved up instead of hanging out.
+      expect(Number.parseFloat(list.style.top)).toBeLessThanOrEqual(400 - 380 - 12)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('re-places an opened card when its rows grow', () => {
+    vi.stubGlobal('ResizeObserver', RecordingResizeObserver)
+    try {
+      setViewport(VIEWPORT.width, VIEWPORT.height)
+      const handles = mount({ items: ITEMS })
+      stubRect(handles.parentRow, { left: 24, top: 216, right: 234, bottom: 256 })
+      const flyout = openFlyout(handles)
+      measureFlyout(flyout, { left: 244, top: 12, right: 407, bottom: 300 }, 163, 100)
+      const cardPlace = observers.at(-1)
+      expect(cardPlace).toBeDefined()
+      // Rows arrive and the card is now taller than the space below its row.
+      stubSize(flyout, 163, 900)
+      act(() => { cardPlace!([], {} as ResizeObserver) })
+      // A card that no longer fits is capped to the viewport less both margins.
+      expect(flyout.style.maxHeight).toBe(`${VIEWPORT.height - 24}px`)
+      expect(flyout.style.top).toBe('12px')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})
+
+describe('SubmenuMenu submenu width', () => {
+  it('applies the caller width to every card it opens and leaves the primary card to its own stylesheet', () => {
     render(
       <SubmenuMenu
         open
@@ -392,21 +469,22 @@ describe('SubmenuMenu shared width', () => {
         items={NESTED_ITEMS}
         onSelect={() => undefined}
         onClose={() => undefined}
-        width={MENU_SURFACE_WIDTH}
+        submenuWidth={MENU_FLYOUT_WIDTH}
       />,
     )
-    expect(screen.getByRole('menu').style.width).toBe(`${MENU_SURFACE_WIDTH}px`)
+    // The primary card keeps whatever its owner sized it to.
+    expect(screen.getByRole('menu').style.width).toBe('')
     fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement)
-    const thirdLevel = screen.getAllByRole('menu')[1]
+    const secondLevel = screen.getAllByRole('menu')[1]
     fireEvent.mouseEnter(screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement)
     // Every card repeats the width on its own style: a portaled card cannot
     // inherit it from the menu wrapper, so each one has to carry it.
-    for (const menu of [thirdLevel, screen.getAllByRole('menu')[2]]) {
-      expect(menu.style.width).toBe(`${MENU_SURFACE_WIDTH}px`)
+    for (const menu of [secondLevel, screen.getAllByRole('menu')[2]]) {
+      expect(menu.style.width).toBe(`${MENU_FLYOUT_WIDTH}px`)
     }
   })
 
-  it('leaves the width alone when the caller fixes none', () => {
+  it('leaves opened cards content-sized when the caller fixes no width', () => {
     render(
       <SubmenuMenu
         open
@@ -498,6 +576,52 @@ describe('SubmenuMenu nesting', () => {
       expect(screen.getAllByRole('menu')).toHaveLength(3)
 
       // Leaving the region for good still closes, innermost card first.
+      fireEvent.pointerMove(document, { clientX: 900, clientY: 700 })
+      act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
+      expect(screen.getAllByRole('menu').length).toBeLessThan(3)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the whole chain open while the pointer sits inside a deeper card', () => {
+    vi.useFakeTimers()
+    try {
+      render(
+        <SubmenuMenu
+          open
+          anchor={<span>trigger</span>}
+          items={NESTED_ITEMS}
+          onSelect={() => undefined}
+          onClose={() => undefined}
+        />,
+      )
+      const familyRow = screen.getByRole('menuitem', { name: 'Support' }).parentElement as HTMLElement
+      fireEvent.mouseEnter(familyRow)
+      const appearanceRow = screen.getByRole('menuitem', { name: 'Appearance' }).parentElement as HTMLElement
+      fireEvent.mouseEnter(appearanceRow)
+      const [list, secondLevel, thirdLevel] = screen.getAllByRole('menu')
+      // The three cards are separate portals side by side, as a real browser
+      // lays them out: nothing here is inside anything else in the DOM.
+      expect(secondLevel.contains(thirdLevel)).toBe(false)
+      stubRect(familyRow, { left: 24, top: 216, right: 234, bottom: 256 })
+      stubRect(list, { left: 54, top: 200, right: 288, bottom: 600 })
+      stubRect(appearanceRow, { left: 244, top: 216, right: 444, bottom: 256 })
+      stubRect(secondLevel, { left: 294, top: 212, right: 490, bottom: 400 })
+      stubRect(thirdLevel, { left: 496, top: 216, right: 692, bottom: 300 })
+
+      // Straight into the third card: inside neither the second card nor the
+      // row that opened it, so the second level must count its own chain.
+      fireEvent.pointerMove(document, { clientX: 560, clientY: 250 })
+      act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
+      expect(screen.getAllByRole('menu')).toHaveLength(3)
+
+      // The bridge between the second and third cards still counts as inside.
+      fireEvent.pointerMove(document, { clientX: 493, clientY: 250 })
+      act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
+      expect(screen.getAllByRole('menu')).toHaveLength(3)
+
+      // Leaving every card and row still closes the chain.
       fireEvent.pointerMove(document, { clientX: 900, clientY: 700 })
       act(() => { vi.advanceTimersByTime(POINTER_GRACE_MS * 4) })
       expect(screen.getAllByRole('menu').length).toBeLessThan(3)

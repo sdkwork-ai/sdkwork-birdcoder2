@@ -44,7 +44,7 @@ export type { MenuItemButtonProps, MenuEntry, MenuItem, MenuSeparator, MenuLabel
 // Fork-owned submenu menu: upstream `Menu`'s nested card is unreachable at
 // speed and unclamped against the viewport, and fixes parked in it are reverted
 // by the next upstream merge. Fork surfaces with submenus use this instead.
-export { SubmenuMenu, MENU_SURFACE_WIDTH } from './SubmenuMenu.tsx'
+export { SubmenuMenu, MENU_FLYOUT_WIDTH } from './SubmenuMenu.tsx'
 export type { SubmenuMenuProps, SubmenuEntry, SubmenuBlock } from './SubmenuMenu.tsx'
 export { isInsideRect, placeSubmenu, submenuCorridor, SUBMENU_GAP, SUBMENU_VIEWPORT_MARGIN } from './submenu-placement.ts'
 export type {
