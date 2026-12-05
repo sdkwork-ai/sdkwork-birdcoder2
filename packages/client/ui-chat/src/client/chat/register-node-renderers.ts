@@ -2,7 +2,6 @@ import type { Context } from '@deepseek-ai/cordis'
 import { compactionRows } from './compaction-preview.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { PerformanceUsageMode } from '../../chat-settings.ts'
-import type { ChatPresentationPolicy } from '../presentation-policy.ts'
 import { NS } from '../locale.ts'
 import { AssistantNodeView, type AssistantNodeInjected } from './AssistantNodeView.tsx'
 import { sessionFilePath } from '../file-path.ts'
@@ -19,11 +18,8 @@ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
 
 /**
  * Register this package's business renderers behind the keyed Chat Node seat.
- * Renderers whose output depends on the work-details mode receive the policy
- * through their own registration; the seat and the other renderers do not.
  * @param ctx - owning UI Conversation context.
  * @param performanceUsage - live statistics detail preference.
- * @param presentation - live presentation policy.
  */
 /**
  * Register every Chat node renderer and the seats they own.
@@ -35,7 +31,6 @@ import { TurnTriggerNodeView } from './TurnTriggerNodeView.tsx'
 export function registerChatNodeRenderers(
   ctx: Context,
   performanceUsage: ObservableSnapshot<PerformanceUsageMode>,
-  presentation: ObservableSnapshot<ChatPresentationPolicy>,
 ): void {
   const injectCompaction = compactionRows(ctx)
   ctx.effect(() => ctx.slots.registerFactory({
@@ -54,6 +49,7 @@ export function registerChatNodeRenderers(
       // After the user bubble's copy control, mirroring the assistant row's
       // trailing seat so both speaker sides offer the same message actions.
       'conversation.chat.user.trailing': { kind: 'list', scope: 'session' },
+      'conversation.chat.user-actions': { kind: 'list', scope: 'session' },
     },
   }, UserMessageNodeView))
   // Steering rows reuse the bubble without the message-source or trailing
@@ -61,7 +57,7 @@ export function registerChatNodeRenderers(
   // synthetic echoes with no durable message id to act on.
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register({
     name: 'conversation.chat.node', key: 'steering', locale: NS,
-    inject: () => ({ renderSlotChain: () => null }),
+    inject: () => ({ renderSlotChain: () => null, renderSlot: () => null }),
   }, UserMessageNodeView))
   ctx.slots.inject('conversation.chat.node', () => ctx.slots.register(
     { name: 'conversation.chat.node', key: 'context', locale: NS }, ContextMessageNodeView))
@@ -78,7 +74,6 @@ export function registerChatNodeRenderers(
       'conversation.chat.message.images': { kind: 'single', scope: 'session' },
     },
     inject: (sessionId): AssistantNodeInjected => ({
-      hooks: { presentation },
       resolveFilePath: sessionFilePath(ctx, sessionId),
       fileMentions: (owner, getFileTriggerProps) => ctx.get('chatFileMentions')?.forClosing(owner, sessionId, getFileTriggerProps),
     }),

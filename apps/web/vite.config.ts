@@ -14,13 +14,13 @@ import { createLaunchEnvironmentSnapshot } from '@deepseek-ai/dsh-launch-environ
 import { SDKWORK_ENV_BOOT_GLOBAL, projectSdkworkEnvBase } from '@deepseek-ai/dsh-client-ui-sdkwork-env'
 import { defineConfig, loadEnv } from 'vite'
 import type { Plugin } from 'vite'
-import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { clientBuildEnvironmentDefines } from '../../scripts/client-build-environment.ts'
 import { resolveBuildTitle, replaceDocumentTitle, retitleManifest } from './scripts/build-brand.ts'
 import { WEB_SOURCE_ALIASES } from './vite-source-aliases.ts'
 import { productWebBundleIsolation } from './product-isolation.ts'
 import { katexWoff2Fonts } from './katex-fonts.ts'
+import { rejectShellReact } from './reject-react.ts'
 
 const src = (rel: string): string => fileURLToPath(new URL(rel, import.meta.url))
 const repoRoot = src('../..')
@@ -131,17 +131,12 @@ function emitPreviewPage(): Plugin {
  * imported solely by these and rollup's chunk coloring pulls them into
  * vendor automatically. A dependency shared with index-side code falls back
  * to index — a few kB of dilution, never a correctness problem. Anything not
- * listed (react family, the vendored cordis workspace, tiny helpers like
- * anser/clsx, all workspace code) stays in the default `index` chunk, so
- * editing shell code re-hashes only index and returning clients keep the
- * cached vendor chunk.
+ * listed (the vendored cordis workspace, tiny helpers like anser/clsx, all
+ * workspace code) stays in the default `index` chunk, so editing shell code
+ * re-hashes only index and returning clients keep the cached vendor chunk.
  *
- * Every member must be React-free. A package that
- * imports react/jsx-runtime must never be listed — rollup folds a module
- * shared between the entry and a manual chunk into the manual chunk, so one
- * react-importing member would drag the single shared react copy into
- * vendor. The React side of markdown/math rendering is workspace code and
- * rides index.
+ * No member imports React: `rejectShellReact` fails the build on any `react`
+ * or `react-dom` import.
  */
 const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
   // math
@@ -153,10 +148,8 @@ const VENDOR_PACKAGES: ReadonlySet<string> = new Set([
   // over it is workspace code)
   'mdast-util-from-markdown',
   'mdast-util-gfm',
-  'mdast-util-math',
   'micromark-core-commonmark',
   'micromark-extension-gfm',
-  'micromark-extension-math',
   'micromark-factory-space',
   'micromark-util-character',
   'micromark-util-classify-character',
@@ -389,8 +382,13 @@ export default defineConfig(({ mode }) => {
   // directory, and the served index resolves identically from the site root.
   base: './',
   plugins: [
-    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), react(), tailwindcss(), emitPreviewPage(),
-    sdkworkEnvInjection(deploymentProfile, environment),
+    // React reaches the page only through the module table, from the ui-react
+    // Client row; a `react` or `react-dom` import anywhere in the shell graph
+    // fails the build.
+    rejectStandaloneServe(), clientDocumentTitle(), brandFontLicense(), katexWoff2Fonts(), rejectShellReact(), emitPreviewPage(),
+    // FORK DIVERGENCE: the fork shell compiles its own Tailwind stylesheet and
+    // projects the selected SDKWork deployment profile into the built page.
+    tailwindcss(), sdkworkEnvInjection(deploymentProfile, environment),
     productWebBundleIsolation(src('../..'), src('.')),
   ],
   build: {
@@ -445,6 +443,8 @@ export default defineConfig(({ mode }) => {
     },
   },
   worker: {
+    // Worker bundles take their own plugin list; the React rule covers them too.
+    plugins: () => [rejectShellReact()],
     // The preview worker rides dist/preview/ with the rest of that surface.
     rollupOptions: { output: { entryFileNames: 'preview/[name]-[hash].js' } },
   },
@@ -456,12 +456,6 @@ export default defineConfig(({ mode }) => {
     // node_modules, so react must stay a devDependency here and any watcher must
     // run vite from this directory (scripts/dev-web.ts). Workspace packages need
     // no entry: pnpm links each of them to a single directory.
-    // One instance per shared npm identity: a bare specifier otherwise resolves
-    // from the importer's directory, so a diverging range ships a second React
-    // and splits hook and element identity. Entries are package ids — they cover
-    // react/jsx-runtime and react-dom/client — and resolve from this package's
-    // node_modules, so react must stay a devDependency here and any watcher must
-    // run vite from this directory (scripts/dev-web.ts).
     dedupe: ['react', 'react-dom'],
     // Workspace packages resolve to SOURCE: package.json exports point at lib
     // for Node/type consumers, but the browser bundle must compile src directly

@@ -1,11 +1,6 @@
 /** Initial module manifests; owned Client libraries are compiled before shell assembly. */
-import * as React from 'react'
-import * as ReactJsxRuntime from 'react/jsx-runtime'
-import * as ReactDom from 'react-dom'
-import * as ReactDomClient from 'react-dom/client'
 import * as Cordis from '@deepseek-ai/cordis'
 import * as Zod from 'zod'
-import * as ReactVirtual from '@tanstack/react-virtual'
 import * as ClientStore from '@deepseek-ai/dsh-client-store'
 import * as UiRenderer from '@deepseek-ai/dsh-client-ui-renderer/client'
 import * as SdkworkGlobalTokenManager from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
@@ -31,7 +26,9 @@ function platform(id: string, exports: Record<string, unknown>): DshClientModule
 }
 
 /**
- * Supply shared third-party identities and package-generated manifests through one protocol.
+ * Supply the shell-linked identities and package-generated manifests through one protocol: Cordis, Zod, and the
+ * `staticLinked` client-store. Every other `PLATFORM_MODULES` entry is answered by a Client row of the composition,
+ * and the shell imports no React.
  * @returns Initial module registrations; JavaScript and metadata factories are not evaluated here.
  */
 export function getStaticModules(): readonly DshClientModuleManifest[] {
@@ -39,13 +36,8 @@ export function getStaticModules(): readonly DshClientModuleManifest[] {
   // PLATFORM_MODULES without a static import here (or vice versa) fails to
   // compile instead of drifting into a runtime require miss.
   return Object.values({
-    'react': platform('react', React),
-    'react/jsx-runtime': platform('react/jsx-runtime', ReactJsxRuntime),
-    'react-dom': platform('react-dom', ReactDom),
-    'react-dom/client': platform('react-dom/client', ReactDomClient),
     '@deepseek-ai/cordis': platform('@deepseek-ai/cordis', Cordis),
     'zod': platform('zod', Zod),
-    '@tanstack/react-virtual': platform('@tanstack/react-virtual', ReactVirtual),
     '@deepseek-ai/dsh-client-store': compiledModule('@deepseek-ai/dsh-client-store', ClientStore),
     // FORK DIVERGENCE: the web shell aliases this package to its TypeScript
     // source (apps/web/vite-source-aliases.ts), so no `staticLinked` manifest

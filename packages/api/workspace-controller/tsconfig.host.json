@@ -19,6 +19,7 @@
     { "path": "../../../vendor/cordis" },
     { "path": "../../../vendor/schemastery" },
     { "path": "../../core/session" },
+    { "path": "../../core/session-store" },
     { "path": "../../host/directory-picker" },
     { "path": "../../host/sdkwork-directory-picker-composed" },
     { "path": "../../storage/storage-domain" },

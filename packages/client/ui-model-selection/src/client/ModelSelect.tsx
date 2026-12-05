@@ -47,12 +47,13 @@
  */
 import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
-  useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
-  type CSSProperties, type KeyboardEvent, type FocusEvent, type ReactNode,
+  useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+  type ChangeEvent, type CSSProperties, type KeyboardEvent, type FocusEvent, type ReactNode,
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
-import type { ModelReasoningEffort, ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
+import type { ModelReasoningEffort } from '@deepseek-ai/dsh-api-settings-controller/types'
 import {
   IconCheckOutlineRegular, IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, IconCloseFillRegular,
   IconDataOutlineRegular, IconWarningOutlineRegular, Input, isMobileDevice, StateDot, Tag, Toast, usePointerGrace,
@@ -124,6 +125,9 @@ function flyoutJoin(flyout: ViewportRect, panel: ViewportRect): ViewportRect {
     ? { left: panel.right, right: flyout.left, top: flyout.top, bottom: flyout.bottom }
     : { left: flyout.right, right: panel.left, top: flyout.top, bottom: flyout.bottom }
 }
+// DeepSeek's own routes accept `off` in requests, but conversations with thinking
+// disabled give poor results, so the seat offers it only as the model's default.
+const OFF_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['deepseek-account', 'deepseek-official'])
 
 /** One dynamic effort row; undefined means preserve the provider default. */
 interface EffortChoice {
@@ -305,18 +309,23 @@ export function ModelPicker(
       : effectiveEffort === undefined
         ? t('effort.providerDefault')
         : reasoning.efforts.find(level => level.id === effectiveEffort)?.name ?? effectiveEffort
-  const effortChoices = useMemo<readonly EffortChoice[]>(() => reasoning === undefined
-    ? []
-    : [
+  const hidesOff = currentChoice !== undefined && OFF_HIDDEN_PROVIDERS.has(currentChoice.selection.provider)
+  const effortChoices = useMemo<readonly EffortChoice[]>(() => {
+    if (reasoning === undefined) return []
+    const offered = hidesOff
+      ? reasoning.efforts.filter(effort => effort.id !== 'off' || effort.id === reasoning.defaultEffort)
+      : reasoning.efforts
+    return [
       ...reasoning.defaultEffort === undefined
         ? [{ key: 'provider-default', effort: undefined, label: t('effort.providerDefault') }]
         : [],
-      ...reasoning.efforts.map((effort: ModelReasoningEffort) => ({
+      ...offered.map((effort: ModelReasoningEffort) => ({
         key: `effort:${effort.id}`,
         effort: effort.id,
         label: effort.name,
       })),
-    ], [reasoning, t])
+    ]
+  }, [reasoning, hidesOff, t])
   const { pending } = state
   const busy = pending !== null || signInPending
   const report = (text: string): void => {
@@ -568,6 +577,18 @@ export function ModelPicker(
     }
   }, [open, pane, activeModelIndex, visibleModels])
 
+  const changeQuery = useCallback((next: string): void => {
+    setQuery(next)
+    setHighlightedIndex(0)
+    // The row under the pointer is gone once the list is re-filtered.
+    setPreview(null)
+    setFlyoutKey(null)
+  }, [])
+  const updateQuery = useCallback((event: ChangeEvent<HTMLInputElement>): void => {
+    changeQuery(event.target.value)
+  }, [changeQuery])
+  const dismissToast = useCallback((): void => { setToast(null) }, [])
+
   if (!available) return null
 
   const show = (): void => {
@@ -581,14 +602,6 @@ export function ModelPicker(
     setPane(currentChoice === undefined ? MODEL_PANE : ROOT_PANE)
     setOpen(true)
     reload()
-  }
-
-  const changeQuery = (next: string): void => {
-    setQuery(next)
-    setHighlightedIndex(0)
-    // The row under the pointer is gone once the list is re-filtered.
-    setPreview(null)
-    setFlyoutKey(null)
   }
 
   const close = (restoreFocus = false): void => {
@@ -957,7 +970,7 @@ export function ModelPicker(
                   placeholder={t('search.placeholder')}
                   value={query}
                   readOnly={busy}
-                  onChange={(event) => { changeQuery(event.target.value) }}
+                  onChange={updateQuery}
                 />
                 {query !== '' && (
                   <button
@@ -1183,7 +1196,7 @@ export function ModelPicker(
           text={toast.text}
           icon={<IconWarningOutlineRegular />}
           anchor={rootRef.current?.closest<HTMLElement>('[data-composer-card]') ?? null}
-          onDone={() => { setToast(null) }}
+          onDone={dismissToast}
         />
       )}
     </div>
@@ -1214,6 +1227,21 @@ export function ModelSelect(
     fn => directory.subscribe(fn),
     () => directory.getSnapshot(),
   )
+  // FORK DIVERGENCE: `ModelPicker` is memoised, so the six child slot renderers
+  // are memoised here as well — an inline arrow would invalidate the picker on
+  // every parent render (react-perf/jsx-no-new-function-as-prop).
+  const renderLabel = useCallback((owner: ModelLabelOwner) => renderSlot('conversation.input.model.label', owner, {
+    fallback: defaultModelLabel(owner, resolveText),
+  }), [renderSlot, resolveText])
+  const renderAfterModel = useCallback((owner: ModelMenuOptions) => renderSlot('conversation.input.model.afterModel', owner), [renderSlot])
+  const renderDetails = useCallback((owner: ModelDetailOwner) => renderSlot('conversation.input.model.details', owner), [renderSlot])
+  const renderFlyout = useCallback((key: string, owner: ModelDetailFlyoutOwner) => (
+    renderSlot('conversation.input.model.detail.flyout', owner, { entryKey: key })
+  ), [renderSlot])
+  const renderOptions = useCallback((owner: ModelMenuOptions) => renderSlot('conversation.input.model.options', owner), [renderSlot])
+  const renderPane = useCallback((key: string, controls: ModelMenuPaneOptions) => (
+    renderSlot('conversation.input.model.pane', controls, { entryKey: key })
+  ), [renderSlot])
   return (
     <ModelPicker
       state={state}
@@ -1226,14 +1254,12 @@ export function ModelSelect(
       resolveText={resolveText}
       t={t}
       useMobile={useMobile}
-      renderLabel={owner => renderSlot('conversation.input.model.label', owner, {
-        fallback: defaultModelLabel(owner, resolveText),
-      })}
-      renderAfterModel={owner => renderSlot('conversation.input.model.afterModel', owner)}
-      renderDetails={owner => renderSlot('conversation.input.model.details', owner)}
-      renderFlyout={(key, owner) => renderSlot('conversation.input.model.detail.flyout', owner, { entryKey: key })}
-      renderOptions={owner => renderSlot('conversation.input.model.options', owner)}
-      renderPane={(key, controls) => renderSlot('conversation.input.model.pane', controls, { entryKey: key })}
+      renderLabel={renderLabel}
+      renderAfterModel={renderAfterModel}
+      renderDetails={renderDetails}
+      renderFlyout={renderFlyout}
+      renderOptions={renderOptions}
+      renderPane={renderPane}
     />
   )
 }

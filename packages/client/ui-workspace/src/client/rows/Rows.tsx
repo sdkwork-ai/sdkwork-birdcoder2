@@ -18,8 +18,8 @@
 // FORK DIVERGENCE: `useState` is fork-side only (the rowMenus seam keeps the
 // menu open state in the row). An upstream merge that adopts upstream's import
 // line silently drops it and crashes every workspace row at render.
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { PointerEvent, RefObject } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent, PointerEvent, RefObject } from 'react'
 import clsx from 'clsx'
 import type { PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
 import {
@@ -725,7 +725,7 @@ export function SearchResultItem({
  * @param props.renderSlot - child-seat renderer for the row's action lists
  * (`sidebar.workspaces.session.menu.item` / `sidebar.workspaces.session.row.action`),
  * its leading and trailing decorations, and its hover-card section.
- * @param props.onReveal - scroll this row into view after search navigation, then acknowledge it.
+ * @param props.onReveal - scroll the given row into view after search navigation, then acknowledge it.
  * @param props.drag - optional row-drag target wiring; blank rows, and rows whose access excludes
  * `workspace/insertSessionBefore`, cannot start a drag.
  * @param props.home - host account home for POSIX hover-path abbreviation.
@@ -760,8 +760,8 @@ export function SessionNodeItem({
   onPin: (id: SessionNode['id']) => void
   /** Unpin this Session (fork rowMenus seam; see `onFork`). */
   onUnpin: (id: SessionNode['id']) => void
-  /** Scroll this row into view after search navigation, then acknowledge it. */
-  onReveal?: (() => void) | undefined
+  /** Scroll this row into view after search navigation, then acknowledge it; the row passes itself back. */
+  onReveal?: ((node: SessionNode) => void) | undefined
   /** Present on reorderable-list rows so every row can remain a drop target. */
   drag?: RowDragProps | undefined
   /** Host account home; POSIX home-rooted hover paths display as `~`. */
@@ -805,8 +805,8 @@ export function SessionNodeItem({
   const dragPreview = useRowDragPreview(css.dragPreview, DRAG_PREVIEW_PROPERTIES)
   const rowRef = useRef<HTMLDivElement>(null)
   const titleRef = useRef<HTMLSpanElement>(null)
-  // On macOS the click that activates the window is not delivered, but the
-  // next click arrives with detail 2 and fires dblclick, so rename requires a
+  // A browser or desktop shell may withhold the click that activates the window, and the next
+  // click then arrives with detail 2 and fires dblclick, so rename requires a
   // detail-1 press on this title since the window last lost focus.
   const renameArmed = useRef(false)
   const disarmRename = useRef(() => { renameArmed.current = false }).current
@@ -818,8 +818,20 @@ export function SessionNodeItem({
   useEffect(() => {
     if (onReveal === undefined) return
     rowRef.current?.scrollIntoView({ block: 'nearest' })
-    onReveal()
-  }, [onReveal])
+    onReveal(node)
+  }, [node, onReveal])
+  const armRename = useCallback((e: MouseEvent<HTMLSpanElement>): void => {
+    if (e.detail !== 1) return
+    renameArmed.current = true
+    // One shared function and options: repeated presses add one listener.
+    window.addEventListener('blur', disarmRename, { once: true })
+  }, [disarmRename])
+  const requestRename = useCallback((e: MouseEvent<HTMLSpanElement>): void => {
+    e.stopPropagation()
+    if (!renameArmed.current) return
+    renameArmed.current = false
+    onRenameRequest(node.id, row.title)
+  }, [node.id, onRenameRequest, row.title])
   // A plugin renderer owns the whole surface; without one the shipped
   // `session.menu.item` entries open through the context-menu container,
   // which is where upstream now declares that slot.
@@ -845,7 +857,7 @@ export function SessionNodeItem({
   // on the row below) opens the shared context menu at the pointer, which is
   // where upstream declares the shipped `session.menu.item` entries.
   const onRowContextMenu = !row.blank && menu !== undefined
-    ? (e: React.MouseEvent): void => {
+    ? (e: MouseEvent): void => {
       e.preventDefault()
       e.stopPropagation()
       contextMenuChannel.open(e.clientX, e.clientY)
@@ -918,20 +930,8 @@ export function SessionNodeItem({
       <span
         ref={titleRef}
         className={css.title}
-        onMouseDown={(e) => {
-          if (e.detail !== 1) return
-          renameArmed.current = true
-          // One shared function and options: repeated presses add one listener.
-          window.addEventListener('blur', disarmRename, { once: true })
-        }}
-        onDoubleClick={row.blank || !renamable
-          ? undefined
-          : (e) => {
-            e.stopPropagation()
-            if (!renameArmed.current) return
-            renameArmed.current = false
-            onRenameRequest(node.id, row.title)
-          }}
+        onMouseDown={armRename}
+        onDoubleClick={row.blank || !renamable ? undefined : requestRename}
       >
         {title}
       </span>

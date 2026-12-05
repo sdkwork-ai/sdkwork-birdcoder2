@@ -1,5 +1,5 @@
 /** Common browser chrome; a presentation adapter attaches the page inside its content container. */
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactNode } from 'react'
 import {
   Button,
@@ -353,10 +353,12 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
     window.setTimeout(() => { setCopied(false) }, 1500)
   }
 
-  const closePanel = (event: { stopPropagation: () => void }): void => {
+  const closePanel = useCallback((event: { stopPropagation: () => void }): void => {
     event.stopPropagation()
     setPanel(tab.id, undefined)
-  }
+  }, [setPanel, tab.id])
+  const retryLoad = useCallback((): void => { reload(tab.id) }, [reload, tab.id])
+  const restoreTab = useCallback((): void => { restore(tab.id) }, [restore, tab.id])
 
   /**
    * Close the page this chrome belongs to, the way a tab's own close button
@@ -774,6 +776,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                   title={entry.title}
                   meta={entry.url}
                   glyph={<BookmarkListIcon />}
+                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                   onPick={() => { navigate(entry.url) }}
                   action={{
                     label: t('bookmarks.remove'),
@@ -796,6 +799,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
                   glyph={entry.favicon === undefined
                     ? <IconClockOutlineRegular size={13} />
                     : <img className={css.rowFavicon} src={entry.favicon} alt="" />}
+                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                   onPick={() => { navigate(entry.url) }}
                   action={{
                     label: t('history.remove'),
@@ -941,7 +945,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
               ? t('load.failed.detail', { code: String(error.code), description: error.description })
               : t('load.failed.network')}</p>
             <div className={css.errorActions}>
-              <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={() => { reload(tab.id) }}>
+              <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={retryLoad}>
                 {t('load.failed.retry')}
               </Button>
             </div>
@@ -963,7 +967,7 @@ export function BrowserBody(props: BrowserBodyProps): ReactNode {
             <p className={css.restoreLabel}>{t('restore.previous')}</p>
             <p className={css.restoreTitle}>{restoreTarget.title}</p>
             <p className={css.restoreUrl}>{restoreTarget.url}</p>
-            <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={() => { restore(tab.id) }}>
+            <Button variant="primary" size="sm" disabled={mountEpoch === 0} onClick={restoreTab}>
               {t('restore.action')}
             </Button>
           </section>

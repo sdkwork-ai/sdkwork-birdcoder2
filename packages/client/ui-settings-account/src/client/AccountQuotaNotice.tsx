@@ -10,7 +10,7 @@
  * balance Modal takes its place. A terminal stream failure ends that wait.
  */
 
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { Button, Modal, Toast, IconWarningOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { InjectFace, HostObservable, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { QuotaNoticeOwnerProps } from '@deepseek-ai/dsh-client-ui-chat/client'
@@ -32,6 +32,26 @@ type AccountQuotaNoticeProps = PropsRuntime<'shell.quota-notice'>
   & { matched: QuotaNoticeOwnerProps }
   & PropsLocale<'settings.account'>
   & InjectFace<AccountQuotaNoticeInjected>
+
+/** The balance Modal of a signed-in account, whose top-up opens the membership purchase page. */
+function BalanceTopUp({ t, dismiss, openMembershipPurchase }: {
+  readonly t: AccountQuotaNoticeProps['t']
+  readonly dismiss: () => void
+  readonly openMembershipPurchase: () => void
+}) {
+  const topUp = useCallback((): void => {
+    // The purchase page is a mode of its own, so the notice would otherwise
+    // hang over it: answer the notice in the same gesture that opens it.
+    dismiss()
+    openMembershipPurchase()
+  }, [dismiss, openMembershipPurchase])
+  return <Modal open title={t('quotaTitle')} closeLabel={t('close')} onClose={dismiss}
+    description={t('quotaDescription')}
+    footer={<>
+      <Button variant="outline" onClick={dismiss}>{t('cancel')}</Button>
+      <Button variant="primary" onClick={topUp}>{t('quotaTopUp')}</Button>
+    </>} />
+}
 
 /**
  * @param props - the claimed notice, account state, and the purchase-page gesture.
@@ -59,15 +79,5 @@ export function AccountQuotaNotice({ matched, openMembershipPurchase, useAccount
   // An opaque native Platform page covers this document, so a Modal painted now
   // would be invisible and unclickable; it appears when that page closes.
   if (platformPage !== null) return null
-  return <Modal open title={t('quotaTitle')} closeLabel={t('close')} onClose={dismiss}
-    description={t('quotaDescription')}
-    footer={<>
-      <Button variant="outline" onClick={dismiss}>{t('cancel')}</Button>
-      <Button variant="primary" onClick={() => {
-        // The purchase page is a mode of its own, so the notice would otherwise
-        // hang over it: answer the notice in the same gesture that opens it.
-        dismiss()
-        openMembershipPurchase()
-      }}>{t('quotaTopUp')}</Button>
-    </>} />
+  return <BalanceTopUp t={t} dismiss={dismiss} openMembershipPurchase={openMembershipPurchase} />
 }

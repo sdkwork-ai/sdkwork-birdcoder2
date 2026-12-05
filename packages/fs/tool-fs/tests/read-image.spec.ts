@@ -1,3 +1,5 @@
+// WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
+// so the literal is the value under assertion rather than a binding this build resolves
 /**
  * The `read_image` tool over the REAL local filesystem and attachment store:
  * extension routing, extension-less content sniffing (attachment object paths
@@ -5,8 +7,7 @@
  * commit + image-block rendering, attachment admission failures, and the
  * regression that `read` keeps its text-only contract.
  */
-// WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
-// so the literal is the value under assertion rather than a binding this build resolves
+import PersistedSessionDataService from '@deepseek-ai/dsh-session-data-persisted'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
 import { executeToolFixture, executeModelToolFixture } from '@deepseek-ai/dsh-tool-testkit'
@@ -34,6 +35,8 @@ import { FsError } from '@deepseek-ai/dsh-fs'
 import type { ImageAttachmentLimits, ImageAttachmentRef, SaveImageAttachment, StoredImageAttachment } from '@deepseek-ai/dsh-attachment'
 import * as ToolFs from '@deepseek-ai/dsh-tool-fs'
 import { brandString } from '@deepseek-ai/dsh-brand'
+import { buildHost, callIn, mountEnvironment } from './environment-daemon.ts'
+import { CallFileSelection } from '../src/environment.ts'
 import {
   applyReadImageTool,
   formatImageReadOutput,
@@ -118,6 +121,7 @@ async function setup(options: SetupOptions = {}) {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose() })
   provideWorkingDirectoryFixture(ctx)
+  await ctx.plugin(PersistedSessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -249,6 +253,22 @@ describe('read_image happy path', () => {
     const attachments = ctx.get('attachments')
     if (attachments === undefined) throw new Error('expected the attachment service')
     const stored = await attachments.readImage(image.attachment)
+    expect(Buffer.from(stored.data)).toEqual(PNG_1X1)
+  })
+
+  it.skipIf(process.platform === 'win32')('reads an image from the non-local environment a call targets', async (context) => {
+    // Only the directory this test created is removed.
+    const environmentDir = await realpath(await mkdtemp(join(tmpdir(), 'dsh-tool-fs-environment-image-')))
+    context.onTestFinished(() => rm(environmentDir, { recursive: true, force: true }))
+    await writeFile(join(environmentDir, 'red.png'), PNG_1X1)
+    const ctx = await setup()
+    await mountEnvironment(ctx)
+    expect(ctx.tools.get('read_image')?.environment).toBe('bound')
+    const result = await callIn(ctx, 'read_image', { file_path: 'red.png' }, { id: buildHost, cwd: environmentDir }, agentOn('vision-model'))
+
+    expect(result).toMatchObject({ isError: false, value: { path: join(environmentDir, 'red.png') } })
+    const image = result.content[1] as { type: string; attachment: ImageAttachmentRef }
+    const stored = await mountedStore(ctx).readImage(image.attachment)
     expect(Buffer.from(stored.data)).toEqual(PNG_1X1)
   })
 
@@ -620,7 +640,7 @@ describe('argument and service preconditions', () => {
   it('defensively refuses execution without an attachment service', async () => {
     await writeFile(join(dir, 'red.png'), PNG_1X1)
     const ctx = await setup({ attachments: false })
-    applyReadImageTool(ctx)
+    applyReadImageTool(ctx, new CallFileSelection(ctx))
     const result = await readImage(ctx, { file_path: 'red.png' }, agentOn('vision-model'))
     expect(result.isError).toBe(true)
     expect(text(result)).toContain('no attachment service is mounted')
@@ -917,6 +937,7 @@ describe('registration surface', () => {
     const ctx = await setup({ toolFs: { read: false, write: false, edit: false } })
     try {
       expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(['read_image'])
+      expect(ctx.tools.get('read_image')?.environment).toBe('bound')
       expect((await ctx.systemPrompt.assemble()).sections.some(section => section.name.startsWith('tool:'))).toBe(false)
       await writeFile(join(dir, 'red.png'), PNG_1X1)
       const result = await readImage(ctx, { file_path: 'red.png' }, agentOn('vision-model'))
@@ -938,6 +959,7 @@ describe('registration surface', () => {
     const ctx = new Context()
     try {
       provideWorkingDirectoryFixture(ctx)
+      await ctx.plugin(PersistedSessionDataService)
       await ctx.plugin(SessionProjectionRegistry)
       await ctx.plugin(SystemPrompt)
       await ctx.plugin(ToolRuntime)
@@ -961,6 +983,7 @@ describe('registration surface', () => {
   it('withdraws read_image when the tool-fs fiber or the attachment store is disposed (HMR safety)', async () => {
     const ctx = new Context()
     provideWorkingDirectoryFixture(ctx)
+    await ctx.plugin(PersistedSessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)

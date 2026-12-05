@@ -35,6 +35,7 @@ import {
 import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { buildNativePackages, verifyNativePackages } from './native-package-builds.mjs'
 import { desktopRuntimeFileExclusion } from './runtime-file-policy.ts'
+import { verifyWindowsCuaHelper } from './verify-windows-cua-helper.ts'
 import { selectOfficeEngine } from '../../../scripts/libreoffice-packages.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
@@ -177,6 +178,7 @@ async function main(): Promise<void> {
       throw new Error(`desktop runtime: missing ${nativeSystemPackage}; the package set carries the build host's native payload, `
         + `so a ${target.platform}-${target.arch} runtime needs a matching build host`)
     }
+    if (target.platform === 'win32') verifyWindowsCuaHelper(DSH_OUTPUT_ROOT, target.arch)
     // FORK DIVERGENCE: the fork's GitHub Release ships an unsigned macOS build,
     // which has no release identity to sign the materialized runtime with. The
     // `--unsigned` lane `package-target.ts` drives is what selects this, and it

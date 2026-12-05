@@ -1,5 +1,5 @@
 /** Desktop welcome presentation; account and credential operations stay in the preload. */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SyntheticEvent } from 'react'
 import { LoginPanel } from '@deepseek-ai/dsh-client-ui-primitives/src/client/LoginPanel.tsx'
 import type { LoginAction } from '@deepseek-ai/dsh-client-ui-primitives/src/client/LoginPanel.tsx'
@@ -234,9 +234,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         onClick: () => { void cancel() } },
     ]
   const actions = page === 'entry' ? entryActions : page === 'key' ? keyActions : accountActions
+  const dismissExpiry = useCallback((): void => { setExpiryNotice(false) }, [])
+  const openLink = useCallback((href: string): void => {
+    void api.openExternal(href).catch((_closedChannel: unknown) => {
+      // A closed Welcome IPC channel must not interrupt the sign-in page.
+    })
+  }, [api])
 
   return <>
-    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={() => { setExpiryNotice(false) }} />}
+    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={dismissExpiry} />}
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome" aria-labelledby={heading} aria-describedby={page === 'entry' ? 'welcome-description' : undefined}>
       {/* The shipped name and mark are BirdCoder; an OEM build replaces
@@ -255,9 +261,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
             after: m.welcomeTaglineAfter, description: m.welcomeDescription,
           }}
         footerLinks={page === 'entry' ? api.footerLinks : undefined}
-        onOpenLink={(href) => { void api.openExternal(href).catch((_closedChannel: unknown) => {
-          // A closed Welcome IPC channel must not interrupt the sign-in page.
-        }) }}
+        onOpenLink={openLink}
         welcomeHidden={page !== 'entry'}
         headingId="welcome-heading"
         descriptionId="welcome-description"
