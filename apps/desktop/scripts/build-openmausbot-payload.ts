@@ -98,6 +98,9 @@ export interface OpenMausBotBuildTools {
  */
 function runInCheckout(command: readonly string[], checkout: string): void {
   const [executable, ...args] = command
+  if (executable === undefined) {
+    throw new Error('runInCheckout requires a command with an executable')
+  }
   execFileSync(process.platform === 'win32' ? `${executable}.cmd` : executable, args, {
     cwd: checkout,
     stdio: 'inherit',
