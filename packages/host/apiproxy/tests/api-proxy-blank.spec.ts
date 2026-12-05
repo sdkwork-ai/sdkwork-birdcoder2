@@ -11,7 +11,9 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
@@ -32,6 +34,7 @@ function request<P>(payload: P): RpcRequest<P> {
 async function harness(): Promise<{ ctx: Context; api: ApiProxy; attach: (session: Session) => void }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -69,7 +72,7 @@ async function listBlank(api: ApiProxy, id: string): Promise<boolean | undefined
 describe('summary blank = conversation not started', () => {
   it('standalone events (command lifecycle, plan/mode, title) keep the session blank', async () => {
     const { ctx, api, attach } = await harness()
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
     attach(session)
     expect(await listBlank(api, session.id)).toBe(true)
     appendStandalone(session)
@@ -78,7 +81,7 @@ describe('summary blank = conversation not started', () => {
 
   it('the first turn clears blank', async () => {
     const { ctx, api, attach } = await harness()
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-2' as SessionId })
     attach(session)
     appendStandalone(session)
     session.append('turn/start', { turn: 0 })

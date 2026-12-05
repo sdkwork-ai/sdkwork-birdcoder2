@@ -28,6 +28,7 @@ import type {
   MessageImagesOwnerProps, NodeKey, TurnLocation,
 } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { MessageLeadingActionOwnerProps } from '../src/client/contract/slots.ts'
 import { SessionSeq, type SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SessionStatusSnapshot } from '@deepseek-ai/dsh-client-ui-session-status/client'
 import type { KeyedSnapshotSelectorHook, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -517,9 +518,17 @@ function makeHarness(
   }
   /** Owner props the user-actions slot received, in render order. */
   const userActionOwners: UserActionOwnerProps[] = []
-  // The stub names the one owner type the view supplies; the generic seat type accepts it.
+  /** Owner props the trailing (post-action, branch/share) seat received, in render order. */
+  const userTrailingOwners: MessageLeadingActionOwnerProps[] = []
+  // The stub names the owner types the view supplies; the generic seat type accepts them.
   const renderUserActions = ((key: string, owner: UserActionOwnerProps | MessageLeadingActionOwnerProps) => {
-    if (key === 'conversation.chat.user.trailing') return <span data-user-action-probe={owner.messageId} />
+    // FORK DIVERGENCE: the fork also seats branch/share controls after the action
+    // list, so that seat needs its own probe attribute — otherwise it would be
+    // counted as a second action list on the same row.
+    if (key === 'conversation.chat.user.trailing') {
+      userTrailingOwners.push({ messageId: owner.messageId, text: 'text' in owner ? owner.text : '' })
+      return <span data-user-trailing-probe={owner.messageId} />
+    }
     if (key !== 'conversation.chat.user-actions') throw new Error(`Undeclared user action slot: ${key}`)
     userActionOwners.push({ messageId: owner.messageId })
     return <span data-user-action-probe={owner.messageId} />
@@ -648,7 +657,7 @@ function makeHarness(
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
     setOutline: (value: unknown) => { outlineValue = value },
-    chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders, userActionOwners,
+    chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders, userActionOwners, userTrailingOwners,
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
     setPerformanceUsage: (mode: 'compact' | 'detailed') => { performanceUsage.set(mode) },
     setGrouped: (value: ConversationGroupedView<ProcessGroupData> | undefined) => {
@@ -3996,6 +4005,9 @@ describe('ChatView', () => {
     // The durable prompt offers the actions; the steering message does not.
     expect(view.container.querySelectorAll('[data-user-action-probe]')).toHaveLength(1)
     expect(h.userActionOwners).toEqual([{ messageId }])
+    // The branch/share seat follows the same rule: one durable prompt, no steering row.
+    expect(view.container.querySelectorAll('[data-user-trailing-probe]')).toHaveLength(1)
+    expect(h.userTrailingOwners.map(owner => owner.messageId)).toEqual([messageId])
     view.unmount()
     // A synthetic projection carries no messageId, so it addresses no durable message and offers no actions.
     const synthetic = new ChatSnapshotBuilder().replace({
@@ -4004,7 +4016,9 @@ describe('ChatView', () => {
     const none = makeHarness({}, {}, synthetic)
     const syntheticView = render(<none.ChatView {...none.props} />)
     expect(syntheticView.container.querySelectorAll('[data-user-action-probe]')).toHaveLength(0)
+    expect(syntheticView.container.querySelectorAll('[data-user-trailing-probe]')).toHaveLength(0)
     expect(none.userActionOwners).toEqual([])
+    expect(none.userTrailingOwners).toEqual([])
   })
 
   it('keeps final content actions but disables branch when Tool and interrupted Think follow it', () => {

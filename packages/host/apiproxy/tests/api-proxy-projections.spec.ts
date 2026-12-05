@@ -15,7 +15,9 @@ import type { Inbox } from '@deepseek-ai/dsh-agent'
 import { AttachmentStore } from '@deepseek-ai/dsh-attachment'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
@@ -66,6 +68,7 @@ const internalCountUnit = () => ({
 async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: Session }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(UserQuestionService)
   // dsh-agent's registry requires the projection registry (it folds the
   // turn-boundary unit), so the no-registry composition — the absent-service
@@ -82,7 +85,7 @@ async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: 
       isOwnedBy: () => false,
     } as never)
   }
-  const session = ctx.sessions.create()
+  const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   // The gateway reads both the session and durable inbox baseline.
   await ctx.agents.register({
     id: session.id,

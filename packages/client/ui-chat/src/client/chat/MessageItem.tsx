@@ -434,18 +434,11 @@ export function PendingSubmissionBubble({ submission, loadImage, renderFactorySl
 }
 
 /**
- * Official user and admitted-steering keyed Chat renderer.
+ * Official user and admitted-steering keyed Chat renderer: the message bubble plus its action seats.
  *
- * Renders the durable-message chain seat directly above the bubble. The seat is
- * declared by the `user` registration alone, so a steering row renders the same
- * bubble without asking for it.
- */
-/**
- * The `user` key renderer: the message bubble plus the leading action seat.
- *
- * A slot is declared by exactly one entry, so the leading seat belongs to the
- * `user` registration; the `steering` registration injects no renderer and
- * therefore renders the bubble without a per-message action.
+ * Renders the durable-message chain seat directly above the bubble. That seat is
+ * declared by the `user` registration alone, and so are the action seats, so a
+ * steering row renders the same bubble without asking for any of them.
  */
 export const UserMessageNodeView = memo(function UserMessageNodeView({
   node, renderFactorySlot, loadImage, renderSlotChain, renderSlot, t,
@@ -496,7 +489,6 @@ export const UserMessageNodeView = memo(function UserMessageNodeView({
     />
   )
 })
-
 
 /** Injected-context keyed Chat renderer. */
 export const ContextMessageNodeView = memo(function ContextMessageNodeView({ node, t }: ChatNodeViewProps<'context'>) {

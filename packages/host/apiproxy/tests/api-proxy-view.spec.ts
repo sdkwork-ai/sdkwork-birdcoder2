@@ -11,10 +11,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { NativeToolRegistry } from '@deepseek-ai/dsh-tools/pipeline'
 import { defineContentToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 import { ToolCallId, createMessage, createToolResultMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
@@ -79,6 +82,7 @@ function appendExtension(session: Session, type: string, data: unknown): Session
 async function harness(): Promise<{ ctx: Context }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(ToolRuntime)
   await ctx.plugin(UserQuestionService)
@@ -102,6 +106,9 @@ async function harness(): Promise<{ ctx: Context }> {
   ctx.tools.register(tool('boom', {
     presentCall: () => { throw new Error('presenter exploded') },
   }))
+  // A native root makes the registrations above resolvable through
+  // `ctx.tools.get`; without one the service refuses every read as unavailable.
+  ctx.tools.setRoot(new NativeToolRegistry())
   return { ctx }
 }
 
@@ -124,7 +131,7 @@ describe('mux live view computation', () => {
     const collected = collect(stream, 9, abort)
     const rawResult = `RAW_RESULT:${'x'.repeat(64 * 1024)}`
 
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
     session.append('turn/start', { turn: 1 })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c-gen'), name: 'gen', arguments: '{}' })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c-term'), name: 'term', arguments: '{"cmd":"echo hi"}' })
@@ -184,7 +191,7 @@ describe('mux live view computation', () => {
   it('serves history entries with call/result views, backscan pairing, and soft-falls', async () => {
     const { ctx } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-2' as SessionId })
     // history resolves the agent first; a live structural stub is enough (only
     // .session is read on this path).
     await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
@@ -252,7 +259,7 @@ describe('mux live view computation', () => {
   it('counts only append-origin messages toward maxMessages and keeps each compaction summary with its replacement', async () => {
     const { ctx } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-3' as SessionId })
     await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
     session.append('turn/start', { turn: 1 })
     const first = appendUserText(session, 'first prompt')
@@ -301,7 +308,7 @@ describe('mux live view computation', () => {
   it('paginates a message with a large embedded stream without variadic argument expansion', async () => {
     const { ctx } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-4' as SessionId })
     await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
     session.append('turn/start', { turn: 1 })
     const texts = Array.from({ length: 128 }, () => 'x')
@@ -341,8 +348,8 @@ describe('mux live view computation', () => {
     const stream = api.events.mux({ rpcId: RpcId('t-mux3'), payload: {} }, abort.signal)
 
     let session: Session | undefined
-    const fiber = await ctx.plugin(Object.assign((inner: Context) => {
-      session = inner.sessions.create('session-doomed' as SessionId)
+    const fiber = await ctx.plugin(Object.assign(async (inner: Context) => {
+      session = await createLiveSession(inner, { id: 'session-doomed' as SessionId })
     }, { inject: ['sessions'] }))
     session?.append('turn/start', { turn: 1 })
     session?.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c-doomed'), name: 'term', arguments: '{"cmd":"x"}' })
@@ -362,7 +369,7 @@ describe('mux live view computation', () => {
     const stream = api.events.mux({ rpcId: RpcId('t-mux2'), payload: {} }, abort.signal)
     const collected = collect(stream, 4, abort)
 
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-5' as SessionId })
     session.append('turn/start', { turn: 1 })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c-late'), name: 'term', arguments: '{"cmd":"tail"}' })
     session.append('turn/end', { turn: 1, reason: { kind: 'completed' } })

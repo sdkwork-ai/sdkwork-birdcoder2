@@ -301,3 +301,11 @@ build/
 # virtualenv under its cwd when the launch environment does not export TEMP. They are
 # 10 MB each and would otherwise leave the tree dirty before the next upstream sync.
 /apps/desktop/dsh python venv */
+
+# pnpm 11 local content-addressable store and global cache, created next to the
+# repository root by a pnpm invocation that overrides the global store dir.
+/package-manager-store/
+/global/
+
+# Throwaway narrow tsconfig authored for a single local typecheck run.
+/tsconfig.tmp-*.json

@@ -11,7 +11,9 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { Inbox } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
@@ -48,6 +50,7 @@ function producer(label = 'sleep 60') {
 async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: Session; agent: Agent }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
@@ -55,7 +58,7 @@ async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: 
     await ctx.plugin(LocalJobRegistry)
     ctx.jobs.attachController('api-proxy-test')
   }
-  const session = ctx.sessions.create()
+  const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   const agent = {
     id: session.id,
     session,
@@ -120,12 +123,12 @@ describe('session/jobs subscription baseline', () => {
     expect(baseline?.jobs).toHaveLength(1)
     const [job] = baseline?.jobs ?? []
     expect(job?.startedAt).toBeTypeOf('number')
-    expect({ ...job, startedAt: 0 }).toEqual({
-      id: 'bash-1',
+    // Job ids carry a per-start unique suffix now, so only the kind prefix is stable.
+    expect(job?.id).toMatch(/^bash-.+$/)
+    expect(job).toMatchObject({
       kind: 'bash',
       label: 'pnpm run build',
       status: 'running',
-      startedAt: 0,
     })
   })
 })
@@ -171,7 +174,7 @@ describe('session/jobs change pushes', () => {
 
   it('fans an unowned change out to every subscribed session', async () => {
     const { ctx } = await harness(true)
-    const second = ctx.sessions.create()
+    const second = await createLiveSession(ctx, { id: 'anon-2' as SessionId })
     const proxy = api(ctx)
     const abort = new AbortController()
     const stream = proxy.events.mux({ rpcId: RpcId('t-tasks-unowned'), payload: {} }, abort.signal)
@@ -270,7 +273,7 @@ describe('session/jobs baseline for a session born after the stream opened', () 
     // One unowned task exists before the new session is created; the subscribe
     // frame clears the client mirror, so the baseline has to follow it.
     ctx.jobs.start(producer('visible to every caller').spec)
-    const created = ctx.sessions.create()
+    const created = await createLiveSession(ctx, { id: 'anon-3' as SessionId })
 
     const frames = await collect(stream, 2, abort)
     const forNew = frames.filter(frame => frame.sessionId === created.id)

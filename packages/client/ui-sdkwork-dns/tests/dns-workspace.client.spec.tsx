@@ -77,6 +77,7 @@ function recordRow(overrides: Partial<DomainDnsRecordResponse> = {}): DomainDnsR
     dnsProvider: 'ALIYUN_DNS',
     providerAccountId: 'account-1',
     syncedAt: '2026-01-02T00:00:00.000Z',
+    verificationStatus: 'UNVERIFIED',
     ...overrides,
   }
 }

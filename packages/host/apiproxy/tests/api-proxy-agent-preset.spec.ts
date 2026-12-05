@@ -11,7 +11,9 @@ import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type AgentFactory } from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore, { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { SessionId, type Session } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
 import { RpcId, type RpcRequest } from '../src/api/rpc.ts'
@@ -95,6 +97,7 @@ async function harness(
   const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-apiproxy-preset-')))
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   // AgentRegistry injects `sessionProjections` (upstream 2026-10-15): without it
   // the plugin never initializes and `ctx.agents` stays undefined.
   await ctx.plugin(SessionProjectionRegistry)
@@ -105,10 +108,10 @@ async function harness(
 
   const factory: AgentFactory = {
     async createAgent(_ownerCtx, options) {
-      const session = ctx.sessions.create(
-        options.sessionId,
-        options.meta === undefined ? {} : { meta: options.meta },
-      )
+      const session = await createLiveSession(ctx, {
+        id: options.sessionId,
+        ...options.meta === undefined ? {} : { meta: options.meta },
+      })
       const agent = stubAgent(session)
       // Setup runs before publication against a context that carries the
       // agent, and the agent reaches back through `agent.ctx` — the pair the
@@ -118,6 +121,9 @@ async function harness(
       await options.setup?.(agentCtx, agent)
       const unregister = await ctx.agents.register(agent)
       return { agent, dispose: async () => { await unregister() } }
+    },
+    async createFromData() {
+      throw new Error('test harness has no data-owned sessions')
     },
     async resume() {
       throw new Error('test harness has no persisted sessions')
@@ -479,7 +485,7 @@ describe('skills over the layered host registry', () => {
         return Promise.resolve([])
       },
     } as never)
-    ctx.sessions.create(SessionId('h2'), { meta: { cwd: '/workspace/cold', agentPreset: 'minimal' } })
+    await createLiveSession(ctx, { id: SessionId('h2'), meta: { cwd: '/workspace/cold', agentPreset: 'minimal' } })
 
     const response = await api.skills.list(request({ sessionId: SessionId('h2') }))
 
@@ -496,7 +502,7 @@ describe('skills over the layered host registry', () => {
         return Promise.resolve([])
       },
     } as never)
-    ctx.sessions.create(SessionId('h3'), { meta: { cwd: '/workspace/cold', agentPreset: 'gone' } })
+    await createLiveSession(ctx, { id: SessionId('h3'), meta: { cwd: '/workspace/cold', agentPreset: 'gone' } })
 
     const response = await api.skills.list(request({ sessionId: SessionId('h3') }))
 

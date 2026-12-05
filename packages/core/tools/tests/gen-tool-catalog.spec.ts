@@ -34,7 +34,10 @@ describe('gen-tool-catalog collectToolCatalog', () => {
       'list_agents', 'list_mcp_resource_templates', 'list_mcp_resources', 'list_session',
       'list_subagent_models', 'list_workspace', 'load_workspace_dependencies', 'lsp', 'plugin_manager', 'plugin_market', 'present', 'pwsh', 'pwsh', 'ralph',
       'read', 'read_image', 'read_mcp_resource', 'run_code', 'schedule_create', 'schedule_edit',
-      'schedule_list', 'schedule_view', 'send_message', 'session_event_read', 'session_event_search',
+      'schedule_list', 'schedule_view',
+      // Fork-owned SDKWork tool packages ship in this repository's bundles.
+      'sdkwork_content_publish', 'sdkwork_deploy_app', 'sdkwork_knowledge_write',
+      'send_message', 'session_event_read', 'session_event_search',
       'session_event_trace', 'session_search', 'session_send_message', 'session_trace', 'skill',
       'stagehand_act', 'stagehand_extract', 'stagehand_navigate', 'stagehand_observe', 'stagehand_screenshot', 'stagehand_tabs',
       'str_replace_editor', 'subagent', 'subagent_oar', 'team_task_create',

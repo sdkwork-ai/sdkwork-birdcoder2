@@ -22,7 +22,7 @@
 import { join } from 'node:path'
 import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from 'electron'
 import { BOT_PANEL_IPC, readSessionToken, viewBounds, type BotPanelOpened } from './bridge.ts'
-import { resolveDataDirectory, resolveResources, resolveStaticDirectory, serverEntryFor } from './locate.ts'
+import { OPENMAUSBOT_RESOURCES_ENV, resolveDataDirectory, resolveResources, resolveStaticDirectory, serverEntryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
 import { seedBirdCoderProvider } from './seed.ts'
 import { syncComposedProviders } from './provider-sync.ts'
@@ -107,6 +107,8 @@ export class OpenMausBotRuntime {
   private readonly dataDirectory: string | undefined
   /** The launch environment, consulted when a provider command is resolved. */
   private readonly environment: NodeJS.ProcessEnv
+  /** Whether this process is a packaged build; it decides how an absent payload is explained. */
+  private readonly packaged: boolean
   /** `process.resourcesPath`, where a packaged shell keeps its own CLI. */
   private readonly resourcesPath: string
   /** The brand this integration presents; the shell supplies its own facts. */
@@ -165,6 +167,7 @@ export class OpenMausBotRuntime {
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
   constructor(options: OpenMausBotRuntimeOptions) {
     this.environment = options.environment
+    this.packaged = options.packaged
     this.ownerWindow = options.owner
 
     this.resourcesPath = options.resourcesPath
@@ -211,6 +214,29 @@ export class OpenMausBotRuntime {
   }
 
   /**
+   * Why this installation has no application to embed.
+   *
+   * The Bot panel repeats this line verbatim, and each case is fixed by something else:
+   * a payload the environment names that does not resolve, a package built without a
+   * payload, and a development lane that has neither. Reporting only the last one sends
+   * the person looking for the wrong fix.
+   * @returns the diagnostic the panel shows for an absent application.
+   */
+  private absenceReason(): string {
+    const named = (this.environment[OPENMAUSBOT_RESOURCES_ENV] ?? '').trim()
+    if (named !== '') {
+      return `openmausbot: ${OPENMAUSBOT_RESOURCES_ENV} names no application (${named}); `
+        + 'expected <dir>/server/desktop-entry.mjs or <dir>/resources/server/desktop-entry.mjs'
+    }
+    if (this.packaged) {
+      return 'openmausbot: this build carries no application payload (resources/runtime/openmausbot); '
+        + `rebuild it with the pinned OpenMausBot checkout present, or set ${OPENMAUSBOT_RESOURCES_ENV} to a built payload`
+    }
+    return 'openmausbot: no OpenMausBot application found; install the application, or set '
+      + `${OPENMAUSBOT_RESOURCES_ENV} to a built payload`
+  }
+
+  /**
    * Register the module's IPC channels.
    *
    * Every channel is addressed to the shell's own product page; the caller
@@ -248,7 +274,7 @@ export class OpenMausBotRuntime {
       // the mirrored file so the first open after sign-in is already authenticated.
       const sessionToken = readSessionToken(session)
       const server = this.server
-      if (server === undefined) throw new Error('openmausbot: this build carries no application')
+      if (server === undefined) throw new Error(this.absenceReason())
       // Before the child starts: the application reads its providers at boot.
       if (this.dataDirectory !== undefined) {
         // Keep every bot where it can actually work in this shell, then mirror

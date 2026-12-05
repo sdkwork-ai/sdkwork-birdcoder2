@@ -7,16 +7,20 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry, { agentEvents } from '@deepseek-ai/dsh-agent'
+import AgentRegistry, {
+  AgentModel, installModelSelection, modelSelectionProjectionDefinition,
+} from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import AttachmentStore, { AttachmentError } from '@deepseek-ai/dsh-attachment'
 import LlmRuntime, { LlmAdapter, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import type {
-  GenerateOptions, LlmCallConfig, LlmModelInfo, LlmModelReasoningInfo, LlmProviderInfo,
+  GenerateOptions, LlmModelInfo, LlmModelReasoningInfo, LlmProviderInfo,
   LlmResolvedModelInfo, StreamChunk,
   UserMessage,
 } from '@deepseek-ai/dsh-llm'
-import SessionStore, { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionSeq } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -85,6 +89,7 @@ async function harness(logged?: {
 }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(LlmRuntime)
   await ctx.plugin(UserQuestionService)
@@ -103,17 +108,39 @@ async function harness(logged?: {
     { provider: 'duplicate', id: 'same', name: 'Same' },
     { provider: 'duplicate', id: 'same', name: 'Same Again' },
   ]))
-  const session = ctx.sessions.create()
+  const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   if (logged !== undefined) {
     session.append('request/header', { header: { config: logged }, reason: 'initial' })
   }
+  let defaultSelection: { provider: string; model: string; reasoningEffort?: ReasoningEffortId } = {
+    provider: 'deepseek-official', model: 'deepseek-chat',
+  }
+  ctx.provide('agentDefaultModel', {
+    currentSelection: () => defaultSelection,
+    saveSelection: (next: typeof defaultSelection) => { defaultSelection = next; return Promise.resolve() },
+  } as never)
+  const projection = await ctx.sessionProjections.register(modelSelectionProjectionDefinition)
+  // No live route on the stub: `AgentModel.current()` stays undefined until the
+  // Session records a selection, so the ApiProxy falls back to its own
+  // `defaultModelSelection` exactly as a fresh Agent without options does.
+  const agentOptions = {}
   const agent = {
     id: session.id,
+    options: agentOptions,
+    model: new AgentModel(() => projection.stateOf(session), session, agentOptions),
     session,
     status: 'running',
     ctx,
     inbox: { nextTurn: [], nextStep: [] },
   } as unknown as Agent
+  // The Agent Loop normally registers these prompt variables; this composition
+  // has no Loop, so the harness supplies the same projection-backed values.
+  ctx.systemPrompt.variable('provider', () => agent.model.current()?.provider ?? defaultSelection.provider)
+  ctx.systemPrompt.variable('model', () => agent.model.current()?.model ?? defaultSelection.model)
+  // The ApiProxy installs this listener when it creates an Agent; a pre-built
+  // stub receives the same installation so the request waterfall routes to the
+  // recorded selection.
+  installModelSelection(agent.ctx)
   await ctx.agents.register(agent)
   return { ctx, agent, sessionId: session.id }
 }
@@ -338,12 +365,10 @@ describe('Web session model selection', () => {
   it('accepts an advisory-unlisted model, rejects an unavailable provider, and switches only after the next assembly', async () => {
     const { ctx, agent, sessionId } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }), cwd: '/tmp' })
-    const seed: LlmCallConfig = { provider: 'seed', model: 'seed', temperature: 0.2 }
-    const signal = new AbortController().signal
 
     expect(expectValue(await api.sessions.models(request({ sessionId }))).current)
       .toEqual({ provider: 'deepseek-official', model: 'deepseek-chat' })
-    expect((await ctx.systemPrompt.assemble()).variables)
+    expect((await ctx.systemPrompt.assemble({ session: agent.session })).variables)
       .toMatchObject({ provider: 'deepseek-official', model: 'deepseek-chat' })
 
     const selected = expectValue(await api.sessions.selectModel(request({
@@ -357,19 +382,17 @@ describe('Web session model selection', () => {
       model: 'private-preview',
       reasoningEffort: 'max',
     })
-    await expect(agentEvents(ctx, agent).waterfall(
-      'agent/request', { turn: 1, step: 0, signal }, () => Promise.resolve(seed),
-    )).resolves.toMatchObject({ provider: 'deepseek-official', model: 'deepseek-chat' })
-
-    expect((await ctx.systemPrompt.assemble()).variables)
-      .toMatchObject({ provider: 'deepseek-official', model: 'private-preview' })
-    await expect(agentEvents(ctx, agent).waterfall(
-      'agent/request', { turn: 1, step: 1, signal }, () => Promise.resolve(seed),
-    )).resolves.toMatchObject({
+    // The switch records the durable selection immediately; the request
+    // waterfall itself has no route listener, so the next assembly reads it
+    // from the Agent projection instead.
+    expect(agent.model.current()).toEqual({
       provider: 'deepseek-official',
       model: 'private-preview',
       reasoningEffort: 'max',
     })
+
+    expect((await ctx.systemPrompt.assemble({ session: agent.session })).variables)
+      .toMatchObject({ provider: 'deepseek-official', model: 'private-preview' })
 
     const unsupported = await api.sessions.selectModel(request({
       sessionId,

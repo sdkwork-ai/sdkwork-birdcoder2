@@ -1,32 +1,47 @@
 /**
- * Stage the OpenMausBot application payload the Desktop shell launches as a child process.
+ * Stage the OpenMausBot payload the Desktop shell runs in Bot mode.
  *
- * OpenMausBot is an independent Electron application, not a plugin: it owns its own
- * main process, preload bridge (`window.ogb`), HTTP server and windows. The shell
- * embeds it through a self-contained module (`apps/desktop/src/openmausbot/`) that
- * runs the application's server and shows its UI in a native view, so the payload
- * staged here is what that module discovers — its `server/` entry and the built
- * `ui/` the server serves. Nothing here builds OpenMausBot — the packaging job for
- * the target platform produces its application directory (electron-builder `--dir`)
- * and passes the path in `DSH_DESKTOP_OPENMAUSBOT_APP`.
+ * OpenMausBot is an independent application, not a plugin, and the shell embeds it
+ * through one self-contained module (`apps/desktop/src/openmausbot/`) that runs the
+ * application's *server* as a child and shows its built UI in a native view. The
+ * shell never launches the application's Electron binary: the server is a plain Node
+ * entry (`server/desktop-entry.mjs`) started by Electron's `utilityProcess`, and the
+ * UI is a directory its server serves (`ui/`). The staged payload therefore has to
+ * provide those two things and nothing else — that is the whole contract
+ * `locate.ts` reads.
  *
- * The payload lands in `resources/runtime/openmausbot`, beside the other runtime
- * directories `electron-builder-config.mjs` already ships through the `runtime`
- * extraResource, and describes itself through `sidecar.json` so the launcher never
- * guesses an executable name from the platform.
+ * Two payload shapes are accepted, because the payload can come from two places:
+ *
+ * - `application`: an electron-builder `--dir` output supplied through
+ *   {@link OPENMAUSBOT_APP_ENV}. Its server and UI sit under its `resources/`
+ *   subtree, beside everything else the standalone application ships.
+ * - `payload`: a resources-shaped build produced by
+ *   `build-openmausbot-payload.ts` from the pinned `plugins/sdkwork-OpenMausBot`
+ *   checkout. It holds `server/` and `ui/` at its root and carries no Electron
+ *   binary at all.
+ *
+ * Both land in `resources/runtime/openmausbot`, beside the other runtime directories
+ * `electron-builder-config.mjs` ships through the `runtime` extraResource, and record
+ * themselves in `sidecar.json` so a build's own diagnostics name what it carries.
  */
 
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 
-/** Manifest format the launcher reads; a bump makes an older payload refuse to start. */
-const SIDECAR_FORMAT = 1
+/** Manifest format the payload records; a bump marks a shape older tooling cannot read. */
+const SIDECAR_FORMAT = 2
 
 /** Directory inside the staged runtime root that holds the payload. */
 const SIDECAR_DIRECTORY = 'openmausbot'
 
-/** Environment variable carrying the packaged OpenMausBot application directory. */
+/** Server entry every staged payload must carry, relative to its root or `resources/`. */
+const SERVER_ENTRY = 'server/desktop-entry.mjs'
+
+/** Built UI the embedded server serves; without it the server answers `no route: GET /`. */
+const UI_ENTRY = 'ui/index.html'
+
+/** Environment variable carrying the payload: an application directory or a built payload. */
 export const OPENMAUSBOT_APP_ENV = 'DSH_DESKTOP_OPENMAUSBOT_APP'
 
 /**
@@ -45,10 +60,23 @@ export interface OpenMausBotSidecarManifest {
   readonly version: string
   /** Desktop target the payload was built for, so a Mac payload cannot ship in a Windows build. */
   readonly target: string
-  /** Executable path relative to the payload root. */
-  readonly executable: string
-  /** Arguments every launch passes before the shell's own. */
+  /** How the payload arrived: a packaged application directory, or a resources-shaped build. */
+  readonly kind: 'application' | 'payload'
+  /** Executable path relative to the payload root; `null` for a payload that carries none. */
+  readonly executable: string | null
+  /** Arguments an application payload's own launcher would pass; informational only. */
   readonly args: readonly string[]
+}
+
+/**
+ * One payload directory's shape, read from where its server entry sits.
+ * @param root - payload root supplied through {@link OPENMAUSBOT_APP_ENV}.
+ * @returns the shape and the subdirectory the application's `resources` tree maps to.
+ */
+function payloadLayout(root: string): { kind: 'application' | 'payload'; prefix: string } | undefined {
+  if (existsSync(join(root, SERVER_ENTRY))) return { kind: 'payload', prefix: '' }
+  if (existsSync(join(root, 'resources', SERVER_ENTRY))) return { kind: 'application', prefix: 'resources' }
+  return undefined
 }
 
 /**
@@ -69,8 +97,8 @@ function isExecutableFile(path: string, win32: boolean): boolean {
 /**
  * Every candidate executable in one payload directory, best first.
  *
- * The payload is electron-builder's `--dir` output, whose executable name follows
- * the product name rather than a fixed constant, so the search prefers a name
+ * An application payload is electron-builder's `--dir` output, whose executable name
+ * follows the product name rather than a fixed constant, so the search prefers a name
  * carrying the product identity and falls back to the remaining executables.
  * @param directory - absolute directory to search.
  * @param platform - target platform of the build.
@@ -142,13 +170,15 @@ function relativeTo(directory: string, path: string): string {
 
 /**
  * Read the payload's own version, when it declares one.
- * @param appDirectory - absolute packaged application directory.
+ * @param root - absolute payload root.
  * @returns the declared version, or `unknown` for a payload that carries no manifest.
  */
-function payloadVersion(appDirectory: string): string {
+function payloadVersion(root: string): string {
   const candidates = [
-    join(appDirectory, 'resources', 'app', 'package.json'),
-    join(appDirectory, 'Contents', 'Resources', 'app', 'package.json'),
+    // Written by `build-openmausbot-payload.ts` beside the staged server and UI.
+    join(root, 'payload.json'),
+    join(root, 'resources', 'app', 'package.json'),
+    join(root, 'Contents', 'Resources', 'app', 'package.json'),
   ]
   for (const manifest of candidates) {
     if (!existsSync(manifest)) continue
@@ -164,7 +194,7 @@ function payloadVersion(appDirectory: string): string {
 }
 
 /**
- * Stage OpenMausBot's packaged application into the target's runtime payload.
+ * Stage the OpenMausBot payload into the target's runtime tree.
  * @param environment - packaging environment carrying {@link OPENMAUSBOT_APP_ENV}.
  * @returns the staged payload directory, or `undefined` when the build carries no OpenMausBot.
  * @throws If a supplied payload cannot be resolved for the selected target.
@@ -174,7 +204,7 @@ export function prepareOpenMausBotSidecar(environment: NodeJS.ProcessEnv = proce
   const target = resolveDesktopBuildTarget(environment)
   const destination = join(buildPaths.runtime, SIDECAR_DIRECTORY)
   // A rebuild must never leave the previous run's payload behind: the shell would
-  // launch whatever a stale directory still holds.
+  // open whatever a stale directory still holds.
   rmSync(destination, { recursive: true, force: true })
   const source = environment[OPENMAUSBOT_APP_ENV]?.trim()
   if (source === undefined || source === '') {
@@ -182,28 +212,49 @@ export function prepareOpenMausBotSidecar(environment: NodeJS.ProcessEnv = proce
     return undefined
   }
   const appDirectory = resolve(source)
+  if (!existsSync(appDirectory) || !statSync(appDirectory).isDirectory()) {
+    throw new Error(`prepare-openmausbot-sidecar: ${OPENMAUSBOT_APP_ENV} is not a directory: ${appDirectory}`)
+  }
+  // The server entry is the one thing the shell cannot work around: without it the
+  // module has no application to run and Bot mode reports that the build carries none.
+  const layout = payloadLayout(appDirectory)
+  if (layout === undefined) {
+    throw new Error(`prepare-openmausbot-sidecar: ${appDirectory} carries no ${SERVER_ENTRY}; `
+      + 'supply an electron-builder --dir application directory, or a payload built by '
+      + 'build-openmausbot-payload.ts')
+  }
   const platform = target.startsWith('mac-') ? 'darwin' : target.startsWith('win-') ? 'win32' : 'linux'
-  const { executable, args } = resolvePayloadExecutable(appDirectory, platform)
+  // Only an application payload carries a launcher, and the shell never starts it;
+  // a resources-shaped payload legitimately has none.
+  const launch = layout.kind === 'application'
+    ? resolvePayloadExecutable(appDirectory, platform)
+    : { executable: null, args: [] as readonly string[] }
   cpSync(appDirectory, destination, { recursive: true, dereference: true })
+  const stagedUi = join(destination, layout.prefix, 'ui')
+  if (!existsSync(join(stagedUi, 'index.html'))) {
+    // Staging a payload without its UI ships an application whose server answers
+    // `no route: GET /` — a blank panel that looks like a broken start.
+    throw new Error(`prepare-openmausbot-sidecar: ${appDirectory} carries no built ${UI_ENTRY}`)
+  }
   const ui = environment[OPENMAUSBOT_UI_ENV]?.trim()
   if (ui !== undefined && ui !== '') {
     const uiSource = resolve(ui)
     if (!existsSync(uiSource) || !statSync(uiSource).isDirectory()) {
       throw new Error(`prepare-openmausbot-sidecar: ${OPENMAUSBOT_UI_ENV} is not a directory: ${uiSource}`)
     }
-    const staged = join(destination, 'resources', 'ui')
-    rmSync(staged, { recursive: true, force: true })
-    cpSync(uiSource, staged, { recursive: true, dereference: true })
+    rmSync(stagedUi, { recursive: true, force: true })
+    cpSync(uiSource, stagedUi, { recursive: true, dereference: true })
     console.log(`prepare-openmausbot-sidecar: shipped the supplied UI from ${uiSource}`)
   }
   const manifest: OpenMausBotSidecarManifest = {
     formatVersion: SIDECAR_FORMAT,
     version: payloadVersion(appDirectory),
     target,
-    executable,
-    args,
+    kind: layout.kind,
+    executable: launch.executable,
+    args: launch.args,
   }
   writeFileSync(join(destination, 'sidecar.json'), `${JSON.stringify(manifest, undefined, 2)}\n`)
-  console.log(`prepare-openmausbot-sidecar: staged OpenMausBot ${manifest.version} for ${target}`)
+  console.log(`prepare-openmausbot-sidecar: staged OpenMausBot ${manifest.version} (${manifest.kind}) for ${target}`)
   return destination
 }

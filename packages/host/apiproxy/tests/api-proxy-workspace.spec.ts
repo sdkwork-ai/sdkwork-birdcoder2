@@ -7,7 +7,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { Inbox } from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -86,6 +88,7 @@ async function harness(
 ) {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(AgentRegistry)
   await ctx.plugin(UserQuestionService)
@@ -99,16 +102,19 @@ async function harness(
 
   const factory: AgentFactory = {
     async createAgent(_ownerCtx, options) {
-      const session = ctx.sessions.create(
-        options.sessionId,
-        options.meta === undefined ? {} : { meta: options.meta },
-      )
+      const session = await createLiveSession(ctx, {
+        id: options.sessionId,
+        ...options.meta === undefined ? {} : { meta: options.meta },
+      })
       const agent = stubAgent(session)
       const unregister = await ctx.agents.register(agent)
       return {
         agent,
         dispose: async () => { await unregister() },
       }
+    },
+    async createFromData() {
+      throw new Error('test harness has no data-owned sessions')
     },
     async resume() {
       throw new Error('test harness has no persisted sessions')
@@ -534,7 +540,8 @@ describe('Host Workspace increments', () => {
     const pending = nextHostFrame(stream)
     const childId = SessionId('session-subagent-child')
 
-    ctx.sessions.create(childId, {
+    await createLiveSession(ctx, {
+      id: childId,
       meta: {
         cwd: '/tmp',
         parentSession: SessionId('session-parent'),

@@ -135,8 +135,7 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
 | Event string | Dispatchers | Listeners |
 | --- | --- | --- |
 | `agent/request` | [`agent-loop`](../packages/core/agent-loop) (`waterfall`) | [`timeline`](../packages/experimental/timeline) |
-| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-settings`, `ui-workspace` |
-| `conversation/input-accepted` | `ui-conversation` (`emit`) | - |
+| `connection/reset` | `gateway` (`emit`) | `terminal-controller`, `ui-settings` |
 | `interaction/button` | - | [`im`](../packages/experimental/im) |
 | `interaction/check` | - | [`im`](../packages/experimental/im) |
 | `interaction/select` | - | [`im`](../packages/experimental/im) |
@@ -154,16 +153,8 @@ Application listeners are outside this package matrix. Desktop Host subscribes t
 | `reaction-removed` | - | [`im`](../packages/experimental/im) |
 | `satori/receive` | - | [`im`](../packages/experimental/im) |
 | `send` | - | [`im`](../packages/experimental/im) |
-| `slash/input-begin-command` | - | `ui-conversation` |
-| `slash/input-consume-token` | - | `ui-conversation` |
-| `slash/input-insert-reference` | - | `ui-conversation` |
-| `slash/input-insert-text` | - | `ui-conversation` |
 | `slots/changed` | `ui-renderer` (`emit`) | - |
 | `theme/change` | `ui-theme` (`emit`) | `ui-layout`, `ui-theme` |
-| `workspace/archive-followup-failed` | - | `ui-workspace` |
-| `workspace/archive-followup-settled` | - | `ui-workspace` |
-| `workspace/archive-notice` | `ui-workspace` (`waterfall`) | - |
-| `workspace/sessions-archived` | `ui-workspace` (`emit`) | - |
 <!-- END GENERATED event-producer-consumer:undeclared -->
 
 Maintenance mode: generated: Cordis event declarations and producer/listener edges are resolved from the repository TypeScript Program.

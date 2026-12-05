@@ -13,7 +13,8 @@ import { packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDesktopCli } from './prepare-cli.ts'
 import { prepareCommandLink } from './prepare-command-link.ts'
-import { prepareOpenMausBotSidecar } from './prepare-openmausbot-sidecar.ts'
+import { OPENMAUSBOT_APP_ENV, prepareOpenMausBotSidecar } from './prepare-openmausbot-sidecar.ts'
+import { buildOpenMausBotPayload } from './build-openmausbot-payload.ts'
 
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
 const RUNTIME_ROOT = BUILD_PATHS.runtime
@@ -106,12 +107,21 @@ async function main(): Promise<void> {
   const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
-  // FORK DIVERGENCE: the packaged OpenMausBot application, when the packaging job
-  // supplies one, rides inside `resources/runtime` with the rest of the runtime
-  // payload and is launched by the shell as its own process. A build that supplies
-  // none stages nothing, so the shipped payload keeps its previous shape.
-  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:openmausbot',
-    async () => { prepareOpenMausBotSidecar() })
+  // FORK DIVERGENCE: the packaged OpenMausBot application rides inside
+  // `resources/runtime` with the rest of the runtime payload and is launched by the
+  // shell as its own process. A job that supplies a packaged application directory
+  // through `DSH_DESKTOP_OPENMAUSBOT_APP` stages that; otherwise the pinned
+  // application checkout is built here, because a package that stages nothing ships a
+  // Bot mode that cannot start (`openmausbot: this build carries no application`).
+  // `DSH_DESKTOP_OPENMAUSBOT_BUILD=0` is the explicit way to ship without Bot mode.
+  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:openmausbot', async () => {
+    const supplied = (process.env[OPENMAUSBOT_APP_ENV] ?? '').trim()
+    const built = supplied === '' ? buildOpenMausBotPayload(process.env) : undefined
+    prepareOpenMausBotSidecar({
+      ...process.env,
+      [OPENMAUSBOT_APP_ENV]: supplied === '' ? built?.directory ?? '' : supplied,
+    })
+  })
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,

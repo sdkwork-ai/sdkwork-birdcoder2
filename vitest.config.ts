@@ -92,6 +92,7 @@ for (const [name, targets] of Object.entries(tsconfigBase.compilerOptions?.paths
 // node resolution, because the hoist shadows it with a divergent copy.
 const vendorFrameworkAliases: PathAlias[] = [
   '@deepseek-ai/cordis',
+  '@deepseek-ai/cordis-plugin-loader',
   '@deepseek-ai/cosmokit',
   '@deepseek-ai/schemastery',
   // The session-persistence contract harness imports its error classes through

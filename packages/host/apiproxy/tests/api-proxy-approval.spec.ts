@@ -10,7 +10,9 @@ import { describe, expect, it } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
-import SessionStore from '@deepseek-ai/dsh-session'
+import { SessionStore } from '@deepseek-ai/dsh-session-store'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
@@ -24,6 +26,7 @@ import { createApiProxy } from '../src/api-proxy.ts'
 async function harness(): Promise<{ ctx: Context; api: ApiProxy }> {
   const ctx = new Context()
   await ctx.plugin(SessionStore)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SystemPrompt, { personaPrefix: '' })
   await ctx.plugin(UserQuestionService)
   await ctx.plugin(SessionProjectionRegistry)
@@ -34,8 +37,8 @@ async function harness(): Promise<{ ctx: Context; api: ApiProxy }> {
 }
 
 /** A minimal agent stand-in inside an open turn (the service only reaches `.session`). */
-function agentOf(ctx: Context): Agent {
-  const session = ctx.sessions.create()
+async function agentOf(ctx: Context): Promise<Agent> {
+  const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   session.append('turn/start', { turn: 1 })
   return { session } as unknown as Agent
 }
@@ -91,7 +94,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
 
     const asked = ctx.approval.request({ agent, toolName: 'bash', reason: 'sandbox escalation' })
     const requested = requestedOf(await mux.waitFor('approval/requested'))
@@ -115,7 +118,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const first = new AbortController()
     const firstMux = openMux(api, first)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     const asked = ctx.approval.request({ agent, toolName: 'write' })
     const requested = requestedOf(await firstMux.waitFor('approval/requested'))
     const firstEnvelope = firstMux.envelopes.find(e => e.payload.type === 'approval/requested') as RpcRequest<MuxFrame>
@@ -139,7 +142,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     void ctx.approval.request({ agent, toolName: 'bash' })
     const requested = requestedOf(await mux.waitFor('approval/requested'))
     const envelope = mux.envelopes.find(e => e.payload.type === 'approval/requested') as RpcRequest<MuxFrame>
@@ -163,7 +166,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     const cancel = new AbortController()
     const asked = ctx.approval.request({ agent, toolName: 'bash', signal: cancel.signal })
     const requested = requestedOf(await mux.waitFor('approval/requested'))
@@ -186,7 +189,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-2' as SessionId })
     session.append('turn/start', { turn: 1 })
     session.append('approval/asked', { id: 'pre-aborted' as ApprovalRequestId, toolName: 'bash' })
     const agent = { session } as unknown as Agent
@@ -213,6 +216,7 @@ describe('approval pending registry', () => {
     // effect while an ask is still pending.
     const ctx = new Context()
     await ctx.plugin(SessionStore)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SystemPrompt, { personaPrefix: '' })
     await ctx.plugin(UserQuestionService)
     await ctx.plugin(SessionProjectionRegistry)
@@ -225,7 +229,7 @@ describe('approval pending registry', () => {
     await fiber.await()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const asked = ctx.approval.request({ agent: agentOf(ctx), toolName: 'bash' })
+    const asked = ctx.approval.request({ agent: await agentOf(ctx), toolName: 'bash' })
     const requested = requestedOf(await mux.waitFor('approval/requested'))
     await fiber.dispose()
     await expect(asked).resolves.toBe('cancelled')
@@ -238,7 +242,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     const cancel = new AbortController()
     const asked = ctx.approval.request({ agent, toolName: 'bash', callId: 'call-9' as never, signal: cancel.signal })
     const requested = requestedOf(await mux.waitFor('approval/requested'))
@@ -257,7 +261,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     // Both asks append their approval/asked audit events before either
     // answerer's microtask dispatch runs — the parallel tool-call window.
     const askA = ctx.approval.request({ agent, toolName: 'bash', callId: 'call-a' as never })
@@ -286,7 +290,7 @@ describe('approval pending registry', () => {
     const { ctx, api } = await harness()
     const abort = new AbortController()
     const mux = openMux(api, abort)
-    const agent = agentOf(ctx)
+    const agent = await agentOf(ctx)
     const askA = ctx.approval.request({ agent, toolName: 'alpha' })
     const askB = ctx.approval.request({ agent, toolName: 'beta' })
     await waitForCount(mux, 'approval/requested', 2)
@@ -310,7 +314,7 @@ describe('approval pending registry', () => {
     void api // the answerer is registered; the fake below bypasses the service
     // Bypass ApprovalService: a log whose sole asked event already has its
     // decided partner must not be re-claimed — the answerer delegates.
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-3' as SessionId })
     session.append('turn/start', { turn: 1 })
     session.append('approval/asked', { id: 'stale-ask' as ApprovalRequestId, toolName: 'bash' })
     session.append('approval/decided', { id: 'stale-ask' as ApprovalRequestId, outcome: 'rejected' })
@@ -324,7 +328,7 @@ describe('approval pending registry', () => {
     void api // the answerer is registered; the fake below bypasses the audit path
     // Bypass ApprovalService: dispatch the waterfall directly with a session
     // that has no approval/asked event — the proxy answerer must call next().
-    const session = ctx.sessions.create()
+    const session = await createLiveSession(ctx, { id: 'anon-4' as SessionId })
     session.append('turn/start', { turn: 1 })
     const agent = { session } as unknown as Agent
     const outcome = await ctx.waterfall('approval/request', { agent, toolName: 'x' }, () => Promise.resolve('unavailable' as const))
