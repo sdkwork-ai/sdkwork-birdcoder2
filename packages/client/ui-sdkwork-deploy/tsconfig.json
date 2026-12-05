@@ -45,7 +45,7 @@
       "path": "../ui-sdkwork-iam"
     },
     {
-      "path": "../ui-tool"
+      "path": "../ui-tool/tsconfig.client.json"
     },
     {
       "path": "../ui-sidebar-right"

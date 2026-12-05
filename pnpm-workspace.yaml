@@ -288,6 +288,15 @@ overrides:
   'undici@^6': '6.29.1'
   'undici@^7': '7.30.2'
   'undici@^8': '8.12.4'
+  # Converge every zod edge onto the workspace's pinned 4.6.6, matching the
+  # upstream lockfile (which resolves zod to that single copy). Two copies split
+  # the MCP spec-type relationship: `@modelcontextprotocol/core` types its
+  # schemas with the 4.6.6 classes while `@modelcontextprotocol/client` — whose
+  # `^4.2.0` range pnpm re-resolved to 4.6.7 — evaluates
+  # `SchemaFor<K> extends z.ZodType` against the other copy, so the conditional
+  # fails and every spec type collapses to `never` (TS2339 on
+  # `specTypeSchemas.CallToolResult` in packages/mcp/mcp-client/src/tools.ts).
+  'zod@^4.2.0': '4.6.6'
   '@deepseek-ai/cosmokit': 'link:vendor/cosmokit'
   '@deepseek-ai/schemastery': 'link:vendor/schemastery'
   # FORK DIVERGENCE (upstream stays on the react 18 line): the fork upgrades
