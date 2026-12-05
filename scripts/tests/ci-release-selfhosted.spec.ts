@@ -103,7 +103,8 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
     const release = workflow(file)
     it('preserves the logical jobs, rehearsal events and read-only permission', () => {
       expect(Object.keys(release.jobs)).toEqual(jobIds)
-      expect(release.on).toEqual({ pull_request: null, push: { branches: ['master'] }, workflow_dispatch: null })
+      // The fork's default branch is `main`; upstream still rehearses on `master`.
+      expect(release.on).toEqual({ pull_request: null, push: { branches: ['main'] }, workflow_dispatch: null })
       expect(release.permissions).toEqual({ contents: 'read' })
       expect(release.concurrency).toEqual({ group: '${{ github.workflow }}-${{ github.ref }}', 'cancel-in-progress': true })
     })
@@ -173,111 +174,20 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
               + (family === 'dsh' ? ' --from dist/npm-vendor --from dist/npm-landlock' : ''))
             expect(job.steps.at(-1)).toMatchObject({ uses: 'actions/upload-artifact@v7.0.1', with: { path: output + '/*', 'retention-days': 7 } })
           }
-          expect(JSON.stringify(job)).not.toMatch(/secrets\.|release:publish|npm-publish/)
+          // FORK DIVERGENCE: every lane clones the SDKWork sibling checkouts with
+          // one read-only GitHub token. That is not a publication credential, so
+          // it is exempted explicitly instead of weakening the check itself.
+          expect(JSON.stringify(job).replaceAll('${{ secrets.SDKWORK_GITHUB_TOKEN }}', ''))
+            .not.toMatch(/secrets\.|release:publish|npm-publish/)
         })
       })
     }
   })
 }
 
-it('keeps vendor publication manual and entirely hosted', () => {
-  const publish = workflow('release-vendor-publish.yml')
-  expect(Object.keys(publish.on)).toEqual(['workflow_dispatch'])
-  for (const job of Object.values(publish.jobs)) expect(job['runs-on']).toBe(hosted)
-})
-it('keeps DSH publication manual, selects the macOS helper and builds a fresh Windows helper', () => {
-  const publish = workflow('release-publish.yml')
-  expect(Object.keys(publish.on)).toEqual(['workflow_dispatch'])
-  const helper = publish.jobs['cua-helper-macos']!
-  expect(helper).toEqual({
-    if: "startsWith(github.ref, 'refs/tags/dsh-v') || inputs.skip-tag-check",
-    uses: './.github/workflows/cua-helper-package-macos.yml',
-    with: { reuse: true, preset: 'production', cua_macos_run_id: '${{ inputs.cua_macos_run_id }}' },
-  })
-  expect(publish.jobs['cua-helper-windows']).toEqual({ if: helper.if, uses: './.github/workflows/cua-helper-package-windows.yml' })
-  for (const [name, job] of Object.entries(publish.jobs)) {
-    if (name !== 'cua-helper-macos' && name !== 'cua-helper-windows') expect(job['runs-on']).toBe(hosted)
-  }
-  expect(JSON.stringify(publish)).not.toContain('cua_run_attempt')
-  expect(publish.on['workflow_dispatch']).toMatchObject({ inputs: { 'skip-tag-check': {
-    description: 'Skip release tag validation for the selected ref; other publication checks still apply.',
-  } } })
-  expect(publish.jobs['pack']!.needs).toEqual(['cua-helper-macos', 'cua-helper-windows'])
-  expect(publish.jobs['pack']!.if).toBeUndefined()
-  expect(publish.jobs['publish']!.needs).toBe('pack')
-})
-
-const companions = [
-  ['dispatch-python', 'publish-python', 'python-release.yml', ['-F', 'inputs[publish]=true']],
-  ['dispatch-docs', 'deploy-docs', 'docs-pages.yml', []],
-] as const
-
-it.each(companions)('runs %s independently when requested on a DSH tag', (jobId, input) => {
-  const publish = workflow('release-publish.yml')
-  const dispatch = publish.jobs[jobId]!
-  expect(publish.on['workflow_dispatch']).toMatchObject({ inputs: { [input]: { type: 'boolean', default: false } } })
-  expect(dispatch.needs).toBeUndefined()
-  expect(dispatch.permissions).toEqual({ actions: 'write' })
-  const ref = 'refs/tags/dsh-v0.2.3-alpha.4'
-  const defaults = { 'inputs.publish-python': false, 'inputs.deploy-docs': false }
-  expect(evaluate(dispatch.if!, { ...defaults, 'github.ref': ref })).toBe(false)
-  expect(evaluate(dispatch.if!, { ...defaults, 'github.ref': ref, [`inputs.${input}`]: true })).toBe(true)
-  const toggles = { 'inputs.publish-python': true, 'inputs.deploy-docs': true }
-  expect(evaluate(dispatch.if!, { ...toggles, 'github.ref': ref })).toBe(true)
-  expect(evaluate(dispatch.if!, { ...toggles, 'github.ref': ref, [`inputs.${input}`]: false })).toBe(false)
-  for (const otherRef of ['refs/heads/dsh-v0.2.3-alpha.4', 'refs/tags/python-v0.2.3-alpha.4']) {
-    expect(evaluate(dispatch.if!, { ...toggles, 'github.ref': otherRef, 'inputs.skip-tag-check': true })).toBe(false)
-  }
-})
-
-it.skipIf(process.platform === 'win32').each(companions)(
-  'records the run started by %s and reports a missing run link', (jobId, _input, workflowFile, inputs) => {
-    const step = workflow('release-publish.yml').jobs[jobId]!.steps[0]!
-    expect(step.env).toEqual({ GH_TOKEN: '${{ github.token }}' })
-    const dir = mkdtempSync(join(tmpdir(), 'dsh-dispatch-'))
-    onTestFinished(() => {
-      rmSync(dir, { recursive: true, force: true })
-    })
-    const summary = join(dir, 'summary')
-    const tag = 'dsh-v0.2.3-alpha.4'
-    const url = `https://github.com/${repository}/actions/runs/123`
-    const run = (mockUrl: string) => spawnSync('bash', ['-eo', 'pipefail', '-c', `
-      gh() {
-        printf '%s\\n' "$@" >&2
-        printf '%s' "$MOCK_RUN_URL"
-      }
-      ${step.run}
-    `], {
-      encoding: 'utf8',
-      env: { GITHUB_REPOSITORY: repository, GITHUB_REF_NAME: tag, GITHUB_STEP_SUMMARY: summary, MOCK_RUN_URL: mockUrl },
-    })
-    const success = run(url)
-    expect(success.error).toBeUndefined()
-    expect(success.status).toBe(0)
-    expect(success.stderr.trim().split('\n')).toEqual([
-      'api', '--method', 'POST', '-H', 'X-GitHub-Api-Version: 2026-03-10',
-      `repos/${repository}/actions/workflows/${workflowFile}/dispatches`,
-      '-f', `ref=${tag}`, ...inputs, '--jq', '.html_url // empty',
-    ])
-    const recorded = readFileSync(summary, 'utf8')
-    expect(recorded).toContain(`](${url}) for \`${tag}\``)
-    const missingRun = run('')
-    expect(missingRun.error).toBeUndefined()
-    expect(missingRun.status).toBe(1)
-    expect(missingRun.stdout).toContain('before dispatching again')
-    expect(readFileSync(summary, 'utf8')).toBe(recorded)
-  },
-)
-
-it.each([
-  ['refs/tags/dsh-v0.2.1-rc.4', false, true],
-  ['refs/heads/master', false, false],
-  ['refs/heads/master', true, true],
-] as const)('gates helper selection for ref %s, skip=%s', (ref, skip, expected) => {
-  const expression = workflow('release-publish.yml').jobs['cua-helper-macos']!.if!
-  expect(evaluate(expression, { 'github.ref': ref, 'inputs.skip-tag-check': skip })).toBe(expected)
-})
-
+// The fork drops registry publication entirely (no release-publish.yml /
+// release-vendor-publish.yml): a birdcoder-v* tag runs container-release.yml.
+// The CUA helper packaging workflows still ship here, so their cases stay.
 it('skips installation and signing on a helper match and exports the original producer identifiers', () => {
   const helper = workflow('cua-helper-package-macos.yml')
   expect(helper.permissions).toEqual({ contents: 'read', actions: 'read' })
@@ -319,46 +229,6 @@ it.each(['macos', 'windows'])('uploads an artifact named for the %s helper and i
   expect(upload?.with?.name).toBe([`cua-helper-${platform}`, '${{ github.run_id }}', '${{ github.run_attempt }}', build].join('-'))
 })
 
-it('downloads the selected macOS producer artifact and verifies its build key before packing', () => {
-  const publish = workflow('release-publish.yml')
-  expect(publish.permissions).toEqual({ contents: 'read', actions: 'read' })
-  const pack = publish.jobs['pack']!
-  expect(pack.permissions).toEqual({ contents: 'read', actions: 'read' })
-  const download = pack.steps.find(step => step.name === 'Download selected macOS CUA helper')!
-  expect(download).toMatchObject({ uses: 'actions/download-artifact@v8.0.1', with: {
-    'artifact-ids': '${{ needs.cua-helper-macos.outputs.artifact-id }}', 'run-id': '${{ needs.cua-helper-macos.outputs.run-id }}',
-    'github-token': '${{ github.token }}', path: 'dist/cua-helper',
-  } })
-  expect(download.if).toBeUndefined()
-  expect(download.with?.name).toBeUndefined()
-  const stage = pack.steps.find(step => step.name === 'Stage verified macOS helper applications')!
-  expect(stage.if).toBeUndefined()
-  expect(stage.env).toEqual({ CUA_EXPECTED_BUILD_KEY: '${{ needs.cua-helper-macos.outputs.build-key }}' })
-  expect(stage.run).toContain('scripts/cua-helper/stage.ts --from dist/cua-helper/extracted')
-  expect(pack.steps.indexOf(stage)).toBeGreaterThan(pack.steps.indexOf(download))
-  expect(pack.steps.indexOf(stage)).toBeGreaterThan(pack.steps.findIndex(step => step.name === 'Build'))
-  expect(pack.steps.indexOf(stage)).toBeLessThan(pack.steps.findIndex(step => step.name === 'Pack release tarballs'))
-})
-
-it('downloads and extracts the Windows CUA helper into the provider before packing', () => {
-  const pack = workflow('release-publish.yml').jobs['pack']!
-  const download = pack.steps.find(step => step.name === 'Download Windows CUA helper')!
-  expect(download).toMatchObject({ uses: 'actions/download-artifact@v8.0.1', with: {
-    'artifact-ids': '${{ needs.cua-helper-windows.outputs.artifact-id }}',
-    'run-id': '${{ needs.cua-helper-windows.outputs.run-id }}',
-    'github-token': '${{ github.token }}', path: 'dist/cua-helper-windows',
-  } })
-  expect(download.if).toBeUndefined()
-  expect(download.with?.name).toBeUndefined()
-  const stage = pack.steps.find(step => step.name === 'Stage Windows CUA helper')!
-  expect(stage.if).toBeUndefined()
-  expect(stage.env).toBeUndefined()
-  expect(stage.run).toContain('dest=packages/experimental/cua-windows/native/bin/win-x64')
-  expect(stage.run).toContain('unzip -q dist/cua-helper-windows/cua-helper-win-x64.zip -d "$dest"')
-  expect(pack.steps.indexOf(stage)).toBeGreaterThan(pack.steps.indexOf(download))
-  expect(pack.steps.indexOf(stage)).toBeGreaterThan(pack.steps.findIndex(step => step.name === 'Build'))
-  expect(pack.steps.indexOf(stage)).toBeLessThan(pack.steps.findIndex(step => step.name === 'Pack release tarballs'))
-})
 
 it('checks out the Actions run commit and exposes only the preset on the manual helper form', () => {
   const helper = workflow('cua-helper-package-macos.yml')
@@ -372,7 +242,6 @@ it('checks out the Actions run commit and exposes only the preset on the manual 
   expect(checkout.with).toEqual({ 'persist-credentials': false, clean: true })
   expect(job.env).not.toHaveProperty('PACKAGE_SOURCE_REF')
   expect(JSON.stringify(helper)).not.toContain('source_ref')
-  expect(workflow('release-publish.yml').jobs['cua-helper-macos']!.with).not.toHaveProperty('source_ref')
 })
 
 it.each([

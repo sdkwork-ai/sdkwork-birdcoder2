@@ -36,8 +36,23 @@
 * **fork 自有 apiproxy 测试迁移**：`packages/host/apiproxy/tests` 的 58 处会话创建点全部改走 `createLiveSession(ctx, { id, ... })`，31 处挂载点补 `MemorySessionDataService`；`Session` / `SessionStore` 改为从 `@deepseek-ai/dsh-session-store` 取值导入。顺带修正测试组合：`AgentRegistry` 前必须已挂 `SessionProjectionRegistry`（否则 `agents` 服务不出现、`SessionTitleService` 恒 pending）、`ctx.tools.setRoot(new NativeToolRegistry())`（`@deepseek-ai/dsh-tools/pipeline`）、prompt `provider`/`model` 变量按 session 投影注入、`ApiProxy` 的 `assemble({ session })` 入参。19 个测试文件全部通过。
 * **生成物重生成**：`docs/tool-catalog.md` 与工具清单快照按合并后源码重生成，补入 fork 自有的 `sdkwork_content_publish` / `sdkwork_deploy_app` / `sdkwork_knowledge_write`。
 
+### 合并保真复查（2026-12-06，第二轮）
+
+冲突标记与「上游改动丢失」两类审计都已归零，但这两类判据看不到第三种损坏：**双方都改了同一个文件、解析时整份取了上游，fork 的改动被静默丢掉**（HEAD 恰好等于上游 blob，[A]/[C] 都不报）。新增 `.workbuddy/tmp/fork-side-loss-audit.mjs`（判据：`fork父 ≠ merge-base` 且 `fork父 ≠ 上游` 且 `HEAD == 上游`）扫出 23 个文件，逐项复核后修复 4 类：
+
+* **fork 自有测试资产被上游版覆盖**（真实回归）：`packages/client/ui-sidebar-browser/tests/electron-harness.client.ts` 整份变成上游版，丢了 fork 的 favicon / 快捷键订阅、`onFavicon`·`history`·`goToHistoryEntry`·`onShortcut` 桥方法、`setZoomFactor`·`setAudioMuted` 的 dom-ready 门禁和 `controls` 收窄，`electron-lifecycle.client.spec.ts` 因此 17 条类型错、11 条运行期断言全红。已恢复 fork 版，11/11 通过。
+* **fork 自有用例被删**：`packages/api/gateway/tests/gateway.client.spec.ts` 丢了 2 条「载体 404 → `gateway/invocation-unavailable`，非 404 → `gateway/internal`」用例（`src/client/index.ts` 的 `connectionTransportStatus` 分支因此无覆盖）。已按 fork 原文补回，137/137 通过。
+* **fork 的 CI 适配被覆盖**：`scripts/tests/ci-release-selfhosted.spec.ts` 回到上游版后引用 fork 已删除的 `release-publish.yml` / `release-vendor-publish.yml`，15 条 ENOENT 红。按 fork 的删除意图重建（保留上游新增的其他用例），并顺手把 3 处 fork 未同步的断言对齐现状：默认分支 `main`、兄弟仓库克隆 token 从「不得出现 secrets」里显式豁免、dsh build 步接受 `--stage-dsh-docs`。90/90 通过。
+* **同类但无需修**：`packages/llm/llm-deepseek/tests/stream.spec.ts`（上游把「截断的工具入参」判据从 max-tokens 改成 `INVALID_TOOL_ARGUMENTS`，fork 旧用例与之冲突，上游版本更严格且已覆盖 provider 自报 max-tokens 场景）；`ui-directory-picker-*` / `ui-open-in-app` / `ui-sidebar-terminal` 5 个用例仅丢了 fork 的「去 `!`」书写（`noUncheckedIndexedAccess: false` 下等价）；`ui-tool` / `ui-user-questions` 的 `tsconfig.json` 丢了 fork 的 `noCheck` 等放宽项，实测两包源码在严格档 `tsc --noEmit` 下已干净，保持上游档位；`api/session-controller/src/catalog.ts` 的 `requiresSignIn` 已迁至 settings-controller 并在上一节恢复；`scripts/compile-referenced-projects.ts` 只丢了一段 fork 注释（8192 MB 已是上游值）。
+
+**生成物「待收口」根因澄清（原判断有误）**：`gen-config-catalog` 的 4 处「config 参数类型不是具名引用」与 `gen-persistence-catalog` 的 20 处「事件重复声明」都不是上游源码问题，而是本机工作区里 **1701 个被 gitignore 的构建残留**（`src/**/*.d.ts` 1183、`*.js` 259、`*.js.map` 259，均有受控 `.ts`/`.tsx` 孪生文件；来自早前某次 tsc 误把 emit 写回 `src/`）。生成器扫到同名 `.d.ts`/`.js` 后按「两份声明」判红。清掉残留后两个生成器直接转为「仅 stale」，按合并后源码重生成：
+
+* `docs/config-catalog.{md,zh.md}`（+715 行，补回 fork 包配置面）、`docs/persistence-catalog.{md,zh.md,i18n.yaml}`、`docs/persistence-schema.json`、`packages/core/session/src/known-event-types.ts`。
+* `docs/capability-seams.md` / `docs/event-producer-consumer.{md,zh.md}`（7 份图文档）：补回 `host-apiproxy`/`ctx.apiProxy` 与 4 组 `sdkwork-*` 宿主/Remote 面的节点与连线。中文侧同步：mermaid 块与英文逐字节一致后整块替换，表格按英文顺序重建并补译 8 行（`ctx.apiProxy`、`ctx.oem`、`ctx.sdkworkAppBuild(Controller)`、`ctx.sdkworkGit(Controller)`、`ctx.sdkworkScaffoldInstall(Controller)`），删掉英文侧已移除的 `ctx.sessions` 行，补上 `ctx.webServer` 缺失的桌面载体句、并按语言规则指向 `README.zh.md`；`docs/capability-seams.i18n.yaml` 重录后配对一致。
+* 代价：`.workbuddy/tmp/emit-leak-delete.txt` 记录了删除清单（可复跑）；受控的 `src/**/*.d.ts`（无 `.ts` 孪生者）一个未动。
+
 ### 已知待收口
 
-* **生成物**：`gen-config-catalog` 报 4 处 config 参数类型不是具名引用（`packages/bundle/web-app`、`host/frontend-static`、`shell/shell-env`、`test-support/llm-replay`）；`gen-persistence-catalog` 报 20 处事件重复声明——`src/*.d.ts` 镜像与同名 `.ts` 并存，需按上游规则收敛其一。
-* **文档**：`docs/capability-seams.zh.md` 比英文侧少 8 行表格（`ctx.apiProxy`、`ctx.oem`、`ctx.sdkworkAppBuild*`/`sdkworkGit*`/`sdkworkScaffoldInstall*`），`gen-doc-graphs` 的拼接未覆盖该区域，需补译后重录 `docs/capability-seams.i18n.yaml`。
-* **测试环境限制（非代码缺陷）**：Windows 上未开启开发者模式时 `session-presets` / `media-references` 的 symlink 用例抛 `EPERM`（3 例），Linux/macOS CI 不受影响；`plugins/*` gitlink 前移与 `dsh web` 启动验收仍待单独完成。
+* **测试环境限制（非代码缺陷）**：Windows 上未开启开发者模式时 `session-presets` / `media-references` 的 symlink 用例抛 `EPERM`（3 例），Linux/macOS CI 不受影响。
+* **待单独完成**：`plugins/*` gitlink 前移、`dsh web` 启动验收。
+* **存量双语配对漂移（与本次合并无关，合并前即存在）**：`client/ui-sdkwork-env`、`ui-sdkwork-im`、`ui-sdkwork-model-price-group`、`ui-sdkwork-settings-menu`、`host/sdkwork-oem` 的 `README.i18n.yaml` 与 `.agents/notes/implemented/bug-fix/2026-11-12-pinned-production-bootstrap-token.i18n.yaml` 记录的 section 摘要与实际内容不符，需两侧同步后用 `--write` 重录。
