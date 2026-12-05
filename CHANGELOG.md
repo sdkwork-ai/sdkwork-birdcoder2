@@ -31,5 +31,6 @@
 
 ### 已知待收口
 
-* **生成物重生成**：`gen-client-catalog`、`gen-cordis-catalog`、`gen-module-graph`、`gen-config-catalog`、`gen-tool-catalog`、`gen-persistence-catalog`、`gen-third-party-notices`，以及 `pnpm run verify-translation-pairing --write`（双语 README 配对记录）。
+* **生成物**：`gen-config-catalog` 报 4 处 config 参数类型不是具名引用（`packages/bundle/web-app`、`host/frontend-static`、`shell/shell-env`、`test-support/llm-replay`）；`gen-persistence-catalog` 报 20 处事件重复声明——`src/*.d.ts` 镜像与同名 `.ts` 并存，需按上游规则收敛其一。
+* **文档**：`docs/capability-seams.zh.md` 比英文侧少 8 行表格（`ctx.apiProxy`、`ctx.oem`、`ctx.sdkworkAppBuild*`/`sdkworkGit*`/`sdkworkScaffoldInstall*`），`gen-doc-graphs` 的拼接未覆盖该区域，需补译后重录 `docs/capability-seams.i18n.yaml`。
 * **类型面与测试面**：`typecheck` 两面、`plugins/*` gitlink 前移与 `dsh web` 启动验收在合并提交后单独收口；本版本以「代码合入优先」交付，编译/测试错误按后续小步修。
