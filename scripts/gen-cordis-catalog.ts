@@ -223,7 +223,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   sessions: 'client-side session cache and list face; packages/api/session-controller/README.md owns the ClientSessions API',
   about: 'client-side About settings section and dialog; packages/client/ui-sdkwork-about/README.md owns the API',
   accessTokenInitializer: 'client-side access-token settings contribution; packages/client/ui-sdkwork-access-token/README.md owns the API',
-  dshImClient: 'client-side IM host adapter mounted from an external embed bundle; packages/client/ui-sdkwork-im-connector/README.md owns the API',
+  membershipPurchase: 'client-side membership-purchase contribution for the token plan — packages/client/ui-sdkwork-token-plan/README.md owns the API',
   settingsMenu: 'client-side settings-menu contribution contract; packages/client/ui-sdkwork-settings-menu/README.md owns the API',
   sdkworkSidebar: 'client-side sidebar contribution contract; packages/client/ui-sdkwork-sidebar/README.md owns the API',
   desktopFrameReceiver: 'internal Desktop receiver for the experimental frame-forwarding plugin — packages/experimental/frame-forwarding/README.md owns its availability and lifecycle',

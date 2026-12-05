@@ -1847,8 +1847,11 @@ function clientConfig(
       // script and the module table answers only package-name specifiers, so a
       // code-split dynamic chunk (`require("./x-<hash>.cjs")`) has no loader
       // path. Dynamic imports inline here; laziness stays at materialization,
-      // not download.
-      codeSplitting: false,
+      // not download. A package that `provide`s several modules is the one shape
+      // that cannot be one file: rolldown rejects multiple inputs with splitting
+      // off, so those builds keep upstream's per-module chunks (`paths` below
+      // rewrites each internal import to its chunk).
+      ...provided !== undefined && provided.length > 1 ? {} : { codeSplitting: false },
       sourcemapExcludeSources: false,
       // The map is served from /plugins/<scoped-package>/client.js.map. The
       // browser resolves its local sources back into URLs that mirror the
