@@ -16,6 +16,7 @@ export interface AppRuntime {
  */
 export async function createRuntime(options: { environment: ReturnType<typeof resolveEnvironment> }): Promise<AppRuntime> {
   const sdk = await createSdkClients(options.environment)
-  const iam = createIamRuntime(sdk)
+  // The IAM runtime owns the single global token manager for this session.
+  const iam = createIamRuntime(options.environment)
   return { environment: options.environment, sdk, iam, routes: [] }
 }
