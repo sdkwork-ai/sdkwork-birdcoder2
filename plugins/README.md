@@ -275,9 +275,24 @@ runs those committed artifacts instead of rebuilding them — the same shape as
 `dsh-ui-usage-billing`, and the reason an upgrade here is a pin bump rather than
 a merge of source changes.
 
-**Pin.** The gitlink is `b2a28c5`, the `0.6.10` commit on `main`. Its peer
+**Pin.** The gitlink is `0b5dfb6`, the `0.6.10` line's head on `main`. Its peer
 ranges name this fork's harness line (`0.2.3-alpha.3`) explicitly, so the pin is
 loadable here as it stands.
+
+**Identity is host-owned.** These two pins are the fork's host-owned identity
+change: the plugin authenticates no one. Password login, registration, 2FA and
+OAuth are gone from every surface — `client.account.*` (login, providers, QR
+start/poll) and `host.account.login` no longer exist, the sidebar Remote panel
+and the mode-switch dialog render no credential form (the panel's only
+onboarding UI is the pairing panel; the dialog keeps the registration-code
+field), and the settings card is pairing-only too. BirdCoder's account plane is
+`ui-sdkwork-iam` behind the desktop shell's `TokenManager`; that already-signed-in
+identity owns the session, and the Remote Host receives a device authorization
+rather than a second login entry point. What stays is the **device** domain —
+pairing, device registration codes, token rotation, membership and routing —
+because it is remote access plumbing, not account sign-in. Do not reintroduce an
+account form here: a
+second login surface in the product is the thing this pin removes.
 
 **What holds the pin to this checkout.**
 `scripts/verify-ds-harness-remote.mjs` asserts the contract a pin bump can
