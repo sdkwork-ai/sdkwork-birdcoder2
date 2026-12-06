@@ -51,8 +51,14 @@
 * `docs/capability-seams.md` / `docs/event-producer-consumer.{md,zh.md}`（7 份图文档）：补回 `host-apiproxy`/`ctx.apiProxy` 与 4 组 `sdkwork-*` 宿主/Remote 面的节点与连线。中文侧同步：mermaid 块与英文逐字节一致后整块替换，表格按英文顺序重建并补译 8 行（`ctx.apiProxy`、`ctx.oem`、`ctx.sdkworkAppBuild(Controller)`、`ctx.sdkworkGit(Controller)`、`ctx.sdkworkScaffoldInstall(Controller)`），删掉英文侧已移除的 `ctx.sessions` 行，补上 `ctx.webServer` 缺失的桌面载体句、并按语言规则指向 `README.zh.md`；`docs/capability-seams.i18n.yaml` 重录后配对一致。
 * 代价：`.workbuddy/tmp/emit-leak-delete.txt` 记录了删除清单（可复跑）；受控的 `src/**/*.d.ts`（无 `.ts` 孪生者）一个未动。
 
+### 发布前回归收口（2026-12-06）
+
+* **恢复目录选择器浏览器半边**：上游 `directory-picker-auto` 的浏览器入口注册统一 `directory.browser` Factory 并占据工作区三个目录流槽位；fork 的 `sdkwork-directory-picker-auto` 原先只有宿主半边，Loader 行换成 fork 包后三个槽位一直为空。本次在 fork 自有包内补齐浏览器入口、启动广告与宿主注入，保留 SDKWork composed/native 后端选择；整装 roster 3/3 通过，client/host 类型面与双面 bundle 均通过。
+* **客户端测试运行时对齐 fork 自注册 Remote**：`ui-sdkwork-experts` 自挂 `sdkworkExperts` namespace，测试代理不得重复提供；同时补齐团队目录和 IAM 凭据默认应答。依赖分类门禁补齐 collections 的 app-modes 声明，并把新浏览器半边所需 React 与 workspace 链接写入 lockfile；183 个包依赖策略通过。
+* **发布范围**：四个插件子模块均已核对并更新到各自 `origin/main`；本地开发继续使用 `../sdkwork-*` 相对路径与 `workspace:*`，release 继续使用 manifest/workflow 双 pin 的 git 仓库依赖。
+
 ### 已知待收口
 
 * **测试环境限制（非代码缺陷）**：Windows 上未开启开发者模式时 `session-presets` / `media-references` 的 symlink 用例抛 `EPERM`（3 例），Linux/macOS CI 不受影响。
-* **待单独完成**：`plugins/*` gitlink 前移、`dsh web` 启动验收。
+* **待单独完成**：`dsh web` 启动验收。
 * **存量双语配对漂移（与本次合并无关，合并前即存在）**：`client/ui-sdkwork-env`、`ui-sdkwork-im`、`ui-sdkwork-model-price-group`、`ui-sdkwork-settings-menu`、`host/sdkwork-oem` 的 `README.i18n.yaml` 与 `.agents/notes/implemented/bug-fix/2026-11-12-pinned-production-bootstrap-token.i18n.yaml` 记录的 section 摘要与实际内容不符，需两侧同步后用 `--write` 重录。
