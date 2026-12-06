@@ -27,6 +27,12 @@ const PREFIX = 'remote.'
 const SELF_MOUNTED_NAMESPACES: Readonly<Record<string, string>> = {
   pluginEvents: '@deepseek-ai/dsh-client-hmr',
   remoteConnection: '@deepseek-ai/dsh-client-remote-connection',
+  // FORK DIVERGENCE: ui-sdkwork-experts mounts its own generated Remote client
+  // (`ctx.remote.$mount(TYPERT_REMOTE)` in its client entry) exactly as the two
+  // rows above do, so a proxy for the same namespace collides with that mount.
+  // The mock still needs its `sdkworkExperts/*` rules — the package's own
+  // client answers through the same transport — so only the proxy is withheld.
+  sdkworkExperts: '@deepseek-ai/dsh-client-ui-sdkwork-experts',
 }
 
 /**

@@ -87,6 +87,9 @@ const SAFE_HOST_DEPENDENCY_EXPORTS = {
   // Only read the caller's Context or make structural calls on the caller's launch snapshot; the fallback creates a
   // plain object on the spot, and neither function checks class identity or keeps module state.
   '@deepseek-ai/dsh-launch-environment': ['launchEnvironmentOf', 'launchedThroughSsh'],
+  // The SDKWork chooser reuses upstream's boot-time sampler instead of duplicating its host-fact rules: all three are
+  // pure functions over caller-supplied facts, and the probe only stats the candidate binaries on PATH.
+  '@deepseek-ai/dsh-host-directory-picker-auto': ['canExecute', 'hasLinuxChooserBinary', 'resolveDirectoryPickerBackend'],
   // The Liveshare wire codec and identity helpers are stateless functions over caller-owned values.
   '@deepseek-ai/dsh-experimental-liveshare-protocol': [
     'LIVESHARE_CAPABILITIES', 'LIVESHARE_PROTOCOL_VERSION', 'parseRelayFrame', 'parseShareAccessState',

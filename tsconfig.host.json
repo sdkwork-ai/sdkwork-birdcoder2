@@ -784,7 +784,7 @@
     { "path": "./packages/host/sdkwork-git" },
     { "path": "./packages/host/sdkwork-oem" },
     { "path": "./packages/host/sdkwork-scaffold-install" },
-    { "path": "./packages/host/sdkwork-directory-picker-auto" },
+    { "path": "./packages/host/sdkwork-directory-picker-auto/tsconfig.host.json" },
     { "path": "./packages/host/sdkwork-directory-picker-composed" },
     { "path": "./packages/boot/plugin-manager" },
     { "path": "./packages/boot/plugin-market" },

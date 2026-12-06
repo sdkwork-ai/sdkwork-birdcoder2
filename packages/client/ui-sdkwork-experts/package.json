@@ -27,7 +27,6 @@
       "default": "./lib/remote.js"
     },
     "./src/*": "./src/*",
-    "./assets/*": "./assets/*",
     "./package.json": "./package.json"
   },
   "dsh": {

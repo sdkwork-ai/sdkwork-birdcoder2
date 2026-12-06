@@ -10,6 +10,14 @@
  * Remote/headless resolutions still mount
  * the plain browse backend exactly as upstream does — nothing renders on the
  * host display there, and the chooser has nothing to add.
+ *
+ * The browser face (`exports["./client"]`, discovered through the package.json
+ * `dsh.client` declaration) is this package's own too: it reads the
+ * advertisement pushed below and fills ui-workspace's directory flows with the
+ * matching surface Factory. Upstream pairs those faces in one package, and a
+ * Loader row only contributes the browser half of the package it names, so
+ * replacing the row without carrying the face would leave every directory hole
+ * empty.
  * @module @deepseek-ai/dsh-sdkwork-directory-picker-auto
  */
 
@@ -24,6 +32,7 @@ import {
   resolveDirectoryPickerBackend,
   type DirectoryPickerBackendKind,
 } from '@deepseek-ai/dsh-host-directory-picker-auto'
+import { DIRECTORY_PICKER_BACKEND_KEY, type DirectoryPickerAdvertisement } from './advertisement.ts'
 
 export { canExecute, hasLinuxChooserBinary, resolveDirectoryPickerBackend } from '@deepseek-ai/dsh-host-directory-picker-auto'
 export type { DirectoryPickerBackendKind, DirectoryPickerEnv, DirectoryPickerHostFacts } from '@deepseek-ai/dsh-host-directory-picker-auto'
@@ -77,6 +86,14 @@ export async function apply(ctx: Context): Promise<void> {
     env: process.env,
     linuxChooser: hasLinuxChooserBinary(process.env.PATH, canExecute),
   })
+  // The advertisement is a structured index-injection row: it travels with
+  // every rendered page, so the browser face reads it synchronously at
+  // activation without a request. It does not wait for the backend to mount.
+  const advertisement: DirectoryPickerAdvertisement = { kind: backend }
+  ctx.on('webserver/index-inject', (table) => {
+    table.push({ kind: 'global', name: DIRECTORY_PICKER_BACKEND_KEY, value: advertisement })
+  })
+
   await ctx.effect(async () => {
     // Root-tree create: the Loader root is in-memory (write() is a no-op), so
     // the mounted rows can never be persisted back into a config file. The

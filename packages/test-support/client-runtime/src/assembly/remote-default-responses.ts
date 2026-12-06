@@ -35,6 +35,10 @@ export const remoteDefaultResponses: RemoteTable = {
     'dynamicCordisRunner/inventory': ok([]),
     // ui-settings-web-search page `readCredential()` when the settings mirror first publishes.
     'credentials/describe': ok({}),
+    // ui-sdkwork-iam's relay credential mirror clears the session reference a
+    // previous page left behind: the default composition boots signed out, so
+    // there is none to keep and the removal succeeds.
+    'credentials/unset': ok(undefined),
     // ui-settings-web-search page provider options at apply and on `connection/reset`.
     'web/listProviders': ok({ search: [], fetch: [] }),
     // ui-permission-presets `PermissionCatalogDirectory` on its first read for a connection generation.
@@ -62,6 +66,9 @@ export const remoteDefaultResponses: RemoteTable = {
     // ui-sdkwork-experts preloads the agency team roster at apply; a default
     // composition ships no team and enables none.
     'sdkworkExperts/getTeams': ok({ teams: [], enabledTeams: [], enabledExperts: [], revision: 0 }),
+    // The same plugin reads the expert catalog alongside the team roster; the
+    // default composition ships no expert either.
+    'sdkworkExperts/getCatalog': ok({ experts: [], enabled: [], revision: 0 }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [
