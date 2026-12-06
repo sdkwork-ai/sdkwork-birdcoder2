@@ -286,6 +286,14 @@ build/
 # committed.
 /plugins/dsh-mcp-connector/
 
+# Local leftover clones of plugins this fork retired (plugins/README.md
+# documents each removal: dsh-im, dsh-skill-market and sdkwork-deepseekbot).
+# None of them is a registered submodule here, so committing one would record a
+# bare gitlink with no URL to clone from.
+/plugins/dsh-im/
+/plugins/dsh-skill-market/
+/plugins/sdkwork-deepseekbot/
+
 # Local market visual-check diagnostics: Playwright screenshots and catalog dumps.
 /apps/web/artifacts/
 
