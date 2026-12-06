@@ -23,6 +23,13 @@
     // it); composite would force emit past noEmit and leak .js into package
     // src trees (the tsbuildinfo the aggregate needs is written anyway).
     "composite": false,
+    // Typecheck-only means no declaration output either. Inheriting the base's
+    // `declaration: true` makes TS report unportable inferred types (TS2883)
+    // for sibling SDKWork sources this aggregate only reads, although no
+    // declaration is emitted here; those packages emit their own declarations
+    // under their own project configs.
+    "declaration": false,
+    "declarationMap": false,
     "rewriteRelativeImportExtensions": false,
     // Resolve every referenced project through its emitted lib/types only. The
     // sibling SDKWork UI packages that three fork surfaces import resolve
