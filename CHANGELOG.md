@@ -56,7 +56,7 @@
 * **恢复目录选择器浏览器半边**：上游 `directory-picker-auto` 的浏览器入口注册统一 `directory.browser` Factory 并占据工作区三个目录流槽位；fork 的 `sdkwork-directory-picker-auto` 原先只有宿主半边，Loader 行换成 fork 包后三个槽位一直为空。本次在 fork 自有包内补齐浏览器入口、启动广告与宿主注入，保留 SDKWork composed/native 后端选择；整装 roster 3/3 通过，client/host 类型面与双面 bundle 均通过。
 * **客户端测试运行时对齐 fork 自注册 Remote**：`ui-sdkwork-experts` 自挂 `sdkworkExperts` namespace，测试代理不得重复提供；同时补齐团队目录和 IAM 凭据默认应答。依赖分类门禁补齐 collections 的 app-modes 声明，并把新浏览器半边所需 React 与 workspace 链接写入 lockfile；183 个包依赖策略通过。
 * **测试面类型门禁收敛**：`tsconfig.client.tests.json` 本身是 `noEmit` 检查面，显式关闭继承的 `declaration/declarationMap`，消除对本应只读的 SDKWork 兄弟源码的 TS2883 误报；各包真实声明产物不受影响。干净 HEAD 宿主面与测试面全量通过。
-* **发布范围**：四个插件子模块均已核对并更新到各自 `origin/main`；`packages/host/sdkwork-oem` 补升到 `0.2.3-alpha.4`，消除 dsh release family 的版本一致性红。本地开发继续使用 `../sdkwork-*` 相对路径与 `workspace:*`，release 继续使用 manifest/workflow 双 pin 的 git 仓库依赖。
+* **发布范围**：四个插件子模块均已核对并更新到各自 `origin/main`；dsh release family 的 89 个 fork 自有成员（`apps/*` + `packages/*/*` 的 sdkwork 面）与 `packages/host/sdkwork-oem` 一并补升到 `0.2.3-alpha.4`，消除 `DshFamily.verifyVersions` 的版本一致性红（`release:verify --family dsh` 通过：521 成员 / 521 pack 成员全量对齐 alpha.4）。插件子模块的 dsh 依赖精确 pin 不随动——它们解析自 npm registry 的上游发布包而非 workspace 链接，行为与上一版发布一致。本地开发继续使用 `../sdkwork-*` 相对路径与 `workspace:*`，release 继续使用 manifest/workflow 双 pin 的 git 仓库依赖。
 
 ### 已知待收口
 
