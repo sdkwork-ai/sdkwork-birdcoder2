@@ -23,7 +23,7 @@ SDKWork Agents 资产应用模式。此浏览器插件持有 `assets` 模式栏�
 <a id="asset-library"></a>
 ## 资产库
 
-BirdCoder 不在本地重新实现资产 UI。宿主适配器（`assetsHost.ts`）将 [ui-sdkwork-env](../ui-sdkwork-env/README.zh.md) 与 [ui-sdkwork-iam](../ui-sdkwork-iam/README.zh.md) 映射到 Agents PC 会话存储与 Drive SDK 客户端 provider，随后挂载 `@sdkwork/agents-pc-assets` 的 `AssetsView` 及 Agents 工作台 i18n 目录。嵌入页面与 Agents PC 工作台一致，包含顶栏标签、媒体筛选、日期分组网格与详情弹窗。
+BirdCoder 不在本地重新实现资产 UI。宿主适配器（`assetsHost.ts`）将 [ui-sdkwork-env](../ui-sdkwork-env/README.zh.md) 与 [ui-sdkwork-iam](../ui-sdkwork-iam/README.zh.md) 映射到 Agents PC 会话存储，把 Agents PC 的语音与 Drive SDK 客户端指向当前网关，随后挂载 `@sdkwork/agents-pc-assets` 的 `AssetsView` 及 Agents 工作台 i18n 目录。嵌入页面与 Agents PC 工作台一致，包含顶栏标签、媒体筛选、日期分组网格与详情弹窗。
 
 <a id="runtime-requirements"></a>
 ## 运行时要求
@@ -56,6 +56,6 @@ BirdCoder 不在本地重新实现资产 UI。宿主适配器（`assetsHost.ts`�
 <details>
 <summary>维护者的工作上下文——点击展开</summary>
 
-页面不在本地重新实现：`assetsHost.ts` 只把 ui-sdkwork-env 与 ui-sdkwork-iam 映射到 Agents PC 会话存储和 Drive SDK 客户端 provider，随后挂载 `@sdkwork/agents-pc-assets`，因此表面修复应在上游 sdkwork-agents 进行。本包的注册以更低优先级覆盖 ui-sdkwork-assets 的占位条目——key 必须保持一致，否则两个条目都会渲染。
+页面不在本地重新实现：`assetsHost.ts` 只把 ui-sdkwork-env 与 ui-sdkwork-iam 映射到 Agents PC 会话存储，并把语音与 Drive SDK 客户端指向当前网关，随后挂载 `@sdkwork/agents-pc-assets`，因此表面修复应在上游 sdkwork-agents 进行。本包的注册以更低优先级覆盖 ui-sdkwork-assets 的占位条目——key 必须保持一致，否则两个条目都会渲染。
 
 </details>

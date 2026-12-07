@@ -559,3 +559,39 @@
     border-top: 1px solid var(--dsw-alias-border-l1);
   }
 }
+
+/* Below this width the tile's indent leaves too little room for five presses on
+   one line: the face row keeps the tile and the name, and the action row takes
+   the card's full width under them with 28px buttons. */
+@media (max-width: 560px) {
+  .header {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .identity {
+    display: contents;
+  }
+
+  .titleRow {
+    flex: 1 1 0;
+  }
+
+  .actions {
+    flex: 1 1 100%;
+    gap: 6px;
+  }
+
+  .actions button {
+    height: 28px;
+    padding: 0 10px;
+    border-radius: var(--dsw-radius-sm);
+    font-size: 12px;
+    line-height: 18px;
+  }
+
+  /* The install and share lines join the same wrapped column. */
+  .identity > p {
+    flex: 1 1 100%;
+  }
+}

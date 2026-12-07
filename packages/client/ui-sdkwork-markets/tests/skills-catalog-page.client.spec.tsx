@@ -865,25 +865,95 @@ describe('SkillsCatalogPage', () => {
     const mocks = catalogClient()
     const onTrySkill = vi.fn()
     mocks.marketplace.mockResolvedValue(skillsPage([
-      skill({ id: 'skill-alpha', name: 'Alpha', skillKey: 'alpha' }),
-      skill({ id: 'skill-beta', name: 'Beta', skillKey: 'beta', packageId: 'package-beta' }),
+      mirroredSkill({ id: 'skill-beta', name: 'Beta', skillKey: 'beta', packageId: 'package-beta' }),
     ]))
+    // "Try it" belongs to a skill this machine has installed and enabled.
+    listInstalled.mockResolvedValue([installedSkill()])
     const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill })} />)
     await waitForCards(view)
 
     // The card opens the detail dialog, which is where "try it" lives.
     fireEvent.click(recommended(view).getByRole('button', { name: 'Beta' }))
     const dialog = await view.findByRole('dialog')
-    const tryButton = within(dialog).getByRole('button', { name: 'skills.catalog.try' })
+    const tryButton = await within(dialog).findByRole('button', { name: 'skills.catalog.try' })
     expect(tryButton.getAttribute('title')).toBe('skills.catalog.tryHint')
 
     fireEvent.click(tryButton)
     // The exact record the dialog was showing reaches the surface that owns
     // prompt dispatch — the page composes nothing and invokes nothing itself.
-    expect(onTrySkill).toHaveBeenCalledTimes(1)
-    expect(onTrySkill).toHaveBeenCalledWith(expect.objectContaining({ id: 'skill-beta', skillKey: 'beta' }))
+    // The press re-reads the ledger first, so the hand-off settles asynchronously.
+    await waitFor(() => { expect(onTrySkill).toHaveBeenCalledTimes(1) })
+    // The installed files decide the token: the press reads the SKILL.md the Host
+    // holds and hands its identity to the prompt composer.
+    expect(onTrySkill).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'skill-beta', skillKey: 'beta' }),
+      { name: 'demo', userInvocable: true },
+    )
     // Trying closes the dialog: the reader lands in the conversation.
     await waitFor(() => { expect(view.queryByRole('dialog')).toBeNull() })
+  })
+
+  it('offers the install instead of "try it" until the skill is on this machine', async () => {
+    const mocks = catalogClient()
+    const onTrySkill = vi.fn()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill })} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Demo' }))
+    const dialog = await view.findByRole('dialog')
+    // The conversation could not name a skill the Host has not registered, so the
+    // sheet shows the install press and no "try it".
+    expect(within(dialog).queryByRole('button', { name: 'skills.catalog.try' })).toBeNull()
+    expect(within(dialog).getByRole('button', { name: 'skills.catalog.install' })).toBeTruthy()
+  })
+
+  it('installs the skill before opening the conversation when the ledger lost it', async () => {
+    const mocks = catalogClient()
+    const onTrySkill = vi.fn()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    // The sheet rendered from a ledger that still listed the install; the press
+    // re-reads it and finds the entry gone.
+    listInstalled.mockResolvedValueOnce([installedSkill()]).mockResolvedValue([])
+    installLocal.mockResolvedValue({ skill: installedSkill(), restartRequired: false })
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill })} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Demo' }))
+    const dialog = await view.findByRole('dialog')
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'skills.catalog.try' }))
+
+    // The record is installed first, and the conversation is handed the skill
+    // only once the Host holds it again.
+    await waitFor(() => { expect(installLocal).toHaveBeenCalledWith('skillhub.demo/example') })
+    await waitFor(() => {
+      expect(onTrySkill).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Demo' }),
+        { name: 'demo', userInvocable: true },
+      )
+    })
+    await waitFor(() => { expect(view.queryByRole('dialog')).toBeNull() })
+  })
+
+  it('offers "try it" once the install from the sheet lands', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    // The ledger is empty when the sheet opens and lists the install after it.
+    listInstalled.mockResolvedValueOnce([]).mockResolvedValue([installedSkill()])
+    installLocal.mockResolvedValue({ skill: installedSkill(), restartRequired: false })
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill: vi.fn() })} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Demo' }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).queryByRole('button', { name: 'skills.catalog.try' })).toBeNull()
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.install' }))
+
+    // Install → ledger refresh → the press a conversation can honour.
+    await waitFor(() => {
+      expect(within(dialog).getByRole('button', { name: 'skills.catalog.try' })).toBeTruthy()
+    })
   })
 
   it('omits "try it" when the surface supplies no dispatch channel', async () => {
@@ -1037,7 +1107,8 @@ describe('SkillsCatalogPage', () => {
 
     // Installed state comes from the Host ledger and is what the drawer manages.
     expect(within(dialog).getByText(/skills\.catalog\.installedVersion/)).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.disable' }))
+    // The switch beside the name is the one enable control.
+    fireEvent.click(within(dialog).getByRole('switch'))
     await waitFor(() => { expect(setEnabled).toHaveBeenCalledWith('skillhub.demo/example', false) })
     fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.uninstall' }))
     fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.confirmUninstall' }))

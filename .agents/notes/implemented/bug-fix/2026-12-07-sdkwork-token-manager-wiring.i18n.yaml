@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-07-sdkwork-token-manager-wiring.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-07-sdkwork-token-manager-wiring.md
+/agent-note-sdkwork-client-token-manager-wiring:
+  en: d3dacf36581924f6
+  zh: 038f7d863ecfba59
+/agent-note-sdkwork-client-token-manager-wiring/problem:
+  en: 80ee47717767e7a3
+  zh: 41046275b18f1bb5
+/agent-note-sdkwork-client-token-manager-wiring/decision:
+  en: 4714e5ab407c821d
+  zh: 15d6d2d1ee52d128
+/agent-note-sdkwork-client-token-manager-wiring/alternatives-considered:
+  en: 22b5004ef2a9f8f6
+  zh: 7d01bc230325db48
+/agent-note-sdkwork-client-token-manager-wiring/consequences:
+  en: 204c969991419f8e
+  zh: 08b62b21e1329fed
+/agent-note-sdkwork-client-token-manager-wiring/related:
+  en: 4d8c4c521689d20a
+  zh: db6b54225385c4aa

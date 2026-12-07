@@ -99,7 +99,7 @@ import type { ExpertCatalogSyncRemote } from './expertCatalogSync.ts'
 import { startExpertCatalogSync } from './expertCatalogSyncRunner.ts'
 export type { OfficialItem } from './configItems.ts'
 import { MarketsAction, type MarketsActionInjected } from './MarketsAction.tsx'
-import { pluginSettingsPrompt, skillTryPrompt } from './skillPrompts.ts'
+import { pluginSettingsPrompt, skillTryDraft } from './skillPrompts.ts'
 import { MarketsPage, type MarketsPageInjected } from './MarketsPage.tsx'
 import type {
   ExpertRecord, ExpertsCatalogActions, ExpertTeamRecord,
@@ -211,6 +211,25 @@ interface ConnectorSessionOpener {
    */
   startSession(
     workspaceId: WorkspaceId,
+    options: { readonly prompt: string; readonly whenDraftExists: 'replace' },
+  ): void
+}
+
+/**
+ * The one Workspace-navigation call the market's "try it" hand-off makes: a
+ * blank conversation whose composer already holds the draft. The capability
+ * belongs to ui-workspace; this composition reads it as an optional service, so
+ * the shape the hand-off needs is stated here instead of importing the whole
+ * navigation contract.
+ */
+interface MarketDraftOpener {
+  /**
+   * Open a blank conversation with `prompt` in its composer, unsent.
+   * @param workspaceId - target Workspace; undefined takes the current one.
+   * @param options - the initial text and how it treats an existing draft.
+   */
+  startSession(
+    workspaceId: WorkspaceId | undefined,
     options: { readonly prompt: string; readonly whenDraftExists: 'replace' },
   ): void
 }
@@ -587,12 +606,25 @@ export function apply(ctx: ClientContext): void {
         requestSignIn: () => { adapter.requestSignIn() },
         onSkillAdded: (name) => { skillsToast.report({ kind: 'added', name }) },
         onSkillAddFailed: () => { skillsToast.report({ kind: 'failed' }) },
-        // "Try it" rides the same authored-flow channel as the market's other
-        // prompts: a fresh conversation, then the composed line. The leading
-        // `/name` is the composer's own canonical token (`ui-skill`'s
-        // onPick), and the Host's pre-step boundary resolves it into the
-        // skill's body — so the page never has to know how a skill is loaded.
-        onTrySkill: (skill) => { dispatchPrompt(skillTryPrompt(t, skill)) },
+        // "Try it" opens a blank conversation with the skill in its composer,
+        // unsent: the reader sees the skill reference in the input box and
+        // finishes the sentence. The literal `/name` is the name the installed
+        // `SKILL.md` registers (`ui-skill`'s onPick uses the same one), and the
+        // Host's pre-step boundary resolves it into the skill's body when the
+        // message is sent — so the page never has to know how a skill is
+        // loaded, only which identity the installed file declares.
+        onTrySkill: (skill, identity) => {
+          const draft = skillTryDraft(t, skill, identity)
+          const opener = ctx.get('uiWorkspace') as MarketDraftOpener | undefined
+          if (opener === undefined) {
+            // A composition without the Workspace surface still gets the request
+            // through: the same text leaves as a sent prompt.
+            dispatchPrompt(draft)
+            return
+          }
+          ctx.layout.setMode('code')
+          opener.startSession(undefined, { prompt: draft, whenDraftExists: 'replace' })
+        },
       }),
     }, MarketsPage)
     // The entry registers the page itself, never a wrapper: the page owns both

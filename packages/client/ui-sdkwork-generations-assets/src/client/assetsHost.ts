@@ -15,7 +15,16 @@ import { agentsWorkbenchI18nCatalogs } from '@sdkwork/agents-pc-commons/i18n'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { configureAssetsAppSdkClientProvider } from '@sdkwork/agents-pc-core/sdk/assetsAppSdkClient'
 import {
+  initDriveAppSdkClient,
+  type SdkworkAgentsDriveAppClientConfig,
+} from '@sdkwork/agents-pc-core/sdk/driveAppSdkClient'
+import {
+  initVoiceAppSdkClient,
+  type SdkworkVoiceAppClientConfig,
+} from '@sdkwork/agents-pc-core/sdk/voiceAppSdkClient'
+import {
   clearAppSdkSessionTokens,
+  createSdkworkChatRequestContextInterceptors,
   persistAppSdkSessionTokens,
   type SdkworkChatSession,
 } from '@sdkwork/agents-pc-core/session'
@@ -300,6 +309,27 @@ class AssetsHostRuntimeImpl implements AssetsHostRuntime {
       platform: 'pc',
       tokenManager,
     }))
+
+    // The voice and Drive SDKs have no session-aware fallback base: they derive
+    // one from `window.location.origin`, which under the desktop shell is
+    // `dsh-app://app` and never reaches the gateway. Initialize both against the
+    // active environment so the speaker library (我的发音人) lists, clones, and
+    // previews speakers through the backend API directly.
+    const readSession = (): SdkworkChatSession | null => toAssetsSession(
+      this.options.iam.controller.getState().session,
+      this.options.env.accessToken(),
+    )
+    const interceptors = createSdkworkChatRequestContextInterceptors(readSession)
+    const voiceConfig: SdkworkVoiceAppClientConfig = { baseUrl, platform: 'pc', tokenManager, interceptors }
+    initVoiceAppSdkClient(voiceConfig)
+    const driveConfig: SdkworkAgentsDriveAppClientConfig = {
+      baseUrl: `${baseUrl}${APP_API_SUFFIX}`,
+      authMode: 'dual-token',
+      platform: 'pc',
+      tokenManager,
+      interceptors,
+    }
+    initDriveAppSdkClient(driveConfig)
   }
 
   private publish(): void {

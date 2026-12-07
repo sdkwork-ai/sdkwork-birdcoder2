@@ -3,11 +3,10 @@
  * do with it.
  *
  * The anatomy is the market's own: a face (icon tile + name), the actions a
- * reader takes on a skill they already know about (try it, share), the facts
- * they came for (version, usage, update time, developer), the three bodies the
- * skill ships behind tabs (its overview, its version history, its files), and —
- * under "more" — everything that changes state (install, enable, uninstall)
- * plus the record's id.
+ * reader takes (try it, share, install, enable, uninstall), the facts they came
+ * for (version, usage, update time, developer), the three bodies the skill ships
+ * behind tabs (its overview, its version history, its files), and — under
+ * "more" — the record's own identity (install state, id, tags).
  *
  * The sheet is deliberately taller and wider than a confirm dialog: the
  * overview is the reason it exists, and a reader who opens a card wants to read
@@ -21,8 +20,10 @@
  * for: the overview when the sheet opens, the upstream detail when a version or
  * file tab is first opened.
  *
- * State-changing controls live under "more" rather than in the header action
- * row, so the row a reader hits first never installs anything by accident.
+ * Installing, enabling and removing are what most readers open the sheet to do,
+ * so they sit in the face with "try it" instead of below the instructions. The
+ * uninstall keeps its arm-then-confirm label, so nothing is removed by one
+ * stray press.
  */
 import { useCallback, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import clsx from 'clsx'
@@ -112,7 +113,13 @@ export interface SkillDetailSheetProps {
   tags: readonly string[]
   /** Dismiss the sheet. */
   onClose: () => void
-  /** Start a fresh conversation on this skill, when the surface can dispatch. */
+  /**
+   * Start a fresh conversation on this skill.
+   *
+   * Only a skill installed and enabled on this machine is offered the press: the
+   * conversation can only use what the Host has registered, so an uninstalled or
+   * disabled record shows its install instead.
+   */
   onTry?: () => void
   /** Set this machine's install to one state. */
   onSetEnabled: (enabled: boolean) => void
@@ -251,6 +258,15 @@ export function SkillDetailSheet({
     : local === undefined ? t('skills.catalog.install') : t('skills.catalog.reinstall')
 
   /**
+   * Whether "try it" is offered.
+   *
+   * The conversation can only use a skill this machine has installed and
+   * enabled: the Host registers the installed files, and a slash token that
+   * names nothing resolves to nothing. Every other state shows the install.
+   */
+  const canTry = onTry !== undefined && local !== undefined && local.enabled
+
+  /**
    * Open one body, and ask the page for the detail that body reads.
    * @param next - the tab the reader picked.
    */
@@ -278,15 +294,16 @@ export function SkillDetailSheet({
     openTab(next)
   }
 
-  const toggleInstalledEnabled = useCallback((): void => {
-    if (local === undefined) return
-    onSetEnabled(!local.enabled)
-  }, [local, onSetEnabled])
-
   const requestUninstall = useCallback((): void => {
     if (confirmUninstall) onUninstall()
     else setConfirmUninstall(true)
   }, [confirmUninstall, onUninstall])
+
+  const shareSkill = useCallback((): void => {
+    void copyText(shareRef(skill)).then((copied) => {
+      setNotice(copied ? t('skills.catalog.sheet.shared') : null)
+    })
+  }, [skill, t])
 
   return (
     <MarketsDialog
@@ -302,8 +319,8 @@ export function SkillDetailSheet({
           <span className={css.icon} data-tone={iconToneOf(skill.name)} aria-hidden="true">
             {initialsOf(skill.name) || <SkillsIcon size={26} />}
           </span>
-          {/* The face owns both lines: the name, and the two presses a reader
-              makes on a skill they already know about. */}
+          {/* The face owns both lines: the name, and every press the sheet
+              offers — use it, share it, and manage this machine's install. */}
           <div className={css.identity}>
             <div className={css.titleRow}>
               <h2 className={css.title}>{skill.name}</h2>
@@ -315,24 +332,44 @@ export function SkillDetailSheet({
               </button>
             </div>
             <div className={css.actions}>
-              {onTry === undefined ? null : (
-                <button type="button" className={css.actionPrimary} title={t('skills.catalog.tryHint')} onClick={onTry}>
+              {/* A conversation can only use what this machine has registered, so
+                  "try it" belongs to a live install; the install press carries the
+                  primary fill whenever that press is what this record needs. */}
+              {canTry ? (
+                <Button variant="primary" title={t('skills.catalog.tryHint')} onClick={onTry}>
                   {t('skills.catalog.try')}
-                </button>
-              )}
-              <button
-                type="button"
-                className={css.action}
-                onClick={() => {
-                  void copyText(shareRef(skill)).then((copied) => {
-                    setNotice(copied ? t('skills.catalog.sheet.shared') : null)
-                  })
-                }}
-              >
+                </Button>
+              ) : null}
+              <Button variant="toolbar" onClick={shareSkill}>
                 {t('skills.catalog.sheet.share')}
-              </button>
+              </Button>
+              {/* Installing and removing are the presses this sheet is used for
+                  most, so they belong in the face rather than below the text.
+                  The enable state has one control only — the switch beside the
+                  name — and "more" states it in words. */}
+              <Button
+                variant={!canTry && !(source === undefined && installed) ? 'primary' : 'toolbar'}
+                disabled={source === undefined ? installed || adding : installing}
+                onClick={onInstall}
+              >
+                {source === undefined
+                  ? adding ? t('skills.catalog.adding') : installed ? t('skills.catalog.added') : t('skills.catalog.addToCloud')
+                  : installLabel}
+              </Button>
+              {local === undefined ? null : (
+                <Button variant="ghost" onClick={requestUninstall}>
+                  {confirmUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
+                </Button>
+              )}
               {notice === null ? null : <span className={css.noticeLine} role="status">{notice}</span>}
             </div>
+            {installNotice === null ? null : (
+              <p className={css.empty} role="status">
+                {installNotice}
+                {' '}
+                {t('skills.catalog.restartNotice')}
+              </p>
+            )}
           </div>
         </div>
 
@@ -538,14 +575,6 @@ export function SkillDetailSheet({
             </div>
           ))}
 
-          {installNotice === null ? null : (
-            <p className={css.empty} role="status">
-              {installNotice}
-              {' '}
-              {t('skills.catalog.restartNotice')}
-            </p>
-          )}
-
           <section className={css.section} aria-labelledby="sdkwork-skill-more">
             <div className={css.sectionHead}>
               <h3 id="sdkwork-skill-more" className={css.sectionTitle}>
@@ -553,33 +582,6 @@ export function SkillDetailSheet({
               </h3>
             </div>
             <div className={css.cardBody}>
-              <div className={css.installRow}>
-                <Button
-                  variant={source === undefined && installed ? 'toolbar' : 'primary'}
-                  disabled={source === undefined ? installed || adding : installing}
-                  onClick={onInstall}
-                >
-                  {source === undefined
-                    ? adding ? t('skills.catalog.adding') : installed ? t('skills.catalog.added') : t('skills.catalog.addToCloud')
-                    : installLabel}
-                </Button>
-                {local === undefined ? null : (
-                  <>
-                    {/* The header's switch is the same state; this row spells it
-                        out in words for a reader who is reading, not scanning. */}
-                    <Button size="sm" variant="toolbar" onClick={toggleInstalledEnabled}>
-                      {local.enabled ? t('skills.catalog.disable') : t('skills.catalog.enable')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={requestUninstall}
-                    >
-                      {confirmUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
-                    </Button>
-                  </>
-                )}
-              </div>
               {local === undefined ? null : (
                 <p className={css.installState} data-installed-skill={local.id}>
                   {local.enabled ? t('skills.catalog.enabledState') : t('skills.catalog.disabledState')}

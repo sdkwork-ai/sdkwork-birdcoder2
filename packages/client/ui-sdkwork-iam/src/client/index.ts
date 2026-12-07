@@ -11,6 +11,8 @@
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
+// Type-only: pulls ctx.slots and the client runtime's Context face into this program.
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 // Type-only: pulls the rail seat + mode.page slot declarations.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 // Type-only: pulls the shell.overlay slot declaration.
@@ -39,7 +41,7 @@ import { createIamAccountSource } from './account-source.ts'
 import { createIamUiStore } from './iam-ui-store.ts'
 import { createIamSignOutStore } from './iam-sign-out-store.ts'
 import { IamService, type IamProfileSnapshot } from './iam-service.ts'
-import { getSdkworkGlobalTokenManager } from '../sdkwork-global-token-manager.ts'
+import { provideSdkworkTokenManager } from './sdkwork-token-manager-service.ts'
 import { startRelayCredentialMirror } from './relay-credential.ts'
 import { RelayProviderHint, RELAY_PROVIDER, type RelayProviderHintInjected } from './RelayProviderHint.tsx'
 import {
@@ -50,6 +52,18 @@ import { readDesktopSignInPage } from './desktop-sign-in-page.ts'
 import { SignInOverlay, type SignInOverlayInjected } from './SignInOverlay.tsx'
 import { SignOutConfirmDialog, type SignOutConfirmDialogInjected } from './SignOutConfirmDialog.tsx'
 import { en, zh, type UiIamKey } from './locales.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /**
+     * The SDKWork credential transport every SDKWork-backed surface shares.
+     *
+     * Read-only from a consumer: call the manager's own methods to read tokens.
+     * Only this package writes credentials, through `syncSdkworkGlobalTokenManager`.
+     */
+    sdkworkTokenManager: import('@sdkwork/sdk-common').AuthTokenManager
+  }
+}
 
 export type { IamProfileSnapshot, IamSignOutConfirmActions } from './iam-service.ts'
 
@@ -111,7 +125,10 @@ export function apply(ctx: ClientContext): void {
   // what lets those surfaces read it through `ctx.sdkworkTokenManager` instead of
   // runtime-importing this feature package, which the client-bundle purity gate
   // rejects and `packages/client/AGENTS.md` forbids.
-  ctx.provide('sdkworkTokenManager', getSdkworkGlobalTokenManager())
+  ctx.effect(
+    () => provideSdkworkTokenManager((name, value) => ctx.provide(name, value)),
+    'ui-sdkwork-iam: shared SDKWork token manager',
+  )
   // The service owns the desktop login flow's deep-link listener and timer; a
   // reloaded plugin must release them instead of leaving a second listener
   // that answers the same callback.

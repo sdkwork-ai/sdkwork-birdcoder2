@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   createAssetsHostRuntime,
   normalizeAssetsGatewayBaseUrl,
@@ -9,6 +10,23 @@ import {
   type AssetsHostLocale,
   type AssetsHostTheme,
 } from '../src/client/assetsHost.ts'
+
+const sdkSeams = vi.hoisted(() => ({
+  initVoice: vi.fn(),
+  initDrive: vi.fn(),
+}))
+
+vi.mock('@sdkwork/agents-pc-core/sdk/voiceAppSdkClient', () => ({
+  initVoiceAppSdkClient: sdkSeams.initVoice,
+}))
+vi.mock('@sdkwork/agents-pc-core/sdk/driveAppSdkClient', () => ({
+  initDriveAppSdkClient: sdkSeams.initDrive,
+}))
+vi.mock('@sdkwork/agents-pc-core/session', () => ({
+  clearAppSdkSessionTokens: vi.fn(),
+  createSdkworkChatRequestContextInterceptors: vi.fn(() => ({ request: [] })),
+  persistAppSdkSessionTokens: vi.fn(),
+}))
 
 function harness(initial: {
   baseUrl?: string
@@ -45,16 +63,22 @@ function harness(initial: {
     getColorScheme: () => initial.colorScheme ?? 'light',
     subscribe: () => () => {},
   }
+  const tokenManager = createTokenManager()
   return {
     env,
     iam,
     locale,
     theme,
+    tokenManager,
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     setBaseUrl: (next: string) => { baseUrl = next },
   }
 }
+
+beforeEach(() => {
+  vi.clearAllMocks()
+})
 
 describe('normalizeAssetsGatewayBaseUrl', () => {
   it('strips a duplicated app API suffix', () => {
@@ -122,6 +146,48 @@ describe('toAssetsSession', () => {
 })
 
 describe('AssetsHostRuntime', () => {
+  it('initializes the voice and Drive SDKs against the active gateway', () => {
+    const fixture = harness({ baseUrl: 'https://first.example' })
+    const runtime = createAssetsHostRuntime(fixture)
+    runtime.start()
+    expect(sdkSeams.initVoice).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: 'https://first.example',
+      platform: 'pc',
+      tokenManager: fixture.tokenManager,
+    }))
+    // The Drive client speaks the full app API base, not the gateway root.
+    expect(sdkSeams.initDrive).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: 'https://first.example/app/v3/api',
+      authMode: 'dual-token',
+      platform: 'pc',
+      tokenManager: fixture.tokenManager,
+    }))
+    runtime.dispose()
+  })
+
+  it('moves both SDK bases with an environment switch', () => {
+    const fixture = harness({ baseUrl: 'https://first.example/app/v3/api' })
+    const runtime = createAssetsHostRuntime(fixture)
+    runtime.start()
+    fixture.setBaseUrl('https://second.example')
+    fixture.fireEnvironment()
+    expect(sdkSeams.initVoice).toHaveBeenLastCalledWith(expect.objectContaining({
+      baseUrl: 'https://second.example',
+    }))
+    expect(sdkSeams.initDrive).toHaveBeenLastCalledWith(expect.objectContaining({
+      baseUrl: 'https://second.example/app/v3/api',
+    }))
+    runtime.dispose()
+  })
+
+  it('leaves the SDKs alone when no gateway is configured', () => {
+    const runtime = createAssetsHostRuntime(harness({ baseUrl: '' }))
+    runtime.start()
+    expect(sdkSeams.initVoice).not.toHaveBeenCalled()
+    expect(sdkSeams.initDrive).not.toHaveBeenCalled()
+    runtime.dispose()
+  })
+
   it('remounts after an environment switch and maps locale tags', () => {
     const fixture = harness({ baseUrl: 'https://first.example', language: 'en' })
     const runtime = createAssetsHostRuntime(fixture)

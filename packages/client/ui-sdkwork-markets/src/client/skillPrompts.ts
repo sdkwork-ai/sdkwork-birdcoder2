@@ -21,33 +21,81 @@ export function skillSearchPrompt(t: Translate, query: string): string {
     .replace('{query}', query.trim() === '' ? t('prompt.skills.query.fallback') : query.trim())
 }
 
+/** The Host's gesture grammar: a lowercase kebab name it resolves as a skill. */
+const GESTURE_TOKEN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
+
 /**
- * Compose the "try it" prompt for one catalog skill.
+ * Compose the text a "try it" press leaves in the new conversation's composer.
  *
- * The market cannot invoke a skill itself: invocation is the Host's
- * pre-step boundary on the conversation's first line, and the canonical form
- * of that line is the literal slash name the composer inserts when a skill is
- * picked (`/name `, see `ui-skill`'s `onPick`). So the button opens a fresh
- * conversation and sends the same literal — naming the skill both by its slash
- * token and by its catalog name, because the token is what the Host matches and
- * the name is what the reader recognizes.
+ * The market cannot invoke a skill itself: the composer's reference rule renders
+ * a draft `/name` token as a skill reference, and the same literal carries the
+ * request when the reader sends it — the Host's pre-step boundary recognizes a
+ * `/name` gesture written after whitespace or the line start and injects the
+ * rendered skill body. The draft is therefore the bare token, so the reader sees
+ * the skill in the input box and finishes the sentence in their own words.
  *
- * A record that does not reach the conversation as a user-invocable skill (a
- * catalog-only record with no slug, or a cloud-library record) cannot be named
- * that way; it gets the wording that asks the agent to find and use it, which
- * is still a real request rather than a fabricated token that would do nothing.
+ * The token is the name the Host registered, which is the installed `SKILL.md`'s
+ * own frontmatter name — not the catalog key, which names nothing when the two
+ * differ. A skill whose frontmatter refuses user invocation, a name outside the
+ * Host's token grammar, and a record with no key all resolve no token; those
+ * cases draft the wording that asks the agent to use the skill by name, which is
+ * still a real request rather than a token that would do nothing.
  * @param t - the market's translate seat.
  * @param skill - the catalog record the reader pressed "try it" on.
- * @returns the prompt the new conversation starts from.
+ * @param identity - the installed skill's own frontmatter identity, when it was read.
+ * @returns the unsent draft text placed in the composer.
  */
-export function skillTryPrompt(
+export function skillTryDraft(
   t: Translate,
   skill: { readonly name: string; readonly skillKey: string },
+  identity?: InstalledSkillIdentity,
 ): string {
-  const key = skill.skillKey.trim()
-  return key === ''
-    ? t('prompt.skills.try.nameless').replace('{name}', skill.name)
-    : t('prompt.skills.try').replace('{name}', skill.name).replace('{key}', key)
+  const token = identity === undefined
+    ? skill.skillKey.trim()
+    : identity.userInvocable ? (identity.name ?? '') : ''
+  return GESTURE_TOKEN.test(token)
+    ? `/${token} `
+    : t('prompt.skills.try.nameless').replace('{name}', skill.name)
+}
+
+/** The identity an installed skill registers under, as its `SKILL.md` declares it. */
+export interface InstalledSkillIdentity {
+  /** Frontmatter name the Host registers; undefined when the file declares none. */
+  readonly name: string | undefined
+  /** Whether `/name` is a gesture the Host resolves; its own default is true. */
+  readonly userInvocable: boolean
+}
+
+/**
+ * Read the identity an installed skill registers under.
+ *
+ * The runtime names a skill by its `SKILL.md` frontmatter, and its
+ * `user-invocable` flag decides whether a leading `/name` is a load gesture at
+ * all. Both facts live in the file the Host installed, never in the catalog
+ * record, so the "try it" press reads them from the installed file.
+ * @param text - the installed `SKILL.md`.
+ * @returns the declared name (when there is one) and the invocation flag.
+ */
+export function installedSkillIdentity(text: string): InstalledSkillIdentity {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(text)?.[1] ?? ''
+  const name = readFrontmatterField(frontmatter, 'name')
+  const userInvocable = readFrontmatterField(frontmatter, 'user-invocable')
+    ?? readFrontmatterField(frontmatter, 'userInvocable')
+  return {
+    name: name === undefined || name === '' ? undefined : name,
+    userInvocable: userInvocable?.toLowerCase() !== 'false',
+  }
+}
+
+/**
+ * @param frontmatter - the document's frontmatter body, without its fences.
+ * @param key - the field name, matched at the start of a line.
+ * @returns the field's value without quotes, or undefined when it is absent.
+ */
+function readFrontmatterField(frontmatter: string, key: string): string | undefined {
+  const value = new RegExp(`^${key}\\s*:\\s*(.*)$`, 'mu').exec(frontmatter)?.[1]?.trim()
+  if (value === undefined || value === '') return undefined
+  return /^(['"])(.*)\1$/u.exec(value)?.[2] ?? value
 }
 
 /**

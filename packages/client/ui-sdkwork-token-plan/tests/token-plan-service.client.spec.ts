@@ -506,7 +506,8 @@ describe('TokenPlanService checkout session', () => {
       accessToken: 'env-access',
       session: { authToken: 'iam-auth' },
     })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
+    const tokenManager = createTokenManager()
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', tokenManager)
     expect(service.hasCheckoutSession()).toBe(true)
     const commerce = service.readCommerce()
     expect(commerce.checkout).toBe(order.createCheckout.mock.results[0]?.value)
@@ -516,12 +517,26 @@ describe('TokenPlanService checkout session', () => {
     expect(orderProvider()).toEqual({ accessToken: 'env-access', authToken: 'iam-auth' })
     expect(membership.bootstrap).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: 'https://api.example',
-      tokenManager: expect.anything(),
+      tokenManager,
     }))
     const bootstrapInput = membership.bootstrap.mock.calls.at(0)?.[0] as Record<string, unknown> | undefined
     expect(bootstrapInput).not.toHaveProperty('platform')
     expect(membership.configureProvider.mock.calls.at(-1)?.[0]()).toBe(membership.bootstrap.mock.results[0]?.value)
     expect(order.configureProvider.mock.calls.at(-1)?.[0]()).toBe(order.bootstrap.mock.results[0]?.value)
+  })
+
+  it('strips a configured app-API suffix before bootstrapping commerce clients', () => {
+    const fixture = harness({ baseUrl: 'https://api.example/app/v3/api', session: null })
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
+    service.readCommerce()
+    // The generated clients append /app/v3/api themselves; leaving the suffix
+    // on the configured origin would request /app/v3/api/app/v3/api/...
+    expect(membership.bootstrap).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: 'https://api.example',
+    }))
+    expect(order.bootstrap).toHaveBeenCalledWith(expect.objectContaining({
+      baseUrl: 'https://api.example',
+    }))
   })
 
   it('does not treat an env-only access token as a checkout session', () => {
@@ -570,5 +585,20 @@ describe('TokenPlanService checkout session', () => {
     fixture.setSession(null)
     fixture.fireIam()
     expect(service.hasCheckoutSession()).toBe(false)
+  })
+
+  it('passes the host enterprise certification callback to the team port', () => {
+    const startEnterpriseCertification = vi.fn()
+    const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
+    const service = new TokenPlanService(
+      fixture.env,
+      fixture.iam,
+      () => 'sign-in-required',
+      createTokenManager(),
+      startEnterpriseCertification,
+    )
+    const port = service.readTeamSubscriptionPort()
+    port.startEnterpriseCertification?.()
+    expect(startEnterpriseCertification).toHaveBeenCalledTimes(1)
   })
 })

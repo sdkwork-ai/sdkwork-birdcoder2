@@ -51,7 +51,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'collections'
 
 /** Services required by the Collections plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'layout']
+export const inject = ['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager']
 
 /**
  * Render a rejection as one line of diagnostic text.
@@ -87,6 +87,7 @@ export function apply(ctx: ClientContext): void {
         subscribe: (listener: () => void) => ctx.iam.controller.subscribe(listener),
       },
     },
+    ctx.sdkworkTokenManager,
   )
 
   const store = createCollectionsStore({ port })

@@ -144,6 +144,19 @@
   margin-inline: auto;
 }
 
+/* Organization scope is resolved when the purchase creates its order, never on
+ * the page. The shared team surface still renders its account-scoped header and
+ * organization selector; this surface owns the product rule, so hide those
+ * blocks and route a missing organization into the enterprise certification
+ * flow from the purchase step instead. The buy-first bind panel stays: it is
+ * the only recovery path for a team subscription paid before this rule and
+ * already sitting in the "paid but unbound" state. */
+[data-token-plan-catalog] [data-team-plan-surface] > header,
+[data-token-plan-catalog] [data-team-organization-selector],
+[data-token-plan-catalog] [data-team-plan-error="organization_scope_required"] > :first-child {
+  display: none;
+}
+
 /* Comparison-table group headers. The Membership table gives the header bar
  * `bg-zinc-100 dark:bg-zinc-800/50` and its heading `dark:text-white`. Two
  * other Tailwind sheets in the shell — the web shell's and another embedded

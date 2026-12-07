@@ -101,6 +101,7 @@ import {
   type MarketsHostRenderSnapshot,
 } from './marketsHost.ts'
 import type { SkillsCatalogActions } from './SkillsCatalogPage.tsx'
+import type { InstalledSkillIdentity } from './skillPrompts.ts'
 import type { SkillRecord } from '@sdkwork/skills-app-sdk'
 import type { PluginRecord } from '@sdkwork/plugins-app-sdk'
 import type {
@@ -333,9 +334,10 @@ export interface MarketsPageInjected {
   /**
    * Start a fresh conversation on one catalog skill. The record reaches the
    * plugin, which composes the prompt and uses the same dispatch channel every
-   * other authored flow here uses.
+   * other authored flow here uses. The identity is what the installed `SKILL.md`
+   * registers, so the prompt's token names the skill the Host actually holds.
    */
-  onTrySkill: (skill: SkillRecord) => void
+  onTrySkill: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
 }
 
 /**

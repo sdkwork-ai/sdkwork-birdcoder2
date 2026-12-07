@@ -355,6 +355,7 @@ export class TokenPlanService {
     private readonly iam: IamServiceLike,
     private readonly signInRequiredMessage: () => string,
     tokenManager: AuthTokenManager,
+    private readonly startEnterpriseCertification?: () => void,
   ) {
     this.tokenManager = tokenManager
   }
@@ -406,7 +407,7 @@ export class TokenPlanService {
    * @returns The shared Membership and Order commerce services.
    */
   readCommerce(): TokenPlanCommerce {
-    const baseUrl = this.env.apiBaseUrl().trim()
+    const baseUrl = appApiOrigin(this.env.apiBaseUrl())
     if (baseUrl === '') throw new Error('ui-sdkwork-token-plan: SDKWork API environment is not configured')
     if (this.commerce !== undefined && this.baseUrl === baseUrl) return this.commerce
 
@@ -464,6 +465,9 @@ export class TokenPlanService {
       // writes it on every session change, so a refresh only has to re-read.
       refreshSession: () => {},
       tokenManager: this.tokenManager,
+      ...(this.startEnterpriseCertification === undefined
+        ? {}
+        : { startEnterpriseCertification: this.startEnterpriseCertification }),
     })
     this.teamPort = { baseUrl, port }
     return port
@@ -603,7 +607,7 @@ export class TokenPlanService {
    */
   subscribe(listener: () => void): () => void {
     const refresh = () => {
-      if (this.baseUrl !== this.env.apiBaseUrl().trim()) {
+      if (this.baseUrl !== appApiOrigin(this.env.apiBaseUrl())) {
         this.commerce = undefined
         this.accountClient = undefined
         this.teamPort = undefined

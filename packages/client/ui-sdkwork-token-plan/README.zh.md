@@ -49,7 +49,7 @@ Order 对话框的目录是平台固定 1 元 = 10 算力积分的档位表（10
 
 页面渲染 SDKWork 会员订阅目录，并组合 SDKWork Order 的结算、算力账户充值和优惠券兑换对话框。Membership 负责目录和套餐行为，Order 负责支付和充值操作。插件还提供 `ctx.membershipPurchase`：账号余额提示与 Chat 欠费失败行通过它申请本页，而不是打开托管的计费页面；已持有会员的账号随后还会看到页面上的积分购买弹窗。
 
-目录里的套餐对比分区由本包自己的组件渲染（`TokenPlanCatalogTierCompare.tsx` 中的 `tierCompare`），而不是共享目录的那一份：共享分区会在标题旁绘制产品标识，而本部署的导航中已不存在该入口。页面通过目录的 `components` 属性与 commerce 对话框一起提供它，因此该分区仍保留共享目录的列、价格、对比行与套餐选择，以及目录下发的计费周期切换组件，任何入口都走同一条结算交接。
+目录里的套餐对比分区由共享目录自身渲染。本包不再覆盖它：共享分区已不再绘制产品标识，目录的 `components` 契约也没有 `tierCompare` 键，本地覆盖会被静默忽略。页面只通过该属性提供 commerce 对话框。
 
 ## Model Experience
 
@@ -71,6 +71,10 @@ Order 对话框的目录是平台固定 1 元 = 10 算力积分的档位表（10
 <summary>维护者的工作上下文——点击展开</summary>
 
 IAM 会话令牌是结账凭证；环境静态 access token 只在 IAM 会话缺少 Access-Token 时补齐，未登录时作为匿名目录凭证，而 Membership 结账同时需要 Access-Token 和 authToken。API 基础 URL 缺失时页面响亮失败，而不会隐式选择其他部署。
+
+本包里的每个 SDKWork 客户端都读取注入为 `ctx.sdkworkTokenManager` 的同一个共享 `AuthTokenManager`；`TokenPlanService` 把它作为第四个构造参数。缺少它时，所有生成的客户端都会在请求发出前抛出 `non-open-api request requires Access-Token before request dispatch`，因此 apply 注册点和页面都必须把这个实例传下去。
+
+构造任何生成客户端之前，已配置的 API 基础 URL 会先归一化为网关源：已配置的 `/app/v3/api` 后缀会被去掉一次，避免客户端自己的路径前缀被重复拼接。
 
 团队套餐目录是公开的，团队账号数据不是。页面始终把团队端口（`team` 属性）连同 `signedIn` 一起交给共享目录页：未登录访客能看到与登录买家相同的套餐卡片、按坐席价格、折扣标签、坐席步进器与合计，这些都来自公开的 `packages` 与 `package_groups` 读取。访客态下界面不会请求 `team/subscription` 与 IAM 成员关系（两者都会返回 401），购买动作交给登录界面而不是订单服务，因为订单必须有归属。此时套餐按钮文案为「登录后订阅」。只有当字典为共享包按 key 请求的每条团队界面文案都给出中英两种取值时，英文宿主才不会渲染出中文团队页；缺失的 key 会回落到共享包的中文默认值。客户端规格会拒绝任何英文取值仍含中日韩字符的 `token_plan.team.*` 条目。目录页的登录交接使用 `openSignInOverlay` 而不是设置菜单的 `openSignIn` 手势：后者可被配置为整页账号页，会卸载目录页并丢掉访客已选的套餐；登录浮层让目录页保持挂载，访客登录后会带着原来的选择回到团队页。
 

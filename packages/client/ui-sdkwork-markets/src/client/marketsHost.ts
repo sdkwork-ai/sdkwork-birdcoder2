@@ -38,6 +38,7 @@ import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@dee
 import type { PluginStore } from './pluginStore.ts'
 import type { MarketsKey } from './locales.ts'
 import { SkillsCatalogPage, type FeaturedShelvesList, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
+import type { InstalledSkillIdentity } from './skillPrompts.ts'
 import type { ImportSkillResult } from './ImportSkillDialog.tsx'
 import { SkillUploadError, type SkillUploadRequest, type SkillUploadResult } from './skillUpload.ts'
 import {
@@ -1075,7 +1076,7 @@ export interface SkillsCatalogSurfaceProps {
   /** A package finished publishing to the cloud market. */
   onImported?: (imported: ImportSkillResult) => void
   /** Open a fresh conversation on one catalog skill. */
-  onTrySkill?: (skill: SkillRecord) => void
+  onTrySkill?: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
   /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
   importRequest?: number
   searchQuery?: string

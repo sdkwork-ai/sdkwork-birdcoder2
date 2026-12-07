@@ -49,6 +49,7 @@
   },
   "scripts": {
     "bundle": "tsdown",
+    "typecheck": "tsc-compat -p tsconfig.tests.json --noEmit",
     "watch": "tsdown --watch"
   },
   "license": "MIT",

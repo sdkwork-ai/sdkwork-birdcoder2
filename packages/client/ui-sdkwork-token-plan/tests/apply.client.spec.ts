@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 
 vi.mock('../src/client/RailEntry.tsx', () => ({ TokenPlanRailEntry: 'TokenPlanRailEntry' }))
 vi.mock('../src/client/TokenPlanPage.tsx', () => ({ TokenPlanPage: 'TokenPlanPage' }))
@@ -36,13 +37,15 @@ function createContext(session: null | { accessToken?: string }) {
     getTheme: () => ({ active: { colorScheme: 'light' as const } }),
   }
   const layout = { setMode: vi.fn() }
-  const services: Record<string, unknown> = { env, iam, theme, layout }
+  const tokenManager = createTokenManager()
+  const services: Record<string, unknown> = { env, iam, theme, layout, sdkworkTokenManager: tokenManager }
   const provided: Record<string, unknown> = {}
   return {
     context: {
       effect: (effect: () => unknown) => effect(),
       locale,
       slots,
+      sdkworkTokenManager: tokenManager,
       get: (key: string) => services[key],
       on: vi.fn(() => vi.fn()),
       provide: (name: string, value: unknown) => { provided[name] = value; return vi.fn() },
@@ -53,8 +56,8 @@ function createContext(session: null | { accessToken?: string }) {
 }
 
 describe('ui-sdkwork-token-plan apply', () => {
-  it('declares environment, IAM, and theme so the catalog can follow the host scheme', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'layout'])
+  it('declares environment, IAM, theme, and the shared token manager', () => {
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'layout', 'sdkworkTokenManager'])
     for (const session of [null, { accessToken: 'session-token' }] as const) {
       const { context, registrations } = createContext(session)
       apply(context)
@@ -91,6 +94,7 @@ describe('ui-sdkwork-token-plan apply', () => {
       mode: string
       env: unknown
       iam: unknown
+      tokenManager: unknown
       clearPointsPurchase: () => void
       hooks: { pointsPurchase: { getSnapshot: () => boolean } }
       theme: { getColorScheme: () => string; subscribe: (listener: () => void) => void }
@@ -98,6 +102,11 @@ describe('ui-sdkwork-token-plan apply', () => {
     expect(injected.mode).toBe('token-plan')
     expect(injected.env).toBe((context as { get: (key: string) => unknown }).get('env'))
     expect(injected.iam).toBe((context as { get: (key: string) => unknown }).get('iam'))
+    // The generated SDK clients throw before dispatch without the shared
+    // transport, so the page must receive the same instance IAM publishes.
+    expect(injected.tokenManager).toBe(
+      (context as { sdkworkTokenManager: unknown }).sdkworkTokenManager,
+    )
     expect(injected.theme.getColorScheme()).toBe('light')
     // The page consumes the dialog request the purchase entry queues.
     expect(typeof injected.clearPointsPurchase).toBe('function')

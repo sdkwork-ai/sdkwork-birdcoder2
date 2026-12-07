@@ -1,9 +1,11 @@
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
+import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
 import { TokenPlanRailEntry, type TokenPlanRailEntryInjected } from './RailEntry.tsx'
@@ -19,7 +21,7 @@ import { createMembershipPurchase, createPointsPurchaseRequest } from './members
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' { interface LocaleNamespaceMap { tokenPlan: TokenPlanKey } }
 const NS = 'tokenPlan'
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'layout']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'layout', 'sdkworkTokenManager']
 export type { TokenPlanKey, TokenPlanPageInjected, TokenPlanRailEntryInjected, TokenPlanTheme }
 export type { MembershipPurchaseService, PointsPurchaseRequest } from './membership-purchase.ts'
 
@@ -52,6 +54,7 @@ export function apply(ctx: ClientContext): void {
       mode: 'token-plan',
       env: ctx.get('env') as EnvServiceLike,
       iam: ctx.get('iam') as IamServiceLike,
+      tokenManager: ctx.sdkworkTokenManager,
       theme,
       clearPointsPurchase,
       hooks: { pointsPurchase },
@@ -69,6 +72,7 @@ export function apply(ctx: ClientContext): void {
     walletEnv,
     walletIam,
     () => t('commerce.signInRequired'),
+    ctx.sdkworkTokenManager,
   )
   // The top-up gesture every other surface offers: show the membership page,
   // and offer points to an account that already holds a membership (a second

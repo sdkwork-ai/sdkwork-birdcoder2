@@ -352,7 +352,31 @@ describe('SkillDetailSheet', () => {
     })
     const ui = within(dialog())
     expect(ui.getByRole('switch')).toBeTruthy()
-    expect(ui.getByRole('button', { name: 'skills.catalog.disable' })).toBeTruthy()
+    // One control for the state: the switch beside the name, stated in words
+    // only by the install line under "more".
+    expect(ui.queryByRole('button', { name: 'skills.catalog.disable' })).toBeNull()
+    expect(ui.getByText(/skills\.catalog\.enabledState/)).toBeTruthy()
+  })
+
+  it('offers "try it" only for a skill this machine has installed and enabled', () => {
+    const onTry = vi.fn()
+    const installed = {
+      id: 'demo--alpha', namespace: 'demo', slug: 'alpha', packageKey: 'skillhub.demo/alpha',
+      version: '1.0.0', enabled: true, directory: '/s', files: 2, bytes: 10, installedAt: '2026-01-01T00:00:00Z',
+    }
+    // A conversation can only use what the Host registered, so an uninstalled or
+    // disabled record shows its install instead of the press.
+    view({ onTry })
+    expect(within(dialog()).queryByRole('button', { name: 'skills.catalog.try' })).toBeNull()
+    cleanup()
+
+    view({ onTry, local: { ...installed, enabled: false } })
+    expect(within(dialog()).queryByRole('button', { name: 'skills.catalog.try' })).toBeNull()
+    cleanup()
+
+    view({ onTry, local: installed })
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'skills.catalog.try' }))
+    expect(onTry).toHaveBeenCalledTimes(1)
   })
 
   it('arms the uninstall before it removes anything', () => {
@@ -375,6 +399,24 @@ describe('SkillDetailSheet', () => {
     view()
     expect(within(dialog()).getByText('skill-1')).toBeTruthy()
     expect(within(dialog()).getByText('skills.catalog.sheet.id')).toBeTruthy()
+  })
+
+  it('keeps the install presses in the face instead of under "more"', () => {
+    view({
+      source: 'skillhub.demo/alpha',
+      local: {
+        id: 'demo--alpha', namespace: 'demo', slug: 'alpha', packageKey: 'skillhub.demo/alpha',
+        version: '1.0.0', enabled: true, directory: '/s', files: 2, bytes: 10, installedAt: '2026-01-01T00:00:00Z',
+      },
+    })
+    const ui = within(dialog())
+    const more = ui.getByRole('heading', { name: 'skills.catalog.sheet.more' }).closest('section')
+    if (more === null) throw new Error('the more section is missing')
+    // Reinstalling, disabling and removing are the frequent presses, so the
+    // header carries them; "more" keeps only the record's own facts.
+    expect(within(more).queryByRole('button', { name: 'skills.catalog.reinstall' })).toBeNull()
+    expect(ui.getByRole('button', { name: 'skills.catalog.reinstall' })).toBeTruthy()
+    expect(ui.getByRole('button', { name: 'skills.catalog.uninstall' })).toBeTruthy()
   })
 
   it('closes from the sheet header', () => {

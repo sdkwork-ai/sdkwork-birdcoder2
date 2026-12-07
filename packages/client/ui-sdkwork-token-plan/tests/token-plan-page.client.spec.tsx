@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSnapshotStore, type SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { TokenPlanPage, type TokenPlanPageProps } from '../src/client/TokenPlanPage.tsx'
 
 let capturedTeam: { port: object } | undefined
@@ -88,11 +89,12 @@ vi.mock('../src/client/commerce-components.tsx', () => ({
 let configured = false
 let signedIn = false
 let serviceListener: (() => void) | undefined
+let capturedServiceArgs: unknown[] | undefined
 const openSignIn = vi.fn()
 const openSignInInPlace = vi.fn()
 const teamPort = { kind: 'token-plan-team-port' }
 const readTeamSubscriptionPort = vi.fn(() => teamPort)
-const readComputeAccount = vi.fn()
+const readComputeAccount = vi.fn<() => Promise<unknown>>()
 let pointsPurchasePending = false
 const clearPointsPurchase = vi.fn(() => { pointsPurchasePending = false })
 
@@ -102,6 +104,7 @@ vi.mock('../src/client/token-plan-service.ts', () => ({
   computeAccountTotal: (account?: { available?: number; frozen?: number }) =>
     account?.available === undefined ? undefined : account.available + (account.frozen ?? 0),
   TokenPlanService: class {
+    constructor(...args: unknown[]) { capturedServiceArgs = args }
     isConfigured(): boolean { return configured }
     openSignIn(): void { openSignIn() }
     openSignInInPlace(): void { openSignInInPlace() }
@@ -113,6 +116,12 @@ vi.mock('../src/client/token-plan-service.ts', () => ({
       return () => { serviceListener = undefined }
     }
   },
+}))
+
+vi.mock('../src/client/enterprise-certification.tsx', () => ({
+  EnterpriseCertificationDialog: ({ open }: { open: boolean }) => (
+    open ? <div data-testid="enterprise-certification-dialog" /> : null
+  ),
 }))
 
 function emptySessions() {
@@ -131,6 +140,7 @@ function emptyWorkspaces() {
 const t = ((key: string) => key) as TokenPlanPageProps['t']
 const standard = { useSessions: emptySessions(), useWorkspaces: emptyWorkspaces() }
 const env = { isConfigured: () => configured, apiBaseUrl: () => '', accessToken: () => '', subscribe: () => () => {} }
+const tokenManager = createTokenManager()
 const iam = {
   controller: {
     getState: () => ({ session: signedIn ? { authToken: 'test-auth-token' } : null }),
@@ -158,6 +168,7 @@ function renderPage(colorScheme: 'light' | 'dark', schemeRef?: { current: 'light
       mode="token-plan"
       t={t}
       theme={theme}
+      tokenManager={tokenManager}
       usePointsPurchase={selector => selector(pointsPurchasePending)}
     />
   )
@@ -188,6 +199,24 @@ describe('TokenPlanPage host chrome', () => {
     configured = false
     signedIn = false
     serviceListener = undefined
+    capturedServiceArgs = undefined
+  })
+
+  it('constructs the service with the shared token manager the host injected', () => {
+    renderPage('light')
+    // Regression: the service needs the same transport IAM publishes; without
+    // it every generated client throws before dispatch with
+    // "non-open-api request requires Access-Token".
+    expect(capturedServiceArgs?.[3]).toBe(tokenManager)
+  })
+
+  it('opens the enterprise certification dialog from the team purchase port', () => {
+    configured = true
+    renderPage('light')
+    const openEnterpriseCertification = capturedServiceArgs?.[4] as (() => void) | undefined
+    expect(typeof openEnterpriseCertification).toBe('function')
+    act(() => { openEnterpriseCertification?.() })
+    expect(document.querySelector('[data-testid="enterprise-certification-dialog"]')).not.toBeNull()
   })
 
   it('keeps light mode without the dark class and shows the unconfigured copy', () => {
@@ -212,6 +241,15 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('[data-token-plan-catalog] .grid[class*="lg:grid-cols-4"]')
     expect(css).toContain('[data-token-plan-catalog] .grid[class*="md:grid-cols-2"][class*="lg:grid-cols-4"]')
     expect(css).toContain('repeat(4, minmax(0, 1fr))')
+  })
+
+  it('hides organization chrome but keeps the unbound recovery panel', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    expect(css).toContain('[data-team-plan-surface] > header')
+    expect(css).toContain('[data-team-organization-selector]')
+    expect(css).toContain('[data-team-plan-error="organization_scope_required"] > :first-child')
+    // A team subscription paid before this rule must still have a bind path.
+    expect(css).not.toContain('[data-team-organization-bind]')
   })
 
   it('keeps the Tailwind entry structure the catalog utilities compile against', () => {

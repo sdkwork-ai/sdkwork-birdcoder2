@@ -49,6 +49,7 @@ import {
 } from './skillsCatalogPaging.ts'
 import { supportsAutoPaging, useScrollSentinel } from './useScrollSentinel.ts'
 import type { SkillUploadRequest, SkillUploadResult } from './skillUpload.ts'
+import { installedSkillIdentity, type InstalledSkillIdentity } from './skillPrompts.ts'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
 import {
   SkillInstallerError,
@@ -276,8 +277,10 @@ export interface SkillsCatalogPageProps {
    * conversation — the Host's pre-step boundary resolves the leading `/name`
    * into the skill's body — so this callback carries the record to the surface
    * that owns prompt dispatch, exactly as the market's other authored flows do.
+   * The identity is what the installed `SKILL.md` registers, so the composed
+   * token names the skill the Host actually holds.
    */
-  onTrySkill?: (skill: SkillRecord) => void
+  onTrySkill?: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
   /**
    * The header's installed chip was pressed: a counter, so every press asks for
    * the installed shelf. The chip states a fact and is also the way into the
@@ -406,8 +409,21 @@ function isInstalled(skill: SkillRecord, installations: readonly SkillInstallati
 
 /** The record is installed on this machine through the Host installer. */
 function isLocallyInstalled(skill: SkillRecord, installed: readonly SkillhubInstalledSkill[]): boolean {
+  return localInstallIn(installed, skill) !== undefined
+}
+
+/**
+ * One record's install inside a ledger read.
+ * @param entries - the ledger to search, which may be fresher than page state.
+ * @param skill - the catalog record.
+ * @returns its install, or undefined when that ledger does not list it.
+ */
+function localInstallIn(
+  entries: readonly SkillhubInstalledSkill[],
+  skill: SkillRecord,
+): SkillhubInstalledSkill | undefined {
   const packageKey = skillSource(skill)
-  return packageKey !== undefined && installed.some(entry => entry.packageKey === packageKey)
+  return packageKey === undefined ? undefined : entries.find(entry => entry.packageKey === packageKey)
 }
 
 /** Installed either locally (SkillHub) or in the cloud library (seed records). */
@@ -1545,6 +1561,46 @@ export function SkillsCatalogPage({
     else void addSkill(selectedSkill)
   }, [addSkill, installFromSkillHub, selectedSkill, selectedSource])
 
+  /**
+   * Hand one skill to a fresh conversation, installing it first when it is not
+   * on this machine.
+   *
+   * A conversation can only use a skill the Host holds, and the load gesture only
+   * resolves the name the installed `SKILL.md` registers. So the press re-reads
+   * the ledger (another window may have removed the install since this card
+   * rendered), installs the record when it is gone, and reads the installed file
+   * for the name and invocation flag the prompt is composed from. The install
+   * route registers the skill with the runtime immediately, so the prompt that
+   * follows names a skill this session can load.
+   */
+  const tryFromSheet = (): void => {
+    if (selectedSkill === null || onTrySkill === undefined) return
+    const skill = selectedSkill
+    void (async () => {
+      const ledger = await listInstalledSkills().catch(() => installed)
+      if (localInstallIn(ledger, skill) === undefined) {
+        const packageKey = skillSource(skill)
+        if (packageKey === undefined) return
+        try {
+          await installLocalSkill(packageKey)
+          await refreshInstalled()
+        } catch (error) {
+          installFailure(error)
+          setInstallNotice(t('skills.catalog.installFailed'))
+          return
+        }
+      }
+      const target = previewTarget(skill)
+      const identity = target === undefined
+        ? undefined
+        : await fetchSkillFile(target)
+          .then(file => installedSkillIdentity(file.text))
+          .catch(() => undefined)
+      onTrySkill(skill, identity)
+      setSelectedSkill(null)
+    })()
+  }
+
   const uninstallFromSheet = useCallback((): void => {
     if (selectedSkill === null) return
     void uninstallFromCard(selectedSkill)
@@ -1796,7 +1852,7 @@ export function SkillsCatalogPage({
             : { from: preview.from, text: preview.text, truncated: preview.truncated, loading: preview.loading }}
           tags={displayTags(selectedSkill)}
           onClose={closeDetail}
-          {...(onTrySkill === undefined ? {} : { onTry: () => { onTrySkill(selectedSkill); setSelectedSkill(null) } })}
+          {...(onTrySkill === undefined ? {} : { onTry: tryFromSheet })}
           onSetEnabled={setSheetEnabled}
           onInstall={installFromSheet}
           onUninstall={uninstallFromSheet}

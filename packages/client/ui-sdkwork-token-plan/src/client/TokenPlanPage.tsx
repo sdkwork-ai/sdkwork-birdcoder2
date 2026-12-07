@@ -4,24 +4,20 @@ import { AlertCircle, CheckCircle2, X } from 'lucide-react'
 import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
 import {
   SdkworkSubscriptionCatalogPage,
+  type SdkworkSubscriptionCatalogTranslate,
   type SdkworkSubscriptionCatalogTeamProps,
 } from '@sdkwork/membership-pc-subscription/catalog'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { EnvServiceLike, IamServiceLike } from './token-plan-service.ts'
 import { TokenPlanService } from './token-plan-service.ts'
 import { createTokenPlanAccountStore, useTokenPlanAccount } from './token-plan-account.ts'
 import { createTokenPlanCommerceComponents } from './commerce-components.tsx'
+import { EnterpriseCertificationDialog } from './enterprise-certification.tsx'
 import type { TokenPlanKey } from './locales.ts'
-import { TokenPlanCatalogTierCompare } from './TokenPlanCatalogTierCompare.tsx'
 import css from './TokenPlanPage.module.css'
 import './tokenPlan.css'
-
-/**
- * Catalog components this page supplies in place of the shared ones: the
- * tier-comparison section renders without the catalog's product mark.
- */
-const PAGE_CATALOG_COMPONENTS = { tierCompare: TokenPlanCatalogTierCompare }
 
 /** Host color-scheme bridge consumed by the Token Plan page. */
 export interface TokenPlanTheme {
@@ -35,6 +31,8 @@ export interface TokenPlanPageInjected {
   mode: 'token-plan'
   env: EnvServiceLike
   iam: IamServiceLike
+  /** The SDKWork transport that carries the session and env Access-Token. */
+  tokenManager: AuthTokenManager
   theme: TokenPlanTheme
   /** Answer the pending points purchase request the purchase entry queued. */
   clearPointsPurchase: () => void
@@ -67,14 +65,40 @@ const NOTICE_ICON = {
  * @param props - mode id, environment, IAM, theme, the purchase-request lifecycle, and locale seat.
  * @returns the Token Plan page.
  */
-export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, usePointsPurchase, t }: TokenPlanPageProps) {
+export function TokenPlanPage({
+  mode,
+  env,
+  iam,
+  tokenManager,
+  theme,
+  clearPointsPurchase,
+  usePointsPurchase,
+  t,
+}: TokenPlanPageProps) {
   // The service outlives a locale change; its sign-in notice reads the current
   // lookup through this ref instead of capturing the first one.
   const copyRef = useRef(t)
   useEffect(() => { copyRef.current = t }, [t])
+  const [enterpriseCertificationOpen, setEnterpriseCertificationOpen] = useState(false)
+  const [teamRefreshKey, setTeamRefreshKey] = useState(0)
+  const openEnterpriseCertification = useCallback(() => {
+    setEnterpriseCertificationOpen(true)
+  }, [])
+  const completeEnterpriseCertification = useCallback(() => {
+    setTeamRefreshKey(value => value + 1)
+  }, [])
+  const closeEnterpriseCertification = useCallback(() => {
+    setEnterpriseCertificationOpen(false)
+  }, [])
   const service = useMemo(
-    () => new TokenPlanService(env, iam, () => copyRef.current('commerce.signInRequired')),
-    [env, iam],
+    () => new TokenPlanService(
+      env,
+      iam,
+      () => copyRef.current('commerce.signInRequired'),
+      tokenManager,
+      openEnterpriseCertification,
+    ),
+    [env, iam, openEnterpriseCertification, tokenManager],
   )
   // The Token Bank wallet is the points figure both dialogs and the catalog
   // render. The store keeps one read for the whole page so a payment, a
@@ -90,6 +114,7 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
   const [, forceUpdate] = useState(0)
   const [colorScheme, setColorScheme] = useState<'light' | 'dark'>(() => theme.getColorScheme())
   const { NotifyOutlet, onNotify } = useTokenPlanNotify(t)
+  const openSignInInPlace = useCallback(() => { service.openSignInInPlace() }, [service])
   const onCompleted = useCallback(
     async () => { await accountStore.refresh() },
     [accountStore],
@@ -144,12 +169,12 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
   // organization/seat copy under the same keys, so the unbound purchase and the
   // organization bind step are localized instead of falling back to the shared
   // Chinese defaults.
-  const teamTranslate = useCallback(
-    (key: string, defaultValue: string) => {
+  const teamTranslate = useCallback<SdkworkSubscriptionCatalogTranslate>(
+    (key, defaultValue) => {
       const translated = t(key as TokenPlanKey)
       // The locale service echoes the key when the namespace has no entry; the
       // shared surface's default copy is the correct fallback in that case.
-      return translated === key ? defaultValue : translated
+      return translated === key ? (defaultValue ?? key) : translated
     },
     [t],
   )
@@ -188,14 +213,15 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
               <>
                 <SdkworkSubscriptionCatalogPage
                   checkoutPort={commerce.checkout}
-                  components={{ ...commerceComponents, ...PAGE_CATALOG_COMPONENTS }}
+                  components={commerceComponents}
                   currentPoints={currentPoints}
+                  key={teamRefreshKey}
                   notifyOutlet={NotifyOutlet}
                   // In-place: a guest who picks a team plan and is sent to sign
                   // in comes back to the same catalog, with the choice the team
                   // surface kept. The settings-menu gesture can be configured to
                   // render a full account page, which would unmount it.
-                  onLoginRequired={() => { service.openSignInInPlace() }}
+                  onLoginRequired={openSignInInPlace}
                   onNotify={onNotify}
                   team={team}
                 />
@@ -215,6 +241,21 @@ export function TokenPlanPage({ mode, env, iam, theme, clearPointsPurchase, useP
           </div>
         </div>
       </SdkworkThemeProvider>
+      {teamPort === undefined ? null : (
+        <div className={colorScheme === 'dark' ? 'dark' : undefined}>
+          <EnterpriseCertificationDialog
+            baseUrl={env.apiBaseUrl().trim().replace(/\/+$/u, '').replace(/\/app\/v3\/api$/u, '')}
+            onClose={closeEnterpriseCertification}
+            onCompleted={completeEnterpriseCertification}
+            onLoginRequired={openSignInInPlace}
+            open={enterpriseCertificationOpen}
+            signedIn={isSignedIn}
+            t={t}
+            teamPort={teamPort}
+            tokenManager={tokenManager}
+          />
+        </div>
+      )}
     </div>
   )
 }
@@ -229,9 +270,10 @@ function useTokenPlanNotify(t: TokenPlanPageProps['t']) {
   const onNotify = useCallback((message: string, tone: NoticeTone) => {
     setNotice({ id: Date.now(), message, tone })
   }, [])
+  const dismissNotice = useCallback(() => { setNotice(null) }, [])
   const NotifyOutlet = useCallback(() => (
-    notice === null ? null : <TokenPlanNotice notice={notice} onDismiss={() => { setNotice(null) }} t={t} />
-  ), [notice, t])
+    notice === null ? null : <TokenPlanNotice notice={notice} onDismiss={dismissNotice} t={t} />
+  ), [dismissNotice, notice, t])
   return { NotifyOutlet, onNotify }
 }
 

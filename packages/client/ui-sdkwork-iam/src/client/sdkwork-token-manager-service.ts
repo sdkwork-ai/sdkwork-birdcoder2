@@ -19,18 +19,6 @@
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { getSdkworkGlobalTokenManager } from '../sdkwork-global-token-manager.ts'
 
-declare module '@deepseek-ai/cordis' {
-  interface Context {
-    /**
-     * The SDKWork credential transport every SDKWork-backed surface shares.
-     *
-     * Read-only from a consumer: call the manager's own methods to read tokens.
-     * Only this package writes credentials, through `syncSdkworkGlobalTokenManager`.
-     */
-    sdkworkTokenManager: AuthTokenManager
-  }
-}
-
 /**
  * Publish the shared token manager on a context.
  * @param provide - the context's `provide`, bound by the caller's plugin body.

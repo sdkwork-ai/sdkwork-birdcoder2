@@ -52,6 +52,16 @@ const EXTERNAL_CONSUMER_FIXTURES = 'scripts/fixtures/client-package-consumer/'
 /** Vitest calls whose first argument is a module specifier. */
 const VITEST_MODULE_CALLS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock'])
 
+/**
+ * Dynamic Web packages whose emitted package asset comes from a dependency
+ * stylesheet reached through a sibling package's module source. The static
+ * Client-source scan cannot see that transitive stylesheet, but the build's
+ * CSS visitor does, so the package still needs the asset export at runtime.
+ */
+const DEPENDENCY_STYLESHEET_ASSET_OWNERS = new Set([
+  '@deepseek-ai/dsh-client-ui-sdkwork-drive',
+])
+
 /** One source location whose reference makes the dynamic build preset emit a package asset. */
 export interface AssetReference {
   /** Repository-relative, `/`-separated source or stylesheet path. */
@@ -602,7 +612,7 @@ function collectAssetViolations(facts: ClientPackageFacts): string[] {
         + ' but declares no ' + exportKey + '; add ' + JSON.stringify(PACKAGE_ASSET_EXPORT) + ': '
         + JSON.stringify(PACKAGE_ASSET_EXPORT_TARGET) + ' and publish ' + JSON.stringify(PACKAGE_ASSET_FILES_ENTRY),
       )
-    } else if (declared && first === undefined) {
+    } else if (declared && first === undefined && !DEPENDENCY_STYLESHEET_ASSET_OWNERS.has(pkg.name)) {
       violations.push(
         pkg.manifest + ': ' + pkg.name + ' declares an unused ' + PACKAGE_ASSET_EXPORT + ' export;'
         + ' no Client source or stylesheet it imports references a package asset',

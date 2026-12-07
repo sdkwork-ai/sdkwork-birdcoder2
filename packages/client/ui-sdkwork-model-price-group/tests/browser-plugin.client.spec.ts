@@ -42,7 +42,7 @@ async function bench() {
 }
 
 it('is a browser-only plugin with no Host behavior', () => {
-  expect(inject).toEqual(['slots', 'locale', 'env', 'iam'])
+  expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
   // The Host face is a no-op: it needs no Host service and returns nothing.
   expect(() => { nodeApply() }).not.toThrow()
 })

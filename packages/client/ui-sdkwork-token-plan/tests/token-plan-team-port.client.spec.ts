@@ -162,7 +162,7 @@ const { createTokenPlanTeamSubscriptionPort } = await import(
 const checkoutCalls: Array<Record<string, unknown>> = []
 const refreshCalls: number[] = []
 
-function createPort() {
+function createPort(startEnterpriseCertification?: () => void) {
   return createTokenPlanTeamSubscriptionPort({
     baseUrl: 'https://api.example.test',
     checkout: {
@@ -189,6 +189,7 @@ function createPort() {
     },
     refreshSession: () => { refreshCalls.push(Date.now()) },
     tokenManager: {} as never,
+    ...(startEnterpriseCertification === undefined ? {} : { startEnterpriseCertification }),
   })
 }
 
@@ -495,5 +496,12 @@ describe('desktop team subscription port', () => {
     })
     expect(refreshCalls).toHaveLength(0)
     iamState.organizationSelectionIssue = undefined
+  })
+
+  it('hands a buyer with no organization to the host certification flow', () => {
+    const startEnterpriseCertification = vi.fn()
+    const port = createPort(startEnterpriseCertification)
+    port.startEnterpriseCertification?.()
+    expect(startEnterpriseCertification).toHaveBeenCalledTimes(1)
   })
 })

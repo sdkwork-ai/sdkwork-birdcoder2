@@ -22,7 +22,7 @@ The SDKWork Agents assets application mode. This browser plugin owns the `assets
 
 ## Asset library
 
-The page is not reimplemented in BirdCoder. A host adapter (`assetsHost.ts`) maps [ui-sdkwork-env](../ui-sdkwork-env/README.md) and [ui-sdkwork-iam](../ui-sdkwork-iam/README.md) into the Agents PC session store and Drive SDK client provider, then mounts `@sdkwork/agents-pc-assets`'s `AssetsView` with the Agents workbench i18n catalogs. The embedded surface lists Drive-backed media assets with the same header tabs, filters, grid, and detail modal as the Agents PC workbench.
+The page is not reimplemented in BirdCoder. A host adapter (`assetsHost.ts`) maps [ui-sdkwork-env](../ui-sdkwork-env/README.md) and [ui-sdkwork-iam](../ui-sdkwork-iam/README.md) into the Agents PC session store, points the Agents PC voice and Drive SDK clients at the active gateway, and mounts `@sdkwork/agents-pc-assets`'s `AssetsView` with the Agents workbench i18n catalogs. The embedded surface lists Drive-backed media assets with the same header tabs, filters, grid, and detail modal as the Agents PC workbench.
 
 ## Runtime requirements
 
@@ -50,6 +50,6 @@ None; this package neither assembles nor sends provider requests.
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-The page is not reimplemented here: `assetsHost.ts` only maps ui-sdkwork-env and ui-sdkwork-iam into the Agents PC session store and Drive SDK client provider before mounting `@sdkwork/agents-pc-assets`, so surface fixes belong upstream in sdkwork-agents. This package's registrations shadow ui-sdkwork-assets' placeholder entries at a lower priority — keep the keys identical or both entries render.
+The page is not reimplemented here: `assetsHost.ts` only maps ui-sdkwork-env and ui-sdkwork-iam into the Agents PC session store and points its voice and Drive SDK clients at the active gateway before mounting `@sdkwork/agents-pc-assets`, so surface fixes belong upstream in sdkwork-agents. This package's registrations shadow ui-sdkwork-assets' placeholder entries at a lower priority — keep the keys identical or both entries render.
 
 </details>

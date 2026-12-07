@@ -13,16 +13,15 @@ import type { AssetsPageInjected, AssetsGenerationsRailEntryInjected } from '@de
 vi.mock('@sdkwork/agents-pc-assets', () => ({
   AssetsView: () => null,
 }))
-vi.mock('@sdkwork/drive-app-sdk', () => ({
-  createClient: vi.fn(),
-}))
 vi.mock('@sdkwork/agents-pc-core/sdk/driveAppSdkClient', () => ({
-  configureDriveAppSdkClientProvider: vi.fn(),
+  initDriveAppSdkClient: vi.fn(),
+}))
+vi.mock('@sdkwork/agents-pc-core/sdk/voiceAppSdkClient', () => ({
+  initVoiceAppSdkClient: vi.fn(),
 }))
 vi.mock('@sdkwork/agents-pc-core/session', () => ({
   clearAppSdkSessionTokens: vi.fn(),
   createSdkworkChatRequestContextInterceptors: vi.fn(() => ({})),
-  getSdkworkChatGlobalTokenManager: vi.fn(() => ({})),
   persistAppSdkSessionTokens: vi.fn(),
 }))
 

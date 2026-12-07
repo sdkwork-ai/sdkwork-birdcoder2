@@ -590,6 +590,11 @@ describe('package assets', () => {
       + ' no Client source or stylesheet it imports references a package asset',
     ])
   })
+
+  it('accepts the known dependency-stylesheet asset owner', () => {
+    const drive = declaration('@deepseek-ai/dsh-client-ui-sdkwork-drive', { assetExport: './lib/assets/*' })
+    expect(collectClientPackageViolations(facts([], { declarations: [drive] }))).toEqual([])
+  })
 })
 
 describe('manifest declarations', () => {

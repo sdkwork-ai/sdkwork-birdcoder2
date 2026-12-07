@@ -23,7 +23,7 @@ const ACTIONS = 'sidebar.actions'
 const PAGE = 'mode.page'
 const OVERLAY = 'shell.overlay'
 
-async function bench(declare = true) {
+async function bench(declare = true, withDraftOpener = true) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
@@ -48,6 +48,11 @@ async function bench(declare = true) {
   ctx.provide('sessions', sessions)
   const workspaces = { startSession: vi.fn() }
   ctx.provide('workspaces', workspaces)
+  // The Workspace navigation face the "try it" hand-off opens a draft through.
+  // A composition without it is a supported case (the hand-off then sends the
+  // same text), so the bench can leave it out.
+  const uiWorkspace = { startSession: vi.fn() }
+  if (withDraftOpener) ctx.provide('uiWorkspace', uiWorkspace)
   // The SDKWork host adapter doubles: the adapter never mounts its App Store
   // runtime in this spec, so only the service keys the apply body reads.
   const env = {
@@ -161,7 +166,7 @@ async function bench(declare = true) {
       () => null,
     )
   }
-  return { ctx, slots, layout, sessions, workspaces, manager: pluginManager, remote, sdkworkSidebar, openSignIn }
+  return { ctx, slots, layout, sessions, workspaces, uiWorkspace, manager: pluginManager, remote, sdkworkSidebar, openSignIn }
 }
 describe('ui-sdkwork-markets apply', () => {
   it('declares the services it uses', () => {
@@ -427,8 +432,37 @@ describe('ui-sdkwork-markets apply', () => {
     })
   })
 
-  it('opens a new conversation on a skill when "try it" is chosen', async () => {
+  it('opens a conversation with the skill in its composer when "try it" is chosen', async () => {
     const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+
+    // The record and the installed file's identity reach the plugin's own
+    // hand-off, which composes the draft from them.
+    injected.onTrySkill(
+      {
+        id: 'skill-1',
+        name: 'Alpha',
+        skillKey: 'alpha',
+      } as Parameters<MarketsPageInjected['onTrySkill']>[0],
+      { name: 'alpha-installed', userInvocable: true },
+    )
+
+    // The market leaves for the conversation with the skill in the input box,
+    // unsent: the reader finishes the sentence, and the Host resolves the same
+    // `/name` gesture when they send it.
+    expect(b.layout.setMode).toHaveBeenCalledWith('code')
+    expect(b.uiWorkspace.startSession).toHaveBeenCalledWith(
+      undefined,
+      { prompt: '/alpha-installed ', whenDraftExists: 'replace' },
+    )
+    // Nothing is sent on the reader's behalf.
+    expect(b.workspaces.startSession).not.toHaveBeenCalled()
+  })
+
+  it('sends the request when the composition has no Workspace surface', async () => {
+    const b = await bench(true, false)
     await b.ctx.plugin({ inject: [...inject], apply }).await()
     const [page] = b.slots.entries(PAGE)
     const injected = (page.inject as unknown as () => MarketsPageInjected)()
@@ -438,24 +472,23 @@ describe('ui-sdkwork-markets apply', () => {
     b.sessions.scope.mockReturnValue({ sessionId })
     b.sessions.sessionOf.mockReturnValue(session)
 
-    // The record reaches the plugin's own dispatch face, which composes the
-    // prompt from the skill's name and slash key.
-    injected.onTrySkill({
-      id: 'skill-1',
-      name: 'Alpha',
-      skillKey: 'alpha',
-    } as Parameters<MarketsPageInjected['onTrySkill']>[0])
+    injected.onTrySkill(
+      {
+        id: 'skill-1',
+        name: 'Alpha',
+        skillKey: 'alpha',
+      } as Parameters<MarketsPageInjected['onTrySkill']>[0],
+      { name: 'alpha-installed', userInvocable: true },
+    )
 
-    expect(b.layout.setMode).toHaveBeenCalledWith('code')
+    // The degraded path still carries the request: the same draft leaves as a
+    // sent prompt, so a shell without the Workspace surface keeps the flow.
     expect(b.workspaces.startSession).toHaveBeenCalledTimes(1)
 
     b.sessions.list.set({ ...b.sessions.list.getSnapshot(), ids: [sessionId], current: sessionId })
     await vi.waitFor(() => {
       const call = session.prompt.mock.calls[0] as [{ type: string; text: string }[], string] | undefined
-      // The canonical user-invocable form: the slash token the composer inserts
-      // and the Host resolves into the skill's body.
-      expect(call?.[0]?.[0]?.text).toContain('/alpha')
-      expect(call?.[0]?.[0]?.text).toContain('Alpha')
+      expect(call?.[0]?.[0]?.text).toBe('/alpha-installed ')
       expect(call?.[1]).toBe('queue')
     })
   })

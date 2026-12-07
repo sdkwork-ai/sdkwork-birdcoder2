@@ -446,7 +446,6 @@ export const zh = {
   'prompt.skills.find': '请使用你可用的查找技能（find-skills），搜索并推荐与「{query}」相关的技能，展示候选清单并引导我完成安装。',
   'prompt.skills.find.template': '请使用你可用的查找技能（find-skills），帮我发现可安装的技能，展示候选清单并引导我完成安装。',
   'prompt.skills.query.fallback': '热门推荐',
-  'prompt.skills.try': '请使用技能「{name}」（/{key}）完成下面这件事：',
   'prompt.skills.try.nameless': '请使用技能「{name}」完成下面这件事：',
   'prompt.skills.create': '我想创建一个新的技能。请使用你可用的技能创建器（skill-creator），引导我收集技能的名称、描述与使用场景，并完成技能的创建。',
   // ── 连接器 tab 的 MCP 连接器：面板整页由 SDKWork MCP 连接器插件提供，直接内嵌在本 tab ──
@@ -996,7 +995,6 @@ export const en = {
   'prompt.skills.find': 'Use your available find-skills skill to search and recommend skills related to "{query}", list the candidates, and guide me through the installation.',
   'prompt.skills.find.template': 'Use your available find-skills skill to discover installable skills for me, list the candidates, and guide me through the installation.',
   'prompt.skills.query.fallback': 'popular picks',
-  'prompt.skills.try': 'Use the "{name}" skill (/{key}) to do this:',
   'prompt.skills.try.nameless': 'Use the "{name}" skill to do this:',
   'prompt.skills.create': 'I want to create a new skill. Use your available skill-creator to guide me through the skill name, description, and usage scenarios, then complete the creation.',
   // ── Connectors tab's MCP connector: the whole panel comes from the

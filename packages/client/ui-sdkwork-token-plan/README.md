@@ -48,7 +48,7 @@ No runtime invariant companion is published; the token-plan surface reads the au
 
 The page renders the SDKWork membership subscription catalog and composes SDKWork Order checkout, compute-account recharge, and coupon redemption dialogs. Membership owns catalog and plan behavior; Order owns payment and recharge operations.
 
-The catalog's tier-comparison section is the page's own component (`tierCompare` in `TokenPlanCatalogTierCompare.tsx`), not the shared catalog's: the shared section draws a product mark beside its title, and this deployment's navigation carries no such entry. The page supplies it through the catalog's `components` prop beside the commerce dialogs, so the section keeps the shared catalog's columns, prices, comparison rows, and package selection — and its billing-cycle switch, which the catalog passes down as a component — while every page reaches the same checkout hand-off.
+The catalog's tier-comparison section is the shared catalog's own. This package no longer overrides it: the shared section carries no product mark, and the catalog's `components` contract has no `tierCompare` key, so a local override would be silently ignored. The page supplies only the commerce dialogs through that prop.
 
 ## Model Experience
 
@@ -69,6 +69,10 @@ None; this package neither assembles nor sends provider requests.
 <summary>Working context for maintainers — click to expand</summary>
 
 IAM session tokens are the checkout credentials; the static environment token only fills Access-Token when the IAM session omits it and is the anonymous catalog credential when signed out, while Membership checkout requires both Access-Token and authToken. The page fails loud on a missing API base URL rather than implicitly selecting another deployment.
+
+Every SDKWork client in this package reads the one shared `AuthTokenManager` injected as `ctx.sdkworkTokenManager`; `TokenPlanService` takes it as its fourth constructor argument. Constructing the service without it makes every generated client throw `non-open-api request requires Access-Token before request dispatch` before the request leaves the browser, so the apply site and the page both thread that instance through.
+
+The configured API base URL is normalized to the gateway origin before any generated client is built: a configured `/app/v3/api` suffix is removed once, so the clients' own path prefix is not doubled.
 
 The team catalog is public; the team account is not. The page always hands the shared catalog its team port (the `team` prop) and adds `signedIn`, so a guest sees the same plan cards, per-seat prices, discount labels, seat steppers, and totals a signed-in buyer sees — those come from the public `packages` and `package_groups` reads. The surface never requests `team/subscription` or the IAM membership list for a guest (both answer 401), and a guest's purchase hands off to the sign-in surface instead of the order service, because an order needs an owner. The plan button reads `登录后订阅` in that state.
 

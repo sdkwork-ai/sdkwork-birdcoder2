@@ -64,6 +64,13 @@ export interface TokenPlanTeamSubscriptionPortInput {
    * organization claim.
    */
   refreshSession?: () => Promise<void> | void
+  /**
+   * Opens the host's enterprise certification flow.
+   *
+   * The purchase step calls this when the buyer owns no organization to bill.
+   * The host returns the buyer to the plan cards after certification.
+   */
+  startEnterpriseCertification?: () => void
 }
 
 /** Reads the `totalItems` page counter, falling back to the page length. */
@@ -120,8 +127,8 @@ function toTeamCheckoutPayment(
     ...(payment.orderId ? { orderId: payment.orderId } : {}),
     ...(payment.qrCode ? { qrCode: payment.qrCode } : {}),
     ...(payment.cashierUrl ? { cashierUrl: payment.cashierUrl } : {}),
-    ...(payment.amountCny === undefined ? {} : { amountCny: payment.amountCny }),
-    ...(payment.expiresAt ? { expiresAt: payment.expiresAt } : {}),
+    ...(payment.amountCny === null ? {} : { amountCny: payment.amountCny }),
+    expiresAt: payment.expiresAt,
   }
 }
 
@@ -190,7 +197,7 @@ export function createTokenPlanTeamSubscriptionPort(
         for (let page = 1; page <= TEAM_SEAT_MAX_PAGES; page += 1) {
           const result = await api.teamSeats.list({ page, pageSize: TEAM_SEAT_PAGE_SIZE })
           collected.push(...result.items)
-          if (result.pageInfo?.hasMore !== true || collected.length >= cap) break
+          if (result.pageInfo.hasMore !== true || collected.length >= cap) break
         }
         return collected.slice(0, cap)
       } catch (error) {
@@ -206,10 +213,10 @@ export function createTokenPlanTeamSubscriptionPort(
           ...(query.q?.trim() ? { q: query.q.trim() } : {}),
         })
         return {
-          hasMore: result.pageInfo?.hasMore === true,
+          hasMore: result.pageInfo.hasMore === true,
           items: result.items,
-          page: result.pageInfo?.page ?? query.page,
-          pageSize: result.pageInfo?.pageSize ?? query.pageSize,
+          page: result.pageInfo.page ?? query.page,
+          pageSize: result.pageInfo.pageSize ?? query.pageSize,
           total: readTotalItems(result.pageInfo, result.items.length),
         }
       } catch (error) {
@@ -222,7 +229,10 @@ export function createTokenPlanTeamSubscriptionPort(
         const result = await iam().organizationMemberships.list({
           pageSize: TEAM_ROSTER_PAGE_SIZE,
         })
-        return parseOwnMemberships(result.items)
+        // The shared parser accepts loose wire records; the generated client
+        // names the same fields through an interface without an index
+        // signature, so project each row onto a plain record first.
+        return parseOwnMemberships(result.items.map(item => ({ ...item })))
       } catch (error) {
         throw normalizeSdkworkTeamError(error)
       }
@@ -331,6 +341,23 @@ export function createTokenPlanTeamSubscriptionPort(
     },
 
     /**
+     * Fills every free seat from the organization roster.
+     *
+     * This is the action `autoAssignSeat` promises: an over-bought subscription
+     * hands its unused seats to active members who hold none. It stops exactly
+     * at `seatsPurchased` and returns only the newly granted assignments, so an
+     * idempotent call with no free seat answers an empty list.
+     */
+    async allocateSeats(): Promise<readonly SdkworkTeamSeatAssignmentResult[]> {
+      try {
+        const result = await memberships().teamSeats.allocate()
+        return result.items
+      } catch (error) {
+        throw normalizeSdkworkTeamError(error)
+      }
+    },
+
+    /**
      * Binds the caller's paid-but-unbound team subscription to an organization.
      *
      * Business rule: a team subscription can be bought before any organization
@@ -404,5 +431,9 @@ export function createTokenPlanTeamSubscriptionPort(
       }
       await input.refreshSession?.()
     },
+
+    ...(input.startEnterpriseCertification === undefined
+      ? {}
+      : { startEnterpriseCertification: input.startEnterpriseCertification }),
   }
 }

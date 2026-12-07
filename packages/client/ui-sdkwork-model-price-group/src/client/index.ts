@@ -13,6 +13,8 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-model-price-group
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import { ModelPriceGroupPane } from './ModelPriceGroupPane.tsx'
 import { ModelPriceGroupRow } from './ModelPriceGroupRow.tsx'
 import { ModelPriceGroupService } from './model-price-groups.ts'
@@ -28,7 +30,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Required services for the locale, the app-api adapter, and the menu slots. */
-export const inject = ['slots', 'locale', 'env', 'iam']
+export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
 
 /**
  * Register the dictionaries, the app-api adapter, and the model-menu
@@ -41,6 +43,7 @@ export function apply(ctx: ClientContext): void {
   const service = new ModelPriceGroupService({
     env: ctx.get('env'),
     iam: ctx.get('iam'),
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { service.dispose() }, 'ui-sdkwork-model-price-group: app-api adapter')
 
