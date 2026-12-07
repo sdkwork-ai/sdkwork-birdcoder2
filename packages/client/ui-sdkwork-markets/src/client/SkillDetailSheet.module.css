@@ -1,0 +1,561 @@
+/* The skill detail sheet: the market's own anatomy at the size the overview
+   needs. The shell (overlay, mask, card chrome) belongs to
+   MarketsDialog.module.css; the card class here overrides only its geometry,
+   because a 460px confirm dialog cannot hold a SKILL.md. */
+
+.sheetCard {
+  width: min(880px, 100%);
+  max-height: calc(100dvh - 64px);
+  min-height: min(560px, calc(100dvh - 64px));
+}
+
+.sheet {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* The face: the skill's tile beside two stacked lines — the name with the
+   way out, and the presses a reader makes on a skill they already know. */
+.header {
+  display: flex;
+  /* The tile anchors to the title's first line, so a wrapped action row never
+     leaves it floating in the middle of the face. */
+  align-items: flex-start;
+  gap: 14px;
+  padding: 20px 20px 16px;
+}
+
+.identity {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  color: var(--dsw-alias-label-inverse);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.icon[data-tone='0'] { background: #3f6fd8; }
+.icon[data-tone='1'] { background: #2f8f6b; }
+.icon[data-tone='2'] { background: #b4652c; }
+.icon[data-tone='3'] { background: #7a58c8; }
+.icon[data-tone='4'] { background: #55606e; }
+.icon[data-tone='5'] { background: #b8484f; }
+
+.title {
+  min-width: 0;
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.close:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+/* Every press the sheet offers: use it, share it, then manage this machine's
+   install. A narrow column wraps them onto a second line instead of shrinking
+   the targets. */
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.noticeLine {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+/* The reading column: the only part that scrolls. */
+.scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 0 20px 20px;
+  overflow-y: auto;
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2, rgba(127, 127, 127, 0.4));
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2, rgba(127, 127, 127, 0.6));
+}
+
+/* The intro clamps to three lines until the reader asks for the rest, so the
+   facts below stay above the fold. */
+.intro {
+  display: -webkit-box;
+  /* A clamped paragraph has an automatic minimum size of zero, so without this
+     the column shrinks it away entirely whenever the sheet's body scrolls. */
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  line-height: 24px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+.intro[data-expanded=''] {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
+.expand {
+  align-self: flex-start;
+  margin-top: -8px;
+  padding: 0;
+  border: 0;
+  color: var(--dsw-alias-label-tertiary);
+  background: none;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.expand:hover {
+  color: var(--dsw-alias-label-primary);
+}
+
+/* The facts strip: four equal cells separated by hairlines, like the
+   reference layout. */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 16px 0;
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.stat {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 8px;
+  text-align: center;
+}
+
+.stat + .stat {
+  border-left: 1px solid var(--dsw-alias-border-l1);
+}
+
+.statValue {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 22px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statCode {
+  font-family: var(--dsw-font-code, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.statLabel {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The tab rail: the record's three bodies, the open one underlined on the
+   divider so the strip reads as one control rather than three links. */
+.tabsRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  border-bottom: 1px solid var(--dsw-alias-border-l1);
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* The underline sits on the rail's own hairline: half a pixel of overlap keeps
+   one line under the open tab instead of two. */
+.tab::after {
+  content: '';
+  position: absolute;
+  inset: auto 8px -1px;
+  height: 2px;
+  border-radius: 1px;
+  background: transparent;
+}
+
+.tab[aria-selected='true'] {
+  color: var(--dsw-alias-label-primary);
+}
+
+.tab[aria-selected='true']::after {
+  background: var(--dsw-alias-brand-primary);
+}
+
+@media (hover: hover) {
+  .tab:hover {
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.tab:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sectionHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sectionTitle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
+}
+
+.searchToggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.searchToggle:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.searchInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  font-size: 13px;
+}
+
+/* The content well: one tinted block per section, as the reference draws it. */
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.overviewText {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent);
+  color: inherit;
+}
+
+.empty {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.installState {
+  margin: 0;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* The record's immutable identity, stated once at the bottom. */
+.idRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+}
+
+.idLabel {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.idValue {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-family: var(--dsw-font-code, ui-monospace, monospace);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Version history: one row per published label, with its security verdict. */
+.versionList {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+}
+
+.versionRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.versionLabel {
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-code, ui-monospace, monospace);
+  font-size: 12px;
+}
+
+.versionNote {
+  flex: 1;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.versionCurrent {
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
+}
+
+.versionInstall {
+  padding: 0;
+  border: 0;
+  color: var(--dsw-alias-brand-primary);
+  background: none;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.versionInstall:hover {
+  text-decoration: underline;
+}
+
+/* The file list: a path and its size per row, with the preview in place. */
+.fileList {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+}
+
+.fileRow {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.filePath {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.filePath:hover,
+.filePathActive {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.fileName {
+  min-width: 0;
+  overflow: hidden;
+  font-family: var(--dsw-font-code, ui-monospace, monospace);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fileSize {
+  flex: none;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.previewBox {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+}
+
+.tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.tag {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-base);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+@media (max-width: 720px) {
+  .sheetCard {
+    width: 100%;
+  }
+
+  /* The enable switch and the way out share this row on a narrow sheet, so the
+     name keeps two lines of its own instead of ellipsizing to its first word. */
+  .title {
+    display: -webkit-box;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+  }
+
+  .stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stat:nth-child(3) {
+    border-left: 0;
+  }
+
+  .stat:nth-child(n + 3) {
+    padding-top: 12px;
+    border-top: 1px solid var(--dsw-alias-border-l1);
+  }
+}

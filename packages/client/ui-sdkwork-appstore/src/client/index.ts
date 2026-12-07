@@ -14,6 +14,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -45,13 +46,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'appstore'
 
 /** Services required by the App Store mode plugin. */
-export const inject = ['slots', 'locale', 'layout', 'env', 'iam', 'theme']
+export const inject = ['slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sdkworkTokenManager']
 
 /**
  * Configure the SDKWork host adapter through an injectable test seam.
  * @param env - active BirdCoder deployment environment service.
  * @param iam - active BirdCoder IAM session provider.
  * @param locale - BirdCoder locale runtime.
+ * @param theme - the active theme runtime.
+ * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
  * @returns Configured SDKWork host adapter and its disposer.
  */
 export function createAppstoreAdapter(
@@ -59,8 +62,9 @@ export function createAppstoreAdapter(
   iam: AppstoreHostIam,
   locale: LocaleRuntime,
   theme: AppstoreHostTheme,
+  tokenManager: AuthTokenManager,
 ): AppstoreHostAdapter {
-  return configureAppstoreHost({ env, iam, locale, theme })
+  return configureAppstoreHost({ env, iam, locale, theme, tokenManager })
 }
 
 /**
@@ -79,6 +83,7 @@ export function apply(ctx: ClientContext): void {
     ctx.get('iam') as AppstoreHostIam,
     ctx.locale,
     theme,
+    ctx.sdkworkTokenManager,
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-appstore: SDKWork host adapter')
 

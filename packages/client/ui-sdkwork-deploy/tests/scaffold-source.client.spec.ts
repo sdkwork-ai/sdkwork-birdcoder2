@@ -6,6 +6,7 @@ import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
 import { resetSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { describe, expect, it } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { apply, inject } from '../src/client/index.ts'
 import { DeployHost } from '../src/client/deployHost.ts'
 import {
@@ -183,6 +184,7 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
   ctx.provide('sidebarRight', { openContent: () => {} } as never)
   ctx.provide('env', stubEnv(''))
   ctx.provide('iam', stubIam)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', { getTheme: () => ({ active: { colorScheme: 'dark' } }) } as never)
   await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
   ctx.locale.setLocale('zh')

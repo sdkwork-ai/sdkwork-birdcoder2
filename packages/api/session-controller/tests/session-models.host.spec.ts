@@ -76,6 +76,13 @@ class CatalogAdapter extends LlmAdapter {
   }
 }
 
+/** A provider whose catalog publishes a display name that differs from the model id. */
+class NamedCatalogAdapter extends CatalogAdapter {
+  override resolveModel(provider: string, model: string): Promise<LlmResolvedModelInfo> {
+    return Promise.resolve({ provider, id: model, name: `Friendly ${model}` })
+  }
+}
+
 const REASONING: LlmModelReasoningInfo = {
   efforts: [
     { id: brandString<ReasoningEffortId>('off'), name: 'Off' },
@@ -412,6 +419,34 @@ describe('Web session model selection', () => {
     expect(currentSelection(ctx, sessionId))
       .toEqual({ provider: 'deepseek-official', model: 'deepseek-reasoner', reasoningEffort: 'max' })
     await ctx.fiber.dispose()
+  })
+
+  it('records the provider display name beside the selected route', async () => {
+    const { ctx, agent, sessionId } = await harness()
+    onTestFinished(() => ctx.fiber.dispose())
+    ctx.llm.registerAdapter(['named'], new NamedCatalogAdapter('Named Provider', [
+      { provider: 'named', id: 'fancy', name: 'Fancy Model' },
+    ]))
+    const remote = await createSessionTestRemote(ctx, {
+      defaultModelSelection: () => ({ provider: 'deepseek-official', model: 'deepseek-chat' }),
+      cwd: '/tmp',
+    })
+
+    expectValue(await remote.selectModel(request({
+      sessionId,
+      provider: 'named',
+      model: 'fancy',
+    })))
+    // The event carries the name the adapter resolved, so a transcript can name
+    // the model each reply came from without the live catalog.
+    expect(agent.session.snapshotEvents().at(-1)).toMatchObject({
+      type: 'model/selection',
+      data: { provider: 'named', model: 'fancy', name: 'Friendly fancy' },
+    })
+    // The recorded name is display data, not part of the route the Agent routes with.
+    expect(agent.model.current()).toEqual({ provider: 'named', model: 'fancy' })
+    // The client view carries the name through, so a transcript can name the model.
+    expect(currentSelection(ctx, sessionId)).toEqual({ provider: 'named', model: 'fancy', name: 'Friendly fancy' })
   })
 
   it('follows default changes until an explicit selection through the Web create entrypoint', async () => {

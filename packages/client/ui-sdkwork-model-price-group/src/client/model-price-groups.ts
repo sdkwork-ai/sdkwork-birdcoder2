@@ -21,11 +21,8 @@
 import type { AppRoutingModelGroupDefault } from '@sdkwork/cloudrouter-app-sdk'
 import { createClient as createAppClient } from '@sdkwork/cloudrouter-app-sdk'
 import { createClient as createOpenClient } from '@sdkwork/cloudrouter-open-sdk'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /** Provider route whose models carry account-group (price-group) pools. */
 export const BIRDCODER_PROVIDER = 'birdcoder'
@@ -106,8 +103,14 @@ export interface PriceGroupApi {
 export interface ModelPriceGroupServiceOptions {
   env: PriceGroupEnvironment
   iam: PriceGroupIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
   /** Transport factory; defaults to the generated CloudRouter app client. */
-  createApi?: (env: PriceGroupEnvironment, iam: PriceGroupIam) => PriceGroupApi
+  createApi?: (env: PriceGroupEnvironment, iam: PriceGroupIam, tokenManager: AuthTokenManager) => PriceGroupApi
 }
 
 const IDLE: PriceGroupState = {
@@ -144,14 +147,14 @@ export function vendorCodeOf(model: string): string {
 export function createCloudRouterPriceGroupApi(
   env: PriceGroupEnvironment,
   iam: PriceGroupIam,
+  tokenManager: AuthTokenManager,
 ): PriceGroupApi {
   const origin = env.apiBaseUrl().trim().replace(/\/+$/u, '')
   if (origin === '') throw new Error('the SDKWork gateway origin is not configured')
-  syncSdkworkGlobalTokenManager(iam.controller.getState().session, env.accessToken())
   const common = {
     baseUrl: origin,
     platform: 'pc',
-    tokenManager: getSdkworkGlobalTokenManager(),
+    tokenManager,
   } as const
   const app = createAppClient(common)
   const open = createOpenClient(common)
@@ -345,7 +348,11 @@ export class ModelPriceGroupService {
   }
 
   #api(): PriceGroupApi {
-    return (this.#options.createApi ?? createCloudRouterPriceGroupApi)(this.#options.env, this.#options.iam)
+    return (this.#options.createApi ?? createCloudRouterPriceGroupApi)(
+      this.#options.env,
+      this.#options.iam,
+      this.#options.tokenManager,
+    )
   }
 
   async #load(model: string): Promise<PriceGroupState | undefined> {

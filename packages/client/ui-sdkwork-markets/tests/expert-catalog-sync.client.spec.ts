@@ -12,17 +12,19 @@ function page<T>(items: T[]): ExpertCatalogPage<T> {
 
 /** A scripted App SDK client: each list method records its calls and returns its pages. */
 function fakeClient(script: {
-  divisions: ExpertCatalogPage<{ code: string; name: string; sortOrder: number; expertCount: number }>[]
+  divisions: ExpertCatalogPage<{ code: string; name: string; nameEn: string; sortOrder: number; expertCount: number }>[]
   experts: ExpertCatalogPage<{
     slug: string
     agentId: string
     name: string
+    nameEn: string
     description: string
+    descriptionEn: string
     emoji: string
     divisionCode: string
     tags: string[]
   }>[]
-  teams: ExpertCatalogPage<{ teamId: string; name: string; description: string; tags: string[]; goal: string; constraints: string; deliveryRequirements: string; examples: string[]; coordinatorMode: 'template'; coordinatorTemplateId: 'product'; coordinatorPrompt: string; locale: 'zh-CN'; members: { expertSlug: string; expertAgentId: string; duty: string; instructions: string }[] }>[]
+  teams: ExpertCatalogPage<{ teamId: string; divisionCode?: string | null; name: string; description: string; tags: string[]; goal: string; constraints: string; deliveryRequirements: string; examples: string[]; coordinatorMode: 'template'; coordinatorTemplateId: 'product'; coordinatorPrompt: string; locale: 'zh-CN'; members: { expertSlug: string; expertAgentId: string; duty: string; instructions: string }[] }>[]
   personas: Record<'zh-CN' | 'en-US', ExpertCatalogPage<{ expertSlug: string; agentId: string; locale: 'zh-CN' | 'en-US'; persona: string; contentSha256: string }>[]>
 }): { client: ExpertCatalogSdkClient; calls: string[] } {
   const calls: string[] = []
@@ -69,9 +71,9 @@ function fakeRemote(options: { failCatalog?: boolean; failPersonas?: boolean } =
   return { remote, calls }
 }
 
-const division = { code: 'product', name: '产品', sortOrder: 10, expertCount: 2 }
-const expertA = { slug: 'product-manager', agentId: 'agent.expert.product-manager', name: '产品经理', description: '负责需求', emoji: '🧩', divisionCode: 'product', tags: ['expert'] }
-const expertB = { slug: 'design-ux-researcher', agentId: 'agent.expert.design-ux-researcher', name: '用户研究员', description: '研究用户', emoji: '🔍', divisionCode: 'design', tags: ['expert'] }
+const division = { code: 'product', name: '产品', nameEn: 'Product', sortOrder: 10, expertCount: 2 }
+const expertA = { slug: 'product-manager', agentId: 'agent.expert.product-manager', name: '产品经理', nameEn: 'Product Manager', description: '负责需求', descriptionEn: 'Owns requirements', emoji: '🧩', divisionCode: 'product', tags: ['expert'] }
+const expertB = { slug: 'design-ux-researcher', agentId: 'agent.expert.design-ux-researcher', name: '用户研究员', nameEn: 'UX Researcher', description: '研究用户', descriptionEn: 'Studies users', emoji: '🔍', divisionCode: 'design', tags: ['expert'] }
 const team = {
   teamId: 'team-product',
   name: '产品评审团',
@@ -112,7 +114,7 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
       teams: { id: string; constraints: string; coordinatorTemplateVersion: number; members: unknown[] }[]
     }
     expect(catalog.experts.map(expert => expert.slug)).toEqual(['product-manager', 'design-ux-researcher'])
-    expect(catalog.experts[0]).toMatchObject({ nameEn: '产品经理', divisionZh: '产品', custom: false })
+    expect(catalog.experts[0]).toMatchObject({ nameEn: 'Product Manager', divisionZh: '产品', custom: false })
     expect(catalog.experts[1]?.divisionZh).toBe('design')
     expect(catalog.teams[0]).toMatchObject({
       id: 'team-product',
@@ -163,5 +165,92 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     const { remote } = fakeRemote()
     await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 200 })
     expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  it('treats a page that carries no items as an empty page', async () => {
+    const list = vi.fn(async () => ({ pageInfo: { hasMore: false } }))
+    const client = {
+      ai: {
+        experts: { divisions: { list: async () => page([division]) }, list },
+        expertTeams: { list: async () => page([team]) },
+        expertPersonas: { list: async () => page([]) },
+      },
+    } as unknown as ExpertCatalogSdkClient
+    const { remote } = fakeRemote()
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN' })
+    expect(summary.experts).toBe(0)
+    expect(list).toHaveBeenCalledTimes(1)
+  })
+
+  it('falls back to the other language for a blank translated field', async () => {
+    // The catalog serves both locales on one row, and a half-translated row must
+    // still reach the overlay: an empty value takes the other language.
+    const blankZh = { ...expertA, name: '   ', description: '', nameEn: 'Product Manager', descriptionEn: 'Owns requirements' }
+    const blankEn = { ...expertB, nameEn: ' ', descriptionEn: '' }
+    // A row whose English columns are absent altogether, not merely empty.
+    const missingEn = { ...expertA, name: '  ', nameEn: undefined, description: '', descriptionEn: undefined } as unknown as typeof expertA
+    const client = {
+      ai: {
+        experts: { divisions: { list: async () => page([division]) }, list: async () => page([blankZh, blankEn, missingEn]) },
+        expertTeams: { list: async () => page([]) },
+        expertPersonas: { list: async () => page([]) },
+      },
+    } as unknown as ExpertCatalogSdkClient
+    const { remote, calls } = fakeRemote()
+    await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 })
+    const catalog = calls.find(call => call.method === 'catalog')!.payload as {
+      experts: { name: string; nameEn: string; description: string; descriptionEn: string }[]
+    }
+    expect(catalog.experts[0]).toMatchObject({
+      name: 'Product Manager',
+      nameEn: 'Product Manager',
+      description: 'Owns requirements',
+      descriptionEn: 'Owns requirements',
+    })
+    expect(catalog.experts[1]).toMatchObject({
+      name: '用户研究员',
+      nameEn: '用户研究员',
+      description: '研究用户',
+      descriptionEn: '研究用户',
+    })
+    expect(catalog.experts[2]).toMatchObject({ name: '', nameEn: '  ', description: '', descriptionEn: '' })
+  })
+
+  it('follows pageInfo.hasMore past a batch the server capped below the requested size', async () => {
+    const pages: ExpertCatalogPage<typeof expertA>[] = [
+      { items: [expertA], pageInfo: { hasMore: true, totalItems: '2' } },
+      { items: [expertB], pageInfo: { hasMore: false, totalItems: '2' } },
+    ]
+    const list = vi.fn(async (params?: { page?: number }) => pages[(params?.page ?? 1) - 1] ?? page([]))
+    const client = {
+      ai: {
+        experts: { divisions: { list: async () => page([division]) }, list },
+        expertTeams: { list: async () => page([team]) },
+        expertPersonas: { list: async () => page([]) },
+      },
+    } as unknown as ExpertCatalogSdkClient
+    const { remote, calls } = fakeRemote()
+    // The live App API clamps pageSize to 20 and reports hasMore, so a short
+    // batch must not end the read: that would ingest 20 of 331 experts.
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 200 })
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(summary.experts).toBe(2)
+    const catalog = calls.find(call => call.method === 'catalog')!.payload as { experts: { slug: string }[] }
+    expect(catalog.experts.map(entry => entry.slug)).toEqual(['product-manager', 'design-ux-researcher'])
+  })
+
+  it('reports the counts the Host accepted, not the rows it was sent', async () => {
+    const { client } = fakeClient({
+      divisions: [page([division])],
+      experts: [page([expertA])],
+      teams: [page([team])],
+      personas: { 'zh-CN': [page([personaZh])], 'en-US': [page([])] },
+    })
+    const remote: ExpertCatalogSyncRemote = {
+      async syncSdkworkCatalog() { return { ok: true, value: { experts: 1, teams: 0 } } },
+      async syncSdkworkPersonas(payload) { return { ok: true, value: { count: payload.personas.length } } },
+    }
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 })
+    expect(summary).toEqual({ experts: 1, teams: 0, personas: 1 })
   })
 })

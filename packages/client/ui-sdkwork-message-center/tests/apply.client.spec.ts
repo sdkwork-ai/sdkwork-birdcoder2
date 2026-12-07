@@ -5,6 +5,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { SyncedConfig, SyncedConfigRef } from '@deepseek-ai/dsh-client-config/types'
@@ -88,6 +89,7 @@ async function bench(options: { signedIn?: boolean; accessToken?: string } = {})
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv(options.accessToken ?? ''))
   ctx.provide('iam', fakeIam(options.signedIn ?? true))
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   const layout = { selectPanel: vi.fn(), panelInfo: { getSnapshot: () => ({ activePanelId: null }), subscribe: () => () => {} } }
   ctx.provide('layout', layout)
   const slots = ctx.get('slots') as SlotRegistry

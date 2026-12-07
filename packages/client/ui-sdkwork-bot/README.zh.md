@@ -62,7 +62,7 @@ OpenMausBot 是 React 应用，但不是组件库：它的模块读取 `window.o
 1. **模式**——`apply` 一并注册 `bot` 模式页、模式栏图标与侧栏入口。两个入口都调用 `ctx.layout.setMode('bot')`；注册的是模式栏模式（绝不是 code 表面面板），这正是工作区侧栏不出现的原因。
 2. **会话**——`auth.ts` 通过结构化接口读取壳的 `iam` 服务（不引入包依赖：`isSignedIn`、`subscribe`、`requestSignInInPlace`、`authToken`），暴露一个稳定的 `signedIn` 可观察源，并为两个入口做门禁；页面渲染该源，并把令牌交给 `open`。
 3. **矩形与让位**——`BotView` 用 `getBoundingClientRect()` 测量自身并在尺寸变化时重新上报；壳的视图跟随这些上报。同一个矩形也是浮层探测（`overlay-probe.ts`）的主体：只要页面在矩形内任意点胜出命中测试，就抓帧占位并隐去视图，浮层关闭后恢复。
-4. **承载**——`apps/desktop/src/openmausbot/` 拥有载荷发现、server 子进程、原生视图（含 `setVisible(false)` 前的抓帧）、会话令牌播种与 IPC 通道；本包对此一无所知。
+4. **承载**——`apps/desktop/src/openmausbot/` 拥有载荷发现、server 子进程、原生视图（含 `setVisible(false)` 前的抓帧）、会话令牌播种与 IPC 通道。视图属于打开它的文档：关闭已取代的打开会被放弃，该文档重载、导航或崩溃时视图会被移除；本包对此一无所知。
 
 不要把原生视图换成 `<iframe>` 或模块挂载：该应用拒绝被嵌入，它的模块也读取自己 origin 的 API 与 preload 桥。
 

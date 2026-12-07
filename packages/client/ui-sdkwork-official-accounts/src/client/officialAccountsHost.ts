@@ -16,6 +16,7 @@ import {
   type SdkworkAppClient,
 } from '@sdkwork/iam-app-sdk'
 import { createClient as createDriveAppClient } from '@sdkwork/drive-app-sdk'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
   createDriveNodesImagePreviewReader,
   createDriveUploadImageService,
@@ -31,10 +32,6 @@ import {
 } from '@sdkwork/iam-pc-official-accounts'
 import { createClient as createDeploymentsAppClient } from '@sdkwork/deployments-app-sdk'
 import { DomainVerificationPort } from './officialAccountDomainVerification.ts'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { OFFICIAL_ACCOUNT_LOGO_UPLOAD } from './officialAccountLogoUpload.ts'
 
 /** The self-service capability posture this host's app SDK actually supports. */
@@ -91,6 +88,12 @@ export interface OfficialAccountsHostIam {
 export interface OfficialAccountsHostOptions {
   env: OfficialAccountsHostEnvironment
   iam: OfficialAccountsHostIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -100,7 +103,7 @@ export interface OfficialAccountsHostOptions {
  */
 export class OfficialAccountsHost {
   private readonly options: OfficialAccountsHostOptions
-  private readonly tokenManager: ReturnType<typeof getSdkworkGlobalTokenManager>
+  private readonly tokenManager: AuthTokenManager
   private readonly listeners = new Set<() => void>()
   private client: SdkworkAppClient | undefined
   private controller: OfficialAccountsController | undefined
@@ -120,7 +123,7 @@ export class OfficialAccountsHost {
    */
   constructor(options: OfficialAccountsHostOptions) {
     this.options = options
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start observing deployment and session changes. */
@@ -211,7 +214,6 @@ export class OfficialAccountsHost {
   readDomainVerification(): OfficialAccountsDomainVerification | undefined {
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return undefined
-    this.syncTokens()
     const identity = this.readIdentityKey()
     if (
       this.domainVerification === undefined
@@ -240,7 +242,6 @@ export class OfficialAccountsHost {
   readController(): OfficialAccountsController | undefined {
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return undefined
-    this.syncTokens()
     if (this.controller === undefined || this.clientBaseUrl !== baseUrl) {
       const client = this.ensureClient(baseUrl)
       this.clientBaseUrl = baseUrl
@@ -262,7 +263,6 @@ export class OfficialAccountsHost {
   async loadServerIps(): Promise<readonly string[]> {
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return this.readServerIps()
-    this.syncTokens()
     try {
       const client = this.ensureClient(baseUrl)
       const settings = await client.iam.oauth.officialAccountSettings.retrieve()
@@ -305,7 +305,6 @@ export class OfficialAccountsHost {
     if (this.disposed) return undefined
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return undefined
-    this.syncTokens()
     if (this.logoUploadService === undefined || this.logoUploadBaseUrl !== baseUrl) {
       const driveClient = createDriveAppClient({
         authMode: 'dual-token',
@@ -326,7 +325,6 @@ export class OfficialAccountsHost {
   /** Re-publish credentials and readiness after an environment or session change. */
   refresh(): void {
     if (this.disposed) return
-    if (this.readBaseUrl() !== '') this.syncTokens()
     // A different signed-in account must not keep rendering the previous
     // account's channel list: the controller caches that list, so drop it and
     // let the next read build one for the new identity. The Drive preview cache
@@ -347,12 +345,6 @@ export class OfficialAccountsHost {
     return this.options.env.apiBaseUrl().trim().replace(/\/+$/u, '')
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   private publish(): void {
     for (const listener of [...this.listeners]) listener()

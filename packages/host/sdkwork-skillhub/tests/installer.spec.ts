@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -184,6 +184,27 @@ describe('SkillhubInstaller', () => {
     // Disabling is idempotent and unknown skills are reported, not invented.
     expect((await h.installer.setEnabled(PACKAGE_KEY, true)).enabled).toBe(true)
     await expect(h.installer.setEnabled('skillhub.demo/missing', false)).rejects.toMatchObject({ code: 'not-found' })
+  })
+
+  it('moves a local install between roots by its directory id', async () => {
+    // A package someone dropped into the skill root has no catalog coordinate,
+    // so it can only be addressed the way the ledger and the roots address
+    // everything: by its directory id.
+    const h = await installHarness()
+    await mkdir(join(h.skillsRoot, 'local--picked'), { recursive: true })
+    await writeFile(join(h.skillsRoot, 'local--picked', 'SKILL.md'), '---\nname: picked\ndescription: d\n---\n')
+
+    const disabled = await h.installer.setEnabledDirectory('local--picked', false)
+    expect(disabled).toMatchObject({ id: 'local--picked', enabled: false })
+    await expect(stat(join(h.skillsRoot, 'local--picked'))).rejects.toThrow()
+    await expect(stat(join(h.disabledRoot, 'local--picked'))).resolves.toBeTruthy()
+
+    expect((await h.installer.setEnabledDirectory('local--picked', true)).enabled).toBe(true)
+    await expect(stat(join(h.skillsRoot, 'local--picked'))).resolves.toBeTruthy()
+
+    // An id the installer does not own is refused rather than joined onto a root.
+    await expect(h.installer.setEnabledDirectory('../escape', false)).rejects.toMatchObject({ code: 'invalid-request' })
+    await expect(h.installer.setEnabledDirectory('local--missing', false)).rejects.toMatchObject({ code: 'not-found' })
   })
 
   it('removes the directory and the ledger row on uninstall', async () => {

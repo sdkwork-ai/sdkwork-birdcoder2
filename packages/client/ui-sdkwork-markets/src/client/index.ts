@@ -99,7 +99,7 @@ import type { ExpertCatalogSyncRemote } from './expertCatalogSync.ts'
 import { startExpertCatalogSync } from './expertCatalogSyncRunner.ts'
 export type { OfficialItem } from './configItems.ts'
 import { MarketsAction, type MarketsActionInjected } from './MarketsAction.tsx'
-import { pluginSettingsPrompt } from './skillPrompts.ts'
+import { pluginSettingsPrompt, skillTryPrompt } from './skillPrompts.ts'
 import { MarketsPage, type MarketsPageInjected } from './MarketsPage.tsx'
 import type {
   ExpertRecord, ExpertsCatalogActions, ExpertTeamRecord,
@@ -132,7 +132,7 @@ export type {
   ExpertRecord, ExpertsCatalogActions, ExpertsCatalogPageProps,
 } from './ExpertsCatalogPage.tsx'
 export type {
-  McpConnectorPanel, McpConnectorPanelLedger, McpConnectorPanelSource, McpConnectorWorkspace,
+  McpConnectorPanel, McpConnectorPanelSource, McpConnectorWorkspace,
 } from './mcpConnectorPanel.ts'
 export type {
   McpConnectorBridge, McpConnectorBridgeServices, McpConnectorWorkspaceSnapshot,
@@ -173,24 +173,19 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'markets'
 
 /** Services required by the Markets mode plugin. */
-export const inject = [
-  'slots', 'locale', 'layout', 'sessions', 'workspaces', 'env', 'iam', 'theme',
-  // The local/installed plugin tabs read this deployment's own plugin tree
+export const inject = ['slots', 'locale', 'layout', 'sessions', 'workspaces', 'env', 'iam', 'theme', // The local/installed plugin tabs read this deployment's own plugin tree
   // through the Host inventory (the same read-only source the Settings
   // plugin-inventory tab uses), so the market is a view over the running
   // application's plugin system rather than a second, divergent roster.
-  'remote', 'remote.pluginInventory',
-  // The roster's per-row switches write through the same manager Remote the
+  'remote', 'remote.pluginInventory', // The roster's per-row switches write through the same manager Remote the
   // upstream Plugins page uses: the profile's desired enablement is persisted
   // and applied to the live tree, and the inventory read above observes the
   // result. The manager Remote mounts whether or not this Host manages a
   // profile; the inventory's `managementAvailable` says which.
-  'remote.pluginManager',
-  // The installed tab's Settings affordance resolves against the namespaces
+  'remote.pluginManager', // The installed tab's Settings affordance resolves against the namespaces
   // the Host actually serves, so a row offers configuration only when this
   // deployment has one for it.
-  'configForms',
-]
+  'configForms', 'sdkworkTokenManager']
 
 /** How long the create/add flows wait for the New Session connect to land a current session. */
 const DISPATCH_TIMEOUT_MS = 15000
@@ -243,6 +238,7 @@ export function apply(ctx: ClientContext): void {
     iam: ctx.get('iam') as MarketsHostIamFace,
     locale: ctx.locale,
     theme,
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-markets: SDKWork host adapter')
 
@@ -259,6 +255,7 @@ export function apply(ctx: ClientContext): void {
     iam: ctx.get('iam') as ExpertsCreateHostIam,
     locale: ctx.locale,
     theme,
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { expertsAdapter.dispose() }, 'ui-sdkwork-markets: SDKWork experts create host adapter')
 
@@ -345,6 +342,13 @@ export function apply(ctx: ClientContext): void {
   // conversation that mentions it. The mention text is the package's own
   // contract (`@<display name>` + a no-break space), so a conversation started
   // here reads exactly like one started from the composer's @ picker.
+  const expertDisplayName = (expert: Pick<ExpertRecord, 'name' | 'nameEn'>): string => {
+    const english = ctx.locale.getSnapshot().active !== 'zh'
+    // A mixed-version deployment may still serve the pre-translation payload.
+    const translated = (expert as { nameEn?: string }).nameEn?.trim() ?? ''
+    if (english) return translated === '' ? expert.name : translated
+    return expert.name.trim() === '' ? translated : expert.name
+  }
   const useExpert = (expert: ExpertRecord): void => {
     void (async () => {
       try {
@@ -353,7 +357,7 @@ export function apply(ctx: ClientContext): void {
       } catch (error) {
         console.warn('[markets] could not enable the catalog expert:', error)
       }
-      dispatchPrompt(expertMention(expert.name))
+      dispatchPrompt(expertMention(expertDisplayName(expert)))
     })()
   }
   const useTeam = (team: ExpertTeamRecord): void => {
@@ -379,14 +383,14 @@ export function apply(ctx: ClientContext): void {
   // fabricates a chip nothing owns.
 
   // The MCP connector is the first-party SDKWork MCP connector plugin's own
-  // surface: a keyed `main` panel whose page the plugin's Host half serves at
-  // `/mcp-connector/ui/`. The Connectors tab embeds that page, so the panel's
-  // presence is all this page needs from the ledger — the same live read the
-  // skill market uses, for the same reason: the plugin may activate after this
-  // page, and a profile overlay that disables its row swaps the tab to the
+  // surface: a page its Host half serves at `/mcp-connector/ui/`. The plugin
+  // registers no panel of its own for this page to watch — the Connectors
+  // category is its only surface — so the source asks the Host route whether
+  // the panel is mounted once, and a disabled row leaves the tab on its
   // unavailable notice.
-  const mcpConnectorPanel = createMcpConnectorPanelSource(ctx.slots)
+  const mcpConnectorPanel = createMcpConnectorPanelSource()
   ctx.effect(() => () => { mcpConnectorPanel.dispose() }, 'ui-sdkwork-markets: MCP connector panel')
+
 
   // What the connector panel's page asks its embedding frame for. The
   // Workspace scope comes from the same snapshots this page already reads, and
@@ -555,6 +559,11 @@ export function apply(ctx: ClientContext): void {
         'plugins.detail.actions': { kind: 'list', scope: 'root' },
         'plugins.detail.badge': { kind: 'list', scope: 'root' },
         'plugins.detail.section': { kind: 'list', scope: 'root' },
+        // The Connectors built-in view's seat only. That view declares the tab's
+        // own children (`connectors.actions`, `connectors.custom`) itself: a slot
+        // has exactly one declarer, so declaring them here too fails at
+        // registration with "slot is already declared".
+        'connectors.builtin': { kind: 'single', scope: 'root' },
       },
       inject: (): MarketsPageInjected => ({
         mode: 'markets',
@@ -567,7 +576,9 @@ export function apply(ctx: ClientContext): void {
         onBundleRequestHandled: () => { pluginNavigation.handled() },
         expertsCatalog,
         onUseExpert: useExpert,
-        onSummonExpert: summonExpert,
+        onSummonExpert: (expert) => {
+          summonExpert({ slug: expert.slug, name: expertDisplayName(expert) })
+        },
         onUseTeam: useTeam,
         mcpConnectorPanel,
         connectorBridge,
@@ -576,8 +587,18 @@ export function apply(ctx: ClientContext): void {
         requestSignIn: () => { adapter.requestSignIn() },
         onSkillAdded: (name) => { skillsToast.report({ kind: 'added', name }) },
         onSkillAddFailed: () => { skillsToast.report({ kind: 'failed' }) },
+        // "Try it" rides the same authored-flow channel as the market's other
+        // prompts: a fresh conversation, then the composed line. The leading
+        // `/name` is the composer's own canonical token (`ui-skill`'s
+        // onPick), and the Host's pre-step boundary resolves it into the
+        // skill's body — so the page never has to know how a skill is loaded.
+        onTrySkill: (skill) => { dispatchPrompt(skillTryPrompt(t, skill)) },
       }),
     }, MarketsPage)
+    // The entry registers the page itself, never a wrapper: the page owns both
+    // its content and its child seats, and a component between the entry and the
+    // page splits that ownership (packages/client/AGENTS.md, "The SDKWork market
+    // is one surface").
     // The other half of the contract this page took over: `pluginNavigation` is
     // provided beside the declaration and disposed with it, exactly as upstream
     // provided it beside its own page registration, so an upstream consumer

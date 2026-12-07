@@ -135,6 +135,33 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
+/* The favourites filter takes the installed chip's frame so the row reads as
+   one family of peer controls. Pressed, it takes the business tone the star
+   already carries inside the cards, which is what makes "on" legible without
+   a second indicator. */
+.favoritesFilter {
+  gap: 6px;
+  padding: 0 12px;
+}
+
+.favoritesFilterActive,
+.favoritesFilterActive:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+}
+
+.favoritesFilter:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.favoritesCount {
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
 .toolIcon {
   flex: none;
   color: var(--dsw-alias-label-secondary);
@@ -789,6 +816,89 @@
   background: transparent;
 }
 
+/* The built-in view: the official connector list another package renders into
+   the `connectors.builtin` seat. It scrolls here rather than in the frame, so
+   the list starts with the row's own padding instead of a page toolbar. */
+.connectorBuiltIn {
+  padding: 4px 24px 24px;
+}
+
+/* The Connectors tab is one stack: the category rail this page draws, then the
+   framed page or the official list. The rail is part of this page because one
+   of its categories — the profile's official connectors — has no counterpart
+   in the framed page, which is why the framed page drops its own rail. */
+.connectorTab {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.connectorCategories {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 24px 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.connectorCategories::-webkit-scrollbar {
+  display: none;
+}
+
+.connectorCategoryChip {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 20px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.connectorCategoryChip:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.connectorCategoryChip:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.connectorCategoryChipActive {
+  background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
+}
+
+.connectorBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.connectorFrameHost {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* An author `display` beats the user agent's `[hidden]` rule, so the mounted
+   frame needs it spelled out while the official list is on screen. */
+.connectorFrameHost[hidden] {
+  display: none;
+}
+
 /* The connector page's own toolbar lives in this header row (the Skills tab's
    arrangement): three view chips with the page's counts, the search field the
    page obeys, and the add action that opens the page's add dialog. The chips
@@ -841,30 +951,6 @@
 
 .connectorViewChipActive .connectorViewCount {
   color: var(--dsw-alias-label-secondary);
-}
-
-/* The header's refresh control: an icon-only ghost button beside the add action. */
-.connectorRefresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  cursor: pointer;
-}
-
-.connectorRefresh:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.connectorRefresh:focus-visible {
-  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
-  outline-offset: 2px;
 }
 
 /* An embedded panel's surface, unavailable: a single card, centered in

@@ -6,6 +6,7 @@
  * the App Store runtime; IAM and locale changes propagate through host props.
  */
 import { createElement, useCallback, useState, useSyncExternalStore, type FC, type ReactNode } from 'react'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { DemandHallItem } from '@sdkwork/appstore-pc-core'
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
@@ -17,7 +18,6 @@ import {
   AppstoreMarketsSurface,
   type AppstoreMarketsSurfaceSession,
 } from '@sdkwork/appstore-pc-embed'
-import { getSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
    shared with ui-sdkwork-markets' marketsHost.ts and the other SDKWork
@@ -96,6 +96,12 @@ export interface ConfigureDemandHallHostOptions {
   theme: DemandHallHostTheme
   /** Demand → project bootstrap, driving the host's workspace and session services. */
   project: DemandProjectPort
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 function readHostUserId(session: DemandHallHostSession | null | undefined): string | undefined {
@@ -320,6 +326,16 @@ class DemandHallHostRuntimeImpl implements DemandHallHostRuntime {
     return this.options.theme
   }
 
+  /**
+   * @returns the credential transport the embedded surface must authenticate with.
+   *
+   * Read from the adapter rather than from a module global: the plugin injects one
+   * manager and this host owns it for the surface it renders.
+   */
+  readTokenManager(): AuthTokenManager {
+    return this.options.tokenManager
+  }
+
   /** {@inheritDoc DemandHallHostRuntime.startDemandProject} */
   startDemandProject(demand: DemandHallItem): Promise<DemandProjectOutcome> {
     return this.options.project.start({
@@ -476,7 +492,7 @@ export function DemandHallApp(props: DemandHallAppProps): ReactNode {
         ...(snapshot.session === null ? { session: null } : { session: snapshot.session }),
         // The embedded surface binds the shared global manager so every SDKWork
         // client in the app uses exactly one TokenManager instance.
-        tokenManager: getSdkworkGlobalTokenManager(),
+        tokenManager: adapter.readTokenManager(),
         resolveHostColorScheme: () => adapter.readThemeBridge().getColorScheme(),
         subscribeHostColorScheme: (listener: (scheme: 'light' | 'dark') => void) => {
           return adapter.readThemeBridge().subscribe(() => { listener(adapter.readThemeBridge().getColorScheme()) })

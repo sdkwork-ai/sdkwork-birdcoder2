@@ -15,6 +15,7 @@
   "files": [
     "lib/index.js",
     "lib/cli.js",
+    "cordis.patch.yml",
     "config/desktop.cordis.patch.yml"
   ],
   "dependencies": {

@@ -9,13 +9,14 @@
  *
  * The assertions below read the artifacts as shipped rather than pinning source
  * text: the row exists and is enabled, the package resolves with both halves
- * declared and present, the browser half registers the keyed `main` panel the
- * Connectors tab watches for, the Host half serves the panel page that tab
- * frames, and the shipped page still speaks the messages the tab answers. Those
- * last four are the soft contracts between the two packages:
- * `ui-sdkwork-markets` hard-codes the panel key, the panel path, and the message
- * names, so a rename has to fail here instead of leaving a tab that frames
- * nothing or a Prompt button that times out.
+ * declared and present, the browser half registers no page of its own (the
+ * market's Connectors category is its only surface), the Host half serves the
+ * panel page that tab frames and answers the market's `ping` probe, and the
+ * shipped page still speaks the messages the tab answers. Those last four are
+ * the soft contracts between the two packages: `ui-sdkwork-markets` hard-codes
+ * the panel path, the probe method and the message names, so a rename has to
+ * fail here instead of leaving a tab that frames nothing or a Prompt button
+ * that times out.
  *
  * One more contract belongs to the migration that replaced the third-party
  * connector: the market is no longer bundled with the plugin. The Host half
@@ -36,8 +37,16 @@ import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 const ROW_ID = 'sdkwork-mcp-connector'
 const PACKAGE_NAME = '@sdkwork/dsh-mcp-connector'
 
-/** The keyed `main` panel the Connectors tab embeds (see ui-sdkwork-markets). */
+/** The keyed `main` panel the Connectors tab embeds; the SHIPPED PAGE, not a registration. */
 const PANEL_ID = 'mcp-connector'
+
+/**
+ * A registration of the plugin's own entry, which the one market surface
+ * forbids: the browser half is reached through the market's Connectors category,
+ * so it may frame nothing of its own.
+ */
+const MAIN_PANEL_REGISTRATION = /name:\s*["']main["']/
+const SIDEBAR_ENTRY_REGISTRATION = /name:\s*["']sidebar\.(?:panellist|footer\.action)["']/
 
 /** The page the plugin's Host half serves and the tab frames. */
 const SURFACE_ROUTE = '/mcp-connector/ui'
@@ -56,22 +65,27 @@ const MESSAGE_TYPES = [
 
 /**
  * The host-owned toolbar protocol: the page accepts the header's view switch,
- * search, add action and locale, and reports its view and counts back. The
- * shipped page must keep every name, and the host-owned mode must keep the rule
- * that hides the page's own toolbar; otherwise the tab shows two toolbars again.
+ * search, category, add action and locale, and reports its view, category rail
+ * and counts back. The shipped page must keep every name, and the host-owned
+ * mode must keep the rule that hides the page's own header; otherwise the tab
+ * shows two toolbars — or two category rails — again.
  */
 const HOST_TOOLBAR_MESSAGES = [
   'mcp-connector:host-toolbar',
   'mcp-connector:host-view',
   'mcp-connector:host-search',
+  'mcp-connector:host-category',
   'mcp-connector:host-add',
   'mcp-connector:host-refresh',
   'mcp-connector:host-state',
   'mcp-connector:host-locale',
 ]
 
-/** The rule that drops the page's own toolbar while the application header owns it. */
-const HOST_TOOLBAR_RULE = "html[data-host-toolbar='true'] header > .toolbar"
+/**
+ * The rule that drops the page's own header — its toolbar and its category
+ * rail — while the application header owns both.
+ */
+const HOST_TOOLBAR_RULE = "html[data-host-toolbar='true'] header { display: none; }"
 
 /**
  * The panel's accent family, which `ui-sdkwork-markets` re-points at the host
@@ -218,10 +232,12 @@ function violations(
     }
     if (entry.source === undefined) continue
     if (entry.path.endsWith('client.js')) {
-      // The Connectors tab watches this key and suppresses the row that carries
-      // it; a rename would leave the tab framing nothing and the row doubled.
-      if (!source(entry).includes(`key: "${PANEL_ID}"`)) {
-        found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} main panel`)
+      // The connector page is the Connectors category of the one market
+      // surface, which frames it. This browser half must not register a `main`
+      // panel, sidebar row, or footer entry of its own: each would be a second,
+      // independent page outside that category row.
+      for (const pattern of [MAIN_PANEL_REGISTRATION, SIDEBAR_ENTRY_REGISTRATION]) {
+        if (pattern.test(source(entry))) found.push(`${PACKAGE_NAME} registers an entry of its own: ${pattern}`)
       }
       for (const type of MESSAGE_TYPES) {
         if (!source(entry).includes(type)) found.push(`${PACKAGE_NAME} client half declares no ${type} message`)
@@ -288,6 +304,31 @@ describe('built-in MCP connector', () => {
     ])
   })
 
+  it('activates the Connectors tab and the market page it lives on', () => {
+    // Two activation edges, both silent when broken: a client module waits
+    // forever on a package its composition never loads, and the page it belongs
+    // to renders nothing at all — the failure the Connectors tab showed as an
+    // empty built-in view while every unit test passed.
+    const composed = rows()
+    const ids = composed.map(row => row.id)
+    for (const required of ['ui-sdkwork-markets', 'ui-connectors']) {
+      if (!ids.includes(required)) throw new Error(`the composition no longer mounts ${required}`)
+    }
+    const market = JSON.parse(
+      readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-sdkwork-markets/package.json'), 'utf8'),
+    ) as { dsh?: { client?: { inject?: string[] } } }
+    const injects = market.dsh?.client?.inject ?? []
+    // The fork replaces the upstream column with its own package, at the same row
+    // id. A market row naming the replaced package never activates, and neither
+    // does anything it hosts.
+    if (injects.includes('@deepseek-ai/dsh-client-ui-sidebar')) {
+      throw new Error('ui-sdkwork-markets injects the replaced upstream sidebar package')
+    }
+    if (!injects.includes('@deepseek-ai/dsh-client-ui-sdkwork-sidebar')) {
+      throw new Error('ui-sdkwork-markets does not inject the sidebar package this composition mounts')
+    }
+  })
+
   it('ships no bundled connector catalog', () => {
     // The market belongs to the sdkwork-mcp application. A `catalog/` directory
     // in the plugin would be a second, silent source of truth.
@@ -334,18 +375,21 @@ describe('built-in MCP connector', () => {
       entry.path === path ? { ...entry, source: replacement } : entry
     ))
 
-    // The panel key is what the tab watches for and what the row suppression
-    // names: a client artifact that registers nothing must fail here.
+    // A browser half that carries none of the frame protocol fails here.
     expect(violations(row, manifest, without('./lib/client.js', 'export const apply = () => {}')))
       .toEqual([
-        `${PACKAGE_NAME} registers no ${PANEL_ID} main panel`,
         ...MESSAGE_TYPES.map(type => `${PACKAGE_NAME} client half declares no ${type} message`),
       ])
 
     // The frame protocol is the only wire the two packages share, and both
     // shipped halves must still carry it.
-    const clientOnly = `key: "${PANEL_ID}"\n${MESSAGE_TYPES.join('\n')}`
+    const clientOnly = MESSAGE_TYPES.join('\n')
     expect(violations(row, manifest, without('./lib/client.js', clientOnly))).toEqual([])
+    // An entry of its own is what the one market surface forbids.
+    for (const registration of [`name: 'main', key: '${PANEL_ID}'`, `name: 'sidebar.panellist', id: '${PANEL_ID}'`]) {
+      expect(violations(row, manifest, without('./lib/client.js', `${registration}\n${clientOnly}`)))
+        .toEqual([expect.stringContaining('registers an entry of its own')])
+    }
     expect(violations(row, manifest, without('ui/index.html', '<html></html>')))
       .toEqual([
         ...MESSAGE_TYPES.map(type => `${PACKAGE_NAME} panel page declares no ${type} message`),
@@ -387,14 +431,31 @@ describe('built-in MCP connector', () => {
     for (const type of HOST_TOOLBAR_MESSAGES) {
       expect(page).toContain(type)
     }
-    // And the page must drop its own toolbar in that mode: two toolbars in one
-    // tab is the regression this mode exists to prevent.
+    // And the page must drop its own header in that mode: two toolbars — or two
+    // category rails — in one tab is the regression this mode prevents.
     expect(page).toContain(HOST_TOOLBAR_RULE)
-    expect(page).toMatch(/\[data-host-toolbar='true'\] header > \.toolbar \{ display: none; \}/)
+    // The rail is part of that header, and it travels as data: the page reports
+    // its chips, takes the host's selected code, and the host appends its own
+    // official-connector category ahead of them.
+    expect(page).toMatch(/function applyHostCategory\(/)
+    expect(page).toMatch(/categories:\s*CATEGORIES\.map/)
+    expect(page).toContain('id="market-nav"')
     // The standalone page keeps the toolbar markup, so the same artifact still
     // works outside the application frame.
     expect(page).toContain('id="add-connection"')
     expect(page).toContain('id="search"')
+  })
+
+  it('answers the market page\'s panel probe from the Host route', () => {
+    const { root } = inspect()
+    if (root === undefined) throw new Error('the integration is already incomplete')
+    // The market frames this page only after the Host half answers `ping`: the
+    // browser half registers no panel for the page to observe, so this route
+    // method is the only liveness fact the two packages share. Its answer names
+    // the page the tab frames and nothing else.
+    expect(artifact(root, 'lib/web.js')).toContain("['ping'")
+    expect(artifact(root, 'lib/index.js')).toContain('async ping()')
+    expect(artifact(root, 'lib/index.js')).toContain(`surfacePath: '${SURFACE_ROUTE}/'`)
   })
 
   it('loads the market from the sdkwork-mcp application, never from a bundled catalog', () => {

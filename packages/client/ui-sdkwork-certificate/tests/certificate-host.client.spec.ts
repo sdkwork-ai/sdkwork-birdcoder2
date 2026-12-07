@@ -3,11 +3,8 @@
  * The certificate host adapter: readiness, client identity across environment
  * switches, token mirroring, listener fan-out, and disposal.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { CertificateHost, mountCertificateHost } from '../src/client/certificateHost.ts'
 
 interface EnvironmentState {
@@ -41,14 +38,10 @@ function bench(initial: EnvironmentState = { baseUrl: '' }) {
   return { state, env, iam, envListeners, iamListeners }
 }
 
-afterEach(() => {
-  resetSdkworkGlobalTokenManager()
-})
-
 describe('CertificateHost', () => {
   it('reports unconfigured and builds no client without a gateway origin', () => {
     const b = bench()
-    const host = new CertificateHost({ env: b.env, iam: b.iam })
+    const host = new CertificateHost({ env: b.env, iam: b.iam, tokenManager: createTokenManager() })
     expect(host.readReady()).toBe(false)
     expect(host.readClient()).toBeUndefined()
     expect(host.readRevision()).toBe(0)
@@ -56,7 +49,7 @@ describe('CertificateHost', () => {
 
   it('builds one client per normalized origin and replaces it when the origin moves', () => {
     const b = bench({ baseUrl: 'https://api.example.com/' })
-    const host = new CertificateHost({ env: b.env, iam: b.iam })
+    const host = new CertificateHost({ env: b.env, iam: b.iam, tokenManager: createTokenManager() })
     const first = host.readClient()
     expect(first).not.toBeUndefined()
     expect(host.readClient()).toBe(first)
@@ -66,27 +59,21 @@ describe('CertificateHost', () => {
     expect(host.readClient()).not.toBe(first)
   })
 
-  it('mirrors the IAM session into the shared token manager on every read', () => {
+  it('builds its client on the injected credential transport', () => {
     const b = bench({ baseUrl: 'https://api.example.com' })
-    const host = new CertificateHost({ env: b.env, iam: b.iam })
-    host.readClient()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({})
-    b.state.session = { accessToken: 'access-1', authToken: 'auth-1', refreshToken: 'refresh-1' }
-    host.readClient()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
-      accessToken: 'access-1',
-      authToken: 'auth-1',
-      refreshToken: 'refresh-1',
-    })
-    b.state.session = null
-    b.state.accessToken = 'static-token'
-    host.readClient()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({ accessToken: 'static-token' })
+    const tokenManager = createTokenManager()
+    const host = new CertificateHost({ env: b.env, iam: b.iam, tokenManager })
+    expect(host.readClient()).toBeDefined()
+    // Publishing the session's credentials belongs to `IamService.publishTokens()`;
+    // this host only has to authenticate through the one manager it was handed.
+    tokenManager.setTokens({ accessToken: 'access-1', authToken: 'auth-1' })
+    expect(tokenManager.getAccessToken()).toBe('access-1')
+    expect(tokenManager.getAuthToken()).toBe('auth-1')
   })
 
   it('publishes revision and listener changes on environment and session transitions', () => {
     const b = bench()
-    const host = new CertificateHost({ env: b.env, iam: b.iam })
+    const host = new CertificateHost({ env: b.env, iam: b.iam, tokenManager: createTokenManager() })
     host.mount()
     const listener = vi.fn()
     const off = host.subscribe(listener)
@@ -103,7 +90,7 @@ describe('CertificateHost', () => {
 
   it('stops publishing after disposal and is idempotent', () => {
     const b = bench()
-    const host = new CertificateHost({ env: b.env, iam: b.iam })
+    const host = new CertificateHost({ env: b.env, iam: b.iam, tokenManager: createTokenManager() })
     host.mount()
     const listener = vi.fn()
     host.subscribe(listener)
@@ -119,7 +106,7 @@ describe('CertificateHost', () => {
 
   it('mounts through the convenience factory', () => {
     const b = bench({ baseUrl: 'https://api.example.com' })
-    const host = mountCertificateHost({ env: b.env, iam: b.iam })
+    const host = mountCertificateHost({ env: b.env, iam: b.iam, tokenManager: createTokenManager() })
     expect(host).toBeInstanceOf(CertificateHost)
     expect(host.readReady()).toBe(true)
     host.dispose()

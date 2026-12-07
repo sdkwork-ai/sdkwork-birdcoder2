@@ -15,6 +15,7 @@ import type {
   HostObservable, InjectFace, KeyedSnapshotSelectorHook, PropsLocale, PropsRenderSlots, PropsRuntime,
   PropsRenderFactories, PropsStore, SlotHookFactory, SnapshotSelectorHook,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { TurnTokenUsageRoute } from './chat-nodes.ts'
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import type { ConnectionStateSource } from '@deepseek-ai/dsh-client-connection/client'
 import type { FileDragActions, MarkdownDelegateFenceInfo, MarkdownFileMentions, MarkdownLabels } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -350,6 +351,18 @@ export interface PerformanceUsageInjected {
     /** Accepted performance and usage detail preference. */
     performanceUsage: ObservableSnapshot<PerformanceUsageMode>
   }
+}
+
+/** The completed-Turn footer's route names. */
+export interface TurnModelInjected {
+  /**
+   * Names the Session recorded for the given routes, keyed
+   * `provider\u0000model`. A route whose Session recorded no name is absent
+   * from the map, and the footer then names the bare model id.
+   * @param routes - the Turn's routes, in the order its requests ran.
+   * @returns the recorded names of the routes that have one.
+   */
+  modelNames: (routes: readonly TurnTokenUsageRoute[]) => ReadonlyMap<string, string>
 }
 
 /** Business callbacks injected into the Chat view. */

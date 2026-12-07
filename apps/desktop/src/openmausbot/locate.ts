@@ -80,6 +80,10 @@ export function resolveResources(options: {
   if (explicit !== undefined && explicit !== '') {
     return resourcesUnder(explicit)
   }
+  // A packaged shell stages the payload beside its own resources. An unpackaged
+  // one cannot use this location at all: Electron reports this checkout's staged
+  // Electron distribution as `process.resourcesPath`, so the development launcher
+  // names its payload through `OPENMAUSBOT_RESOURCES_ENV` instead.
   const bundled = join(options.resourcesPath, 'runtime', 'openmausbot')
   const staged = options.packaged ? resourcesUnder(bundled) : undefined
   if (staged !== undefined) return staged

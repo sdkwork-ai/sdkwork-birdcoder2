@@ -11,10 +11,6 @@
  */
 import { createClient, type SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /** IAM session credential fields the adapter forwards to the token manager. */
 export interface CertificateHostSession {
@@ -47,6 +43,12 @@ export interface CertificateHostEnvironment {
 export interface CertificateHostOptions {
   env: CertificateHostEnvironment
   iam: CertificateHostIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -81,7 +83,7 @@ export class CertificateHost implements CertificateHostSource {
    */
   constructor(options: CertificateHostOptions) {
     this.options = options
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start observing deployment and session changes. */
@@ -138,7 +140,6 @@ export class CertificateHost implements CertificateHostSource {
   readClient(): SdkworkDeployAppClient | undefined {
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return undefined
-    this.syncTokens()
     if (this.client === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.client = createClient({
@@ -155,12 +156,6 @@ export class CertificateHost implements CertificateHostSource {
     return this.options.env.apiBaseUrl().trim().replace(/\/+$/u, '')
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   private publish(): void {
     if (this.disposed) return

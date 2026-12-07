@@ -9,7 +9,7 @@
  */
 import { useState } from 'react'
 import clsx from 'clsx'
-import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
+import { RailTooltip } from './RailTooltip.tsx'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the rail's `mode.rail.entry` contract and the AppModeId
 // vocabulary this cell's key belongs to.

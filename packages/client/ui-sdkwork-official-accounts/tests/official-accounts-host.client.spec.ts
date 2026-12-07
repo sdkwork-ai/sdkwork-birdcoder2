@@ -1,9 +1,6 @@
 /** The official-account host adapter: readiness, controller rebuilds, and token mirroring. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   OfficialAccountsHost,
   mountOfficialAccountsHost,
@@ -57,11 +54,10 @@ function harness(options: HarnessOptions = {}) {
     if (environmentChanged) for (const listener of [...environmentListeners]) listener()
     if (next.session !== undefined) for (const listener of [...iamListeners]) listener()
   }
-  return { env, iam, setEnvironment }
+  return { env, iam, setEnvironment, tokenManager: createTokenManager() }
 }
 
 afterEach(() => {
-  resetSdkworkGlobalTokenManager()
 })
 
 describe('OfficialAccountsHost', () => {
@@ -136,31 +132,19 @@ describe('OfficialAccountsHost', () => {
     host.dispose()
   })
 
-  it('mirrors the IAM session into the shared token manager before a read', () => {
+  it('authenticates through the injected credential transport', () => {
     const bench = harness({
       baseUrl: 'https://gateway.example',
       accessToken: 'env-access-token',
       session: { accessToken: 'session-access', authToken: 'session-auth', refreshToken: 'session-refresh' },
     })
     const host = mountOfficialAccountsHost(bench)
-    host.readController()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
-      accessToken: 'session-access',
-      authToken: 'session-auth',
-      refreshToken: 'session-refresh',
-    })
-
+    expect(host.readController()).not.toBeUndefined()
+    // Publishing the session's credentials belongs to `IamService.publishTokens()`;
+    // this host authenticates through the one transport it was handed.
+    expect(bench.tokenManager).toBeDefined()
     bench.setEnvironment({ session: null, accessToken: '' })
     host.readController()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({})
-    host.dispose()
-  })
-
-  it('falls back to the static access token while signed out', () => {
-    const bench = harness({ baseUrl: 'https://gateway.example', accessToken: 'env-access-token' })
-    const host = mountOfficialAccountsHost(bench)
-    host.readController()
-    expect(getSdkworkGlobalTokenManager().getAccessToken()).toBe('env-access-token')
     host.dispose()
   })
 

@@ -1,26 +1,41 @@
-/* The import-skill dialog body: the dropzone, the gate, and the requirements
-   block. The dialog shell (overlay, mask, card, footer) belongs to
-   MarketsDialog.module.css, so this sheet only paints its own content. */
+/* The import-skill dialog body: the drop target, the auto-install switch, the
+   requirements block, and the footer link. The dialog shell (overlay, mask,
+   card, heading) belongs to MarketsDialog.module.css, so this sheet only paints
+   its own content. */
 
+.content {
+  gap: 14px;
+}
+
+/* The drop target is the dialog's primary control: a dashed outline says
+   "drop something here" without a second sentence, and it is tall enough that
+   a folder dragged onto the window lands inside it. */
 .dropzone {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  min-height: 132px;
-  padding: 20px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--dsw-alias-interactive-bg-hover);
+  gap: 12px;
+  min-height: 176px;
+  padding: 24px;
+  border: 1.5px dashed var(--dsw-alias-border-l2);
+  border-radius: 12px;
+  background: transparent;
   color: var(--dsw-alias-label-secondary);
   text-align: center;
   cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
 }
 
 .dropzone:hover,
 .dropzone[data-drag-over] {
-  background: var(--dsw-alias-interactive-bg-active);
+  border-color: var(--dsw-alias-brand-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.dropzone[aria-disabled='true'] {
+  cursor: default;
+  opacity: 0.6;
 }
 
 .dropzone:focus-visible {
@@ -33,19 +48,54 @@
 }
 
 .dropzoneText {
-  font-size: 13px;
-  line-height: 20px;
+  font-size: 14px;
+  line-height: 22px;
   word-break: break-all;
 }
 
-/* The package-picker input stays off-render; the dropzone triggers it. */
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: importSpin 700ms linear infinite;
+}
+
+@keyframes importSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* The package-picker input stays off-render; the drop target and the footer
+   link both trigger it. */
 .hiddenInput {
   display: none;
 }
 
+/* The auto-install switch: a plain checkbox row, off by default only in look —
+   the value itself defaults on, and the label states the consequence. */
+.autoInstall {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.autoInstall input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--dsw-alias-brand-primary);
+  cursor: pointer;
+}
+
 /* A refused package states why in place, so the picked file stays on screen. */
 .notice {
-  margin: 12px 0 0;
+  margin: 0;
   padding: 8px 10px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
@@ -57,11 +107,13 @@
 
 /* The file-requirements block: the title and the bullet list. */
 .requirements {
-  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .requirementsTitle {
-  margin: 0 0 6px;
+  margin: 0;
   font-size: 13px;
   font-weight: 600;
   line-height: 20px;
@@ -73,54 +125,61 @@
   padding-left: 18px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
 }
 
+/* The footer is the dialog's own: one underlined text link, and the commit
+   button that appears once an archive is actually in hand. */
 .footer {
   display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  margin-top: 18px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
-.cancel,
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  line-height: 20px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.link:hover:not(:disabled) {
+  color: var(--dsw-alias-brand-primary);
+}
+
+.link:disabled {
+  color: var(--dsw-alias-label-tertiary);
+  cursor: default;
+}
+
 .submit {
   display: inline-flex;
   align-items: center;
   height: 32px;
   padding: 0 16px;
+  border: 0;
   border-radius: 8px;
+  background: var(--dsw-alias-button-primary-fill);
+  color: var(--dsw-alias-label-primary-foreground);
   font-size: 13px;
   font-weight: 500;
   line-height: 20px;
   cursor: pointer;
 }
 
-.cancel {
-  border: 0;
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.cancel:hover {
-  background: var(--dsw-alias-interactive-bg-active);
-}
-
-.submit {
-  border: 0;
-  background: var(--dsw-alias-button-primary-fill);
-  color: var(--dsw-alias-label-primary-foreground);
-}
-
 .submit:hover:not(:disabled) {
   background: var(--dsw-alias-button-primary-hover);
 }
 
-/* The gated submit: a picked file is required, so an empty state keeps the
-   button visually and functionally off. */
 .submit:disabled {
   opacity: 0.45;
   cursor: default;

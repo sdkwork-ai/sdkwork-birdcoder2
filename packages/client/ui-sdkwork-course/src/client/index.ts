@@ -7,6 +7,7 @@
  * page can mount.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
@@ -45,7 +46,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'course'
 
 /** Services required by the Course mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager']
 
 /**
  * Configure the SDKWork host adapter through an injectable test seam.
@@ -53,6 +54,7 @@ export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
  * @param iam - active BirdCoder IAM session provider.
  * @param locale - BirdCoder locale runtime.
  * @param theme - BirdCoder theme runtime bridge.
+ * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
  * @returns Configured SDKWork host adapter and its disposer.
  */
 export function createCourseAdapter(
@@ -60,8 +62,9 @@ export function createCourseAdapter(
   iam: CourseHostIam,
   locale: LocaleRuntime,
   theme: CourseHostTheme,
+  tokenManager: AuthTokenManager,
 ): CourseHostAdapter {
-  return configureCourseHost({ env, iam, locale, theme })
+  return configureCourseHost({ env, iam, locale, theme, tokenManager })
 }
 
 /**
@@ -80,6 +83,7 @@ export function apply(ctx: ClientContext): void {
     ctx.get('iam') as CourseHostIam,
     ctx.locale,
     theme,
+    ctx.sdkworkTokenManager,
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-course: SDKWork host adapter')
 

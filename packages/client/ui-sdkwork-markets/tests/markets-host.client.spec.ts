@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { createElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
 
 // The embed double records the props this adapter hands the catalog, so a case
@@ -144,6 +145,7 @@ function harness(initial: {
   }
   return {
     env, iam, locale, theme, openSignIn, openSignInOverlay,
+    tokenManager: createTokenManager(),
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
@@ -190,14 +192,13 @@ describe('MarketsHostRuntime', () => {
     expect(sdkMocks.createPluginsAppClient).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: 'https://gw.example/',
       authMode: 'dual-token',
-      tokenManager: sdkMocks.tokenManager,
+      tokenManager: h.tokenManager,
     }))
     expect(sdkMocks.createDriveAppClient).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: 'https://gw.example/',
       authMode: 'dual-token',
-      tokenManager: sdkMocks.tokenManager,
+      tokenManager: h.tokenManager,
     }))
-    expect(sdkMocks.syncTokens).toHaveBeenCalledWith(null, 'static-token')
     adapter.dispose()
   })
 
@@ -225,9 +226,8 @@ describe('MarketsHostRuntime', () => {
     expect(sdkMocks.createSkillsAppClient).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: 'https://gw.example',
       authMode: 'dual-token',
-      tokenManager: sdkMocks.tokenManager,
+      tokenManager: h.tokenManager,
     }))
-    expect(sdkMocks.syncTokens).toHaveBeenCalledWith(session, '')
     adapter.dispose()
   })
 

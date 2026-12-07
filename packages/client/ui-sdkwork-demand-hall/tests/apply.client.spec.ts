@@ -6,6 +6,7 @@
  * face is covered by the host spec. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -40,6 +41,7 @@ async function bench(declare = true) {
     },
   }
   ctx.provide('iam', iam)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   const theme = {
     getTheme: () => ({ active: { colorScheme: 'light' as const } }),
   }
@@ -79,8 +81,7 @@ async function bench(declare = true) {
 describe('ui-sdkwork-demand-hall apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual([
-      'slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sessions', 'workspaces',
-    ])
+      'slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sessions', 'workspaces', 'sdkworkTokenManager'])
   })
 
   it('keeps the host loader entry behavior-free', () => {

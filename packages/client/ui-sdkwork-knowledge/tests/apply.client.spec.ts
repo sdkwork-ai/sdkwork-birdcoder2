@@ -4,6 +4,7 @@
  * ledger; the host adapter and slot contributions tear down together. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
@@ -70,6 +71,7 @@ async function bench(declare = true) {
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv())
   ctx.provide('iam', fakeIam())
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', fakeTheme(ctx))
   ctx.provide('remote', fakeRemote() as never)
   const slots = ctx.get('slots') as SlotRegistry
@@ -91,7 +93,7 @@ async function bench(declare = true) {
 
 describe('ui-sdkwork-knowledge apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'remote'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'remote', 'sdkworkTokenManager'])
   })
 
   it('registers the rail entry and the page keyed by the knowledge mode id', async () => {

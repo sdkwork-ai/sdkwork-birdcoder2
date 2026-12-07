@@ -26,6 +26,7 @@ describe('MessageIconActions ordering', () => {
         extraActions={<button type="button" aria-label="extra" />}
         trailingActions={<button type="button" aria-label="trailing" />}
         usageAction={<span>usage</span>}
+        modelLabel={<span>model</span>}
         t={t}
       />,
     )
@@ -41,6 +42,15 @@ describe('MessageIconActions ordering', () => {
     expect(labels[2]).toBe('extra')
     expect(labels[3]).toBe('message.branch')
     expect(labels[4]).toBe('trailing')
+    // The end metadata cluster reads usage → model → time, so the model sits
+    // between the usage pill and the clock rather than beside the actions.
+    const cluster = row.lastElementChild as HTMLElement
+    const end = [...cluster.children]
+    expect(end).toHaveLength(3)
+    expect(end[0]?.textContent).toBe('usage')
+    expect(end[1]?.textContent).toBe('model')
+    // The clock is last; its date template reaches the echoing seat before the time.
+    expect(end[2]?.textContent).toMatch(/^clock\.(md|ymd) \d{2}:\d{2}$/)
   })
 
   it('omits the trailing seat entirely when no contribution is registered', () => {

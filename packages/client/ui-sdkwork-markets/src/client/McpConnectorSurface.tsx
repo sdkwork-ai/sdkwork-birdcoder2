@@ -13,10 +13,17 @@
  * - the page asks this frame for the Workspace scope, asks it to open a
  *   conversation for an example Prompt, and reports whether a detail view is
  *   open; and
- * - the application header owns the connector's toolbar — the view switch, the
- *   search field and the add action, the same arrangement the Skills tab uses —
- *   so this file forwards those controls down as commands and takes the page's
- *   view/count report back up for the header to draw.
+ * - the application header owns the connector's whole chrome — the view
+ *   switch, the search field, the add and refresh actions, and the category
+ *   rail, the same arrangement the Skills tab uses — so this file forwards
+ *   those controls down as commands and takes the page's view/category/count
+ *   report back up for the header to draw.
+ *
+ * This page draws none of that chrome itself: the framed page keeps it only
+ * when no host declares the toolbar (`hostToolbar` is true here, so the panel
+ * drops its own header). The rail is host-drawn because the host appends a
+ * local category to it — the profile's official connectors — that the framed
+ * page does not serve.
  *
  * The frame's messages are accepted only from this component's own iframe and
  * only from this application's origin: the workspace scope describes where a
@@ -35,7 +42,7 @@ import type { McpConnectorBridge } from './connectorBridge.ts'
 import { applyConnectorTheme, readConnectorTheme } from './connectorTheme.ts'
 import {
   MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_HOST_API_PATH, type McpConnectorHostState, type McpConnectorPanel,
-  type McpConnectorView, type McpConnectorWorkspace,
+  type McpConnectorCategory, type McpConnectorView, type McpConnectorWorkspace,
 } from './mcpConnectorPanel.ts'
 import css from './MarketsPage.module.css'
 
@@ -51,6 +58,14 @@ export interface McpConnectorSurfaceProps {
   colorScheme: 'light' | 'dark'
   /** The view the host header has selected. */
   view: McpConnectorView
+  /**
+   * The market category code the header selected (`''` is all).
+   *
+   * The header draws the rail, so this is the one channel the selected chip
+   * reaches the page through. The header's own local category never gets here:
+   * it draws the official surface instead of the frame.
+   */
+  category: string
   /** The host header's search text. */
   query: string
   /** The application's locale, so the framed page speaks the same language. */
@@ -85,6 +100,8 @@ interface ConnectorFrameMessage {
   readonly prompt?: unknown
   readonly view?: unknown
   readonly counts?: unknown
+  readonly category?: unknown
+  readonly categories?: unknown
 }
 
 /** The Workspace scope message the page reads on load and on request. */
@@ -105,6 +122,40 @@ interface ConnectorSessionResult {
 /** Whether a page report names one of the panel's views. */
 function isView(value: unknown): value is McpConnectorView {
   return value === 'market' || value === 'installed' || value === 'tools'
+}
+
+/**
+ * Read the category rail off a page report.
+ *
+ * The header draws these chips, so every entry must carry a usable code and a
+ * non-empty label; a malformed entry is dropped rather than drawn as a chip
+ * that cannot select anything. The list is bounded because the report comes
+ * from another document.
+ *
+ * @param value - the report's `categories` member.
+ * @returns the usable chips, in the page's order, with duplicate codes removed.
+ */
+function categories(value: unknown): McpConnectorCategory[] {
+  if (!Array.isArray(value)) return []
+  const list: McpConnectorCategory[] = []
+  for (const entry of value.slice(0, 40)) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const { code, label } = entry as { code?: unknown; label?: unknown }
+    if (typeof code !== 'string' || code.length > 64) continue
+    if (typeof label !== 'string' || label.trim() === '' || label.length > 64) continue
+    if (list.some(item => item.code === code)) continue
+    list.push({ code, label })
+  }
+  return list
+}
+
+/**
+ * Read the selected category code off a page report.
+ * @param value - the report's `category` member.
+ * @returns the code, or `''` when the report carries none.
+ */
+function categoryCode(value: unknown): string {
+  return typeof value === 'string' && value.length <= 64 ? value : ''
 }
 
 /** Read a non-negative count off a page report, defaulting to zero. */
@@ -141,7 +192,7 @@ function workspaceScope(bridge: McpConnectorBridge): ConnectorWorkspaceMessage {
  * @returns the Connectors tab's panel content.
  */
 export function McpConnectorSurface({
-  t, panel, bridge, colorScheme, view, query, locale, addSeq, refreshSeq, onState, credential,
+  t, panel, bridge, colorScheme, view, category, query, locale, addSeq, refreshSeq, onState, credential,
 }: McpConnectorSurfaceProps) {
   const frame = useRef<HTMLIFrameElement | null>(null)
   // The Host half cannot read this browser's IAM session; hand it over once per
@@ -179,13 +230,17 @@ export function McpConnectorSurface({
     if (panel === undefined) return
     applyConnectorTheme(frame.current, readConnectorTheme(globalThis, colorScheme))
   }, [colorScheme, panel])
-  // The header owns the toolbar, so its controls reach the page as commands.
+  // The header owns the chrome, so its controls reach the page as commands.
   // A change before the page loads is not lost: `onLoad` posts the current
   // values again.
   useEffect(() => {
     if (panel === undefined) return
     postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostView, view })
   }, [panel, view])
+  useEffect(() => {
+    if (panel === undefined) return
+    postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostCategory, category })
+  }, [panel, category])
   useEffect(() => {
     if (panel === undefined) return
     postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostSearch, query })
@@ -226,6 +281,8 @@ export function McpConnectorSurface({
         onState({
           view: data.view,
           counts: { market: count(state.market), installed: count(state.installed) },
+          categories: categories(data?.categories),
+          category: categoryCode(data?.category),
         })
         return
       }
@@ -288,15 +345,19 @@ export function McpConnectorSurface({
         // The page asks for the scope once it is ready; it also takes the
         // answer the moment it loads, so its first render already shows the
         // current project instead of a flash of "global only". The load is also
-        // when the host theme, the host-owned toolbar and the application
+        // when the host theme, the toolbar ownership and the application
         // locale are projected into the page (see connectorTheme.ts and
         // mcpConnectorPanel.ts).
         onLoad={() => {
           applyConnectorTheme(frame.current, readConnectorTheme(globalThis, colorScheme))
+          // The host draws the whole chrome, including the category rail it
+          // appends its local official category to, so the page drops its own
+          // header and obeys the commands below.
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostToolbar, enabled: true })
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostLocale, locale })
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostView, view })
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostSearch, query })
+          postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostCategory, category })
           postToPanel(frame.current, workspaceScope(bridge))
         }}
       />

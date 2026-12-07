@@ -40,6 +40,12 @@ export interface MessageIconActionsProps {
    */
   usageAction?: ReactNode
   /**
+   * The model a completed Turn's reply came from, seated in the end metadata
+   * cluster right after the usage pill and before the clock, so the row reads
+   * usage → model → time.
+   */
+  modelLabel?: ReactNode
+  /**
    * Slot-rendered actions seated after the branch control and before the usage
    * pill. A feature that belongs beside the row's other message actions — such
    * as a save control to the right of the branch/share icon — reads this seat.
@@ -56,7 +62,7 @@ export interface MessageIconActionsProps {
  */
 export function MessageIconActions({
   text, time, clock, onBranch, branchUnavailable = false, className,
-  leadingActions, extraActions, trailingActions, usageAction, t,
+  leadingActions, extraActions, trailingActions, usageAction, modelLabel, t,
 }: MessageIconActionsProps) {
   const day = useCalendarDay()
   const reasonId = useId()
@@ -97,7 +103,7 @@ export function MessageIconActions({
       )}
       {trailingActions}
       {clock === 'end'
-        ? <span className={css.endInfo}>{usageAction}{clockEl}</span>
+        ? <span className={css.endInfo}>{usageAction}{modelLabel}{clockEl}</span>
         : usageAction}
     </div>
   )

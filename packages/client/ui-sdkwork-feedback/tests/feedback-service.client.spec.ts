@@ -1,10 +1,8 @@
-import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager, type AuthTokenManager } from '@sdkwork/sdk-common'
 import { createAppStoreClient } from '@sdkwork/appstore-app-sdk'
 import type { AppStoreClient, FeedbackCreateRequest } from '@sdkwork/appstore-app-sdk'
-import { FeedbackService, type IamServiceLike } from '../src/client/feedback-service.ts'
+import { FeedbackService } from '../src/client/feedback-service.ts'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 
 // The appstore SDK faces this spec mocks at the module boundary; vitest
@@ -19,6 +17,17 @@ const submitFeedbackMock = vi.fn(async () => ({}))
 /** A client fake with the catalog facade the service composes. */
 function clientOf(): AppStoreClient {
   return { catalog: { submitFeedback: submitFeedbackMock } } as unknown as AppStoreClient
+}
+
+/**
+ * The credential transport the plugin injects.
+ *
+ * `IamService.publishTokens()` keeps it current in the app; a spec only has to prove
+ * the service forwards the manager it was handed.
+ * @returns a fresh manager.
+ */
+function managerOf(): AuthTokenManager {
+  return createTokenManager()
 }
 
 /** A scriptable environment service carrying the shared sdkwork profile. */
@@ -44,27 +53,6 @@ function envOf(profile: Partial<{ apiBaseUrl: string; appKey: string; accessToke
   }
 }
 
-/** A scriptable IAM controller face for the token-sync specs. */
-function iamOf(session: { accessToken?: string; authToken?: string; refreshToken?: string } | null): {
-  iam: IamServiceLike
-  setSession(next: { accessToken?: string; authToken?: string; refreshToken?: string } | null): void
-} {
-  let current = session
-  const listeners = new Set<() => void>()
-  return {
-    iam: {
-      controller: {
-        getState: () => ({ session: current }),
-        subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
-      },
-    },
-    setSession: (next) => {
-      current = next
-      for (const listener of listeners) listener()
-    },
-  }
-}
-
 describe('FeedbackService', () => {
   beforeEach(() => {
     submitFeedbackMock.mockClear()
@@ -78,15 +66,15 @@ describe('FeedbackService', () => {
 
   it('is configured from the environment profile and unconfigured with an empty base URL', () => {
     const defaults = envOf()
-    expect(new FeedbackService(defaults.env).isConfigured()).toBe(true)
+    expect(new FeedbackService(defaults.env, managerOf()).isConfigured()).toBe(true)
 
     const blank = envOf({ apiBaseUrl: '' })
-    expect(new FeedbackService(blank.env).isConfigured()).toBe(false)
+    expect(new FeedbackService(blank.env, managerOf()).isConfigured()).toBe(false)
   })
 
   it('reflects environment moves into isConfigured', () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     env.setProfile({ apiBaseUrl: '' })
     expect(service.isConfigured()).toBe(false)
     env.setProfile({ apiBaseUrl: 'https://api.birdcoder.com' })
@@ -95,14 +83,14 @@ describe('FeedbackService', () => {
 
   it('rejects blank content before touching the client', async () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await expect(service.submit({ type: 'bug', content: '   ' })).rejects.toThrow('Feedback content is required')
     expect(vi.mocked(createAppStoreClient)).not.toHaveBeenCalled()
   })
 
   it('submits through the lazily built appstore client with the environment app key', async () => {
     const env = envOf({ appKey: 'sdkwork-birdcoder-test' })
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await service.submit({ type: 'suggestion', content: 'Add dark mode', contact: 'me@example.com' })
     expect(vi.mocked(createAppStoreClient)).toHaveBeenCalledTimes(1)
     expect(submitFeedbackMock).toHaveBeenCalledWith({
@@ -115,7 +103,7 @@ describe('FeedbackService', () => {
 
   it('omits the contact field for a blank contact and trims the content', async () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await service.submit({ type: 'other', content: '  hello  ', contact: '  ' })
     expect(submitFeedbackMock).toHaveBeenCalledWith({
       type: 'other',
@@ -126,7 +114,7 @@ describe('FeedbackService', () => {
 
   it('rebuilds the client when the environment base URL changes', async () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await service.submit({ type: 'bug', content: 'first' })
     env.setProfile({ apiBaseUrl: 'https://api.staging.sdkwork.com' })
     await service.submit({ type: 'bug', content: 'second' })
@@ -137,14 +125,14 @@ describe('FeedbackService', () => {
 
   it('fails loud while unconfigured', async () => {
     const env = envOf({ apiBaseUrl: '' })
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await expect(service.submit({ type: 'bug', content: 'x' })).rejects.toThrow('baseUrl is not configured')
     expect(vi.mocked(createAppStoreClient)).not.toHaveBeenCalled()
   })
 
   it('opens through the attached modal actions', () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     const open = vi.fn()
     const close = vi.fn()
     service.attachModal({ open, close })
@@ -153,38 +141,36 @@ describe('FeedbackService', () => {
     expect(close).not.toHaveBeenCalled()
   })
 
-  it('merges env access token with IAM authToken when the session omits access token', async () => {
+  it('hands the injected transport to the client unchanged', async () => {
     const env = envOf({ accessToken: 'env-access' })
-    const { iam } = iamOf({ authToken: 'at-1' })
-    const service = new FeedbackService(env.env, iam)
-    service.subscribeIam()
+    const manager = managerOf()
+    const service = new FeedbackService(env.env, manager)
     await service.submit({ type: 'bug', content: 'merged tokens' })
-    const tokenManager = vi.mocked(createAppStoreClient).mock.calls[0][0].tokenManager
-    expect(tokenManager?.getAccessToken()).toBe('env-access')
-    expect(tokenManager?.getAuthToken()).toBe('at-1')
+    // The merge of session and env credentials belongs to `IamService.publishTokens()`,
+    // so this surface only has to forward the instance every SDKWork client shares.
+    expect(vi.mocked(createAppStoreClient).mock.calls[0][0].tokenManager).toBe(manager)
   })
 
-  it('syncs the IAM session tokens into the client token manager without an env token', async () => {
+  it('observes a credential move through the shared transport without a client rebuild', async () => {
     const env = envOf()
-    const iamState = iamOf({ authToken: 'at-1', accessToken: 'ac-1' })
-    const service = new FeedbackService(env.env, iamState.iam)
-    const dispose = service.subscribeIam()
+    const manager = managerOf()
+    const service = new FeedbackService(env.env, manager)
+    manager.setTokens({ authToken: 'at-1', accessToken: 'ac-1' })
     await service.submit({ type: 'bug', content: 'with tokens' })
     const tokenManager = vi.mocked(createAppStoreClient).mock.calls[0][0].tokenManager
     expect(tokenManager?.getAuthToken()).toBe('at-1')
     expect(tokenManager?.getAccessToken()).toBe('ac-1')
 
-    // A session move lands on the same manager without a client rebuild.
-    iamState.setSession({ authToken: 'at-2', accessToken: 'ac-2' })
+    // IAM keeps the one manager current; the client reads the new value in place.
+    manager.setTokens({ authToken: 'at-2', accessToken: 'ac-2' })
     await service.submit({ type: 'bug', content: 'again' })
     expect(tokenManager?.getAuthToken()).toBe('at-2')
     expect(vi.mocked(createAppStoreClient)).toHaveBeenCalledTimes(1)
-    dispose()
   })
 
-  it('keeps the client tokenless while no env token or IAM service is mounted', async () => {
+  it('keeps the client tokenless while nothing published credentials', async () => {
     const env = envOf()
-    const service = new FeedbackService(env.env)
+    const service = new FeedbackService(env.env, managerOf())
     await service.submit({ type: 'bug', content: 'anonymous' })
     const tokenManager = vi.mocked(createAppStoreClient).mock.calls[0][0].tokenManager
     expect(tokenManager?.getAuthToken()).toBeUndefined()

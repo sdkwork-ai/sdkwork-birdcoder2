@@ -1,6 +1,10 @@
 import { memo, useCallback } from 'react'
 import type { InjectFace, PropsRenderSlots } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { ChatNodeViewProps, PerformanceUsageInjected, TurnTailOwnerProps } from '../contract/slots.ts'
+import type {
+  ChatNodeViewProps, PerformanceUsageInjected, TurnModelInjected, TurnTailOwnerProps,
+} from '../contract/slots.ts'
+import { TurnModelLabel } from './TurnModelLabel.tsx'
+import { modelLabelOf } from './token-format.ts'
 import { MessageIconActions } from './MessageIconActions.tsx'
 import { TurnUsagePanel } from './TurnUsagePanel.tsx'
 import { assistantText } from './turn-assistant.ts'
@@ -13,7 +17,7 @@ type TurnTailNodeViewProps = ChatNodeViewProps<'turn-tail'>
   & PropsRenderSlots<
     'conversation.chat.turnTail' | 'conversation.chat.assistant-actions' | 'conversation.chat.message.trailing'
   >
-  & InjectFace<PerformanceUsageInjected>
+  & InjectFace<PerformanceUsageInjected & TurnModelInjected>
 
 function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean): ChatNode | undefined {
   const keys = snapshot.locations.getTurn(turn)
@@ -29,6 +33,7 @@ function lastContent(snapshot: ChatSnapshot, turn: number, skipWarning: boolean)
 /** Turn-local actions and feature tail over the Location index, independent of Assistant placement. */
 export const TurnTailNodeView = memo(function TurnTailNodeView({
   node, openFile, forkAt, renderSlot, t, useAccess, useChat, usePerformanceUsage,
+  modelNames,
 }: TurnTailNodeViewProps) {
   const detailed = usePerformanceUsage(mode => mode) === 'detailed'
   const forkAllowed = useAccess('session/fork')
@@ -51,6 +56,18 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
   const owner: TurnTailOwnerProps = { turn, seq: closing?.finalNode.seq ?? data.seq, openFile }
   const tail = renderSlot('conversation.chat.turnTail', owner)
   if (closing === null) return tail === null ? null : <div className={css.root} data-turn-tail={data.turn}>{tail}</div>
+  // The route the reply came from; a Turn whose attempts split across routes
+  // names each one, so the footer never presents one of two as the whole.
+  // A Turn bills only when its usage is complete, so a footer without usage
+  // names no model rather than guessing from the Session's current selection.
+  const routes = data.tokenUsage?.routes ?? []
+  const names = modelNames(routes)
+  const labels = routes.map(route => modelLabelOf(
+    route,
+    names.get(`${route.provider}\u0000${route.model}`),
+    t,
+    routes.find(other => other.model === route.model && other.provider !== route.provider),
+  ))
   // Interruption-frozen partials carry no messageId, so they address no
   // durable message and contribute no per-message actions.
   const messageId = closing.finalNode.messageId
@@ -87,6 +104,9 @@ export const TurnTailNodeView = memo(function TurnTailNodeView({
         usageAction={detailed && data.tokenUsage !== undefined
           ? <TurnUsagePanel usage={data.tokenUsage} t={t} />
           : null}
+        modelLabel={labels.length === 0 ? undefined : (
+          <TurnModelLabel route={routes.length === 1 ? routes[0] : undefined} label={labels.join(', ')} />
+        )}
         t={t}
       />
     </div>

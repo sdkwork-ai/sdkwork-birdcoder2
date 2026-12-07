@@ -20,6 +20,7 @@ import {
   SdkworkI18nProvider,
 } from '@sdkwork/i18n-pc-react'
 import { agentsWorkbenchI18nCatalogs } from '@sdkwork/agents-pc-commons/i18n'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
   configureAgentsAppSdkClientProvider,
   type SdkworkAgentsAppClientConfig,
@@ -51,10 +52,6 @@ import {
   persistAppSdkSessionTokens,
   type SdkworkChatSession,
 } from '@sdkwork/agents-pc-core/session'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import {
   createSignInRequestInterceptor,
   type SdkworkSignInRequirement,
@@ -143,6 +140,12 @@ export interface ConfigureExpertsCreateHostOptions {
   locale: MarketsHostLocale
   /** The resolved host color scheme bridge. */
   theme: ExpertsCreateHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -354,15 +357,13 @@ class ExpertsCreateHostRuntimeImpl implements ExpertsCreateHostRuntime {
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') {
       clearAppSdkSessionTokens()
-      syncSdkworkGlobalTokenManager(null, '')
       return
     }
 
     const iamSession = this.options.iam.controller.getState().session
     const staticAccessToken = this.options.env.accessToken().trim()
     const session = toExpertsSession(iamSession, staticAccessToken)
-    syncSdkworkGlobalTokenManager(iamSession, staticAccessToken)
-    const tokenManager = getSdkworkGlobalTokenManager()
+    const tokenManager = this.options.tokenManager
     const readSession = (): SdkworkChatSession | null => toExpertsSession(
       this.options.iam.controller.getState().session,
       this.options.env.accessToken(),

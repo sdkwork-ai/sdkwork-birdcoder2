@@ -86,6 +86,26 @@ describe('resolveResources', () => {
       environment: { LOCALAPPDATA: empty },
     })).toBeUndefined()
   })
+
+  it('reads the bundled location only for a packaged shell', () => {
+    // An unpackaged Electron reports the staged Electron distribution as
+    // `process.resourcesPath`, so a development launch never resolves from there;
+    // `scripts/dev.ts` names its payload through the override instead.
+    const root = appRoot('none')
+    const staged = join(root, 'runtime', 'openmausbot')
+    mkdirSync(join(staged, 'server'), { recursive: true })
+    writeFileSync(join(staged, 'server', 'desktop-entry.mjs'), '')
+    expect(resolveResources({
+      packaged: true,
+      resourcesPath: root,
+      environment: { LOCALAPPDATA: appRoot('none') },
+    })).toBe(staged)
+    expect(resolveResources({
+      packaged: false,
+      resourcesPath: root,
+      environment: { LOCALAPPDATA: appRoot('none') },
+    })).toBeUndefined()
+  })
 })
 
 describe('resolveDataDirectory', () => {

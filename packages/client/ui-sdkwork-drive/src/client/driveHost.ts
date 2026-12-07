@@ -15,10 +15,6 @@ import {
 } from 'sdkwork-drive-pc-drive'
 import { createClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
    shared with ui-sdkwork-knowledge's knowledgebaseHost.ts: cross-package value imports
@@ -131,6 +127,12 @@ export interface ConfigureDriveHostOptions {
   iam: DriveHostIam
   locale: DriveHostLocale
   theme: DriveHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -237,21 +239,18 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
   private disposed = false
 
   constructor(private readonly options: ConfigureDriveHostOptions) {
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start subscriptions and return the disposer for the plugin effect. */
   start(): () => void {
-    this.syncTokens()
     this.offEnvironment = this.options.env.subscribe(() => {
       this.driveClient = undefined
       this.clientBaseUrl = undefined
       this.environmentRevision += 1
-      this.syncTokens()
       this.publish()
     })
     this.offIam = this.options.iam.controller.subscribe(() => {
-      this.syncTokens()
       this.publish()
     })
     return () => { this.dispose() }
@@ -319,7 +318,6 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
   /** Build or reuse the generated Drive app client. */
   private readDriveClient(): SdkworkDriveAppClient {
     const baseUrl = this.readBaseUrl()
-    this.syncTokens()
     if (this.driveClient === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.driveClient = createClient({
@@ -337,12 +335,6 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
     return baseUrl
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   /** @returns the host theme bridge for the embedded Drive surface. */
   readThemeBridge(): HostThemeBridge {

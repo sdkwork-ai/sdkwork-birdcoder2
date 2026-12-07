@@ -175,7 +175,16 @@ export class SessionCommandController {
             : { reasoningEffort: brandString<ReasoningEffortId>(request.reasoningEffort) }),
         }
         await this.ctx.llm.resolveCallConfig(selected)
-        agent.model.select(selected)
+        // The selection event also records the model's display name when the
+        // provider publishes one that differs from the id, so a transcript can
+        // name the model each reply came from without the live catalog. A name
+        // equal to the id adds nothing, and a lookup that fails while the route
+        // itself resolved records none rather than failing the selection.
+        const resolved = await this.ctx.llm.resolveModelInfo(selected.provider, selected.model)
+          .catch(() => undefined)
+        agent.model.select(resolved === undefined || resolved.name === selected.model
+          ? selected
+          : { ...selected, name: resolved.name })
         void this.ctx.agentDefaultModel.saveSelection(selected).catch((error: unknown) => {
           this.ctx.logger.warn(
             `session-controller: model selection changed for the Session but the default was not saved: ${String(error)}`,

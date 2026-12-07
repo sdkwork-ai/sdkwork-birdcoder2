@@ -1,4 +1,33 @@
 import type { ChatViewSlotProps } from '../contract/slots.ts'
+import type { TurnTokenUsageRoute } from '../contract/chat-nodes.ts'
+
+/**
+ * Display name of one billed route: the name the Session recorded for that
+ * provider/model pair, else the provider-owned model id. Two routes that share
+ * a model id read with their provider, so a same-named model never reads as
+ * the other route's.
+ * @param route - the route a request used.
+ * @param name - the recorded display name, absent when the Session recorded
+ * none for this route.
+ * @param t - Chat locale seat.
+ * @param peer - another route of the same Turn; it adds the provider when the
+ * routes share a model but differ in provider.
+ * @returns the route label.
+ */
+export function modelLabelOf(
+  route: TurnTokenUsageRoute,
+  name: string | undefined,
+  t: ChatViewSlotProps['t'],
+  peer?: TurnTokenUsageRoute,
+): string {
+  const label = name !== undefined && name.length > 0 ? name : route.model
+  const ambiguous = name !== undefined
+    && peer !== undefined
+    && peer.model === route.model
+    && peer.provider !== route.provider
+  if (!ambiguous) return label
+  return t('message.turnModel.via', { provider: route.provider, model: label })
+}
 
 /**
  * Compact token count: 517 / 12.2K / 517K / 1.2M.

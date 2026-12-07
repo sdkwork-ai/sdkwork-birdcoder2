@@ -161,6 +161,19 @@ function requireString(body: Record<string, unknown>, field: string): string {
   return value.trim()
 }
 
+/**
+ * Read an optional non-empty string field.
+ * @param body - the parsed request body.
+ * @param field - the field name.
+ * @returns the trimmed value, or undefined when the field is absent or blank.
+ */
+function readOptionalString(body: Record<string, unknown>, field: string): string | undefined {
+  const value = body[field]
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
 /** How much of one file the drawer receives; a document preview, not a download. */
 const MAX_PREVIEW_BYTES = 256 * 1024
 
@@ -483,12 +496,25 @@ export function apply(ctx: Context, config: Config): void {
       }
       try {
         const body = await readJson(req)
-        const request: SkillhubEnabledPayload = {
-          packageKey: requireString(body, 'packageKey'),
-          enabled: body.enabled === true,
-        }
         if (typeof body.enabled !== 'boolean') throw new SkillhubError('invalid-request', 'enabled must be a boolean', 400)
-        const skill = await installer.setEnabled(request.packageKey, request.enabled)
+        // One of the two addresses names the record: a catalog install carries
+        // the upstream coordinate, a local package only the directory id.
+        const packageKey = readOptionalString(body, 'packageKey')
+        const id = readOptionalString(body, 'id')
+        if (packageKey === undefined && id === undefined) {
+          throw new SkillhubError('invalid-request', 'packageKey or id is required', 400)
+        }
+        if (packageKey !== undefined && id !== undefined) {
+          throw new SkillhubError('invalid-request', 'packageKey and id are mutually exclusive', 400)
+        }
+        const request: SkillhubEnabledPayload = {
+          ...(packageKey === undefined ? {} : { packageKey }),
+          ...(id === undefined ? {} : { id }),
+          enabled: body.enabled,
+        }
+        const skill = packageKey === undefined
+          ? await installer.setEnabledDirectory(id as string, request.enabled)
+          : await installer.setEnabled(packageKey, request.enabled)
         await syncSkills()
         changed()
         const result: SkillhubEnabledResult = { skill }

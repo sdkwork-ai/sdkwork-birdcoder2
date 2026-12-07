@@ -75,6 +75,8 @@ export interface RetryChatData {
 export interface TurnTokenUsageRoute {
   readonly provider: string
   readonly model: string
+  /** Catalog display name of that model; absent when the route published none. */
+  readonly name?: string
 }
 
 /** Exact provider-reported token accounting for every attempt in one completed Turn. */

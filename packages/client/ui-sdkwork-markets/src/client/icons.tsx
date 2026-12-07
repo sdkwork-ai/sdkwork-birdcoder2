@@ -156,6 +156,24 @@ export const UploadIcon = ({ size = 24, className }: ModeIconProps) => (
   </svg>
 )
 
+/**
+ * The import dialog's folder-upload glyph: a package tray with an outbound
+ * arrow. It reads as "send this package up", which is what the drop target
+ * does, where the plain upload glyph reads as "send this file up" and would
+ * say the wrong thing for a folder.
+ */
+export const FolderUploadIcon = ({ size = 24, className }: ModeIconProps) => (
+  <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path
+      d="M3.4 7.2a1.6 1.6 0 0 1 1.6-1.6h3.5l1.6 1.9h7.9a1.6 1.6 0 0 1 1.6 1.6v8.2a1.6 1.6 0 0 1-1.6 1.6H5a1.6 1.6 0 0 1-1.6-1.6V7.2Z"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinejoin="round"
+    />
+    <path d="M12 16.1v-4.4m0 0-2 2m2-2 2 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+)
+
 /** The featured shelf's "show another batch" glyph: one clockwise arrow. */
 export const RefreshIcon = ({ size = 24, className }: ModeIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">

@@ -2925,6 +2925,12 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  ../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-enterprise-certification-core:
+    devDependencies:
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   ../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-runtime:
     dependencies:
       '@sdkwork/iam-app-sdk':
@@ -8257,6 +8263,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-connector-account':
         specifier: workspace:*
         version: link:../../client/ui-connector-account
+      '@deepseek-ai/dsh-client-ui-connectors':
+        specifier: workspace:*
+        version: link:../../experimental/client-ui-connectors
       '@deepseek-ai/dsh-client-ui-context-menu':
         specifier: workspace:*
         version: link:../../client/ui-context-menu

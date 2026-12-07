@@ -35,6 +35,14 @@ const ADVANCED_MODE_KEY = 'omb-advanced-mode'
 /** Environment variable that leaves the application's own interface default alone. */
 const ADVANCED_MODE_ENV = 'DSH_DESKTOP_OPENMAUSBOT_ADVANCED'
 
+/**
+ * How long a fresh document may wait for the page's settled rectangle.
+ *
+ * The page reports it as soon as the open resolves, so this only covers a bundle that
+ * does not, where a hidden panel would be worse than one on a pre-layout rectangle.
+ */
+const REVEAL_FALLBACK_MS = 400
+
 /** Writes the flag before the application reads it; answers `seeded` when it changed. */
 const SEED_ADVANCED_MODE = `(() => {
   try {
@@ -58,6 +66,18 @@ export class OpenMausBotView {
   private lastBounds: ViewBounds | undefined
   /** Whether this launch already opened the surface in advanced mode. */
   private advancedSettled = false
+  /** Whether the view is currently a child of the owner's content track. */
+  private attached = false
+  /**
+   * Whether a freshly loaded document is waiting for the page's settled rectangle.
+   *
+   * The page measures its column at mount, before its own layout settles (a rail or a
+   * right column can open while the server starts), and re-reports the corrected
+   * rectangle as soon as the open resolves. Revealing on the first measurement puts
+   * the native view on a column that is about to move — above the page, since a native
+   * view always paints above it — so the reveal waits for that second report.
+   */
+  private pendingReveal = false
 
   /**
    * @param owner - the primary application window whose content track hosts the view.
@@ -81,11 +101,17 @@ export class OpenMausBotView {
 
   /** Whether a view is currently attached. */
   get visible(): boolean {
-    return this.view !== undefined
+    return this.view !== undefined && this.view.getVisible()
   }
 
   /**
-   * Show the application over one rectangle, replacing any previous view.
+   * Show the application over one rectangle.
+   *
+   * A second visit to the same origin reuses the view that is already there: the
+   * application keeps its conversation, scroll position, and in-flight work, and the
+   * click is a rectangle update rather than a page load. A different origin — the
+   * server restarted on another port — replaces it, because a page loaded from the
+   * old one can no longer talk to its own server.
    * @param url - origin the embedded server answers on.
    * @param bounds - rectangle the owning renderer reported.
    * @param ownerToken - capability the server accepts as its owner.
@@ -95,6 +121,18 @@ export class OpenMausBotView {
   async open(url: URL, bounds: ViewBounds, ownerToken: string): Promise<void> {
     const owner = this.owner()
     if (owner === undefined) throw new Error('openmausbot: no application window')
+    const live = this.view
+    if (live !== undefined && this.origin === url.origin) {
+      // Reattach in case a previous close detached it, then place and reveal it.
+      if (!this.attached) {
+        owner.contentView.addChildView(live)
+        this.attached = true
+      }
+      live.setBounds(bounds)
+      this.lastBounds = bounds
+      live.setVisible(true)
+      return
+    }
     this.close()
     const generation = ++this.generation
     this.origin = url.origin
@@ -147,6 +185,7 @@ export class OpenMausBotView {
     view.webContents.on('render-process-gone', () => { if (this.view === view) this.close() })
     view.setVisible(false)
     owner.contentView.addChildView(view)
+    this.attached = true
     view.setBounds(bounds)
     this.lastBounds = bounds
     try {
@@ -161,7 +200,22 @@ export class OpenMausBotView {
         throw error
       }
     }
-    if (generation === this.generation && this.view === view) view.setVisible(true)
+    if (generation === this.generation && this.view === view) {
+      // A rectangle reported while the document loaded is newer than the one this
+      // open started with; applying it before the reveal keeps the first painted
+      // frame on the column rather than at the pre-load layout.
+      if (this.lastBounds !== undefined) view.setBounds(this.lastBounds)
+      // The page reports its settled rectangle immediately after this resolves; the
+      // reveal follows that report instead of this pre-layout measurement.
+      this.pendingReveal = true
+      // A page that never re-reports (an older bundle) must still become visible.
+      setTimeout(() => {
+        if (this.view !== view || !this.pendingReveal) return
+        this.pendingReveal = false
+        if (this.lastBounds !== undefined) view.setBounds(this.lastBounds)
+        view.setVisible(true)
+      }, REVEAL_FALLBACK_MS)
+    }
     // The application reads its interface mode while it mounts, so a written flag
     // is only honoured by the next document: reload once when it changed. The
     // write happens once per launch, so a toggle the person makes afterwards
@@ -199,7 +253,14 @@ export class OpenMausBotView {
    */
   setBounds(bounds: ViewBounds): void {
     this.lastBounds = bounds
-    this.view?.setBounds(bounds)
+    const view = this.view
+    if (view === undefined) return
+    view.setBounds(bounds)
+    if (this.pendingReveal) {
+      // The page has reported where its column actually is: reveal on that rectangle.
+      this.pendingReveal = false
+      view.setVisible(true)
+    }
   }
 
   /**
@@ -241,18 +302,45 @@ export class OpenMausBotView {
     return `data:image/jpeg;base64,${image.toJPEG(82).toString('base64')}`
   }
 
+  /**
+   * Take the application off screen without losing it.
+   *
+   * Leaving Bot mode must not reload the application on the way back in, so the view
+   * is detached from the window and kept alive rather than closed. Its process, page
+   * state, and any running conversation survive until {@link close} or quit.
+   */
+  hide(): void {
+    const view = this.view
+    // A concealed view must not be revealed by a rectangle that arrives later.
+    this.pendingReveal = false
+    if (view === undefined || !this.attached) return
+    view.setVisible(false)
+    try {
+      this.owner()?.contentView.removeChildView(view)
+    } catch {
+      // A destroyed window already dropped its children; nothing is left to detach.
+    }
+    this.attached = false
+  }
+
   /** Remove the view and release its process. Safe when nothing is shown. */
   close(): void {
     const view = this.view
     this.view = undefined
     this.generation += 1
+    this.attached = false
+    this.pendingReveal = false
     if (view === undefined) return
     try {
       this.owner()?.contentView.removeChildView(view)
     } catch {
       // A destroyed window already dropped its children; nothing is left to detach.
     }
-    view.webContents.close()
+    try {
+      view.webContents.close()
+    } catch {
+      // The renderer may already be gone with its window; the view is detached either way.
+    }
   }
 
   /** Release everything the view owns; called from the shell's quit path. */

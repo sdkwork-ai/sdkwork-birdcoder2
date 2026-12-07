@@ -25,10 +25,6 @@ import {
   type MiniProgramAccount,
   type MiniProgramController,
 } from '@sdkwork/iam-pc-mini-program'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { createMiniProgramBackendClient } from './miniProgramApi.ts'
 
 /** IAM session credential fields the adapter forwards to the token manager. */
@@ -62,6 +58,12 @@ export interface MiniProgramHostEnvironment {
 export interface MiniProgramHostOptions {
   env: MiniProgramHostEnvironment
   iam: MiniProgramHostIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -102,7 +104,7 @@ export class MiniProgramHost implements MiniProgramHostSource {
    */
   constructor(options: MiniProgramHostOptions) {
     this.options = options
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start observing deployment and session changes. */
@@ -159,7 +161,6 @@ export class MiniProgramHost implements MiniProgramHostSource {
     if (this.disposed) return undefined
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return undefined
-    this.syncTokens()
     if (this.controller === undefined || this.clientBaseUrl !== baseUrl) {
       const client = createMiniProgramBackendClient({
         baseUrl,
@@ -178,12 +179,6 @@ export class MiniProgramHost implements MiniProgramHostSource {
     return this.options.env.apiBaseUrl().trim().replace(/\/+$/u, '')
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   private publish(): void {
     if (this.disposed) return

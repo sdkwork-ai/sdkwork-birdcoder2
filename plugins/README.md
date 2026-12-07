@@ -276,7 +276,7 @@ runs those committed artifacts instead of rebuilding them — the same shape as
 a merge of source changes.
 
 **Pin.** The gitlink is `0b5dfb6`, the `0.6.10` line's head on `main`. Its peer
-ranges name this fork's harness line (`0.2.3-alpha.3`) explicitly, so the pin is
+ranges name this fork's harness line (`0.2.3-alpha.4`) explicitly, so the pin is
 loadable here as it stands.
 
 **Identity is host-owned.** These two pins are the fork's host-owned identity

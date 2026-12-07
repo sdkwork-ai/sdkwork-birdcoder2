@@ -643,8 +643,6 @@ const BUNDLE_CONFIG_CSS = `
 .aag-bundle-label-box{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
 .aag-bundle-title{font-size:13px;font-weight:500;color:var(--dsw-alias-label-primary,#ffffff);line-height:18px}
 .aag-bundle-desc{font-size:12px;color:var(--dsw-alias-label-tertiary,#8c8c8c);line-height:16px}
-.aag-main-panel{box-sizing:border-box;height:100%;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;padding:24px 16px 48px}
-.aag-main-panel>*{width:100%;max-width:960px}
 `
 
 export const RECOMMEND_BAR_CSS = `
@@ -2113,17 +2111,6 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     return localeService?.getSnapshot?.()?.active ?? localeService?.snapshot?.active
   }
   const getActive = (): 'zh' | 'en' => getRawLocaleActive() === 'en' ? 'en' : 'zh'
-  // The settings panel's summary label selects a plural form with
-  // `Intl.PluralRules`, so it needs the host's own locale — including ru, ja, fr
-  // and de, which the agency locales (zh/en/pt/es) do not name. The fallback
-  // chain is the panel's own (`document.documentElement.lang`, then `en`) so an
-  // unanswered locale service reads exactly as it did while the prop was absent.
-  const getRawLocale = (): string => {
-    const active = getRawLocaleActive()
-    if (typeof active === 'string' && active !== '') return active
-    if (typeof document !== 'undefined' && document.documentElement.lang !== '') return document.documentElement.lang
-    return 'en'
-  }
   const getTeamLocale = (): TeamLocale => normalizeAgencyLocale(getRawLocaleActive())
   const teamLocaleProps = { getTeamLocale, subscribeTeamLocale: (listener: () => void) => ctx.locale.subscribe(listener) }
   installSettingsNavIcon(ctx)
@@ -2179,34 +2166,12 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   const deferredTeamSelection = (): ((team: ExpertTeam, example?: string) => boolean | Promise<boolean>) =>
     (team, example) => bindExpertInsertion().prepareTeamSelection()(team, example)
 
+  // The sidebar controller owns the sidebar row only: the expert roster's page
+  // is the Experts category of the one market surface, and a `main` panel of
+  // this package's own would be the second navigation entry to it.
   const sidebarController = setupSidebarEntry(ctx, {
     callApi,
-    renderPanel: (ownerProps: unknown) => React.createElement(AgencySettingsPanel, {
-      ...(ownerProps as Record<string, unknown>),
-      closeSettings: () => {
-        const layout = ctx.get('layout') as { selectPanel?: (panel: string | null) => void } | undefined
-        if (typeof layout?.selectPanel === 'function') {
-          layout.selectPanel(null)
-        }
-      },
-      remote,
-      t,
-      getActive,
-      ...teamLocaleProps,
-      getLocale: getRawLocale,
-      onEnabledChange: updateEnabledForMentions,
-      prepareTeamSelection: deferredTeamSelection,
-    }),
     ns: NS,
-    injectProps: () => ({
-      remote,
-      t,
-      getActive,
-      ...teamLocaleProps,
-      getLocale: getRawLocale,
-      onEnabledChange: updateEnabledForMentions,
-      prepareTeamSelection: deferredTeamSelection,
-    }),
   })
   ctx.effect(() => () => {
     sidebarController.destroy()

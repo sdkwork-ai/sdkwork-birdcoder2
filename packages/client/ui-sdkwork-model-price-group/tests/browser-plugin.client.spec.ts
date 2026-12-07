@@ -1,5 +1,6 @@
 import { Context } from '@deepseek-ai/cordis'
 import { expect, it, onTestFinished } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { ModelPriceGroupPane } from '../src/client/ModelPriceGroupPane.tsx'
@@ -15,6 +16,7 @@ async function bench() {
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', { apiBaseUrl: () => '', accessToken: () => '' } as never)
   ctx.provide('iam', { controller: { getState: () => ({ session: null }) } } as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   await ctx.plugin(SlotRegistry).await()
   const header = ctx.slots.register({
     name: 'root',

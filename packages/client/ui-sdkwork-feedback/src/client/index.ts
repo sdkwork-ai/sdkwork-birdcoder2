@@ -36,7 +36,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'uiFeedback'
 
 /** Services required by the ui-sdkwork-feedback plugin (cordis fiber inject). */
-export const inject = ['slots', 'locale', 'feedback', 'env']
+export const inject = ['slots', 'locale', 'feedback', 'env', 'sdkworkTokenManager']
 
 /**
  * The settings-menu feedback seam source: availability follows the shared
@@ -76,8 +76,8 @@ export function apply(ctx: ClientContext): void {
   // flow, carrying only the configured env access token (or none).
   const env = ctx.get('env') as EnvService
   const iam = ctx.get('iam') as IamServiceLike | undefined
-  const service = new FeedbackService(env, iam)
-  ctx.effect(() => service.subscribeIam(), 'ui-sdkwork-feedback: iam token sync')
+  const service = new FeedbackService(env, ctx.sdkworkTokenManager, iam)
+  ctx.effect(() => service.subscribeIam(), 'ui-sdkwork-feedback: iam session follow')
 
   const feedback = ctx.get('feedback') as FeedbackRuntime
   feedback.setSource(createFeedbackSource(service, env))

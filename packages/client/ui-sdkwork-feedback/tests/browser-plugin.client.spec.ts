@@ -1,6 +1,7 @@
 /** Registrations, the feedback service, the seam binding, and teardown. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { usePinnedBrowserLanguages } from '@deepseek-ai/dsh-client-test-runtime'
@@ -64,6 +65,7 @@ async function bench(envProfile: Partial<{ apiBaseUrl: string; appKey: string; a
   } as never)
   const feedback = feedbackFake()
   ctx.provide('feedback', feedback as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   declare(ctx.get('slots') as SlotRegistry)
   const fiber = ctx.plugin({ apply, inject } as never)
   await fiber.await()

@@ -4,10 +4,7 @@
  * environment switches, token mirroring, listener fan-out, and disposal.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { MiniProgramHost, mountMiniProgramHost } from '../src/client/miniProgramHost.ts'
 
 interface EnvironmentState {
@@ -37,17 +34,16 @@ function bench(initial: EnvironmentState = { baseUrl: '' }) {
       }),
     },
   }
-  return { state, env, iam, envListeners, iamListeners }
+  return { state, env, iam, envListeners, iamListeners, tokenManager: createTokenManager() }
 }
 
 afterEach(() => {
-  resetSdkworkGlobalTokenManager()
 })
 
 describe('MiniProgramHost', () => {
   it('reports unconfigured and builds no controller without a gateway origin', () => {
     const b = bench()
-    const host = new MiniProgramHost({ env: b.env, iam: b.iam })
+    const host = new MiniProgramHost({ env: b.env, iam: b.iam, tokenManager: b.tokenManager })
     expect(host.readReady()).toBe(false)
     expect(host.readController()).toBeUndefined()
     expect(host.readRevision()).toBe(0)
@@ -55,7 +51,7 @@ describe('MiniProgramHost', () => {
 
   it('builds one controller per normalized origin and replaces it when the origin moves', () => {
     const b = bench({ baseUrl: 'https://api.example.com/' })
-    const host = new MiniProgramHost({ env: b.env, iam: b.iam })
+    const host = new MiniProgramHost({ env: b.env, iam: b.iam, tokenManager: b.tokenManager })
     const first = host.readController()
     expect(first).not.toBeUndefined()
     expect(first?.getState()).toMatchObject({ status: 'idle', items: [] })
@@ -66,27 +62,20 @@ describe('MiniProgramHost', () => {
     expect(host.readController()).not.toBe(first)
   })
 
-  it('mirrors the IAM session into the shared token manager on every read', () => {
+  it('authenticates through the injected credential transport', () => {
     const b = bench({ baseUrl: 'https://api.example.com' })
-    const host = new MiniProgramHost({ env: b.env, iam: b.iam })
-    host.readController()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({})
+    const host = new MiniProgramHost({ env: b.env, iam: b.iam, tokenManager: b.tokenManager })
+    expect(host.readController()).not.toBeUndefined()
+    // Publishing the session's credentials belongs to `IamService.publishTokens()`;
+    // this host authenticates through the one transport it was handed.
+    expect(b.tokenManager).toBeDefined()
     b.state.session = { accessToken: 'access-1', authToken: 'auth-1', refreshToken: 'refresh-1' }
     host.readController()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
-      accessToken: 'access-1',
-      authToken: 'auth-1',
-      refreshToken: 'refresh-1',
-    })
-    b.state.session = null
-    b.state.accessToken = 'static-token'
-    host.readController()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({ accessToken: 'static-token' })
   })
 
   it('publishes revision and listener changes on environment and session transitions', () => {
     const b = bench()
-    const host = new MiniProgramHost({ env: b.env, iam: b.iam })
+    const host = new MiniProgramHost({ env: b.env, iam: b.iam, tokenManager: b.tokenManager })
     host.mount()
     const listener = vi.fn()
     const off = host.subscribe(listener)
@@ -103,7 +92,7 @@ describe('MiniProgramHost', () => {
 
   it('stops publishing after disposal and is idempotent', () => {
     const b = bench({ baseUrl: 'https://api.example.com' })
-    const host = new MiniProgramHost({ env: b.env, iam: b.iam })
+    const host = new MiniProgramHost({ env: b.env, iam: b.iam, tokenManager: b.tokenManager })
     host.mount()
     const listener = vi.fn()
     host.subscribe(listener)

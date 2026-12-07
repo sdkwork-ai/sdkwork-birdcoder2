@@ -39,6 +39,7 @@ import { createIamAccountSource } from './account-source.ts'
 import { createIamUiStore } from './iam-ui-store.ts'
 import { createIamSignOutStore } from './iam-sign-out-store.ts'
 import { IamService, type IamProfileSnapshot } from './iam-service.ts'
+import { getSdkworkGlobalTokenManager } from '../sdkwork-global-token-manager.ts'
 import { startRelayCredentialMirror } from './relay-credential.ts'
 import { RelayProviderHint, RELAY_PROVIDER, type RelayProviderHintInjected } from './RelayProviderHint.tsx'
 import {
@@ -106,6 +107,11 @@ export function apply(ctx: ClientContext): void {
 
   const service = new IamService(scope, env, layout)
   ctx.provide('iam', service)
+  // The credential transport every SDKWork surface shares. Publishing it here is
+  // what lets those surfaces read it through `ctx.sdkworkTokenManager` instead of
+  // runtime-importing this feature package, which the client-bundle purity gate
+  // rejects and `packages/client/AGENTS.md` forbids.
+  ctx.provide('sdkworkTokenManager', getSdkworkGlobalTokenManager())
   // The service owns the desktop login flow's deep-link listener and timer; a
   // reloaded plugin must release them instead of leaving a second listener
   // that answers the same callback.

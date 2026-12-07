@@ -33,7 +33,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Required services for locale registration and header-slot contribution. */
-export const inject = ['slots', 'locale', 'env', 'iam']
+export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the dictionaries, the host adapter, and the
@@ -46,6 +46,7 @@ export function apply(ctx: ClientContext): void {
   const host = new ShareHost({
     env: ctx.get('env') as ShareHostEnvironment,
     iam: ctx.get('iam') as ShareHostIam,
+    tokenManager: ctx.sdkworkTokenManager,
   })
   host.mount()
   ctx.effect(() => () => { host.dispose() }, 'ui-sdkwork-share: SDKWork host adapter')

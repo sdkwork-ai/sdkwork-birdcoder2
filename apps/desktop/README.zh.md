@@ -292,7 +292,7 @@ Windows 与 Linux 窗口使用 BirdCoder 产品标志：`build/icon.{png,ico,icn
 
 ### 内置 OpenMausBot 应用
 
-Bot 模式通过一个自包含模块内嵌 OpenMausBot（[`src/openmausbot/`](src/openmausbot/index.ts)）：暂存了它的载荷的构建，或已安装它的机器，都能在框架中央列看到该应用。模块把应用的 server 作为一个 Electron utility process 启动——它是唯一具备 parent port、能把 server 信任的 owner 凭据交给它的子进程类型——让它使用应用自己的数据目录（`~/.openmausbot`，因此面板展示同一批机器人）与构建出的 `ui`，并在锁定该 origin 的原生视图里显示。原生视图绘制在页面之上，因此当产品浮层压到本列时，模块先抓取视图当前帧交给页面作占位、再隐去视图：浮层于是画在应用的一张静止画面上而不是它背后，浮层关闭后恢复实时视图。首次打开 Bot 模式前不启动任何东西，因此从不访问它的会话没有任何开销；`DSH_DESKTOP_OPENMAUSBOT_RESOURCES` 可显式指定载荷，`DSH_DESKTOP_OPENMAUSBOT_DATA` 可改用已有的应用数据目录而非模块自有的目录。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
+Bot 模式通过一个自包含模块内嵌 OpenMausBot（[`src/openmausbot/`](src/openmausbot/index.ts)）：暂存了它的载荷的构建，或已安装它的机器，都能在框架中央列看到该应用。模块把应用的 server 作为一个 Electron utility process 启动——它是唯一具备 parent port、能把 server 信任的 owner 凭据交给它的子进程类型——让它使用应用自己的数据目录（`~/.openmausbot`，因此面板展示同一批机器人）与构建出的 `ui`，并在锁定该 origin 的原生视图里显示。原生视图绘制在页面之上，因此当产品浮层压到本列时，模块先抓取视图当前帧交给页面作占位、再隐去视图：浮层于是画在应用的一张静止画面上而不是它背后，浮层关闭后恢复实时视图。视图属于打开它的文档：首次打开还在启动 server 时关闭面板会放弃这次打开，而不是稍后把视图挂上去；产品页重载、导航或崩溃都会移除视图。首次打开 Bot 模式前不启动任何东西，因此从不访问它的会话没有任何开销；`DSH_DESKTOP_OPENMAUSBOT_RESOURCES` 可显式指定载荷，`DSH_DESKTOP_OPENMAUSBOT_DATA` 可改用已有的应用数据目录而非模块自有的目录。未携带载荷的构建解析不到任何东西，启动行为与从前完全一致。
 
 <a id="windows-uninstall-rules"></a>
 

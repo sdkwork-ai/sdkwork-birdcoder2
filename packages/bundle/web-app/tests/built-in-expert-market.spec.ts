@@ -157,8 +157,10 @@ function violations(
   for (const entry of present) {
     if (!entry.exists) found.push(`${PACKAGE_NAME} is missing its source entry ${entry.path}`)
   }
-  // The client source declares the key and registers both seats on it. Read the
-  // two client modules together: bundle-config owns the seats, index the key.
+  // The client source declares the key and registers the sidebar seat on it.
+  // The expert roster's page is the Experts category of the one market surface
+  // (`packages/client/AGENTS.md`), so this package registers no `main` panel of
+  // its own: that would be a second, independent page for the same experts.
   const clientSource = present
     .filter(entry => entry.exists && entry.path.endsWith('bundle-config.ts'))
     .map(entry => entry.source ?? '')
@@ -167,10 +169,10 @@ function violations(
     const panels = panelBindings(clientSource)
     if (panels.length === 0) {
       found.push(`${PACKAGE_NAME} declares no ${PANEL_ID} panel id`)
-    } else if (!/name:\s*['"`]main['"`]/u.test(clientSource) || !/key:\s*[A-Za-z_$][\w$]*/u.test(clientSource)) {
-      found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} main panel`)
     } else if (!/name:\s*['"`]sidebar\.panellist['"`]/u.test(clientSource)) {
       found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} sidebar entry`)
+    } else if (/name:\s*['"`]main['"`]/u.test(clientSource)) {
+      found.push(`${PACKAGE_NAME} registers a ${PANEL_ID} main panel of its own`)
     }
   }
   // A built lane additionally pins the shipped artifact. A checkout that has not
@@ -181,10 +183,10 @@ function violations(
     const panels = panelBindings(source)
     if (panels.length === 0) {
       found.push(`${PACKAGE_NAME} declares no ${PANEL_ID} panel id`)
-    } else if (!panels.some(panel => new RegExp(`key:\\s*${panel}\\b`, 'u').test(source))) {
-      found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} main panel`)
     } else if (!panels.some(panel => new RegExp(`id:\\s*${panel}\\b`, 'u').test(source))) {
       found.push(`${PACKAGE_NAME} registers no ${PANEL_ID} sidebar entry`)
+    } else if (panels.some(panel => new RegExp(`key:\\s*${panel}\\b`, 'u').test(source))) {
+      found.push(`${PACKAGE_NAME} registers a ${PANEL_ID} main panel of its own`)
     }
   }
   return found
@@ -271,15 +273,7 @@ describe('built-in expert market', () => {
       entry.path.endsWith('bundle-config.ts') ? { ...entry, source: 'export const apply = () => {}' } : entry
     ))))
       .toEqual([`${PACKAGE_NAME} declares no ${PANEL_ID} panel id`])
-    // A key that is declared but never registered under `main` is the other
-    // half of the same break.
-    expect(violations(panelRow, remoteRow, manifest, present.map(entry => (
-      entry.path.endsWith('bundle-config.ts')
-        ? { ...entry, source: 'const SIDEBAR_PANEL_ID = `sdkwork-experts`;ctx.slots.register({name:`sidebar.panellist`,id:SIDEBAR_PANEL_ID})' }
-        : entry
-    ))))
-      .toEqual([`${PACKAGE_NAME} registers no ${PANEL_ID} main panel`])
-    // And a `main` panel with no sidebar row would be listed twice in the left
+    // A `main` panel with no sidebar row would be listed twice in the left
     // column once the market embeds it.
     expect(violations(panelRow, remoteRow, manifest, present.map(entry => (
       entry.path.endsWith('bundle-config.ts')
@@ -287,11 +281,29 @@ describe('built-in expert market', () => {
         : entry
     ))))
       .toEqual([`${PACKAGE_NAME} registers no ${PANEL_ID} sidebar entry`])
+    // The inverse is the split surface this rule now forbids: the sidebar row
+    // alone is right, and a `main` panel beside it is a second experts page.
+    expect(violations(panelRow, remoteRow, manifest, present.map(entry => (
+      entry.path.endsWith('bundle-config.ts')
+        ? { ...entry, source: 'const SIDEBAR_PANEL_ID = `sdkwork-experts`;ctx.slots.register({name:`sidebar.panellist`,id:SIDEBAR_PANEL_ID});ctx.slots.register({name:`main`,key:SIDEBAR_PANEL_ID})' }
+        : entry
+    ))))
+      .toEqual([`${PACKAGE_NAME} registers a ${PANEL_ID} main panel of its own`])
     // A build that loses the shipped binding fails even when the sources agree.
     expect(violations(panelRow, remoteRow, manifest, present, built.map(entry => (
       entry.path.endsWith('client.js') ? { ...entry, source: 'export const apply = () => {}' } : entry
     ))))
       .toEqual([`${PACKAGE_NAME} declares no ${PANEL_ID} panel id`])
+  })
+
+  it('registers no main panel of its own, so the experts keep one surface', () => {
+    // The expert roster's page is the Experts category of the market surface
+    // (`packages/client/AGENTS.md`, "The SDKWork market is one surface"). A
+    // `main` registration in this package would be a second, independent page
+    // for the same experts — a whole-screen panel outside the category row.
+    const root = dirname(require.resolve(`${PACKAGE_NAME}/package.json`))
+    const browserHalf = readFileSync(join(root, 'lib/client.js'), 'utf8')
+    expect(/name:\s*["']main["']/.test(browserHalf), 'the expert package registers a main panel again').toBe(false)
   })
 
   it('stays enabled under every desktop layer a shipped build applies', () => {

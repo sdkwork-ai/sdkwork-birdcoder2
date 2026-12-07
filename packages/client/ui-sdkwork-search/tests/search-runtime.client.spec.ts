@@ -5,6 +5,7 @@
  * and a failing index degrades the outcome instead of failing the query.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { buildSearchCatalog, SEARCH_CATALOG } from '../src/client/catalog.ts'
 import { zh, type SearchKey } from '../src/client/locales.ts'
 import { createSearchRuntime, type SearchRuntimeOptions } from '../src/client/searchRuntime.ts'
@@ -25,16 +26,31 @@ function options(overrides: Partial<SearchRuntimeOptions> = {}): SearchRuntimeOp
   return {
     env: { apiBaseUrl: () => '', accessToken: () => '' },
     iam: { controller: { getState: () => ({ session: null }) } },
+    tokenManager: createTokenManager(),
     catalog: () => catalog,
     ...overrides,
   }
 }
 
 /** A signed-in deployment with a gateway, so the runtime also queries the index. */
+/**
+ * The credential transport a signed-in runtime authenticates with.
+ *
+ * `IamService.publishTokens()` keeps it current in the app; a spec seeds the tokens the
+ * session carries so the runtime performs its remote query.
+ * @returns a manager holding the fixture's access token.
+ */
+function credentialedManager(): ReturnType<typeof createTokenManager> {
+  const tokens = createTokenManager()
+  tokens.setTokens({ accessToken: 'access-token' })
+  return tokens
+}
+
 function credentialed(): Partial<SearchRuntimeOptions> {
   return {
     env: { apiBaseUrl: () => 'https://search.example', accessToken: () => 'access-token' },
     iam: { controller: { getState: () => ({ session: { accessToken: 'access-token' } }) } },
+    tokenManager: credentialedManager(),
   }
 }
 

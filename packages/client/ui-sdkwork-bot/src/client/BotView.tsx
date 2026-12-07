@@ -25,7 +25,7 @@
  * session exists.
  * @module @deepseek-ai/dsh-client-ui-sdkwork-bot/client/BotView
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the layout service's keyed `mode.page` seat into this program.
@@ -134,6 +134,8 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
   const [frozen, setFrozen] = useState<string | null>(null)
   /** The last capture, reused while it is recent enough. */
   const capture = useRef<{ url: string; at: number } | undefined>(undefined)
+  /** Whether a close during the last open already bought one automatic retry. */
+  const retriedOpen = useRef(false)
   /** The session token callback, read at open time without re-running the effect. */
   const tokenOf = useRef(authToken)
   tokenOf.current = authToken
@@ -157,7 +159,7 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
    * a source that has not notified yet, and a dismissal returns the gate to its
    * idle look with one line explaining why nothing started.
    */
-  const signIn = (): void => {
+  const signIn = useCallback((): void => {
     if (signingIn) return
     setSigningIn(true)
     setDismissed(false)
@@ -171,7 +173,7 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
       })
       .catch(() => { setDismissed(true) })
       .finally(() => { setSigningIn(false) })
-  }
+  }, [signingIn, requestSignIn])
 
   // A native view draws above the page, so any page surface over this column — a
   // rail tooltip, the mobile card, the settings panel, a menu — lands behind it.
@@ -273,7 +275,6 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
     // another closure, so every later read would be typed `false`.
     const lifecycle = { stopped: false }
     const stopped = (): boolean => lifecycle.stopped
-    let shown = false
     const element = host.current
     const boundsOf = (): ViewBounds => {
       const rect = element?.getBoundingClientRect()
@@ -285,7 +286,11 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
       }
     }
     const sync = (): void => {
-      if (shown) void bridge.setBounds(boundsOf()).catch(() => {})
+      // Report even while opening: the shell creates the native view only after
+      // starting the server, and the rectangle measured at mount can be
+      // superseded by the window or a column settling before that. The shell
+      // keeps the newest report and applies it when it reveals the view.
+      void bridge.setBounds(boundsOf()).catch(() => {})
     }
     setPhase({ kind: 'opening' })
     void (async () => {
@@ -295,12 +300,27 @@ export function BotView({ t, useSignedIn, requestSignIn, authToken }: BotViewPro
         // be catching up.
         await bridge.open(boundsOf(), tokenOf.current())
         if (stopped()) return
-        shown = true
+        retriedOpen.current = false
         setPhase({ kind: 'shown' })
+        // The column can resize while the application starts (a sidebar or a
+        // right column opening during the wait); the bounds passed to `open`
+        // are already stale then, and the observer reported them while no view
+        // existed to move. Re-report the current rectangle once it does.
+        sync()
       } catch (error) {
         // The shell knows why it refused (a taken data directory, a missing
         // payload, a busy port); the page repeats that reason instead of guessing.
-        if (!stopped()) setPhase({ kind: 'unavailable', reason: error instanceof Error ? error.message : '' })
+        if (stopped()) return
+        // A document that went away during the startup wait closes the view this
+        // open was building; the page still wants the application, so ask once
+        // more instead of reporting a start that never had a chance.
+        const reason = error instanceof Error ? error.message : ''
+        if (reason.includes('closed while it opened') && !retriedOpen.current) {
+          retriedOpen.current = true
+          setAttempt(current => current + 1)
+          return
+        }
+        setPhase({ kind: 'unavailable', reason })
       }
     })()
     // The centre column resizes with the window, the rail, and the right column;

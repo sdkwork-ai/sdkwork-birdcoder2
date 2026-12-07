@@ -64,6 +64,7 @@ const selectionSchema = z.object({
   provider: z.string().min(1),
   model: z.string().min(1),
   reasoningEffort: z.string().min(1).transform(brandString<ReasoningEffortId>).exactOptional(),
+  name: z.string().min(1).exactOptional(),
 }).nullable()
 
 /**
@@ -86,6 +87,9 @@ export const modelSelectionProjectionDefinition: Required<ProjectionDefinition<'
   },
   wire: {
     viewSchema: z.object({ lastUsed: selectionSchema, next: selectionSchema }),
+    // The recorded display name travels with the selection so a reader can name
+    // the model; it is not part of the route, and every routing comparison
+    // reads provider and model alone.
     view: state => ({ lastUsed: state.lastUsed, next: state.pending ?? state.lastUsed }),
   },
 }
@@ -105,14 +109,19 @@ export class AgentModel implements Model {
 
   current(): Readonly<ModelSelection> | undefined {
     const recorded = this.recordedSelection()
-    if (recorded !== null) return { ...recorded }
+    // The recorded name is display data for transcripts; the route callers act
+    // on is provider, model, and effort only.
+    if (recorded !== null) return toSelection(recorded.provider, recorded.model, recorded.reasoningEffort)
     const { provider, model, reasoningEffort } = this.options
     return provider && model ? toSelection(provider, model, reasoningEffort) : undefined
   }
 
   select(selection: Readonly<ModelSelection>): void {
     if (sameModelSelection(this.recordedSelection(), selection)) return
-    this.session.append('model/selection', toSelection(selection.provider, selection.model, selection.reasoningEffort))
+    this.session.append('model/selection', {
+      ...toSelection(selection.provider, selection.model, selection.reasoningEffort),
+      ...selection.name === undefined ? {} : { name: selection.name },
+    })
   }
 
   private recordedSelection(): ModelSelection | null {

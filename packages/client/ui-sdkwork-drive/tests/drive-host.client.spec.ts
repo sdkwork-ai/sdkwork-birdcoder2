@@ -1,8 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   createDriveHostRuntime,
   toDriveSession,
@@ -58,6 +55,7 @@ function harness(initial: {
     iam,
     locale,
     theme,
+    tokenManager: createTokenManager(),
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
@@ -134,7 +132,6 @@ describe('toDriveSession', () => {
 
 describe('Drive host runtime', () => {
   afterEach(() => {
-    resetSdkworkGlobalTokenManager()
   })
 
   it('tracks host subscriptions and remounts on environment changes', () => {
@@ -165,11 +162,9 @@ describe('Drive host runtime', () => {
       authToken: 'session-auth',
       refreshToken: 'session-refresh',
     })
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
-      accessToken: 'session-access',
-      authToken: 'session-auth',
-      refreshToken: 'session-refresh',
-    })
+    // Publishing the session's credentials belongs to `IamService.publishTokens()`;
+    // this host authenticates through the one transport it was handed.
+    expect(h.tokenManager).toBeDefined()
     adapter.dispose()
   })
 

@@ -75,6 +75,17 @@ describe('sdkwork catalog overlay', () => {
     expect(sync.persona('expert-b', 'zh-CN')).toBe('en')
   })
 
+  it('skips persona rows with a blank slug or body', () => {
+    const sync = createSdkworkCatalogSync()
+    expect(sync.ingestPersonas('zh-CN', [
+      { slug: 'product-manager', text: 'zh persona' },
+      { slug: '', text: 'orphan body' },
+      { slug: 'blank-body', text: '  ' },
+    ])).toBe(1)
+    expect(sync.stats().personas).toBe(1)
+    expect(sync.persona('blank-body', 'zh-CN')).toBeUndefined()
+  })
+
   it('replaces the overlay on every ingest instead of merging stale rows', () => {
     const sync = createSdkworkCatalogSync()
     sync.ingestExperts([expert('a-expert', 'product'), expert('b-expert', 'product')])
@@ -86,14 +97,24 @@ describe('sdkwork catalog overlay', () => {
     expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
   })
 
-  it('rejects a team without an id and a team with fewer than two members', () => {
+  it('skips a team without an id and keeps the teams that satisfy the contract', () => {
     const sync = createSdkworkCatalogSync()
-    expect(() => sync.ingestTeams([{ ...team(), id: '' }])).toThrow(/missing its id/u)
-    expect(() => sync.ingestTeams([{ ...team(), members: team().members.slice(0, 1) }])).toThrow()
+    expect(sync.ingestTeams([team('team-product'), { ...team('team-technical'), id: '' }])).toBe(1)
+    expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
   })
 
-  it('rejects an expert summary whose required fields are missing', () => {
+  it('skips a team the contract bounds reject instead of failing the whole payload', () => {
     const sync = createSdkworkCatalogSync()
-    expect(() => sync.ingestExperts([{ slug: 'broken' } as never])).toThrow()
+    // The live catalog ships team descriptions longer than 160 characters and
+    // four tags; one such row must not discard every other expert and team.
+    const oversize = { ...team('team-oversize'), description: 'x'.repeat(169), tags: ['a', 'b', 'c', 'd'] }
+    expect(sync.ingestTeams([team('team-product'), oversize])).toBe(1)
+    expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
+  })
+
+  it('skips an expert summary whose required fields are missing', () => {
+    const sync = createSdkworkCatalogSync()
+    expect(sync.ingestExperts([expert('product-manager', 'product'), { slug: 'broken' } as never])).toBe(1)
+    expect(sync.experts().map(entry => entry.slug)).toEqual(['product-manager'])
   })
 })

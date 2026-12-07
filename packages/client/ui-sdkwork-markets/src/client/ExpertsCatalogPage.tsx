@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MarketsKey } from './locales.ts'
-import { ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
+import { ArrowLeftIcon, ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
 import { isAuthRequiredFailure } from './marketsAuth.ts'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import css from './ExpertsCatalogPage.module.css'
@@ -55,6 +55,7 @@ export interface ExpertsRequestOptions {
 export interface ExpertDivisionRecord {
   code: string
   name: string
+  nameEn: string
   sortOrder: number
   expertCount: number
 }
@@ -69,7 +70,9 @@ export interface ExpertRecord {
   slug: string
   agentId: string
   name: string
+  nameEn: string
   description: string
+  descriptionEn: string
   emoji: string
   divisionCode: string
   tags: string[]
@@ -90,6 +93,8 @@ export interface ExpertTeamMemberRecord {
 /** One expert team: several experts delegated as one unit. */
 export interface ExpertTeamRecord {
   teamId: string
+  /** The team's catalog division; absent for a cross-division builtin team. */
+  divisionCode?: string | null
   name: string
   description: string
   tags: string[]
@@ -178,7 +183,11 @@ export interface ExpertsCatalogPageProps {
 
 const PAGE_SIZE = 200
 const MAX_PAGES = 10
+/** Curated experts listed under one collection card. */
 const FEATURED_EXPERTS = 3
+/** Approximate pixels per wheel step for `deltaMode` LINE deltas (Firefox notch
+ * wheels report lines, not pixels). */
+const WHEEL_LINE_PX = 16
 
 /** The loaded catalog. */
 interface CatalogSnapshot {
@@ -237,9 +246,64 @@ function matchesQuery(query: string, ...fields: readonly (string | undefined)[])
   return fields.some(field => (field ?? '').toLowerCase().includes(query))
 }
 
+/** Whether the active UI locale reads English first. */
+function readsEnglish(locale: string): boolean {
+  return locale.toLowerCase().startsWith('en')
+}
+
+/**
+ * Pick the display text for one catalog field.
+ *
+ * The catalog serves both locales on the same row, so a client renders the
+ * reader's language without a second request. An empty translation falls back
+ * to the other locale instead of rendering a blank card.
+ * @param locale - active UI locale.
+ * @param zh - default-locale text.
+ * @param en - English text.
+ * @returns the text to render.
+ */
+function localizedText(locale: string, zh: string, en: string | undefined): string {
+  const english = en?.trim() ?? ''
+  const chinese = zh.trim()
+  if (readsEnglish(locale)) return english === '' ? chinese : english
+  return chinese === '' ? english : chinese
+}
+
+/**
+ * Normalize one division code to the bare catalog vocabulary.
+ *
+ * The API serves bare codes; a deployment whose Agents build predates that
+ * contract served `expert-<division>`, so the filter accepts both spellings.
+ */
+function bareDivisionCode(code: string): string {
+  return code.startsWith('expert-') ? code.slice('expert-'.length) : code
+}
+
 /** The catalog's own rank for a row, with unranked rows last. */
 function orderOf(row: { sortOrder?: number }): number {
   return typeof row.sortOrder === 'number' ? row.sortOrder : Number.MAX_SAFE_INTEGER
+}
+
+/** Smooth scrolling unless the user asked for reduced motion. */
+function scrollBehavior(): ScrollBehavior {
+  // jsdom (the unit lane) implements no matchMedia despite lib.dom's
+  // non-optional typing; the optional call keeps that lane on the default.
+  const matchMedia = (window as { matchMedia?: Window['matchMedia'] }).matchMedia
+  return matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+}
+
+/**
+ * Why a wheel event must pan the shelf: its dominant axis is horizontal, as a
+ * trackpad two-finger swipe reports. A vertical-dominant tick keeps the page's
+ * own meaning, and the row still takes a mouse wheel natively whenever the
+ * browser turns that wheel's vertical travel into horizontal scrolling.
+ * @param event - the wheel event the shelf received.
+ * @returns whether the event scrolls the shelf rather than the page.
+ */
+function pansHorizontally(event: WheelEvent): boolean {
+  if (event.deltaX === 0) return false
+  if (event.deltaY === 0) return true
+  return Math.abs(event.deltaX) > Math.abs(event.deltaY)
 }
 
 /** The catalog order: the catalog's own sort, then the name. */
@@ -299,6 +363,8 @@ function ExpertCard({
   onSummon: () => void
 }): ReactElement {
   const badge = badgeKey(expert.badgeCode)
+  const name = localizedText(locale, expert.name, expert.nameEn)
+  const description = localizedText(locale, expert.description, expert.descriptionEn)
   const tags = visibleTags(expert.tags)
   // The catalog's `tags` are the expert's subject tags. Until a deployment
   // seeds them, the card shows the division it belongs to — the same fact the
@@ -310,18 +376,18 @@ function ExpertCard({
         type="button"
         className={css.cardOpen}
         onClick={onOpen}
-        aria-label={t('experts.catalog.openExpert', { name: expert.name })}
+        aria-label={t('experts.catalog.openExpert', { name })}
       >
         <span className={css.cardHeader}>
           <span className={css.avatar} data-tone={avatarTone(expert.divisionCode)} aria-hidden="true">
             {expert.emoji.trim() === '' ? <ExpertsIcon size={20} /> : expert.emoji}
           </span>
           <span className={css.cardTitle}>
-            <span className={css.cardName}>{expert.name}</span>
+            <span className={css.cardName}>{name}</span>
             {badge === undefined ? null : <span className={css.badge}>{t(badge)}</span>}
           </span>
         </span>
-        <span className={css.cardDescription}>{expert.description}</span>
+        <span className={css.cardDescription}>{description}</span>
         {chips.length === 0 ? null : (
           <span className={css.tags}>
             {chips.map(chip => <span key={chip} className={css.tag}>{chip}</span>)}
@@ -337,7 +403,7 @@ function ExpertCard({
         <button
           type="button"
           className={css.summonButton}
-          aria-label={t('experts.catalog.summonExpert', { name: expert.name })}
+          aria-label={t('experts.catalog.summonExpert', { name })}
           onClick={onSummon}
         >
           {t('experts.catalog.summon')}
@@ -349,9 +415,11 @@ function ExpertCard({
 
 /** One expert-team card: the team, its size and its tagged scope. */
 function TeamCard({
-  team, t, onOpen, onUse,
+  team, categoryLabel, t, onOpen, onUse,
 }: {
   team: ExpertTeamRecord
+  /** The team's localized catalog division, or the cross-division label. */
+  categoryLabel: string
   t: ExpertsTranslate
   onOpen: () => void
   onUse: () => void
@@ -372,11 +440,10 @@ function TeamCard({
           </span>
         </span>
         <span className={css.cardDescription}>{team.description}</span>
-        {tags.length === 0 ? null : (
-          <span className={css.tags}>
-            {tags.map(tag => <span key={tag} className={css.tag}>{tag}</span>)}
-          </span>
-        )}
+        <span className={css.tags}>
+          <span className={css.tag}>{categoryLabel}</span>
+          {tags.map(tag => <span key={tag} className={css.tag}>{tag}</span>)}
+        </span>
       </button>
       <span className={css.cardFooter}>
         <span className={css.usage}>{t('experts.catalog.memberCount', { count: team.members.length })}</span>
@@ -398,6 +465,203 @@ function CatalogSkeleton({ label }: { label: string }): ReactElement {
         </div>
       ))}
     </div>
+  )
+}
+
+/**
+ * The curated shelf: a single row of collection cards, six wide at the first
+ * screen and swiped for the rest.
+ *
+ * A mouse wheel, a trackpad two-finger swipe and a touch drag all move the row
+ * horizontally; the row's scrollbar stays hidden. An end that still holds cards
+ * shows a soft edge band — the cards fade out beneath a blurred, page-coloured
+ * wash — and the band's arrow pages one screen of cards per click. The bands are
+ * recomputed from scroll geometry on scroll, collection-count changes, and shelf
+ * size changes (a ResizeObserver on the shelf, so a window resize narrow enough
+ * to change the card width counts).
+ *
+ * A wheel tick whose dominant axis is vertical keeps its own meaning — the page
+ * scrolls, which is also what puts another part of the catalog on screen.
+ *
+ * @param props.collections - the curated collections in catalog order.
+ * @param props.t - the page's translator, for the collection and edge labels.
+ * @param props.onOpen - open one curated expert by slug.
+ * @param props.hasExpert - whether the catalog can resolve that slug to a card.
+ * @returns the shelf section with its edge bands.
+ */
+function CollectionShelf({
+  collections, locale, t, onOpen, hasExpert,
+}: {
+  collections: readonly ExpertCollectionRecord[]
+  locale: string
+  t: ExpertsTranslate
+  onOpen: (slug: string) => void
+  hasExpert: (slug: string) => boolean
+}): ReactElement {
+  const railRef = useRef<HTMLDivElement | null>(null)
+  const [edges, setEdges] = useState({ left: false, right: false })
+  const updateEdges = useCallback(() => {
+    const element = railRef.current
+    /* v8 ignore next -- defensive: every caller runs while the shelf is mounted. */
+    if (element === null) return
+    // 1px slack: engines report fractional scroll positions at the edges.
+    const left = element.scrollLeft > 1
+    // The row ends with a zero-width element the edge bands sit on, which
+    // trailing content still puts a gap ahead of; the band retires once the row
+    // cannot reveal anything more.
+    const reach = element.scrollWidth - element.clientWidth
+      - (parseFloat(getComputedStyle(element).columnGap) || 0)
+    const right = element.scrollLeft < reach - 1
+    setEdges(current => current.left === left && current.right === right ? current : { left, right })
+  }, [])
+  // The layout effect runs after the browser sized the cards, so an
+  // overflowing first screen announces its right arrow without waiting for a
+  // scroll, and a collection-count change re-measures because the row grew.
+  useEffect(() => { updateEdges() }, [updateEdges, collections.length])
+  useEffect(() => {
+    const element = railRef.current
+    /* v8 ignore next -- defensive: the shelf div renders unconditionally, so this effect always finds it. */
+    if (element === null) return
+    // jsdom (the unit lane) implements no ResizeObserver; every browser gets
+    // the subscription, which is what catches a card width crossing at a
+    // container query breakpoint.
+    if (typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(updateEdges)
+    observer.observe(element)
+    return () => { observer.disconnect() }
+  }, [updateEdges])
+  useEffect(() => {
+    const element = railRef.current
+    /* v8 ignore next -- defensive: the shelf div renders unconditionally, so this effect always finds it. */
+    if (element === null) return
+    // One wheel listener covers the mouse and the trackpad: React's root wheel
+    // listener is passive, so consuming a horizontal gesture there would let the
+    // page scroll behind it, which is exactly the competing motion the shelf
+    // removes. LINE and PAGE deltas (Firefox notch wheels) are normalized to
+    // pixels, and a fast swipe is clamped to one card per tick so the row stays
+    // followable.
+    const onWheel = (event: globalThis.WheelEvent): void => {
+      if (!pansHorizontally(event)) return
+      const scale = event.deltaMode === globalThis.WheelEvent.DOM_DELTA_LINE
+        ? WHEEL_LINE_PX
+        : event.deltaMode === globalThis.WheelEvent.DOM_DELTA_PAGE ? element.clientWidth : 1
+      const delta = event.deltaX !== 0 ? event.deltaX : event.deltaY
+      const card = element.firstElementChild
+      const step = card === null ? 0 : card.getBoundingClientRect().width
+      event.preventDefault()
+      element.scrollBy({
+        left: Math.sign(delta) * Math.min(Math.abs(delta) * scale, step > 0 ? step : Infinity),
+        behavior: 'auto',
+      })
+    }
+    element.addEventListener('wheel', onWheel, { passive: false })
+    return () => { element.removeEventListener('wheel', onWheel) }
+  }, [updateEdges])
+  const page = (direction: -1 | 1): void => {
+    const element = railRef.current
+    /* v8 ignore next -- defensive: the arrows render only while the shelf is mounted, so a click cannot find a null ref. */
+    if (element === null) return
+    // One screen of cards, never less than one card: a narrow shelf that shows
+    // a single column would otherwise page by a fraction of what it shows.
+    const card = element.firstElementChild
+    const gap = parseFloat(getComputedStyle(element).columnGap) || 0
+    const step = card === null ? element.clientWidth : Math.max(card.getBoundingClientRect().width + gap, 1)
+    const count = Math.max(Math.floor((element.clientWidth + gap) / step), 1)
+    element.scrollBy({ left: direction * count * step, behavior: scrollBehavior() })
+    // Smooth scrolling reports its own events, but an instant page (a reduced
+    // motion preference) can land before any arrives: re-measure now so the
+    // arrows never offer a direction the row has already reached.
+    updateEdges()
+  }
+  return (
+    <section
+      className={css.collectionSection}
+      aria-label={t('experts.catalog.collections.title')}
+      data-experts-collections=""
+    >
+      <div className={css.collectionShelf} data-scrolling={edges.left || edges.right ? '' : undefined}>
+        <div
+          ref={railRef}
+          className={css.collectionRow}
+          role="group"
+          aria-label={t('experts.catalog.collections.label')}
+          onScroll={updateEdges}
+        >
+          {collections.map(collection => (
+            <article
+              key={collection.collectionCode}
+              className={css.collectionCard}
+              data-cover={collection.coverKey}
+            >
+              <span className={css.collectionCover} aria-hidden="true">
+                {/* The cover states the collection's own name, so a reader
+                    sweeping the row learns it from the artwork as well as from
+                    the title below; a name too wide for the card truncates. */}
+                <span className={css.collectionCoverMark}>
+                  {localizedText(locale, collection.name, collection.nameEn)}
+                </span>
+              </span>
+              <h3 className={css.collectionTitle}>
+                {localizedText(locale, collection.name, collection.nameEn)}
+              </h3>
+              <ul className={css.collectionList}>
+                {collection.experts.slice(0, FEATURED_EXPERTS).map(item => (
+                  <li key={item.expertAgentId}>
+                    <button
+                      type="button"
+                      className={css.collectionLink}
+                      onClick={() => { onOpen(item.expertSlug) }}
+                      disabled={!hasExpert(item.expertSlug)}
+                    >
+                      {localizedText(locale, item.label, item.labelEn)}
+                      <span className={css.collectionArrow} aria-hidden="true">↗</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </article>
+          ))}
+          {/* Trailing content: the sticky edge bands sit on that side, so a
+              shelf that fits its screen puts the matching band back on it. The
+              zero width keeps it out of the row's geometry. */}
+          <span className={css.collectionRailEnd} aria-hidden="true" />
+        </div>
+        {/* The edge bands: over the pointer, or after keyboard focus, an end
+            that still holds cards fades them out under a soft blur. The button
+            inside is the band's own control, so the whole smudge both reads as
+            "there is more this way" and pages on a click. Neither band takes a
+            tab stop — the shelf pages by wheel, drag and touch, and a focusable
+            band would land in the tab order of every card row it covers. */}
+        <div className={css.collectionEdge} data-edge="left" aria-hidden={edges.left ? undefined : true}>
+          {edges.left && (
+            <button
+              type="button"
+              className={clsx(css.collectionEdgeButton, css.collectionEdgeLeft)}
+              tabIndex={-1}
+              aria-label={t('experts.catalog.collections.scrollLeft')}
+              data-collection-scroll="left"
+              onClick={() => { page(-1) }}
+            >
+              <ArrowLeftIcon size={16} />
+            </button>
+          )}
+        </div>
+        <div className={css.collectionEdge} data-edge="right" aria-hidden={edges.right ? undefined : true}>
+          {edges.right && (
+            <button
+              type="button"
+              className={clsx(css.collectionEdgeButton, css.collectionEdgeRight)}
+              tabIndex={-1}
+              aria-label={t('experts.catalog.collections.scrollRight')}
+              data-collection-scroll="right"
+              onClick={() => { page(1) }}
+            >
+              <ArrowLeftIcon size={16} className={css.collectionEdgeFlipped} />
+            </button>
+          )}
+        </div>
+      </div>
+    </section>
   )
 }
 
@@ -477,7 +741,7 @@ export function ExpertsCatalogPage({
 
   const divisionOrder = useMemo(() => {
     const order = new Map<string, number>()
-    for (const row of catalog?.divisions ?? []) order.set(row.code, row.sortOrder)
+    for (const row of catalog?.divisions ?? []) order.set(bareDivisionCode(row.code), row.sortOrder)
     return order
   }, [catalog])
 
@@ -488,15 +752,28 @@ export function ExpertsCatalogPage({
   }, [catalog])
 
   const divisionLabel = useMemo(() => {
-    const labels = new Map<string, string>()
-    for (const row of catalog?.divisions ?? []) labels.set(row.code, row.name)
+    const labels = new Map<string, ExpertDivisionRecord>()
+    for (const row of catalog?.divisions ?? []) labels.set(bareDivisionCode(row.code), row)
     return labels
   }, [catalog])
+  const divisionName = useCallback((code: string): string => {
+    const row = divisionLabel.get(bareDivisionCode(code))
+    return row === undefined ? '' : localizedText(locale, row.name, row.nameEn)
+  }, [divisionLabel, locale])
+  const crossDivisionLabel = t('experts.catalog.crossDivision')
 
   const visibleExperts = useMemo(() => {
     const rows = (catalog?.experts ?? []).filter(expert => (
-      (division === '' || expert.divisionCode === division)
-      && matchesQuery(query, expert.name, expert.description, expert.slug, ...expert.tags)
+      (division === '' || bareDivisionCode(expert.divisionCode) === division)
+      && matchesQuery(
+        query,
+        expert.name,
+        expert.nameEn,
+        expert.description,
+        expert.descriptionEn,
+        expert.slug,
+        ...expert.tags,
+      )
     ))
     const sorted = rows.slice()
     if (sort === 'popular') {
@@ -505,8 +782,8 @@ export function ExpertsCatalogPage({
       sorted.sort((left, right) => compareLatest(left, right) || compareCatalog(left, right))
     } else {
       sorted.sort((left, right) => (
-        (divisionOrder.get(left.divisionCode) ?? Number.MAX_SAFE_INTEGER)
-        - (divisionOrder.get(right.divisionCode) ?? Number.MAX_SAFE_INTEGER)
+        (divisionOrder.get(bareDivisionCode(left.divisionCode)) ?? Number.MAX_SAFE_INTEGER)
+        - (divisionOrder.get(bareDivisionCode(right.divisionCode)) ?? Number.MAX_SAFE_INTEGER)
         || compareCatalog(left, right)
       ))
     }
@@ -518,8 +795,14 @@ export function ExpertsCatalogPage({
   // scanning "which team works on design" expects.
   const visibleTeams = useMemo(() => {
     const rows = (catalog?.teams ?? []).filter((team) => {
+      // An authored division classifies the team; a cross-division builtin team
+      // is still offered under every division one of its members staffs.
       const inDivision = division === ''
-        || team.members.some(member => expertBySlug.get(member.expertSlug)?.divisionCode === division)
+        || (team.divisionCode !== null && team.divisionCode !== undefined
+          ? bareDivisionCode(team.divisionCode) === division
+          : team.members.some(
+            member => bareDivisionCode(expertBySlug.get(member.expertSlug)?.divisionCode ?? '') === division,
+          ))
       return inDivision && matchesQuery(query, team.name, team.description, team.teamId, ...team.tags)
     })
     const sorted = rows.slice()
@@ -535,14 +818,42 @@ export function ExpertsCatalogPage({
   // The deployment's catalog may hold nothing at all: no divisions and no
   // experts. That is an initialization state, not a failed query.
   const catalogEmpty = divisions.length === 0 && (catalog?.experts.length ?? 0) === 0
-  const clearFilters = (): void => {
+  const clearFilters = useCallback((): void => {
     setDivision('')
     onClearSearch?.()
-  }
-  const openCollectionExpert = (slug: string): void => {
+  }, [onClearSearch])
+  const openCollectionExpert = useCallback((slug: string): void => {
     const expert = expertBySlug.get(slug)
     if (expert !== undefined) setSelectedExpert(expert)
-  }
+  }, [expertBySlug])
+  const hasExpert = useCallback((slug: string): boolean => expertBySlug.has(slug), [expertBySlug])
+  const retryReload = useCallback((): void => {
+    setReloadNonce(nonce => nonce + 1)
+  }, [])
+  const closeExpert = useCallback((): void => {
+    setSelectedExpert(null)
+  }, [])
+  const useSelectedExpert = useCallback((): void => {
+    const expert = selectedExpert
+    if (expert === null) return
+    setSelectedExpert(null)
+    onUseExpert?.(expert)
+  }, [onUseExpert, selectedExpert])
+  const summonSelectedExpert = useCallback((): void => {
+    const expert = selectedExpert
+    if (expert === null) return
+    setSelectedExpert(null)
+    onSummonExpert?.(expert)
+  }, [onSummonExpert, selectedExpert])
+  const closeTeam = useCallback((): void => {
+    setSelectedTeam(null)
+  }, [])
+  const useSelectedTeam = useCallback((): void => {
+    const team = selectedTeam
+    if (team === null) return
+    setSelectedTeam(null)
+    onUseTeam?.(team)
+  }, [onUseTeam, selectedTeam])
 
   const viewTabs: readonly { id: ExpertsCatalogView; label: MarketsKey; count: number }[] = [
     { id: 'experts', label: 'experts.catalog.view.experts', count: visibleExperts.length },
@@ -557,41 +868,13 @@ export function ExpertsCatalogPage({
   return (
     <div className={css.catalog} data-experts-catalog="">
       {collections.length === 0 ? null : (
-        <section
-          className={css.collectionSection}
-          aria-label={t('experts.catalog.collections.title')}
-          data-experts-collections=""
-        >
-          <div className={css.collectionRow}>
-            {collections.map(collection => (
-              <article
-                key={collection.collectionCode}
-                className={css.collectionCard}
-                data-cover={collection.coverKey}
-              >
-                <span className={css.collectionCover} aria-hidden="true">
-                  <span className={css.collectionCoverMark}>{collection.name.slice(0, 1)}</span>
-                </span>
-                <h3 className={css.collectionTitle}>{collection.name}</h3>
-                <ul className={css.collectionList}>
-                  {collection.experts.slice(0, FEATURED_EXPERTS).map(item => (
-                    <li key={item.expertAgentId}>
-                      <button
-                        type="button"
-                        className={css.collectionLink}
-                        onClick={() => { openCollectionExpert(item.expertSlug) }}
-                        disabled={!expertBySlug.has(item.expertSlug)}
-                      >
-                        {item.label}
-                        <span className={css.collectionArrow} aria-hidden="true">↗</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-          </div>
-        </section>
+        <CollectionShelf
+          collections={collections}
+          locale={locale}
+          t={t}
+          onOpen={openCollectionExpert}
+          hasExpert={hasExpert}
+        />
       )}
 
       <section className={css.section} aria-label={t('experts.catalog.title')}>
@@ -645,12 +928,15 @@ export function ExpertsCatalogPage({
             <button
               key={row.code}
               type="button"
-              aria-pressed={division === row.code}
-              className={clsx(css.category, division === row.code && css.categoryActive)}
-              data-division-filter={row.code}
-              onClick={() => { setDivision(division === row.code ? '' : row.code) }}
+              aria-pressed={division === bareDivisionCode(row.code)}
+              className={clsx(css.category, division === bareDivisionCode(row.code) && css.categoryActive)}
+              data-division-filter={bareDivisionCode(row.code)}
+              onClick={() => {
+                const code = bareDivisionCode(row.code)
+                setDivision(division === code ? '' : code)
+              }}
             >
-              {row.name}
+              {localizedText(locale, row.name, row.nameEn)}
             </button>
           ))}
         </div>
@@ -659,7 +945,7 @@ export function ExpertsCatalogPage({
           <div className={css.statePanel} role="alert">
             <h3 className={css.stateTitle}>{t('experts.catalog.error.title')}</h3>
             <p className={css.stateDescription}>{error === '' ? t('experts.catalog.error.detail') : error}</p>
-            <Button variant="ghost" onClick={() => { setReloadNonce(nonce => nonce + 1) }}>
+            <Button variant="ghost" onClick={retryReload}>
               {t('experts.catalog.retry')}
             </Button>
           </div>
@@ -687,7 +973,7 @@ export function ExpertsCatalogPage({
               {hasFilter ? (
                 <Button variant="ghost" onClick={clearFilters}>{t('experts.catalog.clearFilters')}</Button>
               ) : (
-                <Button variant="ghost" onClick={() => { setReloadNonce(nonce => nonce + 1) }}>
+                <Button variant="ghost" onClick={retryReload}>
                   {t('experts.catalog.retry')}
                 </Button>
               )}
@@ -698,10 +984,12 @@ export function ExpertsCatalogPage({
                 <ExpertCard
                   key={expert.slug}
                   expert={expert}
-                  divisionLabel={divisionLabel.get(`expert-${expert.divisionCode}`) ?? divisionLabel.get(expert.divisionCode) ?? ''}
+                  divisionLabel={divisionName(expert.divisionCode)}
                   locale={locale}
                   t={t}
+                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                   onOpen={() => { setSelectedExpert(expert) }}
+                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                   onSummon={() => { onSummonExpert?.(expert) }}
                 />
               ))}
@@ -720,8 +1008,15 @@ export function ExpertsCatalogPage({
               <TeamCard
                 key={team.teamId}
                 team={team}
+                categoryLabel={
+                  team.divisionCode === null || team.divisionCode === undefined || team.divisionCode === ''
+                    ? crossDivisionLabel
+                    : (divisionName(team.divisionCode) || crossDivisionLabel)
+                }
                 t={t}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onOpen={() => { setSelectedTeam(team) }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onUse={() => { onUseTeam?.(team) }}
               />
             ))}
@@ -732,31 +1027,23 @@ export function ExpertsCatalogPage({
       {selectedExpert === null ? null : (
         <MarketsDialog
           open
-          onClose={() => { setSelectedExpert(null) }}
-          title={selectedExpert.name}
+          onClose={closeExpert}
+          title={localizedText(locale, selectedExpert.name, selectedExpert.nameEn)}
           description={t('experts.catalog.detail.description')}
           closeLabel={t('dialog.close')}
           footer={(
             <div className={css.detailActions}>
-              <Button variant="ghost" onClick={() => { setSelectedExpert(null) }}>{t('dialog.close')}</Button>
+              <Button variant="ghost" onClick={closeExpert}>{t('dialog.close')}</Button>
               <Button
                 variant="outline"
-                onClick={() => {
-                  const expert = selectedExpert
-                  setSelectedExpert(null)
-                  onUseExpert?.(expert)
-                }}
+                onClick={useSelectedExpert}
               >
                 {t('experts.catalog.use')}
               </Button>
               <Button
                 variant="primary"
                 data-modal-autofocus
-                onClick={() => {
-                  const expert = selectedExpert
-                  setSelectedExpert(null)
-                  onSummonExpert?.(expert)
-                }}
+                onClick={summonSelectedExpert}
               >
                 {t('experts.catalog.summon')}
               </Button>
@@ -765,17 +1052,15 @@ export function ExpertsCatalogPage({
         >
           <div className={css.detailBody}>
             <p className={css.detailDescription}>
-              {selectedExpert.description.trim() === ''
+              {localizedText(locale, selectedExpert.description, selectedExpert.descriptionEn).trim() === ''
                 ? t('experts.catalog.detail.noDescription')
-                : selectedExpert.description}
+                : localizedText(locale, selectedExpert.description, selectedExpert.descriptionEn)}
             </p>
             <dl className={css.detailMeta}>
               <div>
                 <dt>{t('experts.catalog.detail.division')}</dt>
                 <dd>
-                  {divisionLabel.get(`expert-${selectedExpert.divisionCode}`)
-                    ?? divisionLabel.get(selectedExpert.divisionCode)
-                    ?? selectedExpert.divisionCode}
+                  {divisionName(selectedExpert.divisionCode) || selectedExpert.divisionCode}
                 </dd>
               </div>
               {typeof selectedExpert.usageCount === 'number' && selectedExpert.usageCount > 0 ? (
@@ -797,21 +1082,17 @@ export function ExpertsCatalogPage({
       {selectedTeam === null ? null : (
         <MarketsDialog
           open
-          onClose={() => { setSelectedTeam(null) }}
+          onClose={closeTeam}
           title={selectedTeam.name}
           description={t('experts.catalog.detail.teamDescription')}
           closeLabel={t('dialog.close')}
           footer={(
             <div className={css.detailActions}>
-              <Button variant="ghost" onClick={() => { setSelectedTeam(null) }}>{t('dialog.close')}</Button>
+              <Button variant="ghost" onClick={closeTeam}>{t('dialog.close')}</Button>
               <Button
                 variant="primary"
                 data-modal-autofocus
-                onClick={() => {
-                  const team = selectedTeam
-                  setSelectedTeam(null)
-                  onUseTeam?.(team)
-                }}
+                onClick={useSelectedTeam}
               >
                 {t('experts.catalog.useTeam')}
               </Button>
@@ -821,6 +1102,15 @@ export function ExpertsCatalogPage({
           <div className={css.detailBody}>
             <p className={css.detailDescription}>{selectedTeam.description}</p>
             <dl className={css.detailMeta}>
+              <div>
+                <dt>{t('experts.catalog.detail.division')}</dt>
+                <dd>
+                  {selectedTeam.divisionCode === null || selectedTeam.divisionCode === undefined
+                    || selectedTeam.divisionCode === ''
+                    ? crossDivisionLabel
+                    : (divisionName(selectedTeam.divisionCode) || selectedTeam.divisionCode)}
+                </dd>
+              </div>
               <div>
                 <dt>{t('experts.catalog.detail.members')}</dt>
                 <dd>{t('experts.catalog.teamMembers', { count: selectedTeam.members.length })}</dd>

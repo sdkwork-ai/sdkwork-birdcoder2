@@ -4,6 +4,7 @@
  * mounts the Course surface.
  */
 import { describe, expect, it } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { render } from '@testing-library/react'
 import {
   configureCourseHost,
@@ -46,7 +47,7 @@ function fakeServices(overrides: { baseUrl?: string; colorScheme?: 'light' | 'da
     getColorScheme: () => overrides.colorScheme ?? 'dark',
     subscribe: () => () => {},
   }
-  return { env, iam, locale, theme, fireEnvironment: () => { environmentListener?.() } }
+  return { env, iam, locale, theme, tokenManager: createTokenManager(), fireEnvironment: () => { environmentListener?.() } }
 }
 
 describe('CourseApp', () => {

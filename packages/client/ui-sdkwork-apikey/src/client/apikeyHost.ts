@@ -12,8 +12,8 @@
  */
 import { createClient as createCloudRouterAppClient, type SdkworkAppClient } from '@sdkwork/cloudrouter-app-sdk'
 import { createClient as createModelsAppClient, type SdkworkAppClient as ModelsAppClient } from '@sdkwork/models-app-sdk'
-import { getSdkworkGlobalTokenManager, syncSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { configureApiKeyServiceClients } from '@sdkwork/cloudrouter-pc-console-api-keys'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
 /** IAM session shape consumed when syncing tokens (deployHost precedent). */
 export interface ApiKeyHostIamSession {
@@ -69,6 +69,12 @@ export interface ApiKeyHostEnvironment {
 export interface ApiKeyHostOptions {
   env: ApiKeyHostEnvironment
   iam: ApiKeyHostIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /** Constructed clients bound into the api-keys service seam. */
@@ -91,7 +97,7 @@ export function readActiveApiKeyHost(): ApiKeyHost | undefined {
  */
 export class ApiKeyHost {
   private readonly options: ApiKeyHostOptions
-  private readonly tokenManager: ReturnType<typeof getSdkworkGlobalTokenManager>
+  private readonly tokenManager: AuthTokenManager
   private appClient: SdkworkAppClient | undefined
   private modelsClient: ModelsAppClient | undefined
   private clientBaseUrl: string | undefined
@@ -101,7 +107,7 @@ export class ApiKeyHost {
 
   constructor(options: ApiKeyHostOptions) {
     this.options = options
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Register as the process-wide active adapter, disposing any predecessor. */
@@ -140,7 +146,6 @@ export class ApiKeyHost {
     if (this.disposed) return
     const baseUrl = this.readBaseUrl()
     if (baseUrl === '') return
-    this.syncTokens()
     if (this.appClient === undefined
       || this.modelsClient === undefined
       || this.clientBaseUrl !== baseUrl) {
@@ -177,10 +182,6 @@ export class ApiKeyHost {
     return this.options.env.apiBaseUrl().trim()
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(this.options.iam.controller.getState().session, this.options.env.accessToken())
-    this.syncRuntimeEnv(this.readBaseUrl().replace(/\/+$/u, ''))
-  }
 }
 
 /** Convenience: mount a host from the shared services. */

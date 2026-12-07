@@ -3,7 +3,7 @@
  * The rail shell passes the live selection as owner props and the entry
  * switches the frame to the Browser page through that shared `setMode`.
  */
-import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
+import { RailTooltip } from '../RailTooltip.tsx'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import { BrowserIcon, BrowserIconFilled } from './icons.tsx'

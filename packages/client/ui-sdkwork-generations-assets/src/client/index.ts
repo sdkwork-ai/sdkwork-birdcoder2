@@ -53,7 +53,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'generationsAssets'
 
 /** Services required by the generated-assets mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager']
 
 /**
  * Cell shadowing rank: lower than the placeholder registrations (default 0),
@@ -75,6 +75,7 @@ export function apply(ctx: ClientContext): void {
       getColorScheme: () => (ctx.get('theme') as ThemeRuntime).getTheme().active.colorScheme,
       subscribe: listener => ctx.on('theme/change', listener),
     },
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-generations-assets: SDKWork assets host adapter')
 

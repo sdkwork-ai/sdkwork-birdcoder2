@@ -2,7 +2,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { useState, type ReactNode } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { ConnectorsTab, type ConnectorsActionOwnerProps, type ConnectorsTabProps } from '../src/client/ConnectorsTab.tsx'
@@ -20,7 +19,7 @@ function translator(dictionary: Record<ConnectorsLocaleKey, string>): Connectors
 type TabState = Pick<ConnectorsState, 'status' | 'connectors'> & Partial<ConnectorsState>
 
 function renderTab(state: TabState, version: string | undefined) {
-  const full = (next: TabState): ConnectorsState => ({ busy: [], failed: null, ...next })
+  const full = (next: TabState): ConnectorsState => ({ busy: [], installing: [], failed: null, ...next })
   const store = createSnapshotStore<ConnectorsState>(full(state))
   // The custom servers section, reduced to a button that asks the tab for one server's page from its list and for the
   // list from a page, and the tab's actions, reduced to a button that asks for the form of a new server.
@@ -31,11 +30,11 @@ function renderTab(state: TabState, version: string | undefined) {
       : <button type="button" data-custom-servers-slot={owner.view.kind} onClick={() => { owner.setView({ kind: 'list' }) }}>done</button>
   })
   const actions = {
-    ensure: vi.fn(), retry: vi.fn(), install: vi.fn(), openPackage: vi.fn(), setEnabled: vi.fn(), renderSlot,
+    ensure: vi.fn(), retry: vi.fn(), install: vi.fn(), openPackage: vi.fn(), setEnabled: vi.fn(), setPage: vi.fn(), renderSlot,
     openPage: vi.fn<PluginTabProps['openPage']>(), closePage: vi.fn<PluginTabProps['closePage']>(),
   }
   const props = {
-    t: translator(en), version, ...actions, useConnectors: bindSnapshotSelector(store),
+    t: translator(en), version, ...actions, connectors: store,
   } as ConnectorsTabProps
   // The Plugins page, reduced to the key of the tab's own page: it passes back the key the tab opened until the tab closes it.
   function PluginsPage(): ReactNode {
@@ -78,7 +77,7 @@ it('installs a missing connector at the running release, and opens an installed 
     '@deepseek-ai/dsh-notion': 'enabled', '@deepseek-ai/dsh-tencent-docs': 'installed', '@deepseek-ai/dsh-linear': 'missing',
   } }, '1.2.3')
   fireEvent.click(within(row('linear')).getByRole('button', { name: 'Install Linear' }))
-  expect(actions.install).toHaveBeenCalledExactlyOnceWith({ spec: '@deepseek-ai/dsh-linear@1.2.3', title: 'Linear', version: '1.2.3' })
+  expect(actions.install).toHaveBeenCalledExactlyOnceWith('@deepseek-ai/dsh-linear@1.2.3', 'Linear', '1.2.3')
   expect(within(row('linear')).getAllByRole('button')).toHaveLength(1)
   expect(within(row('linear')).queryByRole('switch')).toBeNull()
   expect(within(row('notion')).getByRole('button', { name: 'Open Notion' }).textContent).toBe(en['notion.title'])
@@ -105,10 +104,20 @@ it('shows an installed connector\'s switch on or off, switches it without openin
 
 it('names the connector whose switch did not take effect until the failure clears', () => {
   const connectors = { '@deepseek-ai/dsh-notion': 'installed' } as const
-  const { set } = renderTab({ status: 'ready', connectors, failed: '@deepseek-ai/dsh-notion' }, '1.2.3')
+  const { set } = renderTab({ status: 'ready', connectors, failed: { packageName: '@deepseek-ai/dsh-notion', kind: 'switch' } }, '1.2.3')
   expect(screen.getByRole('alert').textContent).toBe('Couldn’t switch Notion on or off.')
   set({ status: 'ready', connectors })
   expect(screen.queryByRole('alert')).toBeNull()
+})
+
+it('shows an install that is running in place of its button, and names a connector whose install failed', () => {
+  const connectors = { '@deepseek-ai/dsh-linear': 'missing' } as const
+  const { set } = renderTab({ status: 'ready', connectors, installing: ['@deepseek-ai/dsh-linear'] }, '1.2.3')
+  expect(within(row('linear')).queryByRole('button')).toBeNull()
+  expect(within(row('linear')).getByRole('status').textContent).toBe(en.installing)
+  set({ status: 'ready', connectors, failed: { packageName: '@deepseek-ai/dsh-linear', kind: 'install' } })
+  expect(screen.getByRole('alert').textContent).toBe('Couldn’t install Linear.')
+  expect(within(row('linear')).getByRole('button', { name: 'Install Linear' })).toBeTruthy()
 })
 
 it('offers no Install when the build carries no version', () => {

@@ -5,6 +5,7 @@
  * contributions tear down together. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sdkwork-appstore/client'
@@ -44,6 +45,7 @@ async function bench(declare = true) {
   ctx.provide('layout', layout)
   ctx.provide('env', fakeEnv())
   ctx.provide('iam', fakeIam())
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', { getSnapshot: () => ({ value: { preference: 'light' } }), subscribe: () => () => {}, set: async () => {} } as never)
   const slots = ctx.get('slots') as SlotRegistry
   if (declare) {
@@ -68,7 +70,7 @@ async function bench(declare = true) {
 
 describe('ui-sdkwork-appstore apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'layout', 'env', 'iam', 'theme'])
+    expect(inject).toEqual(['slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sdkworkTokenManager'])
   })
 
   it('registers the sidebar entry, the rail entry, and the page keyed by the appstore mode id', async () => {

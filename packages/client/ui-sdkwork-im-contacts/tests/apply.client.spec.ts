@@ -6,6 +6,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sdkwork-im-contacts/client'
@@ -33,6 +34,7 @@ async function bench(declare = true, withIm = true) {
   const im = fakeIm()
   if (withIm) ctx.provide('im', im as unknown as ImService)
   ctx.provide('iam', { isSignedIn: () => true, openSignInOverlay: () => {}, subscribe: () => () => {} })
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   const slots = ctx.get('slots') as unknown as SlotRegistry
   if (declare) {
     slots.register(

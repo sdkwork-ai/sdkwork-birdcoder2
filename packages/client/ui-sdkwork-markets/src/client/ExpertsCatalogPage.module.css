@@ -26,27 +26,79 @@
 
 /* ── Curated collections ─────────────────────────────────────────────── */
 
+/* The shelf pages over its overflow, so it owns the arrows' positioning. It
+   re-declares the page's inline container: a container-type element is not a
+   container for itself, and the card widths below are its own queries — a
+   nested shelf would still be measured against the page. */
+.collectionShelf {
+  position: relative;
+  container-type: inline-size;
+}
+
 .collectionRow {
   display: flex;
   gap: 12px;
   padding-bottom: 4px;
   overflow-x: auto;
+  overflow-y: hidden;
+  /* The arrows page the overflow; the scrollbar stays hidden (both engines).
+     A wheel that is mostly horizontal pans the row, and so does a touch drag. */
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .collectionRow::-webkit-scrollbar {
   display: none;
 }
 
+/* Six cards fill the first screen; the rest wait one swipe to the right. The
+   width is a share of the row, so the card's own border must sit inside it —
+   under the browser default `content-box` each hairline border would add 2px
+   per card and the sixth card would hang past the row's edge. */
 .collectionCard {
   display: flex;
   min-width: 0;
-  flex: 1 1 0;
+  flex: none;
+  box-sizing: border-box;
+  width: calc((100% - 60px) / 6);
   flex-direction: column;
   overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 14px;
   background: var(--dsw-alias-bg-layer-2);
+}
+
+/* Narrower panels step the six-card screen down to five, four, three, two and
+   finally one, keeping every card wide enough for its name and links. */
+@container (max-width: 1180px) {
+  .collectionCard {
+    width: calc((100% - 48px) / 5);
+  }
+}
+
+@container (max-width: 980px) {
+  .collectionCard {
+    width: calc((100% - 36px) / 4);
+  }
+}
+
+@container (max-width: 760px) {
+  .collectionCard {
+    width: calc((100% - 24px) / 3);
+  }
+}
+
+@container (max-width: 560px) {
+  .collectionCard {
+    width: calc((100% - 12px) / 2);
+  }
+}
+
+@container (max-width: 360px) {
+  .collectionCard {
+    width: 100%;
+  }
 }
 
 .collectionCover {
@@ -82,10 +134,22 @@
   background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
 }
 
+/* The cover spells the collection's name across the artwork. A narrow card or
+   a long name truncates with an ellipsis rather than wrapping onto a second
+   line the 66px cover has no room for, so every card in the row keeps the same
+   silhouette. */
 .collectionCoverMark {
-  font-size: 26px;
+  /* A flex item's automatic minimum size is its content width, which would
+     defeat the ellipsis below; zero lets the name shrink to the card. */
+  min-width: 0;
+  max-width: 100%;
+  padding: 0 12px;
+  overflow: hidden;
+  font-size: 20px;
   font-weight: 600;
   line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--dsw-alias-label-primary);
   opacity: 0.55;
 }
@@ -149,6 +213,110 @@
   flex: none;
   font-size: 11px;
   color: var(--dsw-alias-label-tertiary);
+}
+
+/* Trailing content on the shelf's right edge: the sticky edge band parks there,
+   so a shelf that exactly fits its screen puts that band back on it. */
+.collectionRailEnd {
+  width: 0;
+  flex: none;
+}
+
+/* ── Edge bands ──────────────────────────────────────────────────────── */
+
+/* One end of the shelf. The band smudges whatever cards sit beneath it into the
+   page: a page-coloured wash that is a radial gradient darkest at the outer
+   edge, so it both fades the cards out and rounds that fade away at the top and
+   bottom instead of ending on a straight seam. `backdrop-filter` blurs only the
+   strip under the band, leaving the cards past it untouched. The band is always
+   mounted — an end that holds nothing shows the same gradient at zero opacity —
+   because removing the element mid-fade would make the pointer lose the control
+   it just reached. */
+.collectionEdge {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  width: 84px;
+  align-items: center;
+  background: radial-gradient(
+    ellipse 100% 70% at center,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 92%, transparent) 0%,
+    color-mix(in srgb, var(--dsw-alias-bg-base) 76%, transparent) 48%,
+    transparent 100%
+  );
+  /* The button owns the pointer; the band itself lets drags through. */
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.collectionEdge[data-edge='left'] {
+  left: 0;
+  justify-content: flex-start;
+  padding-left: 4px;
+}
+
+.collectionEdge[data-edge='right'] {
+  right: 0;
+  justify-content: flex-end;
+  padding-right: 4px;
+}
+
+/* Over a shelf that actually holds more, or with the keyboard inside it, an end
+   with cards past it shows its band. */
+@media (hover: hover) {
+  .collectionShelf[data-scrolling]:hover .collectionEdge:not([aria-hidden]),
+  .collectionShelf[data-scrolling]:focus-within .collectionEdge:not([aria-hidden]) {
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    opacity: 1;
+  }
+}
+
+/* A touch screen cannot hover, so the bands it can tap are always shown. */
+@media (hover: none), (pointer: coarse) {
+  .collectionEdge:not([aria-hidden]) {
+    opacity: 1;
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+}
+
+/* The band's arrow: a quiet disc that only carries the direction, sitting in
+   the band's own soft wash rather than a raised card of its own. */
+.collectionEdgeButton {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-interactive-bg-hover-solid);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 120ms ease, transform 120ms ease;
+}
+
+.collectionEdgeButton:hover {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.collectionEdgeFlipped {
+  transform: scaleX(-1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .collectionEdge {
+    transition: none;
+  }
+
+  .collectionEdgeButton {
+    transition: none;
+  }
 }
 
 /* ── Section heading and sort ────────────────────────────────────────── */

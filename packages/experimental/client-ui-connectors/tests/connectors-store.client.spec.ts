@@ -1,6 +1,7 @@
 import { Context } from '@deepseek-ai/cordis'
 import type { BundleInfo, ChangeResult } from '@deepseek-ai/dsh-api-remotes/client'
 import { TestRemote } from '@deepseek-ai/dsh-client-test-runtime'
+import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { ConnectorsController } from '../src/client/connectors-store.ts'
 
@@ -33,6 +34,13 @@ function bench(...answers: Array<Promise<ListAnswer>>) {
   return { controller, face: controller.face('1.2.3'), listBundles, setBundleEnabled }
 }
 
+/** The same bench, with the Plugins page's callbacks reduced to the calls the controller makes. */
+function pagedBench(page: { install: (target: PluginTabProps['install'] extends (target: infer T) => void ? T : never) => unknown; openPackage: () => void }) {
+  const benchResult = bench(Promise.resolve({ ok: true, value: [] }))
+  benchResult.controller.setPage(page)
+  return benchResult
+}
+
 const FAILED: Refused = { ok: false, error: { code: 'plugin-manager/failed', message: 'failed' } }
 
 /** Resolves after every promise reaction queued so far has run. */
@@ -46,11 +54,11 @@ it('reads each connector as missing, installed, or on, once, and only after the 
   controller.changed()
   expect(listBundles).not.toHaveBeenCalled()
   face.ensure()
-  expect(face.hooks.connectors.getSnapshot().status).toBe('loading')
+  expect(face.connectors.getSnapshot().status).toBe('loading')
   face.ensure()
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
   expect(listBundles).toHaveBeenCalledOnce()
-  expect(face.hooks.connectors.getSnapshot().connectors).toEqual({
+  expect(face.connectors.getSnapshot().connectors).toEqual({
     '@deepseek-ai/dsh-feishu': 'missing', '@deepseek-ai/dsh-wecom': 'missing', '@deepseek-ai/dsh-dingtalk': 'missing',
     '@deepseek-ai/dsh-tencent-meeting': 'missing', [NOTION]: 'enabled', [TENCENT_DOCS]: 'installed',
     '@deepseek-ai/dsh-linear': 'missing',
@@ -62,13 +70,13 @@ it('reads each connector as missing, installed, or on, once, and only after the 
 it('reports a failed read, keeps a ready list visible while it reads again, and recovers on retry', async () => {
   const { controller, face } = bench(Promise.resolve(FAILED), Promise.resolve({ ok: true, value: [] }), Promise.resolve(FAILED))
   face.ensure()
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('error') })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('error') })
   face.retry()
-  expect(face.hooks.connectors.getSnapshot().status).toBe('loading')
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  expect(face.connectors.getSnapshot().status).toBe('loading')
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
   controller.changed()
-  expect(face.hooks.connectors.getSnapshot().status).toBe('ready')
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('error') })
+  expect(face.connectors.getSnapshot().status).toBe('ready')
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('error') })
 })
 
 it('keeps only the latest read and publishes nothing after disposal', async () => {
@@ -79,15 +87,15 @@ it('keeps only the latest read and publishes nothing after disposal', async () =
   face.ensure()
   face.retry()
   second.resolve({ ok: true, value: [bundle(NOTION, true, false)] })
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
   first.resolve({ ok: true, value: [bundle(NOTION, true, true)] })
   await first.promise
-  expect(face.hooks.connectors.getSnapshot().connectors[NOTION]).toBe('installed')
+  expect(face.connectors.getSnapshot().connectors[NOTION]).toBe('installed')
   face.retry()
   controller.dispose()
   third.resolve(FAILED)
   await third.promise
-  expect(face.hooks.connectors.getSnapshot().status).toBe('ready')
+  expect(face.connectors.getSnapshot().status).toBe('ready')
 })
 
 it('switches a connector through the Host and keeps it busy until its state is read back', async () => {
@@ -97,16 +105,16 @@ it('switches a connector through the Host and keeps it busy until its state is r
   const { face, listBundles, setBundleEnabled } = bench(Promise.resolve(first), readBack.promise)
   setBundleEnabled.mockReturnValueOnce(write.promise)
   face.ensure()
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
   face.setEnabled(NOTION, true)
   expect(setBundleEnabled).toHaveBeenCalledExactlyOnceWith(NOTION, true)
-  expect(face.hooks.connectors.getSnapshot().busy).toEqual([NOTION])
+  expect(face.connectors.getSnapshot().busy).toEqual([NOTION])
   write.resolve(switched(NOTION, 'applied'))
   await vi.waitFor(() => { expect(listBundles).toHaveBeenCalledTimes(2) })
-  expect(face.hooks.connectors.getSnapshot()).toMatchObject({ status: 'ready', busy: [NOTION], connectors: { [NOTION]: 'installed' } })
+  expect(face.connectors.getSnapshot()).toMatchObject({ status: 'ready', busy: [NOTION], connectors: { [NOTION]: 'installed' } })
   readBack.resolve({ ok: true, value: [bundle(NOTION, true, true)] })
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().busy).toEqual([]) })
-  expect(face.hooks.connectors.getSnapshot()).toMatchObject({ failed: null, connectors: { [NOTION]: 'enabled' } })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().busy).toEqual([]) })
+  expect(face.connectors.getSnapshot()).toMatchObject({ failed: null, connectors: { [NOTION]: 'enabled' } })
 })
 
 it('names the connector whose switch the Host refused or could not apply, until another switch starts', async () => {
@@ -116,14 +124,14 @@ it('names the connector whose switch the Host refused or could not apply, until 
   const { face, setBundleEnabled } = bench(installed(), installed(), installed())
   setBundleEnabled.mockReturnValueOnce(Promise.resolve(FAILED)).mockReturnValueOnce(later.promise)
   face.ensure()
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
   face.setEnabled(NOTION, false)
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot()).toMatchObject({ busy: [], failed: NOTION }) })
-  expect(face.hooks.connectors.getSnapshot().connectors[NOTION]).toBe('enabled')
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot()).toMatchObject({ busy: [], failed: { packageName: NOTION, kind: 'switch' } }) })
+  expect(face.connectors.getSnapshot().connectors[NOTION]).toBe('enabled')
   face.setEnabled(TENCENT_DOCS, true)
-  expect(face.hooks.connectors.getSnapshot()).toMatchObject({ busy: [TENCENT_DOCS], failed: null })
+  expect(face.connectors.getSnapshot()).toMatchObject({ busy: [TENCENT_DOCS], failed: null })
   later.resolve(switched(TENCENT_DOCS, 'failed'))
-  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot()).toMatchObject({ busy: [], failed: TENCENT_DOCS }) })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot()).toMatchObject({ busy: [], failed: { packageName: TENCENT_DOCS, kind: 'switch' } }) })
 })
 
 it('publishes nothing once disposed during a switch\'s write or its read back', async () => {
@@ -134,7 +142,7 @@ it('publishes nothing once disposed during a switch\'s write or its read back', 
   writing.controller.dispose()
   write.resolve(FAILED)
   await settled()
-  expect(writing.face.hooks.connectors.getSnapshot()).toMatchObject({ busy: [NOTION], failed: null })
+  expect(writing.face.connectors.getSnapshot()).toMatchObject({ busy: [NOTION], failed: null })
   expect(writing.listBundles).not.toHaveBeenCalled()
 
   const readBack = Promise.withResolvers<ListAnswer>()
@@ -145,5 +153,44 @@ it('publishes nothing once disposed during a switch\'s write or its read back', 
   reading.controller.dispose()
   readBack.resolve({ ok: true, value: [bundle(NOTION, true, true)] })
   await settled()
-  expect(reading.face.hooks.connectors.getSnapshot()).toMatchObject({ status: 'loading', busy: [NOTION], failed: null, connectors: {} })
+  expect(reading.face.connectors.getSnapshot()).toMatchObject({ status: 'loading', busy: [NOTION], failed: null, connectors: {} })
+})
+
+it('installs a missing connector through the page it forwards to, and reads the states again once that settles', async () => {
+  const install = vi.fn()
+  const openPackage = vi.fn()
+  const { face, listBundles } = pagedBench({ install, openPackage })
+  face.install(`${NOTION}@1.2.3`, 'Notion', '1.2.3')
+  expect(install).toHaveBeenCalledExactlyOnceWith({ spec: `${NOTION}@1.2.3`, title: 'Notion', version: '1.2.3' })
+  expect(face.connectors.getSnapshot()).toMatchObject({ installing: [NOTION], failed: null })
+  await vi.waitFor(() => { expect(face.connectors.getSnapshot().installing).toEqual([]) })
+  expect(listBundles).toHaveBeenCalledOnce()
+})
+
+it('opens an installed connector\'s page through the page it forwards to, and reports an install it cannot start', async () => {
+  const openPackage = vi.fn()
+  const { face, controller } = bench(Promise.resolve({ ok: true, value: [] }), Promise.resolve({ ok: true, value: [] }))
+  face.openPackage(NOTION)
+  expect(openPackage).not.toHaveBeenCalled()
+  // A page that has not mounted yet: the face holds no page target, so the open action is inert.
+  controller.setPage({ install: vi.fn(), openPackage })
+  face.openPackage(NOTION)
+  expect(openPackage).toHaveBeenCalledExactlyOnceWith(NOTION)
+})
+
+it('reports a connector whose install cannot start because no release version is known', () => {
+  const { face, controller } = bench()
+  controller.setPage({ install: vi.fn() })
+  face.install(`${NOTION}@1.2.3`, 'Notion', undefined)
+  expect(face.connectors.getSnapshot()).toMatchObject({ installing: [], failed: { packageName: NOTION, kind: 'install' } })
+})
+
+it('publishes nothing once disposed while an install runs', async () => {
+  const run = Promise.withResolvers<undefined>()
+  const { face, controller } = pagedBench({ install: () => run.promise })
+  face.install(`${NOTION}@1.2.3`, 'Notion', '1.2.3')
+  controller.dispose()
+  run.resolve()
+  await settled()
+  expect(face.connectors.getSnapshot()).toMatchObject({ installing: [NOTION], failed: null })
 })

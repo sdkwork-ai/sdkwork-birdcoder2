@@ -3,15 +3,14 @@
  *
  * The connector is a separate package (`@sdkwork/dsh-mcp-connector`,
  * a first-party plugin under this repository's `plugins/` directory and mounted
- * by the web-app bundle patch), not a page this plugin owns. It publishes no
- * client control service: its browser half registers a keyed `main` panel plus
- * its sidebar row, and its Host half serves the panel's whole interface as a
- * same-origin page at `/mcp-connector/ui/`. The plugin's own panel draws that
- * page in an iframe, so the Connectors tab does the same —the connector market
- * (whose entries are served by the `sdkwork-mcp` application's catalog), the
- * installed connections, the tool workbench, OAuth and API-key authorization,
- * JSON import, scopes, governance and the connection diagnostics all stay the
- * plugin's.
+ * by the web-app bundle patch), not a page this plugin owns. Its browser half
+ * registers no page of its own — the market's Connectors category is its only
+ * surface — and its Host half serves the panel's whole interface as a
+ * same-origin page at `/mcp-connector/ui/`. The Connectors tab frames that page
+ * — the connector market (whose entries are served by the `sdkwork-mcp`
+ * application's catalog), the installed connections, the tool workbench, OAuth
+ * and API-key authorization, JSON import, scopes, governance and the connection
+ * diagnostics all stay the plugin's.
  *
  * Two things cross that frame, and both are the plugin's own protocol, so they
  * are written here as explicit contracts rather than as strings in the render
@@ -26,22 +25,27 @@
  * `lib/client.js` and fails if either half ever renames one of these message
  * types, which is the only way this page can silently lose the hand-off.
  *
- * The source is optional by construction: a deployment that disables the row
- * keeps a complete page (the unavailable notice) instead of an iframe pointing
- * at a route nobody serves, so every read answers `undefined` until a panel
- * with that key is registered.
+ * Presence is the Host half's own answer, not a client registration ledger:
+ * the row registers nothing this page can observe, so the source asks the
+ * plugin's JSON route whether the panel is mounted (`ping`, a same-origin POST
+ * with no connection data) and answers `undefined` until it is. A deployment
+ * that disables the row therefore keeps the unavailable notice instead of
+ * framing a route nobody serves, and a browser half that fails to load does not
+ * take a working page away with it.
  *
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/mcpConnectorPanel
  */
 
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import { watchPanelComponent, type MainPanelLedger } from './mainPanelWatch.ts'
 
 /**
- * The keyed `main` panel the SDKWork MCP connector plugin registers its
- * connector surface under. It is also the id of that plugin's
- * `sidebar.panellist` row, which this page's tab suppresses.
+ * The panel key the SDKWork MCP connector plugin and this page share.
+ *
+ * The plugin registers no `main` panel under it: the market's Connectors
+ * category is the plugin's only surface, and this page suppresses the row an
+ * older build may still publish. The key stays pinned so both halves name one
+ * thing.
  */
 export const MCP_CONNECTOR_PANEL_ID = 'mcp-connector'
 
@@ -58,14 +62,26 @@ export const MCP_CONNECTOR_SURFACE_PATH = '/mcp-connector/ui/'
 export const MCP_CONNECTOR_HOST_API_PATH = '/mcp-connector/api'
 
 /**
+ * The Host route's dispatch method that answers whether the panel is mounted.
+ *
+ * `ping` is the plugin's own read-only method: it reports the mount and the
+ * surface path, never connection data or credentials. The bundle acceptance
+ * spec pins it against the shipped Host half.
+ */
+export const MCP_CONNECTOR_PING_METHOD = 'ping'
+
+/**
  * The plugin's frame protocol. The names are its constants, not ours; a
  * rename upstream is what the bundle acceptance spec pins.
  *
- * The connector's own toolbar (view switch, search, add, language) moves into
- * the application header when the page is framed — the Skills tab's arrangement
- * — so the protocol carries both halves of that contract: the host sends
- * toolbar state and commands down (`hostToolbar`, `hostView`, `hostSearch`,
- * `hostAdd`, `hostLocale`) and the page reports what it shows (`hostState`).
+ * The connector's whole chrome — the view switch, search, add, refresh and the
+ * category rail — moves into the application header when the page is framed
+ * (the Skills tab's arrangement, extended with the rail because the host adds
+ * its own local category to it). The protocol therefore carries both halves of
+ * that contract: the host sends toolbar state and commands down
+ * (`hostToolbar`, `hostView`, `hostSearch`, `hostCategory`, `hostAdd`,
+ * `hostLocale`) and the page reports what it shows, including the rail it
+ * expects the host to draw, through `hostState`.
  */
 export const MCP_CONNECTOR_FRAME_TYPES = {
   /** Embedded page → host frame: send the workspace scope now. */
@@ -84,11 +100,19 @@ export const MCP_CONNECTOR_FRAME_TYPES = {
   hostView: 'mcp-connector:host-view',
   /** Host frame → embedded page: apply the header search field's text. */
   hostSearch: 'mcp-connector:host-search',
+  /**
+   * Host frame → embedded page: apply the selected category code.
+   *
+   * The host draws the rail, so this is the only way the market's category
+   * changes while embedded. `''` selects all; the host's own local category
+   * never reaches the page, because the host draws that surface itself.
+   */
+  hostCategory: 'mcp-connector:host-category',
   /** Host frame → embedded page: open the add-connection dialog. */
   hostAdd: 'mcp-connector:host-add',
   /** Host frame → embedded page: reload the shelf from the cloud catalog. */
   hostRefresh: 'mcp-connector:host-refresh',
-  /** Embedded page → host frame: the active view and the two counts. */
+  /** Embedded page → host frame: the active view, the rail and the two counts. */
   hostState: 'mcp-connector:host-state',
   /** Embedded page → host frame: what language is the application showing? */
   hostLocaleRequest: 'mcp-connector:host-locale-request',
@@ -96,8 +120,39 @@ export const MCP_CONNECTOR_FRAME_TYPES = {
   hostLocale: 'mcp-connector:host-locale',
 } as const
 
-/** The connector panel's three views, in the order the header lists them. */
+/**
+ * The Connectors tab's views, in the order the header lists them.
+ *
+ * These are the embedded connector plugin's own views. The official connectors
+ * are not a view: they are this page's local **category** on the market's rail
+ * (see {@link McpConnectorCategory} and {@link MCP_CONNECTOR_OFFICIAL_CATEGORY}).
+ */
 export type McpConnectorView = 'market' | 'installed' | 'tools'
+
+/**
+ * One chip of the market's category rail, as the embedded page reports it.
+ *
+ * The page owns the catalog categories (codes and their localized labels);
+ * this page inserts its local official category right after the page's `全部`
+ * chip and sends the selected code back. Labels are the page's localized text,
+ * carried through verbatim.
+ */
+export interface McpConnectorCategory {
+  /** Stable category code the page filters by; `''` is all and `recommended` is the shelf. */
+  readonly code: string
+  /** The label the page shows for that code, in the panel's current locale. */
+  readonly label: string
+}
+
+/**
+ * The local category that draws the profile's official connectors.
+ *
+ * It is not a connector-plugin category and never reaches the framed page: the
+ * host draws `@deepseek-ai/dsh-client-ui-connectors` into its `connectors.builtin`
+ * seat when it is selected, so the official list and the custom-MCP-server
+ * section stay that package's own surface.
+ */
+export const MCP_CONNECTOR_OFFICIAL_CATEGORY = 'official'
 
 /** What the embedded page reports about what it is showing. */
 export interface McpConnectorHostState {
@@ -105,6 +160,10 @@ export interface McpConnectorHostState {
   readonly view: McpConnectorView
   /** Row counts for the two list views, as the page counted them. */
   readonly counts: { readonly market: number; readonly installed: number }
+  /** The category rail the header draws, in the page's order. */
+  readonly categories: readonly McpConnectorCategory[]
+  /** The selected category code (`''` is all). */
+  readonly category: string
 }
 
 /** One Workspace the connector panel offers as a connection scope. */
@@ -121,31 +180,59 @@ export interface McpConnectorPanel {
   readonly src: string
 }
 
-/** The subset of the slot registry this module reads. */
-export type McpConnectorPanelLedger = MainPanelLedger
-
 /** The panel source plus its owner's disposal. */
 export interface McpConnectorPanelSource extends HostObservable<McpConnectorPanel | undefined> {
-  /** Stop observing the ledger (the plugin's own effect scope owns this). */
+  /** Stop the probe and drop every subscriber (the page's effect scope owns this). */
   dispose(): void
 }
 
 /**
  * Create the live source for the connector panel.
- * @param slots - the slot registry the page's plugin already injects.
+ *
+ * The probe runs once when the source is created and publishes the panel only
+ * after the plugin's Host half answers. It is intentionally not retried: the
+ * row mounts before the browser loads the page, so a refusal means this
+ * deployment does not serve the panel, and a transient failure leaves the
+ * notice (the tab still works, it just names the missing page).
+ *
  * @returns the observable panel and the owner's disposal.
  */
-export function createMcpConnectorPanelSource(slots: McpConnectorPanelLedger): McpConnectorPanelSource {
-  const entry = watchPanelComponent(slots, MCP_CONNECTOR_PANEL_ID)
-  /** One wrapper object per registration, so the page's snapshot never churns. */
+export function createMcpConnectorPanelSource(): McpConnectorPanelSource {
+  /** One wrapper object for the panel's life, so the page's snapshot never churns. */
   const present: McpConnectorPanel = { src: MCP_CONNECTOR_SURFACE_PATH }
+  const listeners = new Set<() => void>()
+  const controller = new AbortController()
+  let disposed = false
+  let snapshot: McpConnectorPanel | undefined
+  const publish = (next: McpConnectorPanel | undefined): void => {
+    if (disposed || snapshot === next) return
+    snapshot = next
+    for (const listener of [...listeners]) listener()
+  }
+  void (async () => {
+    try {
+      const response = await fetch(MCP_CONNECTOR_HOST_API_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ method: MCP_CONNECTOR_PING_METHOD, params: {} }),
+        signal: controller.signal,
+      })
+      const answer = await response.json().catch(() => undefined) as { ok?: unknown } | undefined
+      if (response.ok && answer?.ok === true) publish(present)
+    } catch {
+      // A deployment without the row (or an unreachable Host) keeps the notice.
+    }
+  })()
   return {
-    getSnapshot: () => (entry.getSnapshot() === undefined ? undefined : present),
+    getSnapshot: () => snapshot,
     subscribe(listener) {
-      return entry.subscribe(listener)
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
     },
     dispose() {
-      entry.dispose()
+      disposed = true
+      controller.abort()
+      listeners.clear()
     },
   }
 }

@@ -1,76 +1,57 @@
 /**
- * mcpConnectorPanel: the source the Connectors tab binds to the
- * SDKWork MCP connector plugin's own `main` panel. The plugin publishes no
- * client control service, so the only fact this page may read is its
- * registration; the constants below are the two strings the two packages
- * share, and the bundle acceptance spec pins the same ones against the shipped
- * artifacts —a rename upstream must fail there instead of here.
+ * mcpConnectorPanel: the source the Connectors tab binds to the SDKWork MCP
+ * connector plugin's panel. The plugin registers no `main` panel of its own —
+ * the market's Connectors category is its only surface — so presence is the
+ * Host route's own answer: one `ping` POST when the source is created. The
+ * constants below are the strings the two packages share, and the bundle
+ * acceptance spec pins the same ones against the shipped Host half.
  */
-import type { ComponentType } from 'react'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_PANEL_ID, MCP_CONNECTOR_SURFACE_PATH,
-  createMcpConnectorPanelSource, type McpConnectorPanelLedger,
+  MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_HOST_API_PATH, MCP_CONNECTOR_OFFICIAL_CATEGORY,
+  MCP_CONNECTOR_PANEL_ID, MCP_CONNECTOR_PING_METHOD, MCP_CONNECTOR_SURFACE_PATH,
+  createMcpConnectorPanelSource,
 } from '../src/client/mcpConnectorPanel.ts'
 
-/** The connector panel's registration identity: one component per key. */
-function panelOf(key: string): ComponentType {
-  function Panel(): null { return null }
-  Panel.displayName = `Panel(${key})`
-  return Panel
+afterEach(() => { vi.unstubAllGlobals() })
+
+/** A JSON answer from the plugin's Host route. */
+function answer(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  })
 }
 
-/** A ledger double: one keyed `main` entry per registered key. */
-function ledger(keys: readonly string[] = []): McpConnectorPanelLedger & {
-  register(key: string): void
-  registerBare(key: string): void
-  withdraw(key: string): void
-  unsubscribed: number
-} {
-  const registered = new Map<string, ComponentType | undefined>(
-    keys.map(key => [key, panelOf(key)]),
-  )
-  const listeners = new Set<() => void>()
-  const notify = (): void => { for (const listener of [...listeners]) listener() }
-  return {
-    entriesOfSlot(name) {
-      expect(name).toBe('main')
-      return [...registered].map(([key, component]) => (
-        component === undefined ? { options: { key } } : { options: { key }, component }
-      ))
-    },
-    subscribe(name, listener) {
-      expect(name).toBe('main')
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    register(key) {
-      registered.set(key, panelOf(key))
-      notify()
-    },
-    registerBare(key) {
-      registered.set(key, undefined)
-      notify()
-    },
-    withdraw(key) {
-      registered.delete(key)
-      notify()
-    },
-    get unsubscribed() { return listeners.size },
-  }
+/** Install a `fetch` double that answers the probe, and return it. */
+function host(answer: () => Promise<Response>): ReturnType<typeof vi.fn> {
+  const fetchMock = vi.fn(answer)
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+/** The request the probe sent. */
+function probeOf(fetchMock: ReturnType<typeof vi.fn>): [string, RequestInit] {
+  const [route, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+  expect(route).toBe(MCP_CONNECTOR_HOST_API_PATH)
+  expect(init.method).toBe('POST')
+  expect(JSON.parse(String(init.body))).toEqual({ method: MCP_CONNECTOR_PING_METHOD, params: {} })
+  return [route, init]
 }
 
 describe('mcpConnectorPanel', () => {
-  it('pins the panel key and panel page the SDKWork MCP connector plugin registers', () => {
+  it('pins the panel key and page path the SDKWork MCP connector plugin serves', () => {
     // The bundle acceptance spec reads the shipped plugin artifacts and pins
     // these same strings; this assertion is where a rename lands first.
     expect(MCP_CONNECTOR_PANEL_ID).toBe('mcp-connector')
     expect(MCP_CONNECTOR_SURFACE_PATH).toBe('/mcp-connector/ui/')
+    // The Host route answers the probe under this dispatch method.
+    expect(MCP_CONNECTOR_PING_METHOD).toBe('ping')
   })
 
   it('pins the frame protocol the plugin\'s panel page speaks', () => {
     // Both halves are the plugin's constants. The surface trusts them for the
-    // workspace scope, the example-Prompt hand-off and the host-owned toolbar,
+    // workspace scope, the example-Prompt hand-off and the host-owned chrome,
     // so a renamed type must break a spec rather than silently stop one of them.
     expect(MCP_CONNECTOR_FRAME_TYPES).toEqual({
       workspaceContextRequest: 'mcp-connector:workspace-context-request',
@@ -81,6 +62,7 @@ describe('mcpConnectorPanel', () => {
       hostToolbar: 'mcp-connector:host-toolbar',
       hostView: 'mcp-connector:host-view',
       hostSearch: 'mcp-connector:host-search',
+      hostCategory: 'mcp-connector:host-category',
       hostAdd: 'mcp-connector:host-add',
       hostRefresh: 'mcp-connector:host-refresh',
       hostState: 'mcp-connector:host-state',
@@ -89,68 +71,80 @@ describe('mcpConnectorPanel', () => {
     })
   })
 
-  it('reports the panel live and only when the answer moves', () => {
-    const slots = ledger()
-    const source = createMcpConnectorPanelSource(slots)
+  it('pins the local official-connector category the rail leads with', () => {
+    // The category is this page's own — the profile's official connectors are
+    // drawn by `@deepseek-ai/dsh-client-ui-connectors` into this page's
+    // `connectors.builtin` seat — so the code must never collide with a catalog
+    // code the framed page reports.
+    expect(MCP_CONNECTOR_OFFICIAL_CATEGORY).toBe('official')
+  })
+
+  it('reports the panel once the Host route answers the probe', async () => {
+    const fetchMock = host(async () => answer({ ok: true }))
+    const source = createMcpConnectorPanelSource()
     const listener = vi.fn()
-    const unsubscribe = source.subscribe(listener)
-    expect(source.getSnapshot()).toBeUndefined()
-
-    // The plugin's panel arriving is the change the tab renders for.
-    slots.register(MCP_CONNECTOR_PANEL_ID)
-    expect(source.getSnapshot()).toEqual({ src: MCP_CONNECTOR_SURFACE_PATH })
+    source.subscribe(listener)
+    await vi.waitFor(() => {
+      expect(source.getSnapshot()).toEqual({ src: MCP_CONNECTOR_SURFACE_PATH })
+    })
+    const [, init] = probeOf(fetchMock)
+    expect(init.signal?.aborted).toBe(false)
     expect(listener).toHaveBeenCalledTimes(1)
+  })
 
-    // Reads between changes keep the same object: the page's
-    // `useSyncExternalStore` snapshot must not churn, or the embedded panel
-    // would remount its frame after every unrelated registration.
+  it('reads between changes as one stable panel object', async () => {
+    host(async () => answer({ ok: true }))
+    const source = createMcpConnectorPanelSource()
+    await vi.waitFor(() => {
+      expect(source.getSnapshot()).toBeDefined()
+    })
     const published = source.getSnapshot()
+    // The page hands this to `useSyncExternalStore`: a fresh object per read
+    // would remount the embedded frame.
     expect(source.getSnapshot()).toBe(published)
-
-    // An unrelated keyed panel is not the connector: no notification, no flip.
-    slots.register('another-panel')
     expect(source.getSnapshot()).toBe(published)
-    expect(listener).toHaveBeenCalledTimes(1)
-
-    // Withdrawing the connector panel removes the entry again.
-    slots.withdraw(MCP_CONNECTOR_PANEL_ID)
-    expect(source.getSnapshot()).toBeUndefined()
-    expect(listener).toHaveBeenCalledTimes(2)
-
-    // Withdrawing a key that was never around is not a change.
-    slots.withdraw('missing')
-    expect(listener).toHaveBeenCalledTimes(2)
-
-    unsubscribe()
-    slots.register(MCP_CONNECTOR_PANEL_ID)
-    expect(listener).toHaveBeenCalledTimes(2)
   })
 
-  it('starts present when the plugin activated before this page', () => {
-    const slots = ledger([MCP_CONNECTOR_PANEL_ID])
-    const source = createMcpConnectorPanelSource(slots)
-    expect(source.getSnapshot()).toEqual({ src: MCP_CONNECTOR_SURFACE_PATH })
-  })
-
-  it('ignores a panel entry that carries no component', () => {
-    // The keyed ledger is type-erased at this boundary: an entry whose
-    // component is not a function (a stub registration, a half-loaded client
-    // half) must read as absent rather than as a panel this page can frame.
-    const slots = ledger()
-    slots.registerBare(MCP_CONNECTOR_PANEL_ID)
-    const source = createMcpConnectorPanelSource(slots)
+  it('keeps the notice when the route refuses the probe', async () => {
+    host(async () => answer({ ok: false, message: 'nope' }, 400))
+    const source = createMcpConnectorPanelSource()
+    const listener = vi.fn()
+    source.subscribe(listener)
+    await vi.waitFor(() => { expect(listener).not.toHaveBeenCalled() })
+    // Let the probe settle, then read the answer.
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
     expect(source.getSnapshot()).toBeUndefined()
   })
 
-  it('stops observing the ledger on dispose', () => {
-    const slots = ledger()
-    const source = createMcpConnectorPanelSource(slots)
-    expect(slots.unsubscribed).toBe(1)
+  it('keeps the notice when the answer names no mount', async () => {
+    host(async () => answer({ ok: false }))
+    const source = createMcpConnectorPanelSource()
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(source.getSnapshot()).toBeUndefined()
+  })
+
+  it('keeps the notice when the probe cannot reach the Host', async () => {
+    host(async () => { throw new Error('offline') })
+    const source = createMcpConnectorPanelSource()
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    expect(source.getSnapshot()).toBeUndefined()
+  })
+
+  it('stops publishing and aborts the probe on dispose', async () => {
+    let settle: (response: Response) => void = () => {}
+    const fetchMock = host(() => new Promise<Response>((resolve) => { settle = resolve }))
+    const source = createMcpConnectorPanelSource()
+    const listener = vi.fn()
+    source.subscribe(listener)
+    await vi.waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
     source.dispose()
-    expect(slots.unsubscribed).toBe(0)
-    // No registration can reach a disposed source; the snapshot it last
-    // published stays readable for a mount that is still tearing down.
-    slots.register(MCP_CONNECTOR_PANEL_ID)
+    expect(init.signal?.aborted).toBe(true)
+    expect(listener).not.toHaveBeenCalled()
+    settle(answer({ ok: true }))
+    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    // No registration can reach a disposed source; the snapshot stays absent.
     expect(source.getSnapshot()).toBeUndefined()
+    expect(listener).not.toHaveBeenCalled()
   })
 })

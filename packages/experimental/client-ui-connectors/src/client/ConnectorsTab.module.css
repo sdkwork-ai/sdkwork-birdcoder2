@@ -144,3 +144,10 @@
   flex: none;
   align-items: center;
 }
+
+/* An install that is running keeps the row's width steady and says what the button started. */
+.progress {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}

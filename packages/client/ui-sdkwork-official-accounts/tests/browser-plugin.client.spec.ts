@@ -2,6 +2,7 @@
 /** The official-account plugin's registrations: dictionaries, the host adapter, and the settings.officialAccounts seat. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
@@ -45,13 +46,14 @@ async function bench() {
   ctx.provide('locale', locale)
   ctx.provide('env', makeEnv() as never)
   ctx.provide('iam', makeIam() as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', makeTheme() as never)
   return { ctx, slots: ctx.get('slots') as unknown as SlotRegistry, locale }
 }
 
 describe('ui-sdkwork-official-accounts client plugin', () => {
   it('declares its required services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager'])
   })
 
   it('registers the officialAccounts dictionaries and tears them down', async () => {

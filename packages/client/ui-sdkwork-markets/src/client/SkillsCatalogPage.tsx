@@ -23,7 +23,8 @@
  * record, so it appears under the favourites/installed views with the name its
  * own `SKILL.md` declares.
  */
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { MouseEvent } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
@@ -36,9 +37,18 @@ import type {
 } from '@sdkwork/skills-app-sdk'
 import type { MarketsKey } from './locales.ts'
 import { isAuthRequiredFailure } from './marketsAuth.ts'
-import type { SkillhubDetail, SkillhubFavorite, SkillhubInstalledSkill, SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
+import type { SkillhubDetail, SkillhubFavorite, SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import type { SkillhubFilePayload } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon, StarIcon } from './icons.tsx'
+import {
+  CATALOG_PAGE_SIZE,
+  classifyCatalogPage,
+  mergeCatalogRows,
+  readCatalogPage,
+  type SkillCatalogPage,
+} from './skillsCatalogPaging.ts'
+import { supportsAutoPaging, useScrollSentinel } from './useScrollSentinel.ts'
+import type { SkillUploadRequest, SkillUploadResult } from './skillUpload.ts'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
 import {
   SkillInstallerError,
@@ -49,13 +59,16 @@ import {
   listFavorites,
   listInstalledSkills,
   setFavorite,
+  setInstalledSkillEnabled,
   setSkillEnabled,
+  uninstallInstalledSkill,
   uninstallSkill,
-  uninstallSkillDirectory,
+  importSkillPackage,
 } from './skillsInstaller.ts'
 import type { FeaturedShelfPayload } from '@sdkwork/featured-contracts'
-import { MarketsDialog } from './MarketsDialog.tsx'
-import { ImportSkillDialog } from './ImportSkillDialog.tsx'
+import { InstalledSkillsView } from './InstalledSkillsView.tsx'
+import { SkillDetailSheet } from './SkillDetailSheet.tsx'
+import { ImportSkillDialog, type ImportSkillResult } from './ImportSkillDialog.tsx'
 import css from './SkillsCatalogPage.module.css'
 
 /** One curated entry on the featured row: a single skill or one member of a collection. */
@@ -148,14 +161,19 @@ interface PageData<T> {
   pageInfo: PageInfo
 }
 
-interface CatalogSnapshot {
-  requestKey: string
-  skills: SkillRecord[]
-  categories: SkillCategoryRecord[]
-  installations: SkillInstallationRecord[]
-  /** Curated shelves of this catalog; empty when the service has none. */
-  featuredShelves: FeaturedShelfPayload[]
+/**
+ * How far the paged catalog has been read: the last page on screen, and
+ * whether the server reported another one after it.
+ */
+interface CatalogPageState {
+  /** The last page that was merged into the list. */
+  page: number
+  /** Whether a further page may exist. */
+  hasMore: boolean
 }
+
+/** A catalog that has read nothing yet. */
+const INITIAL_PAGE_STATE: CatalogPageState = { page: 0, hasMore: false }
 
 type SkillsApi = SdkworkSkillsAppClient['skills']
 type SkillPackageApi = SkillsApi['skillPackages']
@@ -195,7 +213,17 @@ export interface SkillsCatalogActions {
   updateInstallation?: SkillsApi['skillInstallations']['update']
   /** Curated shelves of the skills catalog; absent on clients without the route. */
   listFeaturedShelves?: FeaturedShelvesList
+  /**
+   * Publish one skill archive to the cloud market.
+   *
+   * The route is newer than the generated client this build links, so it is
+   * typed structurally here (the same reason the featured-shelves route is).
+   * The Host creates the package and its first published artifact from the
+   * archive, which is what makes the skill installable by anyone.
+   */
+  uploadSkillPackage?: (request: SkillUploadRequest, options?: { signal?: AbortSignal }) => Promise<SkillUploadResult>
 }
+
 
 /**
  * Inputs for the BirdCoder cloud Skills catalog.
@@ -212,6 +240,19 @@ export interface SkillsCatalogPageProps {
   t: SkillsTranslate
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
+  /**
+   * Publish how many skills the reader has starred. The favourites filter is a
+   * header control beside the installed count, so the page owns only the data
+   * and the header states the number it gates.
+   */
+  onFavoriteCountChange?: (count: number) => void
+  /**
+   * The header's favourites filter. The header owns the toggle because the
+   * control lives in its row; the page obeys the value and reports the count.
+   */
+  favoritesOnly?: boolean
+  /** Clearing the filters lifts the header's favourites toggle too. */
+  onClearFavorites?: () => void
   onClearSearch?: () => void
   onAdded: (name: string) => void
   onAddFailed: () => void
@@ -222,11 +263,28 @@ export interface SkillsCatalogPageProps {
    */
   onAuthRequired?: () => void
   /**
-   * A package finished importing. The page reports it so the surface can show
-   * the same transient toast every other install reports; the ledger refresh
-   * has already happened here.
+   * A package finished publishing. The page reports it so the surface can show
+   * the same transient toast every other install reports; the ledger and the
+   * catalog refresh have already happened here.
    */
-  onImported?: (imported: SkillhubLocalImport) => void
+  onImported?: (imported: ImportSkillResult) => void
+  /**
+   * The reader chose "try it" on a catalog record: open a fresh conversation
+   * and start it on this skill.
+   *
+   * The page does not invoke anything itself. Skill invocation belongs to the
+   * conversation — the Host's pre-step boundary resolves the leading `/name`
+   * into the skill's body — so this callback carries the record to the surface
+   * that owns prompt dispatch, exactly as the market's other authored flows do.
+   */
+  onTrySkill?: (skill: SkillRecord) => void
+  /**
+   * The header's installed chip was pressed: a counter, so every press asks for
+   * the installed shelf. The chip states a fact and is also the way into the
+   * list behind it, which is why the switch travels through the surface rather
+   * than through the page's own controls.
+   */
+  installedRequest?: number
   /**
    * The header's import affordance was chosen. A counter rather than a boolean,
    * so two picks in a row are two openings: the page mounts the import dialog
@@ -332,28 +390,12 @@ function errorDetail(error: unknown): string {
 }
 
 /**
- * The overview body with its YAML frontmatter stripped.
- *
- * The frontmatter is the loader's metadata, already shown as the drawer's own
- * facts, so repeating it as the skill's instructions would read as duplicated
- * content. Everything after it is exactly the text the Harness loads.
- * @param text - the package's `SKILL.md`.
- * @returns the instruction body.
+ * The name one installed record reads as in a report.
+ * @param entry - the installed record.
+ * @returns its slug, or its directory id when the slug is blank.
  */
-function overviewText(text: string): string {
-  const match = /^---\r?\n[\s\S]*?\r?\n---\r?\n?/u.exec(text)
-  const body = match === null ? text : text.slice(match[0].length)
-  return body.trim()
-}
-
-/** A file size fit for the drawer's one line (`1.2 KB`, `48 B`). */
-function formatBytes(bytes: number, locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale, { style: 'unit', unit: 'byte', notation: 'compact', maximumFractionDigits: 1 })
-      .format(bytes)
-  } catch {
-    return `${String(bytes)} B`
-  }
+function nameOfInstalled(entry: SkillhubInstalledSkill): string {
+  return entry.slug.trim() === '' ? entry.id : entry.slug
 }
 
 function isInstalled(skill: SkillRecord, installations: readonly SkillInstallationRecord[]): boolean {
@@ -426,10 +468,25 @@ function SkillCard({
     ? t('skills.catalog.adding')
     : t('skills.catalog.addAria', { name: skill.name })
   const uninstallLabel = t('skills.catalog.uninstallAria', { name: skill.name })
+  // The card is one target: a reader who clicks anywhere on it opened the
+  // skill, not only one who hit the name. The name stays a real button so the
+  // card is reachable from the keyboard, and every control inside the card
+  // stops the click from bubbling — otherwise starring a card would also open
+  // it, which is never what the press meant.
+  const openFromCard = (event: MouseEvent): void => {
+    if (event.defaultPrevented) return
+    onOpen()
+  }
+  const inside = (action: () => void) => (event: MouseEvent) => {
+    event.stopPropagation()
+    action()
+  }
 
   return (
     <article
       className={clsx(css.card, featured && css.featuredCard)}
+      onClick={openFromCard}
+      data-open-card=""
       data-skill-card={skill.id}
       data-skill-featured={featured ? '' : undefined}
       data-skill-installed={installState ?? undefined}
@@ -439,7 +496,13 @@ function SkillCard({
           {skillInitials(skill.name) || <SkillsIcon size={featured ? 22 : 18} />}
         </span>
         <div className={css.cardBody}>
-          <button type="button" className={css.cardName} onClick={onOpen}>{skill.name}</button>
+          <button
+            type="button"
+            className={css.cardName}
+            onClick={inside(onOpen)}
+          >
+            {skill.name}
+          </button>
           {featured && shelfTitle !== undefined ? (
             <span className={css.cardShelf} data-shelf-kind={shelfKind ?? 'item'}>
               {shelfKind === 'collection'
@@ -454,7 +517,7 @@ function SkillCard({
           aria-pressed={favourite}
           aria-label={t(favourite ? 'skills.favorites.remove' : 'skills.favorites.add', { name: skill.name })}
           data-favorite={favourite ? 'on' : 'off'}
-          onClick={onToggleFavourite}
+          onClick={inside(onToggleFavourite)}
         >
           <StarIcon size={15} filled={favourite} />
         </button>
@@ -466,7 +529,7 @@ function SkillCard({
                 className={clsx(css.cardMiniAction, confirmingUninstall && css.cardMiniActionDanger)}
                 aria-label={uninstallLabel}
                 disabled={uninstalling}
-                onClick={onUninstall}
+                onClick={inside(onUninstall)}
               >
                 {uninstalling
                   ? <span className={css.spinner} />
@@ -481,7 +544,7 @@ function SkillCard({
             aria-label={installLabel}
             title={installLabel}
             disabled={pending}
-            onClick={onInstall}
+            onClick={inside(onInstall)}
           >
             {pending ? <span className={css.spinner} /> : <PlusIcon size={16} />}
           </button>
@@ -594,19 +657,36 @@ export function SkillsCatalogPage({
   locale,
   t,
   onInstalledCountChange,
+  onFavoriteCountChange,
+  favoritesOnly = false,
+  onClearFavorites,
   onClearSearch,
   onAdded,
   onAddFailed,
   onImported,
+  onTrySkill,
+  installedRequest = 0,
   importRequest = 0,
   onAuthRequired,
 }: SkillsCatalogPageProps) {
   const [debouncedQuery, setDebouncedQuery] = useState(searchQuery.trim())
   const [categoryCode, setCategoryCode] = useState('')
   const [sort, setSort] = useState<SkillsSort>('comprehensive')
-  const [catalog, setCatalog] = useState<CatalogSnapshot | null>(null)
+  // The rows already on screen, in catalog order, and the page that produced
+  // them. A new filter starts a new list; the reader's scroll extends it.
+  const [skills, setSkills] = useState<readonly SkillRecord[]>([])
+  const [pageState, setPageState] = useState<CatalogPageState>(INITIAL_PAGE_STATE)
+  // The catalog's taxonomy and the cloud-library installations. They are one
+  // read each and are not paged, so they load beside the first page.
+  const [categories, setCategories] = useState<readonly SkillCategoryRecord[]>([])
+  const [installations, setInstallations] = useState<readonly SkillInstallationRecord[]>([])
+  const [featuredShelves, setFeaturedShelves] = useState<readonly FeaturedShelfPayload[]>([])
   const [loading, setLoading] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // A failure while appending: the rows on screen stay, and the footer offers
+  // the retry that reads the same page again.
+  const [moreError, setMoreError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
   const [featuredOffset, setFeaturedOffset] = useState(0)
   const [selectedSkill, setSelectedSkill] = useState<SkillRecord | null>(null)
@@ -616,14 +696,27 @@ export function SkillsCatalogPage({
   // holds, so this list is the page's only statement of "installed on this
   // machine". Cloud-library records from the seed catalog keep their own flow.
   const [installed, setInstalled] = useState<readonly SkillhubInstalledSkill[]>([])
+  // Which shelf the tab is showing: the market catalog, or what is already on
+  // this machine. One tab, two readings of the same subject — the header's
+  // installed chip is the switch.
+  const [view, setView] = useState<'market' | 'installed'>('market')
+  // A batch write is one request per row; this blocks a second batch while the
+  // current one settles.
+  const [batchBusy, setBatchBusy] = useState(false)
   const [installingKeys, setInstallingKeys] = useState<ReadonlySet<string>>(new Set())
+  // The drawer reads on demand. Its overview is the body it opens on, so a
+  // card click reads the package's own SKILL.md; the upstream detail behind the
+  // version and file tabs is read when the reader opens one of those tabs.
+  // Each body owns its loading and failure state, so one slow or failed read
+  // never blanks the other.
+  const [overview, setOverview] = useState<SkillhubFilePayload | null>(null)
+  const [overviewLoading, setOverviewLoading] = useState(false)
+  const [overviewError, setOverviewError] = useState<string | null>(null)
   const [detail, setDetail] = useState<SkillhubDetail | null>(null)
   const [detailError, setDetailError] = useState<string | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  // The drawer's overview is the package's own SKILL.md, read once per open;
-  // a file preview is a second read of whatever row the reader picked, so it
+  // A file preview is a second read of whatever row the reader picked, so it
   // keeps its own state and survives the overview's failure.
-  const [overview, setOverview] = useState<SkillhubFilePayload | null>(null)
   const [preview, setPreview] = useState<{
     readonly from: string
     readonly path: string
@@ -631,7 +724,13 @@ export function SkillsCatalogPage({
     readonly truncated: boolean
     readonly loading: boolean
   } | null>(null)
-  const [confirmUninstall, setConfirmUninstall] = useState(false)
+  // Which opening of the sheet a read belongs to. A read can settle after the
+  // reader closed the sheet or opened another card, and only the newest
+  // subject may write its answer into the sheet's state.
+  const sheetSubject = useRef(0)
+  // The upstream detail is one request; this keeps a second tab press from
+  // asking for it again while the first answer is still in flight.
+  const detailPending = useRef(false)
   // Card-level uninstall runs on the same page: the first click arms the card,
   // the second one removes the skill, and a short timer disarms it so a stray
   // click cannot delete anything later.
@@ -642,7 +741,6 @@ export function SkillsCatalogPage({
   // installer routes; both are optional (an older Host answers nothing) and
   // both degrade to "not curated" / "no count" rather than blocking the page.
   const [favorites, setFavorites] = useState<readonly SkillhubFavorite[]>([])
-  const [favoritesOnly, setFavoritesOnly] = useState(false)
   const [categoryCounts, setCategoryCounts] = useState<Readonly<Record<string, number>>>({})
   const [localBusyId, setLocalBusyId] = useState<string | undefined>(undefined)
   // The import dialog is page state: the header trigger is the page's own
@@ -656,11 +754,26 @@ export function SkillsCatalogPage({
   const pendingIdsRef = useRef(new Set<string>())
   const favoriteIdsRef = useRef(new Set<string>())
   const actionControllers = useRef(new Set<AbortController>())
+  // Append requests in flight, and the guard that keeps one sighting of the
+  // scroll sentinel from reading the same page twice. A ref rather than state:
+  // the decision is made inside `loadMore` before any render sees it.
+  const moreControllers = useRef(new Set<AbortController>())
+  const inFlight = useRef(false)
+  /** The rows currently on screen, for callbacks that commit derived counts. */
+  const skillsRef = useRef<readonly SkillRecord[]>([])
+  /** How far the list has been read, readable without waiting for a render. */
+  const pageRef = useRef<CatalogPageState>(INITIAL_PAGE_STATE)
   // The header chip's reporter: a latest-callback ref keeps the load effect off
   // a dependency that an inline callback would re-create on every render.
   const reportInstalledCount = useRef(onInstalledCountChange)
   useEffect(() => { reportInstalledCount.current = onInstalledCountChange })
   const favoriteIds = useMemo(() => new Set(favorites.map(entry => entry.id)), [favorites])
+  // The header's favourites chip states this count, so the page publishes it
+  // whenever a star changes — the same latest-callback shape as the installed
+  // count above, keeping the load effect off an inline callback.
+  const reportFavoriteCount = useRef(onFavoriteCountChange)
+  useEffect(() => { reportFavoriteCount.current = onFavoriteCountChange })
+  useEffect(() => { reportFavoriteCount.current?.(favorites.length) }, [favorites.length])
 
   useEffect(() => {
     let active = true
@@ -717,6 +830,10 @@ export function SkillsCatalogPage({
   useEffect(() => () => {
     for (const controller of actionControllers.current) controller.abort()
     actionControllers.current.clear()
+    // An append still in flight is aborted with the page: a request nobody can
+    // render must not keep the reader's scroll alive after they left.
+    for (const controller of moreControllers.current) controller.abort()
+    moreControllers.current.clear()
   }, [])
 
   // A new request (a counter tick) opens the dialog; the initial render's `0`
@@ -728,34 +845,75 @@ export function SkillsCatalogPage({
     setImportOpen(true)
   }, [importRequest])
 
-  const requestKey = `${debouncedQuery}\u0000${categoryCode}`
+  // The header's installed chip is the way into the installed shelf; the
+  // counter makes each press a request, including a second one after a return
+  // to the market.
+  const seenInstalledRequest = useRef(installedRequest)
+  useEffect(() => {
+    if (installedRequest === seenInstalledRequest.current) return
+    seenInstalledRequest.current = installedRequest
+    setView('installed')
+  }, [installedRequest])
 
+  // The filter is the identity of the list. A filter change restarts paging at
+  // page 1 *during render*, so the fetch effect below never fires a page number
+  // left over from the previous filter — an effect would let that stale request
+  // out and merge another filter's rows into the new list.
+  const requestKey = `${debouncedQuery}\u0000${categoryCode}`
+  const [renderedRequestKey, setRenderedRequestKey] = useState(requestKey)
+  if (renderedRequestKey !== requestKey) {
+    setRenderedRequestKey(requestKey)
+    pageRef.current = INITIAL_PAGE_STATE
+    setPageState(INITIAL_PAGE_STATE)
+  }
+
+  /** Read one page of the current filter. */
+  const readPage = useCallback(async (pageNumber: number, signal: AbortSignal): Promise<SkillCatalogPage> => {
+    return readCatalogPage((page, inner) => actions.listMarketplace({
+      page,
+      pageSize: CATALOG_PAGE_SIZE,
+      ...(debouncedQuery === '' ? {} : { q: debouncedQuery }),
+      ...(categoryCode === '' ? {} : { categoryCode }),
+    }, { signal: inner }), pageNumber, signal)
+  }, [actions, debouncedQuery, categoryCode])
+
+  /**
+   * Read page 1 and the catalog's unpaged companions.
+   *
+   * The rows replace the list, so a search, a category press, a retry and a
+   * reload all land on the same entry point. The taxonomy and the cloud-library
+   * installations are read beside it: the category strip and the installed
+   * badges must not wait for the reader to scroll any further.
+   */
   useEffect(() => {
     const controller = new AbortController()
     let active = true
     setLoading(true)
     setError(null)
+    setMoreError(null)
 
     void Promise.all([
-      loadAllPages((page, signal) => actions.listMarketplace({
-        page,
-        pageSize: 48,
-        ...(debouncedQuery === '' ? {} : { q: debouncedQuery }),
-        ...(categoryCode === '' ? {} : { categoryCode }),
-      }, { signal }), controller.signal),
+      readPage(1, controller.signal),
       loadAllPages((page, signal) => actions.listCategories({ page, pageSize: 200, categoryType: 'skill_market' }, { signal }), controller.signal),
       loadAllPages((page, signal) => actions.listInstallations({ page, pageSize: 200 }, { signal }), controller.signal),
       loadFeaturedShelves(actions, controller.signal),
-    ]).then(([skills, categoryRows, installations, featuredShelves]) => {
+    ]).then(([firstPage, categoryRows, installationRows, shelves]) => {
       if (!active) return
-      const categories = categoryRows
+      const rows = mergeCatalogRows([], firstPage.items, 1)
+      const settled: CatalogPageState = { page: 1, hasMore: classifyCatalogPage(firstPage, 1) === 'has-more' }
+      skillsRef.current = rows
+      pageRef.current = settled
+      setSkills(rows)
+      setPageState(settled)
+      setCategories(categoryRows
         .filter(category => category.visible && category.status === 1 && category.categoryType === 'skill_market')
         .slice()
-        .sort((left, right) => left.sortWeight - right.sortWeight)
-      setCatalog({ requestKey, skills, categories, installations, featuredShelves })
+        .sort((left, right) => left.sortWeight - right.sortWeight))
+      setInstallations(installationRows)
+      setFeaturedShelves(shelves)
       setLoading(false)
       // Commit the header fact together with the data it is derived from.
-      reportInstalledCount.current(countInstalled(skills, installations, installedRef.current))
+      reportInstalledCount.current(countInstalled(rows, installationRows, installedRef.current))
     }).catch((cause: unknown) => {
       if (!active) return
       // A rejected credential is a sign-in prompt, not a catalog failure.
@@ -773,13 +931,69 @@ export function SkillsCatalogPage({
       active = false
       controller.abort()
     }
-  }, [actions, debouncedQuery, categoryCode, reloadNonce, requestKey])
+  }, [actions, readPage, reloadNonce])
 
-  const visibleCatalog = catalog?.requestKey === requestKey ? catalog : null
-  const skills = visibleCatalog?.skills ?? []
-  const categories = catalog?.categories ?? []
-  const installations = catalog?.installations ?? []
+  /**
+   * Append the page after the one on screen.
+   *
+   * Wired to the scroll sentinel as well as the fallback control, so paging is
+   * one continuous scroll. The guard is what keeps it to one request: the
+   * sentinel can fire repeatedly while a page is in flight.
+   */
+  const loadMore = useCallback((): void => {
+    const current = pageRef.current
+    if (!current.hasMore || inFlight.current) return
+    const next = current.page + 1
+    inFlight.current = true
+    const controller = new AbortController()
+    moreControllers.current.add(controller)
+    setLoadingMore(true)
+    setMoreError(null)
+    void readPage(next, controller.signal).then((page) => {
+      if (controller.signal.aborted) return
+      setSkills(currentRows => mergeCatalogRows(currentRows, page.items, next))
+      const advanced: CatalogPageState = { page: next, hasMore: classifyCatalogPage(page, next) === 'has-more' }
+      pageRef.current = advanced
+      setPageState(advanced)
+    }).catch((cause: unknown) => {
+      if (controller.signal.aborted) return
+      if (onAuthRequired !== undefined && isAuthRequiredFailure(cause)) {
+        onAuthRequired()
+        return
+      }
+      const detail = errorDetail(cause)
+      setMoreError(detail === '' ? null : detail)
+    }).finally(() => {
+      moreControllers.current.delete(controller)
+      inFlight.current = false
+      if (!controller.signal.aborted) setLoadingMore(false)
+    })
+  }, [readPage, onAuthRequired])
+
+  /** Read the page that failed to append again. */
+  const retryMore = useCallback((): void => {
+    setMoreError(null)
+    loadMore()
+  }, [loadMore])
+
+  // The scroll sentinel hangs below the grid; `useScrollSentinel` owns the only
+  // imperative part (watching that node), so this component stays a projection
+  // of its state.
+  const catalogRoot = useRef<HTMLDivElement>(null)
+  const sentinel = useRef<HTMLDivElement>(null)
+  const autoPaging = useMemo(() => supportsAutoPaging(), [])
+  useScrollSentinel({
+    sentinel,
+    root: catalogRoot,
+    hasMore: pageState.hasMore,
+    loading: loadingMore || loading,
+    failed: moreError !== null,
+    onReach: loadMore,
+  })
+
+  const hasMore = pageState.hasMore
   catalogRef.current = skills
+  skillsRef.current = skills
   installationsRef.current = installations
   const installedByKey = useMemo(
     () => new Map(installed.filter(entry => entry.packageKey !== '').map(entry => [entry.packageKey, entry])),
@@ -836,7 +1050,7 @@ export function SkillsCatalogPage({
   // (each card carries its collection badge), while uncurated catalogs fall back
   // to the records' own `featured` flag. The row obeys the favourites filter.
   const featuredEntries = useMemo<readonly FeaturedEntry[]>(() => {
-    const records = favoritesOnly ? favoriteSkills : skills
+    const records: readonly SkillRecord[] = favoritesOnly ? favoriteSkills : skills
     const byKey = new Map<string, SkillRecord>()
     for (const skill of records) {
       byKey.set(skill.id, skill)
@@ -847,7 +1061,7 @@ export function SkillsCatalogPage({
     }
     const entries: FeaturedEntry[] = []
     const seen = new Set<string>()
-    const curated = [...(catalog?.featuredShelves ?? [])].sort((left, right) => left.sortOrder - right.sortOrder)
+    const curated = [...featuredShelves].sort((left, right) => left.sortOrder - right.sortOrder)
     for (const shelf of curated) {
       for (const item of [...shelf.items].sort((left, right) => left.sortOrder - right.sortOrder)) {
         const skill = byKey.get(item.itemKey)
@@ -868,7 +1082,7 @@ export function SkillsCatalogPage({
       entries.push({ skill })
     }
     return entries
-  }, [catalog, favoriteIds, favoriteSkills, favoritesOnly, skills])
+  }, [featuredShelves, favoriteIds, favoriteSkills, favoritesOnly, skills])
 
   const featuredItems = useMemo(() => {
     if (featuredEntries.length <= FEATURED_BATCH) return featuredEntries
@@ -906,10 +1120,9 @@ export function SkillsCatalogPage({
         { artifactId: artifact.id },
         { signal: controller.signal },
       )
-      setCatalog(current => current === null ? current : {
-        ...current,
-        installations: [...current.installations, installation],
-      })
+      // The add is a commit point for the cloud-library list too: a card reads
+      // its installed pill from the same records this page holds.
+      setInstallations(current => [...current, installation])
       // The add is a commit point for the header fact too: the new installation
       // is counted before the toast reports success.
       reportInstalledCount.current(countInstalled(skills, [...installations, installation], installedRef.current))
@@ -923,11 +1136,13 @@ export function SkillsCatalogPage({
     }
   }
 
-  const clearFilters = () => {
+  const clearFilters = useCallback(() => {
     setCategoryCode('')
-    setFavoritesOnly(false)
+    // The favourites filter is the header's control, so clearing it is the
+    // header's move too.
+    onClearFavorites?.()
     onClearSearch?.()
-  }
+  }, [onClearFavorites, onClearSearch])
 
   /** Re-read the Host ledger and publish the header count it implies. */
   const refreshInstalled = async (skillsForCount: readonly SkillRecord[] = skills): Promise<void> => {
@@ -985,7 +1200,9 @@ export function SkillsCatalogPage({
     setNotice(null)
     setLocalBusyId(entry.id)
     try {
-      await setSkillEnabled(entry.packageKey, enabled)
+      // The row may be a local package with no catalog coordinate; the address
+      // follows whatever the ledger holds.
+      await setInstalledSkillEnabled(entry, enabled)
       setInstallNotice(enabled ? t('skills.catalog.skillEnabled') : t('skills.catalog.skillDisabled'))
       await refreshInstalled()
     } catch (error) {
@@ -1003,8 +1220,7 @@ export function SkillsCatalogPage({
       // A package managed by the ledger is addressed by its catalog key; every
       // other install — an imported bundle, a directory someone copied in — is
       // addressed by the directory id the ledger reports.
-      if (entry.packageKey === '') await uninstallSkillDirectory(entry.id)
-      else await uninstallSkill(entry.packageKey)
+      await uninstallInstalledSkill(entry)
       setInstallNotice(null)
       await refreshInstalled()
     } catch (error) {
@@ -1014,13 +1230,68 @@ export function SkillsCatalogPage({
     }
   }
 
-  /** Publish a freshly imported package: it is installed by definition. */
-  const noteImported = (imported: SkillhubLocalImport): void => {
-    // The import lives on the page that opened the dialog, so the toast and
-    // the ledger refresh are the page's own commitment, not the caller's.
-    setInstallNotice(t('skills.catalog.installDone', { name: imported.name }))
-    void refreshInstalled().catch(() => {})
-    onImported?.(imported)
+  /**
+   * Apply one state to a batch of installs.
+   *
+   * One request per row: the Host route addresses a single install, and the
+   * rows are independent filesystem moves. A failure is reported per row, so a
+   * batch that half-succeeded reads honestly — the rows that moved stay moved,
+   * and the names that did not are named.
+   * @param entries - the installs to write.
+   * @param enabled - the state to apply.
+   */
+  const setEnabledForMany = async (
+    entries: readonly SkillhubInstalledSkill[],
+    enabled: boolean,
+  ): Promise<void> => {
+    if (entries.length === 0) return
+    setNotice(null)
+    setInstallNotice(null)
+    setBatchBusy(true)
+    const failures: string[] = []
+    try {
+      for (const entry of entries) {
+        try {
+          await setInstalledSkillEnabled(entry, enabled)
+        } catch {
+          failures.push(nameOfInstalled(entry))
+        }
+      }
+    } finally {
+      setBatchBusy(false)
+      await refreshInstalled().catch(() => {})
+    }
+    if (failures.length === 0) {
+      setInstallNotice(enabled ? t('skills.catalog.skillEnabled') : t('skills.catalog.skillDisabled'))
+      return
+    }
+    setNotice(t('skills.installed.partialFailure', { count: String(failures.length), names: failures.join('、') }))
+  }
+
+  /**
+   * Remove a batch of installs.
+   * @param entries - the installs to remove.
+   */
+  const uninstallMany = async (entries: readonly SkillhubInstalledSkill[]): Promise<void> => {
+    if (entries.length === 0) return
+    setNotice(null)
+    setInstallNotice(null)
+    setBatchBusy(true)
+    const failures: string[] = []
+    try {
+      for (const entry of entries) {
+        try {
+          await uninstallInstalledSkill(entry)
+        } catch {
+          failures.push(nameOfInstalled(entry))
+        }
+      }
+    } finally {
+      setBatchBusy(false)
+      await refreshInstalled().catch(() => {})
+    }
+    if (failures.length === 0) return
+    setNotice(t('skills.installed.partialFailure', { count: String(failures.length), names: failures.join('、') }))
   }
 
   /** Add or remove one favourite; the star renders the Host's answer. */
@@ -1084,38 +1355,77 @@ export function SkillsCatalogPage({
   }
 
   /**
-   * Open the drawer; mirrored records also load their upstream detail and,
-   * from it, the package's own `SKILL.md`.
+   * Open the drawer on the body it leads with: the package's own `SKILL.md`.
+   *
+   * Nothing behind the version and file tabs is read here — a reader who came
+   * to read the instructions never waits for the market to resolve versions.
    */
   const openSkill = (skill: SkillRecord): void => {
     setSelectedSkill(skill)
+    sheetSubject.current += 1
+    const subject = sheetSubject.current
+    detailPending.current = false
+    setOverview(null)
+    setOverviewLoading(false)
+    setOverviewError(null)
     setDetail(null)
     setDetailError(null)
     setDetailLoading(false)
-    setOverview(null)
     setPreview(null)
-    setConfirmUninstall(false)
     const packageKey = skillSource(skill)
     if (packageKey === undefined) return
-    setDetailLoading(true)
-    void fetchSkillDetail(packageKey).then((next) => {
-      setDetail(next)
-      const local = localInstallOf(skill)
-      return fetchSkillFile(
-        { packageKey, version: local?.version === '' || local === undefined ? next.version : local.version },
-      )
-    }).then((file) => {
+    // An install pins the overview to the version this machine runs; without
+    // one, the Host resolves the current version itself.
+    const local = localInstallOf(skill)
+    const target = local === undefined || local.version === ''
+      ? { packageKey }
+      : { packageKey, version: local.version }
+    setOverviewLoading(true)
+    void fetchSkillFile(target).then((file) => {
+      if (sheetSubject.current !== subject) return
       setOverview(file)
     }).catch((cause: unknown) => {
+      if (sheetSubject.current !== subject) return
       const failure = cause instanceof SkillInstallerError ? cause : undefined
-      setDetailError(failure?.message ?? t('skills.catalog.detailUnavailable'))
+      setOverviewError(failure?.message ?? t('skills.catalog.detailUnavailable'))
     }).finally(() => {
-      setDetailLoading(false)
+      if (sheetSubject.current !== subject) return
+      setOverviewLoading(false)
     })
   }
 
+  /**
+   * Read what the sheet's version and file tabs render: the published labels
+   * with their security reports, and the file list of the current version.
+   *
+   * One read serves both tabs, so it runs once per opened record however often
+   * the reader moves between them; a failed read leaves the tabs able to ask
+   * again.
+   */
+  const requestDetail = useCallback((): void => {
+    if (selectedSkill === null || detail !== null || detailPending.current) return
+    const packageKey = skillSource(selectedSkill)
+    if (packageKey === undefined) return
+    const subject = sheetSubject.current
+    detailPending.current = true
+    setDetailLoading(true)
+    setDetailError(null)
+    void fetchSkillDetail(packageKey).then((next) => {
+      if (sheetSubject.current !== subject) return
+      setDetail(next)
+    }).catch((cause: unknown) => {
+      if (sheetSubject.current !== subject) return
+      const failure = cause instanceof SkillInstallerError ? cause : undefined
+      setDetailError(failure?.message ?? t('skills.catalog.detailUnavailable'))
+    }).finally(() => {
+      if (sheetSubject.current !== subject) return
+      detailPending.current = false
+      setDetailLoading(false)
+    })
+  }, [selectedSkill, detail, t])
+
   /** Show one file of the package beside the overview, or hide it again. */
-  const togglePreview = (previewPath: string): void => {
+  const togglePreview = useCallback((previewPath: string): void => {
     if (preview !== null && preview.from === previewPath) {
       setPreview(null)
       return
@@ -1137,7 +1447,7 @@ export function SkillsCatalogPage({
         loading: false,
       })
     })
-  }
+  }, [preview, selectedSkill, t])
 
   /**
    * Where one record's files are read from: the catalog package at the version
@@ -1151,7 +1461,7 @@ export function SkillsCatalogPage({
     const packageKey = skillSource(skill)
     if (packageKey === undefined) return undefined
     if (local !== undefined && local.version !== '') return { packageKey, version: local.version }
-    return detail === null ? { packageKey } : { packageKey, version: detail.version }
+    return { packageKey }
   }
 
   const renderCard = (skill: SkillRecord, featured: boolean, shelf?: FeaturedEntry) => {
@@ -1175,19 +1485,133 @@ export function SkillsCatalogPage({
         featured={featured}
         shelfTitle={shelf?.shelfTitle}
         shelfKind={shelf?.shelfKind}
+        // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
         onOpen={() => { openSkill(skill) }}
+        // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
         onInstall={() => {
           if (packageKey !== undefined) void installFromSkillHub(skill)
           else void addSkill(skill)
         }}
+        // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
         onUninstall={() => { onUninstallClick(skill) }}
+        // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
         onToggleFavourite={() => { void toggleFavorite(skill) }}
       />
     )
   }
 
+  const backToMarket = useCallback((): void => {
+    setView('market')
+  }, [])
+
+  const setInstalledEnabled = useCallback((
+    entries: readonly SkillhubInstalledSkill[],
+    enabled: boolean,
+  ): void => {
+    if (entries.length === 1 && entries[0] !== undefined) {
+      void toggleLocalEntry(entries[0], enabled)
+      return
+    }
+    void setEnabledForMany(entries, enabled)
+  }, [setEnabledForMany, toggleLocalEntry])
+
+  const uninstallInstalled = useCallback((entries: readonly SkillhubInstalledSkill[]): void => {
+    if (entries.length === 1 && entries[0] !== undefined) {
+      void removeLocalEntry(entries[0])
+      return
+    }
+    void uninstallMany(entries)
+  }, [removeLocalEntry, uninstallMany])
+
+  const retryFirstPage = useCallback((): void => {
+    setReloadNonce(value => value + 1)
+  }, [])
+
+  const closeDetail = useCallback((): void => {
+    // Abandon any read that is still in flight for this sheet: its answer
+    // belongs to a subject the reader has left.
+    sheetSubject.current += 1
+    setSelectedSkill(null)
+  }, [])
+
+  const setSheetEnabled = useCallback((next: boolean): void => {
+    if (selectedSkill === null) return
+    void toggleInstalled(selectedSkill, next)
+  }, [selectedSkill, toggleInstalled])
+
+  const installFromSheet = useCallback((): void => {
+    if (selectedSkill === null) return
+    if (selectedSource !== undefined) void installFromSkillHub(selectedSkill)
+    else void addSkill(selectedSkill)
+  }, [addSkill, installFromSkillHub, selectedSkill, selectedSource])
+
+  const uninstallFromSheet = useCallback((): void => {
+    if (selectedSkill === null) return
+    void uninstallFromCard(selectedSkill)
+  }, [selectedSkill, uninstallFromCard])
+
+  const closeImport = useCallback((): void => {
+    setImportOpen(false)
+  }, [])
+
+  const installLocalFile = useCallback(async (file: File): Promise<boolean> => {
+    try {
+      // The same archive the reader picked, through the Host's local
+      // import route: the published package key names a cloud package
+      // that the local installer cannot fetch.
+      await importSkillPackage(file)
+      return true
+    } catch {
+      // The publish already committed; a failed follow-up install is
+      // reported without pretending the upload failed.
+      return false
+    }
+  }, [])
+
+  const handleImported = useCallback((result: ImportSkillResult): void => {
+    setImportOpen(false)
+    setInstallNotice(t(
+      result.installed ? 'skills.import.publishedAndInstalled' : 'skills.import.published',
+      { name: result.displayName },
+    ))
+    // The published package joins the catalog, and a follow-up install
+    // joins this machine's ledger; both lists are re-read together.
+    void refreshInstalled().catch(() => {})
+    setReloadNonce(value => value + 1)
+    onImported?.(result)
+  }, [onImported, refreshInstalled, t])
+
+  // The installed shelf replaces the catalog rather than sitting under it: the
+  // two answer different questions, and one tab holds one answer at a time.
+  if (view === 'installed') {
+    return (
+      <div className={css.catalog} ref={catalogRoot}>
+        {notice !== null && (
+          <div className={clsx(css.notice, css.noticeError)} role="alert">
+            {notice}
+          </div>
+        )}
+        {installNotice !== null && (
+          <div className={css.notice} role="status" data-install-notice="">
+            <span>{installNotice}</span>
+            <span className={css.noticeNote}>{t('skills.catalog.restartNotice')}</span>
+          </div>
+        )}
+        <InstalledSkillsView
+          entries={installed}
+          t={t}
+          busy={batchBusy}
+          pendingIds={localBusyId === undefined ? [] : [localBusyId]}
+          onSetEnabled={setInstalledEnabled}
+          onUninstall={uninstallInstalled}
+          onBack={backToMarket}
+        />
+      </div>
+    )
+  }
+
   return (
-    <div className={css.catalog}>
+    <div className={css.catalog} ref={catalogRoot}>
       {notice !== null && (
         <div className={clsx(css.notice, css.noticeError)} role="alert">
           {notice}
@@ -1200,20 +1624,6 @@ export function SkillsCatalogPage({
           <span className={css.noticeNote}>{t('skills.catalog.restartNotice')}</span>
         </div>
       )}
-
-      <div className={css.rail}>
-        <button
-          type="button"
-          className={clsx(css.railChip, favoritesOnly && css.railChipActive)}
-          aria-pressed={favoritesOnly}
-          data-favorites-filter=""
-          onClick={() => { setFavoritesOnly(value => !value) }}
-        >
-          <StarIcon size={13} filled={favoritesOnly} />
-          {t('skills.favorites.title')}
-          <span className={css.railCount}>{favorites.length}</span>
-        </button>
-      </div>
 
       {featuredItems.length > 0 && (
         <section className={css.section} aria-labelledby="skills-featured-title">
@@ -1252,7 +1662,9 @@ export function SkillsCatalogPage({
                 entry={entry}
                 t={t}
                 pending={localBusyId === entry.id}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onToggle={(enabled) => { void toggleLocalEntry(entry, enabled) }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onUninstall={() => { void removeLocalEntry(entry) }}
               />
             ))}
@@ -1298,20 +1710,23 @@ export function SkillsCatalogPage({
           </div>
         )}
 
-        {loading && visibleCatalog === null ? (
+        {/* The first page gates the view. Once rows exist, later pages append
+            to them, so the reader never loses the catalog to a spinner: the
+            scroll is the paging control and the list simply grows. */}
+        {loading && skills.length === 0 ? (
           <CatalogSkeleton label={t('skills.catalog.loading')} />
-        ) : visibleCatalog === null ? (
+        ) : error !== null && skills.length === 0 ? (
           <div className={css.statePanel} role="alert">
             <h3 className={css.stateTitle}>{t('skills.catalog.errorTitle')}</h3>
-            <p className={css.stateDescription}>{error ?? t('skills.catalog.loadFailed')}</p>
-            <Button variant="toolbar" onClick={() => { setReloadNonce(value => value + 1) }}>{t('skills.catalog.retry')}</Button>
+            <p className={css.stateDescription}>{error}</p>
+            <Button variant="toolbar" onClick={retryFirstPage}>{t('skills.catalog.retry')}</Button>
           </div>
         ) : (
           <>
             {error !== null && (
               <div className={clsx(css.notice, css.noticeError)} role="alert">
                 <span>{error}</span>
-                <Button size="sm" variant="ghost" onClick={() => { setReloadNonce(value => value + 1) }}>{t('skills.catalog.retry')}</Button>
+                <Button size="sm" variant="ghost" onClick={retryFirstPage}>{t('skills.catalog.retry')}</Button>
               </div>
             )}
             {visibleSkills.length === 0 ? (
@@ -1324,200 +1739,77 @@ export function SkillsCatalogPage({
                 <Button variant="toolbar" onClick={clearFilters}>{t('skills.catalog.clearFilters')}</Button>
               </div>
             ) : (
-              <div className={css.grid}>{visibleSkills.map(skill => renderCard(skill, false))}</div>
+              <div className={css.grid} data-skills-grid="">{visibleSkills.map(skill => renderCard(skill, false))}</div>
+            )}
+            {/* The paging footer: the node the scroll sentinel watches, and
+                the control a browser without IntersectionObserver presses by
+                hand. A failed append keeps the rows on screen and offers the
+                retry that reads that same page again. */}
+            {moreError !== null && (
+              <div className={clsx(css.notice, css.noticeError)} role="alert">
+                <span>{moreError === '' ? t('skills.catalog.loadFailed') : moreError}</span>
+                <Button size="sm" variant="ghost" onClick={retryMore}>{t('skills.catalog.retry')}</Button>
+              </div>
+            )}
+            {hasMore && moreError === null && (
+              <div className={css.loadMore} ref={sentinel} data-skills-sentinel="">
+                {autoPaging ? (
+                  <>
+                    <span className={css.spinner} aria-hidden="true" />
+                    {loadingMore ? t('skills.catalog.loadingMore') : t('skills.catalog.loadMoreHint')}
+                  </>
+                ) : (
+                  <Button variant="toolbar" disabled={loadingMore} onClick={loadMore}>
+                    {loadingMore ? t('skills.catalog.loadingMore') : t('skills.catalog.loadMore')}
+                  </Button>
+                )}
+              </div>
             )}
           </>
         )}
       </section>
 
       {selectedSkill !== null && (
-        <MarketsDialog
-          open
-          onClose={() => { setSelectedSkill(null) }}
-          title={selectedSkill.name}
-          description={t('skills.catalog.detailDescription')}
-          closeLabel={t('dialog.close')}
-          footer={(
-            <div className={css.detailActions}>
-              <Button variant="ghost" onClick={() => { setSelectedSkill(null) }}>{t('dialog.close')}</Button>
-              {selectedSource !== undefined ? (
-                <Button
-                  variant="primary"
-                  disabled={installingKeys.has(selectedSource)}
-                  data-modal-autofocus
-                  onClick={() => { void installFromSkillHub(selectedSkill) }}
-                >
-                  {installingKeys.has(selectedSource)
-                    ? t('skills.catalog.installing')
-                    : localInstallOf(selectedSkill) !== undefined
-                      ? t('skills.catalog.reinstall')
-                      : t('skills.catalog.install')}
-                </Button>
-              ) : (
-                <Button
-                  variant="primary"
-                  disabled={isInstalled(selectedSkill, installations) || pendingIds.has(selectedSkill.id)}
-                  data-modal-autofocus
-                  onClick={() => { void addSkill(selectedSkill) }}
-                >
-                  {isInstalled(selectedSkill, installations)
-                    ? t('skills.catalog.added')
-                    : pendingIds.has(selectedSkill.id)
-                      ? t('skills.catalog.adding')
-                      : t('skills.catalog.addToCloud')}
-                </Button>
-              )}
-            </div>
-          )}
-        >
-          <div className={css.detailBody}>
-            <p className={css.detailDescription}>{selectedSkill.description?.trim() || selectedSkill.summary?.trim() || t('skills.catalog.noDescription')}</p>
-            {installNotice !== null && (
-              <p className={css.installNotice} role="status">
-                {installNotice}
-                {' '}
-                {t('skills.catalog.restartNotice')}
-              </p>
-            )}
-            <dl className={css.detailMeta}>
-              <div><dt>{t('skills.catalog.version')}</dt><dd>{detail?.version ?? selectedSkill.version}</dd></div>
-              <div><dt>{t('skills.catalog.installCountLabel')}</dt><dd>{formatCount(selectedSkill.installCount, locale)}</dd></div>
-            </dl>
-            {(() => {
-              const local = localInstallOf(selectedSkill)
-              if (local === undefined) return null
-              return (
-                <div className={css.installActions} data-installed-skill={local.id}>
-                  <span className={css.installState}>
-                    {local.enabled ? t('skills.catalog.enabledState') : t('skills.catalog.disabledState')}
-                    {' · '}
-                    {t('skills.catalog.installedVersion', { version: local.version })}
-                    {' · '}
-                    {t('skills.catalog.installedFiles', { count: String(local.files) })}
-                  </span>
-                  <div className={css.installButtons}>
-                    <Button size="sm" variant="toolbar" onClick={() => { void toggleInstalled(selectedSkill, !local.enabled) }}>
-                      {local.enabled ? t('skills.catalog.disable') : t('skills.catalog.enable')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => {
-                        if (confirmUninstall) void uninstallFromCard(selectedSkill)
-                        else setConfirmUninstall(true)
-                      }}
-                    >
-                      {confirmUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
-                    </Button>
-                  </div>
-                </div>
-              )
-            })()}
-            <div className={css.statusLines}>
-              {detailLoading && <p className={css.detailNote} role="status">{t('skills.catalog.detailLoading')}</p>}
-              {detailError !== null && <p className={css.detailNote} role="alert">{detailError}</p>}
-            </div>
-            {detail !== null && detail.versions.length > 0 && (
-              <div className={css.versions}>
-                <h3 className={css.detailSectionTitle}>{t('skills.catalog.versions')}</h3>
-                <ul className={css.versionList}>
-                  {detail.versions.slice(0, 8).map((version) => {
-                    const current = localInstallOf(selectedSkill)?.version === version.version
-                    const safe = version.security.length > 0 && version.security.every(report => report.status === 'benign')
-                    return (
-                      <li key={version.version} className={css.versionRow}>
-                        <span className={css.versionLabel}>{version.version}</span>
-                        <span className={css.versionNote}>
-                          {version.security.length === 0
-                            ? t('skills.catalog.securityNone')
-                            : safe
-                              ? t('skills.catalog.securitySafe')
-                              : t('skills.catalog.securityMixed')}
-                        </span>
-                        {current
-                          ? <span className={css.versionCurrent}>{t('skills.catalog.currentVersion')}</span>
-                          : (
-                            <button
-                              type="button"
-                              className={css.versionInstall}
-                              disabled={selectedSource !== undefined && installingKeys.has(selectedSource)}
-                              onClick={() => { void installFromSkillHub(selectedSkill, version.version) }}
-                            >
-                              {t('skills.catalog.installVersion')}
-                            </button>
-                          )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              </div>
-            )}
-            {displayTags(selectedSkill).length > 0 && (
-              <div className={css.tags} aria-label={t('skills.catalog.tags')}>
-                {displayTags(selectedSkill).map(tag => <span key={tag} className={css.tag}>{tag}</span>)}
-              </div>
-            )}
-            {overview !== null && overview.text !== '' && (
-              <div className={css.overview} data-skill-overview="">
-                <h3 className={css.detailSectionTitle}>{t('skills.catalog.overview')}</h3>
-                <pre className={css.overviewText}>{overviewText(overview.text)}</pre>
-                {overview.truncated && (
-                  <p className={css.detailNote}>{t('skills.catalog.overviewTruncated')}</p>
-                )}
-              </div>
-            )}
-            {detail !== null && detail.files.length > 0 && (
-              <div className={css.files} data-skill-files="">
-                <h3 className={css.detailSectionTitle}>
-                  {t('skills.catalog.files', { count: String(detail.files.length) })}
-                </h3>
-                <ul className={css.fileList}>
-                  {detail.files.slice(0, 40).map(file => (
-                    <li key={file.path} className={css.fileRow}>
-                      <button
-                        type="button"
-                        className={clsx(css.filePath, preview?.from === file.path && css.filePathActive)}
-                        aria-expanded={preview?.from === file.path}
-                        data-skill-file={file.path}
-                        onClick={() => { togglePreview(file.path) }}
-                      >
-                        <span className={css.fileName}>{file.path}</span>
-                        <span className={css.fileSize}>{formatBytes(file.size, locale)}</span>
-                      </button>
-                      {preview?.from === file.path && (
-                        <div className={css.previewBox} data-skill-file-preview="">
-                          {preview.loading
-                            ? <p className={css.detailNote}>{t('skills.catalog.detailLoading')}</p>
-                            : preview.text === ''
-                              ? <p className={css.detailNote}>{t('skills.catalog.fileBinary')}</p>
-                              : <pre className={css.previewText}>{preview.text}</pre>}
-                          {!preview.loading && preview.truncated && preview.text !== '' && (
-                            <p className={css.detailNote}>{t('skills.catalog.fileTruncated')}</p>
-                          )}
-                        </div>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            <p className={css.detailNote}>
-              {skillSource(selectedSkill) !== undefined
-                ? t('skills.catalog.localNote')
-                : t('skills.catalog.cloudNote')}
-            </p>
-          </div>
-        </MarketsDialog>
+        <SkillDetailSheet
+          skill={selectedSkill}
+          t={t}
+          locale={locale}
+          detail={detail}
+          detailLoading={detailLoading}
+          detailError={detailError}
+          overview={overview}
+          overviewLoading={overviewLoading}
+          overviewError={overviewError}
+          local={localInstallOf(selectedSkill)}
+          installed={isInstalled(selectedSkill, installations)}
+          installing={selectedSource !== undefined && installingKeys.has(selectedSource)}
+          adding={pendingIds.has(selectedSkill.id)}
+          source={selectedSource}
+          installNotice={installNotice}
+          versions={detail?.versions ?? []}
+          files={detail?.files ?? []}
+          installedVersion={localInstallOf(selectedSkill)?.version}
+          onRequestDetail={requestDetail}
+          onPreviewFile={togglePreview}
+          preview={preview === null
+            ? null
+            : { from: preview.from, text: preview.text, truncated: preview.truncated, loading: preview.loading }}
+          tags={displayTags(selectedSkill)}
+          onClose={closeDetail}
+          {...(onTrySkill === undefined ? {} : { onTry: () => { onTrySkill(selectedSkill); setSelectedSkill(null) } })}
+          onSetEnabled={setSheetEnabled}
+          onInstall={installFromSheet}
+          onUninstall={uninstallFromSheet}
+        />
       )}
 
       {importOpen && (
         <ImportSkillDialog
           t={t}
-          onImported={(imported) => {
-            setImportOpen(false)
-            noteImported(imported)
-          }}
-          onClose={() => { setImportOpen(false) }}
+          {...(actions.uploadSkillPackage === undefined ? {} : { onUpload: actions.uploadSkillPackage })}
+          onInstallLocal={installLocalFile}
+          onImported={handleImported}
+          onClose={closeImport}
         />
       )}
     </div>

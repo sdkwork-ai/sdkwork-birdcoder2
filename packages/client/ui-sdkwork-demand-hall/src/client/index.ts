@@ -71,7 +71,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'demand-hall'
 
 /** Services required by the Demand Hall plugin. */
-export const inject = ['slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sessions', 'workspaces']
+export const inject = ['slots', 'locale', 'layout', 'env', 'iam', 'theme', 'sessions', 'workspaces', 'sdkworkTokenManager']
 
 /** This plugin's `sidebar.actions` registration id, which the layout keys the row's selection by. */
 const SIDEBAR_ENTRY_ID = 'sdkwork-demand-hall'
@@ -114,6 +114,7 @@ export function apply(ctx: ClientContext): void {
     locale: ctx.locale,
     theme,
     project,
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-demand-hall: SDKWork host adapter')
 

@@ -121,6 +121,19 @@ The seam is `loader.internal = modules`: cordis reaches plugin code through `Ent
 
 One UI feature = one plugin package (`src/client/` browser half). A multi-domain package splits where its code could later become separate packages — ui-conversation is the example: `contract/` (the only shared API), domain directories that never import a sibling domain, and `apply.ts` as the single cross-domain assembly point; `scripts/verify-client-domain-graph.ts` enforces the levels. Registration goes through `slots.register` or `slots.registerFactory` in `apply` — never module-level side effects.
 
+<a id="one-market-surface"></a>
+## The SDKWork market is one surface
+
+Plugins, Experts, Skills and Connectors are **one page, one registration, one component**. `ui-sdkwork-markets` registers exactly one `mode.page` entry (`key: 'markets'`) whose component is `MarketsPage`, and that one component draws the category row and switches the body between the four categories. This is a product decision, not an implementation detail: a reader moves between the four categories in place, the header row stays put, and the mode reads as one surface.
+
+- **Do not split the categories into separate registrations.** No second `mode.page` entry per category, no per-category route, page, panel, sidebar row, mode, window or overlay, and no wrapper component that replaces the page in the entry. A category change is local state inside `MarketsPage`, never a new surface.
+- **Do not wrap the entry's component.** The `mode.page` entry registers `MarketsPage` itself. The entry owns both the page and the child-slot declarations (`plugins.item`, `plugins.*`, `connectors.*`); a second component between the entry and the page splits ownership of those seats and has twice produced a category that rendered nothing.
+- **Two-level navigation only.** The category row is the first level. A category may own a second level inside itself — the Plugins tab's market/installed sub-tabs, the Skills tab's market/installed shelf, the Experts tab's My-experts page, the Connectors tab's view chips — and such a level must stay *inside* the tab body with the category row still visible and operable. A second level that replaces the whole page, hides the category row, or needs its own back-outside-categories affordance is a split surface, not a sub-view.
+- **The header row is shared.** Search, installed/favourite counts and the category tools are drawn by the page's own header for whichever category is active; a category must not mount a second, independent toolbar tree that competes with it.
+- **The Connectors category rail belongs to the header.** One rail, drawn by `MarketsPage`: the framed connector page reports its catalog codes through `mcp-connector:host-state`, and this page inserts its local 官方连接器 category (`MCP_CONNECTOR_OFFICIAL_CATEGORY`) right after the leading `全部` chip. Selecting it renders `@deepseek-ai/dsh-client-ui-connectors` into `connectors.builtin`; the header sends any selection back with `mcp-connector:host-category`, and the framed page hides its own header — tabs, tools and rail — under `hostToolbar`. Do not move that chrome back into the panel, and do not add a second chip row for the official connectors: `built-in-mcp-connector.spec.ts` pins the panel half and `markets-page.client.spec.tsx` pins this page's half.
+
+`packages/client/ui-sdkwork-markets/tests/markets-surface.client.spec.ts` pins this: it fails if the registration count, the entry's key, the registered component, the category list, or the single-row header arrangement changes. Extend that spec when a category legitimately gains a sub-view; never relax it to accommodate a split.
+
 ## Styling and localization
 
 Use [dsh-client-ui-ux](../../.agents/skills/dsh-client-ui-ux/SKILL.md) for UI design rules and review requirements. The client test ladder below still applies.

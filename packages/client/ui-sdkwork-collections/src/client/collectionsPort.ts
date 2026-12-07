@@ -9,10 +9,6 @@
  */
 import { createClient, type SdkworkAppClient } from '@sdkwork/collections-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /** One collection kind as the service defines it. */
 export type CollectionKind = 'prompt' | 'link' | 'file' | 'image' | 'video' | 'document'
@@ -204,11 +200,13 @@ export class RemoteCollectionsPort implements CollectionsPort {
 
   /**
    * @param env - active SDKWork deployment environment.
-   * @param iam - active IAM session provider feeding the shared token manager.
+   * @param iam - active IAM session provider.
+   * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
    */
   constructor(
     private readonly env: CollectionsHostEnvironment,
     private readonly iam: CollectionsHostIam,
+    private readonly tokenManager: AuthTokenManager,
   ) {}
 
   /** Build or reuse the generated Collections client. */
@@ -217,16 +215,12 @@ export class RemoteCollectionsPort implements CollectionsPort {
     if (baseUrl === '') {
       throw new Error('ui-sdkwork-collections: the SDKWork base URL is not configured')
     }
-    syncSdkworkGlobalTokenManager(
-      this.iam.controller.getState().session,
-      this.env.accessToken(),
-    )
     if (this.client === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.client = createClient({
         authMode: 'dual-token',
         baseUrl,
-        tokenManager: globalTokenManager(),
+        tokenManager: this.tokenManager,
       })
     }
     return this.client
@@ -334,11 +328,4 @@ export class RemoteCollectionsPort implements CollectionsPort {
     const collected = (data as unknown as { collectedIds?: string[] }).collectedIds ?? []
     return new Set(collected)
   }
-}
-
-/** Read the shared SDKWork token manager the generated client authenticates with. */
-function globalTokenManager(): AuthTokenManager {
-  // The IAM package publishes one session-wide manager; re-reading it on each
-  // client construction keeps a signed-in token swap from pinning the old one.
-  return getSdkworkGlobalTokenManager()
 }

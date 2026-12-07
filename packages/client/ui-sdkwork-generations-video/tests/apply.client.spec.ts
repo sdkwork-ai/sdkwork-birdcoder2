@@ -2,6 +2,7 @@
 /** Video generation apply contract: keyed navigation contributions wait for their host seats and unwind on disposal. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sdkwork-generations-video/client'
@@ -67,6 +68,7 @@ async function bench(declare = true) {
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv())
   ctx.provide('iam', fakeIam())
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', fakeTheme())
   const slots = ctx.get('slots') as SlotRegistry
   if (declare) {
@@ -87,7 +89,7 @@ async function bench(declare = true) {
 
 describe('ui-sdkwork-generations-video apply', () => {
   it('declares the environment and IAM services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager'])
   })
 
   it('registers the video generation rail entry and page by key', async () => {

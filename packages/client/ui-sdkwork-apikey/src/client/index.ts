@@ -27,7 +27,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Required services for locale registration, the host adapter, and the modal contribution. */
-export const inject = ['slots', 'locale', 'env', 'iam']
+export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the dictionaries, the host adapter, and the
@@ -40,6 +40,7 @@ export function apply(ctx: ClientContext): void {
   const host = new ApiKeyHost({
     env: ctx.get('env'),
     iam: ctx.get('iam'),
+    tokenManager: ctx.sdkworkTokenManager,
   })
   host.mount()
   ctx.effect(() => () => { host.dispose() }, 'ui-sdkwork-apikey: SDKWork host adapter')

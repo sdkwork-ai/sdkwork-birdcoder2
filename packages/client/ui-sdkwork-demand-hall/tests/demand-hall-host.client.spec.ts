@@ -8,6 +8,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createElement } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
+import { createTokenManager } from '@sdkwork/sdk-common'
 
 type MarketsSurfaceProps = Record<string, unknown>
 
@@ -88,6 +89,7 @@ function harness(initial: {
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
     fireTheme: () => { for (const l of themeListeners) l() },
+    tokenManager: createTokenManager(),
   }
 }
 

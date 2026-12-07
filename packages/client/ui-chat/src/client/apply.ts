@@ -6,6 +6,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionBinding } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { ModelSelectionProjection } from '@deepseek-ai/dsh-agent/types'
+import type { TurnTokenUsageRoute } from './contract/chat-nodes.ts'
 import { sessionDirectory } from '@deepseek-ai/dsh-api-session-controller/client/directories'
 import type { GroupKey } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import { createSnapshotStore, type ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
@@ -193,7 +195,32 @@ export function apply(ctx: Context): void {
   const performancePolicy = new PerformanceUsagePolicy(chatSettings)
   ctx.effect(() => () => { transcriptView.dispose(); performancePolicy.dispose() })
   const performanceUsage = performancePolicy.mode
-  registerChatNodeRenderers(ctx, performanceUsage)
+  /**
+   * Names for a completed Turn's routes. A model's display name is recorded
+   * with the `model/selection` that chose it, so the footer names a reply's
+   * model from the Session alone — with no catalog read. A route chosen before
+   * names were recorded, or one whose name added nothing to its id, has none
+   * and reads as its id.
+   * @param sessionId - the Session whose footer is rendering.
+   * @returns the lookup over that Session's recorded names.
+   */
+  const modelNamesOf = (sessionId: SessionId) => (routes: readonly TurnTokenUsageRoute[]) => {
+    const names = new Map<string, string>()
+    if (routes.length === 0) return names
+    const binding = ctx.sessions.binding(sessionId)
+    if (binding === undefined) return names
+    const projected = binding.session.projections.faceOf('modelSelection').getSnapshot() as
+      ModelSelectionProjection | undefined
+    const selection = projected?.lastUsed ?? projected?.next
+    if (selection?.name === undefined) return names
+    for (const route of routes) {
+      if (route.provider === selection.provider && route.model === selection.model) {
+        names.set(`${route.provider}\u0000${route.model}`, selection.name)
+      }
+    }
+    return names
+  }
+  registerChatNodeRenderers(ctx, performanceUsage, modelNamesOf)
   ctx.slots.registerFactory({
     name: 'conversation.chat.user.content', scope: 'session', locale: NS,
     children: { 'conversation.chat.user.images': { kind: 'single', scope: 'session' } },

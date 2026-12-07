@@ -80,11 +80,12 @@
   }
   .toolbar .first-use-action:hover { background: var(--accent-light); color: var(--accent); }
   /* Embedded in the application's Connectors tab: the host header carries the
-     view switch, the search field and the add action (the Skills pattern), so
-     this page drops its own toolbar and keeps only the category rail. The
-     standalone page keeps the full toolbar. */
-  html[data-host-toolbar='true'] header > .toolbar { display: none; }
-  html[data-host-toolbar='true'] header { padding: 10px 16px 2px; }
+     whole chrome — the view switch, the search field, the add and refresh
+     actions, and the category rail — so this page drops its own header. The
+     host draws the category rail from `host-state` and drives it with
+     `host-category`; the standalone page and the plugin's own sidebar panel
+     keep the full header because no host declares it. */
+  html[data-host-toolbar='true'] header { display: none; }
   .language-switch { display: inline-flex; gap: 2px; padding: 0; border: 0; background: transparent; }
   .language-switch { flex-shrink: 0; }
   .language-switch button { min-height: 28px; padding: 3px 7px; border: 0; border-radius: var(--dsw-radius-sm, 8px); background: transparent; color: var(--text-2); font: inherit; font-size: 12px; cursor: pointer; }
@@ -960,6 +961,7 @@
       "按分类筛选": "Filter by category",
       "{count} 个": "{count}",
       "MCP连接器社区入口": "MCP connector community links",
+      "MCP 连接器目录由 SDKWork MCP 云服务提供，连接与授权只在本机生效。": "The connector catalog comes from the SDKWork MCP cloud service; connections and authorizations stay on this computer.",
       "连接顺利？如果 MCP连接器对你有帮助，欢迎支持或一起改进。": "Everything connected? If the MCP connector helps you, consider supporting it or helping us improve it.",
       "提交连接器": "Submit a connector",
       "参与贡献": "Contribute",
@@ -1123,6 +1125,7 @@
       "粘贴厂商提供的 ConnectorDescriptor JSON 地址。安装成功后会作为卡片显示在本机「市场」。": "Paste the ConnectorDescriptor JSON URL provided by the vendor. After a successful install it appears as a card in this host's Market.",
       "公共市场如何上架": "How public market listing works.",
       "向 {code} registry 提交无 Token/API Key 的描述 JSON；Schema、URL、MCP 和 OAuth 探针通过后才会分发给所有用户。真正一键 OAuth 需厂商支持 Authorization Code + PKCE、标准元数据和动态客户端注册。": "Submit a descriptor JSON without tokens or API keys to the {code} registry. It is distributed to all users only after the Schema, URL, MCP, and OAuth probes pass. True one-click OAuth requires the vendor to support Authorization Code + PKCE, standard metadata, and dynamic client registration.",
+      "向 {code} 云端目录提交无 Token/API Key 的描述 JSON；Schema、URL、MCP 和 OAuth 探针通过后才会分发给所有用户。真正一键 OAuth 需厂商支持 Authorization Code + PKCE、标准元数据和动态客户端注册。": "Submit a descriptor JSON without tokens or API keys to the {code} cloud catalog. It is distributed to all users only after the Schema, URL, MCP, and OAuth probes pass. True one-click OAuth requires the vendor to support Authorization Code + PKCE, standard metadata, and dynamic client registration.",
       "连接器描述 URL（必填）": "Connector descriptor URL (required)",
       "验证并安装": "Verify and install",
       "适合私有、内网或暂未上架的 MCP Server。凭据只写入 DSH 本机 storage domain。": "For private, intranet, or not-yet-listed MCP servers. Credentials are written only to this DSH host's storage domain.",
@@ -1283,35 +1286,60 @@
     return undefined;
   }
 
-  /** Explicit panel/browser/plugin choices win over the live Host default. */
-  function explicitLocale() {
+  /**
+   * Panel-only language choice: `?uiLocale=` from the in-panel switch, then the stored choice.
+   *
+   * Returning `undefined` keeps the panel following whatever the surrounding DSH app uses, which is what
+   * a first-time user expects; only the panel's own switch pins a language that outlives a DSH switch.
+   */
+  function panelLocaleChoice() {
     // Explicit panel choice affects this view only, never Host permissions/config.
     try {
       const choice = normalizeLocale(new URLSearchParams(window.location.search || '').get('uiLocale'));
       if (choice) return choice;
-    } catch { /* fall through to Host preference */ }
+    } catch { /* fall through to the stored choice */ }
     try {
-      const saved = normalizeLocale(window.localStorage.getItem(LANGUAGE_STORAGE_KEY));
-      if (saved) return saved;
-    } catch { /* Storage may be unavailable in embedded/private contexts. */ }
-    if (window.__MCP_CONNECTOR_LOCALE_EXPLICIT__ === true) {
-      return normalizeLocale(window.__MCP_CONNECTOR_LOCALE__);
-    }
-    return undefined;
+      return normalizeLocale(window.localStorage.getItem(LANGUAGE_STORAGE_KEY));
+    } catch { return undefined; /* Storage may be unavailable in embedded/private contexts. */ }
   }
 
+  /**
+   * The single answer to "which language does this panel open in", in priority order:
+   *
+   *   1. the panel's own choice (`?uiLocale=`, then the stored choice);
+   *   2. a language the Host pinned explicitly (plugin `locale` configuration), never an auto-detected snapshot;
+   *   3. `?locale=` — the default the embedding DSH app passes on every open, so a language switch in the app
+   *      reaches the panel without a reload;
+   *   4. the live Host broadcast (`mcp-connector:host-locale`);
+   *   5. the document's own `lang`, then Chinese.
+   *
+   * The first build runs before the live Host broadcast arrives, so steps 3 and 4 cover the window between the
+   * Host's own language detection and its first message; later flushes only compare steps 2–4 (see `receiveHostLocale`).
+   */
   function detectLocale() {
-    const explicit = explicitLocale();
-    if (explicit) return explicit;
+    const choice = panelLocaleChoice();
+    if (choice) return choice;
+    if (window.__MCP_CONNECTOR_LOCALE_EXPLICIT__ === true) {
+      const pinned = normalizeLocale(window.__MCP_CONNECTOR_LOCALE__);
+      if (pinned) return pinned;
+    }
     let requested = '';
     try { requested = new URLSearchParams(window.location.search || '').get('locale') || ''; } catch { /* 无 location 时按未指定处理 */ }
     const configured = requested.trim();
     if (configured !== '' && configured.toLowerCase() !== 'auto') {
-      return normalizeLocale(configured) ?? DEFAULT_LOCALE;
+      const fromQuery = normalizeLocale(configured);
+      if (fromQuery) return fromQuery;
     }
-    const fromHost = normalizeLocale(window.__MCP_CONNECTOR_LOCALE__);
+    const fromHost = normalizeLocale(liveHostLocale());
+    if (fromHost) return fromHost;
     const fromHtml = normalizeLocale(document.documentElement.getAttribute('lang'));
-    return fromHost ?? fromHtml ?? DEFAULT_LOCALE;
+    return fromHtml ?? DEFAULT_LOCALE;
+  }
+
+  /** 宿主实时广播的语言（跨源消息不可见时为空），见 `receiveHostLocale`。 */
+  let hostBroadcastLocale = '';
+  function liveHostLocale() {
+    return hostBroadcastLocale;
   }
 
   /** `{name}` 占位符插值：只替换显式提供的字段，缺失的保留字面量。 */
@@ -1805,6 +1833,10 @@
     }
     if (event.data?.type === 'mcp-connector:host-search') {
       applyHostSearch(event.data.query);
+      return;
+    }
+    if (event.data?.type === 'mcp-connector:host-category') {
+      applyHostCategory(event.data.category);
       return;
     }
     if (event.data?.type === 'mcp-connector:host-add') {
@@ -2455,33 +2487,71 @@
     return (d.id || '').toLowerCase().includes(q)
       || (d.name || '').toLowerCase().includes(q)
       || (d.vendor || '').toLowerCase().includes(q)
-      || (d.category || '').toLowerCase().includes(q)
+      || categoryMatchesQuery(d.category, q)
       || (d.summary || '').toLowerCase().includes(q)
       || (d.description || '').toLowerCase().includes(q)
       || (d.tags || []).some(tag => tag.toLowerCase().includes(q));
   }
 
+  // 分类是「稳定 code + 显示名」：过滤、分组和记忆都用 code，界面只显示当前语言的名称。
+  // 目录条目可能来自任何语言的后台（category_code 优先，缺省时退回中/英文件显示名），
+  // 所以 code 由中英文名的别名表反解，而不是直接拿显示文字当过滤键。
   const CATEGORIES = [
     { value: '', label: '全部' },
     { value: 'recommended', label: '推荐' },
-    { value: '企业数据', label: '企业数据' },
-    { value: '金融投资', label: '金融投资' },
-    { value: '法律合规', label: '法律合规' },
-    { value: '开发工具', label: '开发工具' },
-    { value: '办公协作', label: '办公协作' },
-    { value: '调研分析', label: '调研分析' },
-    { value: '设计创意', label: '设计创意' },
-    { value: '效率工具', label: '效率工具' },
-    { value: '其他', label: '其他' },
+    { value: 'enterprise-data', label: '企业数据' },
+    { value: 'finance-investment', label: '金融投资' },
+    { value: 'legal-compliance', label: '法律合规' },
+    { value: 'developer-tools', label: '开发工具' },
+    { value: 'office-collaboration', label: '办公协作' },
+    { value: 'research-analysis', label: '调研分析' },
+    { value: 'design-creative', label: '设计创意' },
+    { value: 'productivity', label: '效率工具' },
+    { value: 'other', label: '其他' },
   ];
 
-  const CATEGORY_MAP = {
-    '企业数据': '企业数据', '金融数据': '金融投资', '金融投资': '金融投资',
-    '法律数据': '法律合规', '法律合规': '法律合规', '开发工具': '开发工具',
-    '办公协作': '办公协作', '调研分析': '调研分析', '设计创意': '设计创意',
-    '数据采集': '效率工具', '效率工具': '效率工具', '通用工具': '其他', '其他': '其他',
+  const CATEGORY_ALIASES = {
+    '企业数据': 'enterprise-data', 'company data': 'enterprise-data', 'enterprise data': 'enterprise-data',
+    'business data': 'enterprise-data', 'company-data': 'enterprise-data', 'enterprise-data': 'enterprise-data',
+    '金融数据': 'finance-investment', '金融投资': 'finance-investment', '金融行情': 'finance-investment',
+    'finance & investment': 'finance-investment', 'finance and investment': 'finance-investment',
+    'finance data': 'finance-investment', 'finance-investment': 'finance-investment',
+    '法律数据': 'legal-compliance', '法律合规': 'legal-compliance',
+    'legal & compliance': 'legal-compliance', 'legal and compliance': 'legal-compliance',
+    'legal data': 'legal-compliance', 'legal-compliance': 'legal-compliance',
+    '开发工具': 'developer-tools', 'developer tools': 'developer-tools', 'developer-tools': 'developer-tools',
+    '办公协作': 'office-collaboration', 'office & collaboration': 'office-collaboration',
+    'office and collaboration': 'office-collaboration', 'office collaboration': 'office-collaboration',
+    'office-collaboration': 'office-collaboration',
+    '调研分析': 'research-analysis', 'research & analysis': 'research-analysis',
+    'research and analysis': 'research-analysis', 'research-analysis': 'research-analysis',
+    '设计创意': 'design-creative', 'design & creative': 'design-creative',
+    'design and creative': 'design-creative', 'design-creative': 'design-creative',
+    '数据采集': 'productivity', '效率工具': 'productivity', 'productivity': 'productivity',
+    '通用工具': 'other', '其他': 'other', 'other': 'other',
   };
-  function normalizeCategory(c) { return CATEGORY_MAP[c] || '其他'; }
+
+  /** 目录分类 → 稳定 code；未知分类归入「其他」，不把服务端原文漏到界面上。 */
+  function categoryCode(raw) {
+    if (typeof raw !== 'string') return 'other';
+    const key = raw.trim().toLowerCase();
+    if (key === '') return 'other';
+    return CATEGORY_ALIASES[key] || CATEGORY_ALIASES[raw.trim()] || 'other';
+  }
+
+  /** 分类 code 的显示名（跟随界面语言）。 */
+  function categoryLabel(code) {
+    const entry = CATEGORIES.find((item) => item.value === code);
+    return t(entry?.label ?? '其他');
+  }
+
+  /** 搜索时同时匹配目录原文与本地化后的分类名，中英文界面都能按分类找到连接器。 */
+  function categoryMatchesQuery(raw, q) {
+    const code = categoryCode(raw);
+    return String(raw || '').toLowerCase().includes(q)
+      || code.includes(q)
+      || categoryLabel(code).toLowerCase().includes(q);
+  }
 
   const RECOMMENDED_CONNECTOR_IDS = [
     "qcc-company",
@@ -2503,7 +2573,7 @@
   function matchesMarketFilters(d) {
     if (!matchesSearch(d)) return false;
     if (marketCategory === 'recommended' && !RECOMMENDED_CONNECTOR_IDS.includes(d.id)) return false;
-    if (marketCategory && marketCategory !== 'recommended' && normalizeCategory(d.category) !== marketCategory) return false;
+    if (marketCategory && marketCategory !== 'recommended' && categoryCode(d.category) !== marketCategory) return false;
     return true;
   }
 
@@ -2560,14 +2630,22 @@
 
   /**
    * Publish what the embedding header needs to draw its own controls: the
-   * active view and the two counts the market and installed views show. The
-   * page posts only to its parent, on this application's origin.
+   * active view, the active category, the category rail it should draw, and the
+   * two counts the market and installed views show. The page posts only to its
+   * parent, on this application's origin.
+   *
+   * The category rail travels as data because the host also adds its own local
+   * category (`official`, the profile's official connectors) that this catalog
+   * does not serve; it draws this list after that one and sends the selected
+   * code back with `host-category`.
    */
   function postHostState() {
     if (window.parent === window) return;
     window.parent.postMessage({
       type: 'mcp-connector:host-state',
       view,
+      category: marketCategory,
+      categories: CATEGORIES.map((category) => ({ code: category.value, label: t(category.label) })),
       counts: { market: hostCounts.market, installed: hostCounts.installed },
     }, window.location.origin);
   }
@@ -2601,6 +2679,29 @@
     if (view === 'tools') { searchTimer = setTimeout(() => { if (view === 'tools') void loadToolExplorer(); }, 200); return; }
     expandedMarketSections.clear();
     refresh();
+  }
+
+  /**
+   * Apply the host's selected category code to the market view.
+   *
+   * The host draws the rail (its own local category plus the list this page
+   * reported), so this is the only way a category changes while embedded. An
+   * unknown code is ignored: it would otherwise leave the panel showing a
+   * filter the reported rail cannot select again. The host's own local
+   * category never reaches this page — it draws its own surface instead.
+   *
+   * @param {unknown} next - `''` for all, `recommended`, or a category code.
+   */
+  function applyHostCategory(next) {
+    const code = typeof next === 'string' ? next : '';
+    if (code !== '' && !CATEGORIES.some((category) => category.value === code)) return;
+    if (marketCategory === code) { postHostState(); return; }
+    marketCategory = code;
+    pendingViewScroll = null; main.scrollTop = 0;
+    expandedMarketSections.clear();
+    if (view !== 'market') { applyHostView('market'); postHostState(); return; }
+    refresh();
+    postHostState();
   }
 
   function communityCtaHtml() {
@@ -2642,7 +2743,7 @@
       { value: 'recommended', label: '推荐', items: recommendedConnectors(searchable) },
       ...CATEGORIES.filter((category) => category.value && category.value !== 'recommended').map((category) => ({
         ...category,
-        items: searchable.filter((item) => normalizeCategory(item.category) === category.value),
+        items: searchable.filter((item) => categoryCode(item.category) === category.value),
       })),
     ];
     return sections.map((section) => marketSectionHtml(section.value, section.label, section.items)).join('')
@@ -4099,7 +4200,11 @@
 
   function receiveHostLocale(value) {
     const next = normalizeLocale(value) ?? DEFAULT_LOCALE;
-    if (explicitLocale()) return;
+    hostBroadcastLocale = next;
+    // The panel's own choice (`?uiLocale=` or the stored choice) wins over the Host, and unlike a one-time
+    // snapshot it survives a later DSH language switch, so this early return must not clear it.
+    if (panelLocaleChoice()) return;
+    if (window.__MCP_CONNECTOR_LOCALE_EXPLICIT__ === true) return;
     pendingHostLocale = next === ACTIVE_LOCALE ? null : next;
     if (pendingHostLocale && localeViewBusy()) {
       showToast(t('DSH 语言已更改；关闭当前编辑或详情后自动应用，未保存内容不会丢失。'));
@@ -4120,7 +4225,7 @@
     localeFlushScheduled = true;
     queueMicrotask(() => {
       localeFlushScheduled = false;
-      if (explicitLocale()) { pendingHostLocale = null; return; }
+      if (panelLocaleChoice()) { pendingHostLocale = null; return; }
       if (!pendingHostLocale || localeViewBusy()) return;
       // Changing lang can reflow content and trigger scroll anchoring on the next layout read.
       const scrollTop = main.scrollTop;
@@ -4136,6 +4241,9 @@
       // Reuse the current response, never a loading placeholder or a new request.
       // An in-flight load has no renderer yet and will use the latest translator.
       relocalizeView?.();
+      // The host draws the category rail and the view chips with the labels this
+      // page reports, so a language change has to reach it as well.
+      postHostState();
       main.scrollTop = scrollTop;
       const rail = $('#market-nav .category-chips');
       if (rail && railScroll !== undefined) rail.scrollLeft = railScroll;

@@ -22,7 +22,6 @@ import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { ConnectionHandle } from '@deepseek-ai/dsh-api-remotes/client'
 import type { DesktopUpdates } from '@deepseek-ai/dsh-client-connection/client'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
-import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-ui-renderer/client'
 // Type-only: pulls the settings slot declarations (settings.* SlotMap rows).
 // Cross-plugin collaboration goes through the service, never a value import
 // (client bundle purity gate).
@@ -163,10 +162,10 @@ export function apply(ctx: ClientContext): void {
     : undefined
   const documentInjected = documentController === undefined
     ? undefined
-    : (() => {
-      const useSnapshot = bindSnapshotSelector(documentController.store)
-      return (): SettingsDocumentActionInjected => ({ controller: documentController, useSnapshot })
-    })()
+    : (): SettingsDocumentActionInjected => ({
+      controller: documentController,
+      hooks: { snapshot: documentController.store },
+    })
   ctx.effect(() => ctx.on('connection/reset', () => {
     refreshDocumentIfLoaded(documentController)
   }), 'ui-sdkwork-settings-menu: metadata invalidations')

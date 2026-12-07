@@ -9,10 +9,6 @@
  */
 import { createClient, type SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /** IAM session shape consumed when syncing tokens. */
 export interface ShareHostIamSession {
@@ -61,6 +57,12 @@ export interface ShareHostEnvironment {
 export interface ShareHostOptions {
   env: ShareHostEnvironment
   iam: ShareHostIam
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 let activeHost: ShareHost | undefined
@@ -97,7 +99,7 @@ export class ShareHost {
 
   constructor(options: ShareHostOptions) {
     this.options = options
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start observing host changes; publish() on every transition. */
@@ -125,7 +127,6 @@ export class ShareHost {
   /** Build or reuse the generated deploy client. */
   readDeployClient(): SdkworkDeployAppClient {
     const baseUrl = this.readBaseUrl()
-    this.syncTokens()
     if (this.deployClient === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.deployClient = createClient({
@@ -159,12 +160,6 @@ export class ShareHost {
     return baseUrl
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   private publish(): void {
     if (this.disposed) return

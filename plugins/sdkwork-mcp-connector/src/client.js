@@ -339,110 +339,6 @@ window.__ModuleLoader__.load({
 			})
 		]);
 
-		/**
-		 * DSH 0.1.x 的 sidebar.footer.action 兼容入口样式。新版宿主使用
-		 * sidebar.panellist 原生行，不会安装本段 CSS。兼容适配器只样式化
-		 * 本插件节点，不改写公共槽位或其它插件子项（#124）。
-		 */
-		const SIDEBAR_STYLE_ID = "dsh-mcp-connector-sidebar";
-		const sidebarCss = `
-.mcpConnectorLauncher {
-	flex: none;
-	display: flex;
-	align-items: center;
-	box-sizing: border-box;
-	width: 100%;
-	height: 42px;
-	margin: 4px 0;
-	padding: 0 var(--dsh-sidebar-inline-padding, 12px);
-	gap: 8px;
-	justify-content: flex-start;
-	overflow: hidden;
-	border: 0;
-	border-radius: 12px;
-	background: transparent;
-	color: inherit;
-	font: inherit;
-	white-space: nowrap;
-	cursor: pointer;
-}
-
-.mcpConnectorLauncher[data-placement="footer"] {
-	flex: 1 1 0;
-	width: auto;
-	min-width: 0;
-	max-width: 100%;
-}
-
-.mcpConnectorLauncher:hover {
-	background: rgba(127, 127, 127, 0.12);
-	outline: none;
-}
-
-.mcpConnectorLauncher:focus-visible {
-	background: rgba(127, 127, 127, 0.12);
-	outline: 2px solid currentColor;
-	outline-offset: -2px;
-}
-
-.mcpConnectorLauncherIcon {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex: 0 0 20px;
-	width: 20px;
-	height: 20px;
-	color: inherit;
-}
-
-.mcpConnectorLauncherIcon > svg {
-	display: block;
-	width: 18px;
-	height: 18px;
-}
-
-.mcpConnectorLauncherLabel {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-.mcpConnectorLauncher[data-wide="false"] {
-	flex: none;
-	width: 36px;
-	height: 36px;
-	margin: 8px 0 10px;
-	padding: 0;
-	justify-content: center;
-	border-radius: 50%;
-}
-
-.mcpConnectorTopMount {
-	flex: none;
-	min-width: 0;
-	width: 100%;
-}
-
-.mcpConnectorTopEntry {
-	box-sizing: border-box;
-	width: 100%;
-	padding-right: var(--dsh-sidebar-inline-padding, 12px);
-}
-
-.mcpConnectorTopEntry .mcpConnectorLauncher {
-	width: 100%;
-	margin: 0 0 8px;
-}
-
-.mcpConnectorTopEntry[data-wide="false"] {
-	width: 36px;
-	padding-right: 0;
-}
-
-.mcpConnectorTopEntry[data-wide="false"] .mcpConnectorLauncher {
-	margin: 0 0 8px;
-}
-`;
 		const OVERLAY_STYLE_ID = "dsh-mcp-connector-overlay";
 		const overlayCss = `
 
@@ -773,8 +669,6 @@ window.__ModuleLoader__.load({
 	.mcpConnectorSettingsFooter .mcpConnectorSettingsButton { flex: 1 1 140px; }
 }
 `;
-		const SIDEBAR_WORKSPACES_SELECTOR = '[data-slot="sidebar.workspaces"]';
-		const TOP_MOUNT_SELECTOR = '[data-mcp-connector-top-mount="true"]';
 
 		function installStyles(id, css) {
 			if (document.querySelector(`style[data-plugin="${id}"]`) !== null) return () => {};
@@ -785,35 +679,12 @@ window.__ModuleLoader__.load({
 			return () => { style.remove(); };
 		}
 
-		function installSidebarStyles() {
-			return installStyles(SIDEBAR_STYLE_ID, sidebarCss);
-		}
-
 		function installOverlayStyles() {
 			return installStyles(OVERLAY_STYLE_ID, overlayCss);
 		}
 
 		function installSettingsStyles() {
 			return installStyles(SETTINGS_STYLE_ID, settingsCss);
-		}
-
-		/**
-		 * DSH rc.7 没有公开的「新会话与工作区之间」插槽。插件仍注册在公开的
-		 * footer list slot 中保证生命周期与降级可用，再把实际按钮 Portal 到
-		 * sidebar.workspaces 前。只依赖稳定的 data-slot，不依赖构建生成的 CSS 类名。
-		 */
-		function ensureTopLauncherMount() {
-			const workspaceSlot = document.querySelector(SIDEBAR_WORKSPACES_SELECTOR);
-			const parent = workspaceSlot?.parentElement;
-			if (workspaceSlot === null || parent === null || parent === void 0) return null;
-			let mount = parent.querySelector(TOP_MOUNT_SELECTOR);
-			if (mount === null) {
-				mount = document.createElement("div");
-				mount.dataset.mcpConnectorTopMount = "true";
-				mount.className = "mcpConnectorTopMount";
-			}
-			if (mount.nextSibling !== workspaceSlot) parent.insertBefore(mount, workspaceSlot);
-			return mount;
 		}
 
 		function versionApiFailureMessage(status) {
@@ -2884,102 +2755,10 @@ window.__ModuleLoader__.load({
 			return modal;
 		}
 
-		/** DSH 0.1.x 兼容入口：仅在原生面板席位不完整时挂载。 */
-		function LegacySidebarEntry(props) {
-			useLocale();
-			const { wide, useStore, actions } = props;
-			const open = useStore((state) => state.open);
-			const visible = useStore((state) => state.sidebarVisible !== false);
-			const [topMount, setTopMount] = (0, react.useState)(null);
-			(0, react.useEffect)(() => {
-				if (!visible) {
-					setTopMount(null);
-					return void 0;
-				}
-				const removeStyles = installSidebarStyles();
-				let disposed = false;
-				const ownedMounts = new Set();
-				const syncMount = () => {
-					if (disposed) return;
-					const mount = ensureTopLauncherMount();
-					if (mount !== null) ownedMounts.add(mount);
-					setTopMount((current) => current === mount ? current : mount);
-				};
-				syncMount();
-				let observer = null;
-				if (typeof window.MutationObserver === "function" && document.body !== null) {
-					observer = new window.MutationObserver(syncMount);
-					observer.observe(document.body, { childList: true, subtree: true });
-				}
-				return () => {
-					disposed = true;
-					observer?.disconnect();
-					for (const mount of ownedMounts) mount.remove();
-					removeStyles();
-				};
-			}, [visible]);
-			if (!visible) return null;
-			const launcher = /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("button", {
-				type: "button",
-				className: "mcpConnectorLauncher",
-				"data-wide": wide,
-				"data-placement": topMount === null ? "footer" : "top",
-				"aria-label": t("MCP连接器"),
-				"aria-haspopup": "dialog",
-				"aria-expanded": open,
-				onClick: () => { try { actions.open(); } catch (error) { console.error('[mcp-connector] open failed:', error); } },
-				children: [
-					(0, react_jsx_runtime.jsx)("span", {
-						className: "mcpConnectorLauncherIcon",
-						"aria-hidden": true,
-						children: (0, react_jsx_runtime.jsxs)("svg", {
-							viewBox: "0 0 16 16",
-							fill: "none",
-							"aria-hidden": "true",
-							children: [
-								(0, react_jsx_runtime.jsx)("path", { d: "M6 2V4.5", stroke: "currentColor", strokeLinecap: "round" }),
-								(0, react_jsx_runtime.jsx)("path", { d: "M10 2V4.5", stroke: "currentColor", strokeLinecap: "round" }),
-								(0, react_jsx_runtime.jsx)("path", { d: "M3.5 4.5H12.5V8.25C12.5 10.7353 10.4853 12.75 8 12.75C5.51472 12.75 3.5 10.7353 3.5 8.25V4.5Z", stroke: "currentColor", strokeLinejoin: "round" }),
-								(0, react_jsx_runtime.jsx)("path", { d: "M8 12.75V14.5", stroke: "currentColor", strokeLinecap: "round" })
-							]
-						})
-					}),
-					wide ? (0, react_jsx_runtime.jsx)("span", { className: "mcpConnectorLauncherLabel", children: t("MCP连接器") }) : null
-				]
-			});
-			if (topMount === null || typeof react_dom.createPortal !== "function") return launcher;
-			return react_dom.createPortal(/* @__PURE__ */ (0, react_jsx_runtime.jsx)("div", {
-				className: "mcpConnectorTopEntry",
-				"data-wide": wide,
-				children: launcher
-			}), topMount);
-		}
-
-		/** 新版 DSH 会渲染整行按钮；插件只提供随 size/currentColor 变化的字形。 */
-		function NativeSidebarIcon(props) {
-			const size = Number.isFinite(props?.size) ? props.size : 16;
-			return /* @__PURE__ */ (0, react_jsx_runtime.jsxs)("svg", {
-				viewBox: "0 0 16 16",
-				width: size,
-				height: size,
-				fill: "none",
-				stroke: "currentColor",
-				"aria-hidden": "true",
-				style: { display: "block" },
-				children: [
-					(0, react_jsx_runtime.jsx)("path", { d: "M6 2V4.5", strokeLinecap: "round" }),
-					(0, react_jsx_runtime.jsx)("path", { d: "M10 2V4.5", strokeLinecap: "round" }),
-					(0, react_jsx_runtime.jsx)("path", { d: "M3.5 4.5H12.5V8.25C12.5 10.7353 10.4853 12.75 8 12.75C5.51472 12.75 3.5 10.7353 3.5 8.25V4.5Z", strokeLinejoin: "round" }),
-					(0, react_jsx_runtime.jsx)("path", { d: "M8 12.75V14.5", strokeLinecap: "round" })
-				]
-			});
-		}
-
 		/**
 		 * 面板宿主与设置弹框共用的运行时 props（含面板语言）。
 		 *
-		 * 语言取自 `apply()` 解析并随可选 `locale` 注入更新的模块状态，而不是在
-		 * 语言取自 `apply()` 解析并随可选注入更新的模块状态，不在这里重新读服务。
+		 * 语言取自 `apply()` 解析并随可选 `locale` 注入更新的模块状态，不在这里重新读服务。
 		 */
 		function marketRuntimeProps(ctx) {
 			return {
@@ -2997,144 +2776,6 @@ window.__ModuleLoader__.load({
 				iframeLocale: () => activeLocale
 			};
 		}
-
-		/**
-		 * 原生 main + sidebar.panellist 优先；两个席位未同时就绪时才启用
-		 * DSH 0.1.x footer/Portal 兼容适配器。席位可以延迟声明，因此状态不依赖 DOM 探测。
-		 */
-		function installSidebarSlots(ctx, marketView, savedReturn) {
-			// The host unmounts the sidebar on exit. Desktop remembers display data, Web also reuses recent offers.
-			const sidebarUpdateMemory = {};
-			let mainReady = false;
-			let panelListReady = false;
-			let footerReady = false;
-			let nativeEntryDispose = null;
-			let fallbackEntryDispose = null;
-			let restorePanel = savedReturn?.surface === "panel";
-			let leavingForDisposal = false;
-
-			const layout = () => typeof ctx.get === "function" ? ctx.get("layout") ?? ctx.layout : ctx.layout;
-			const leaveNativePanel = () => {
-				const controller = layout();
-				try {
-					if (controller?.panelInfo?.getSnapshot?.().activePanelId === "mcp-connector") {
-						leavingForDisposal = true;
-						try { controller.selectPanel(null); }
-						finally { leavingForDisposal = false; }
-					}
-				} catch (error) {
-					console.warn("[mcp-connector] failed to leave native panel:", error);
-				}
-			};
-			const disposeNativeEntry = () => {
-				if (nativeEntryDispose === null) return;
-				leaveNativePanel();
-				nativeEntryDispose();
-				nativeEntryDispose = null;
-			};
-			const disposeFallbackEntry = () => {
-				if (fallbackEntryDispose === null) return;
-				fallbackEntryDispose();
-				fallbackEntryDispose = null;
-			};
-			const syncEntries = () => {
-				const visible = marketView.getSidebarVisible();
-				const nativeReady = mainReady && panelListReady;
-				if (nativeReady) {
-					disposeFallbackEntry();
-					if (visible && nativeEntryDispose === null) {
-						nativeEntryDispose = ctx.slots.register({
-							name: "sidebar.panellist",
-							id: "mcp-connector",
-							order: 40,
-							// 传函数而不是字符串：槽位在**每次投影**时重新读取，侧边栏文案
-							// 因此跟随当前语言，不必等重新注册（字符串会在注册时被固化，
-							// 语言晚于 apply 就绪时永远停在旧文案）。
-							label: () => t("MCP连接器")
-						}, NativeSidebarIcon);
-					} else if (!visible) {
-						disposeNativeEntry();
-					}
-					if (restorePanel) {
-						restorePanel = false;
-						layout()?.selectPanel?.("mcp-connector");
-						if (savedReturn.phase === "return") writeWebUpdateReturn(null);
-					}
-					return;
-				}
-				disposeNativeEntry();
-				if (footerReady && visible && fallbackEntryDispose === null) {
-					fallbackEntryDispose = ctx.slots.register({
-						name: "sidebar.footer.action",
-						id: "mcp-connector",
-						order: 0,
-						store: marketView
-					}, LegacySidebarEntry);
-				} else if (!visible) {
-					disposeFallbackEntry();
-				}
-			};
-
-			ctx.effect(() => {
-				const unsubscribe = marketView.subscribeSidebarVisible(syncEntries);
-				const panels = layout()?.panelInfo;
-				let previous = panels?.getSnapshot?.().activePanelId;
-				const unsubscribePanel = !window.dshDesktop && panels?.subscribe?.(() => {
-					const next = panels.getSnapshot().activePanelId;
-					if (!leavingForDisposal && previous === "mcp-connector" && next !== previous
-						&& readWebUpdateReturn()?.surface === "panel") writeWebUpdateReturn(null);
-					previous = next;
-				});
-				return () => {
-					unsubscribe();
-					if (typeof unsubscribePanel === "function") unsubscribePanel();
-					disposeNativeEntry();
-					disposeFallbackEntry();
-				};
-			}, "mcp-connector: sidebar entry visibility");
-
-			// main 必须先于 panellist 行就绪，否则宿主会拒绝选中缺页面的行。
-			ctx.slots.inject("main", () => {
-				const disposeMain = ctx.slots.register({
-					name: "main",
-					key: "mcp-connector",
-					store: marketView,
-					inject: () => ({
-						...marketRuntimeProps(ctx),
-						sidebarUpdateMemory,
-						presentation: "panel",
-						closePanel: () => layout()?.selectPanel?.(null)
-					})
-				}, MarketOverlay);
-				mainReady = true;
-				syncEntries();
-				return () => {
-					leaveNativePanel();
-					mainReady = false;
-					syncEntries();
-					disposeMain();
-				};
-			});
-
-			ctx.slots.inject("sidebar.panellist", () => {
-				panelListReady = true;
-				syncEntries();
-				return () => {
-					panelListReady = false;
-					syncEntries();
-				};
-			});
-
-			ctx.slots.inject("sidebar.footer.action", () => {
-				footerReady = true;
-				syncEntries();
-				return () => {
-					footerReady = false;
-					disposeFallbackEntry();
-				};
-			});
-		}
-
 		/**
 		 * 语言服务通过**可选嵌套注入**接入：宿主没有 `locale` 服务时不注册回调，
 		 * 插件照常加载并保持中文（§6.6）；服务晚于 apply 就绪时再切换。
@@ -3192,7 +2833,11 @@ window.__ModuleLoader__.load({
 					}, MarketOverlay);
 				});
 
-				installSidebarSlots(ctx, marketView, savedReturn);
+				// The connector page is the Connectors category of the one market
+				// surface (ui-sdkwork-markets), which frames this plugin's page. This
+				// browser half registers no `main` panel, sidebar row, or footer entry
+				// of its own: any of them would be a second, independent page outside
+				// that category row.
 				console.log('[mcp-connector] client apply() completed');
 			} catch (error) {
 				console.error('[mcp-connector] client apply() failed:', error);

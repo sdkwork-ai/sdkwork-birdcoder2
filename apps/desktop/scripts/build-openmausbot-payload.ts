@@ -163,12 +163,63 @@ export function assembleOpenMausBotPayload(options: AssembleOpenMausBotPayloadOp
   if (existsSync(skills) && statSync(skills).isDirectory()) {
     cpSync(skills, join(destination, 'skills'), { recursive: true, dereference: true })
   }
+  stageCuaRuntime(checkout, destination)
   writeFileSync(join(destination, 'payload.json'), `${JSON.stringify({
     formatVersion: 1,
     version: options.version,
     commit: options.commit,
   }, undefined, 2)}\n`)
   return { directory: destination, version: options.version }
+}
+
+/**
+ * Copy the application's CUA runtime beside the payload's server and UI.
+ *
+ * `apps/desktop/src/openmausbot/cua.ts` starts this computer from the payload's own
+ * `cua-sdk/cua-sdk.mjs` and the `cua-driver` staged beside it, which is the layout the
+ * application's own packaging produces (`electron-builder.yml` maps
+ * `dist-native/cua-win32-x64/cua-sdk` to `cua-sdk` and the driver to the resources
+ * root). A payload without it opens Bot mode with every control inert and the panel
+ * reporting `the application carries no cua-sdk`.
+ *
+ * The runtime is optional: `pnpm run build:cua` is a per-platform native download, so a
+ * checkout that never built it yields a payload without the capability rather than a
+ * failed build. The caller reports which state it got.
+ * @param checkout - application checkout holding `dist-native`.
+ * @param destination - payload root being assembled.
+ * @returns whether a CUA runtime was staged.
+ */
+export function stageCuaRuntime(checkout: string, destination: string): boolean {
+  const staged = cuaRuntimeFor(checkout)
+  if (staged === undefined) return false
+  const sdk = join(staged, 'cua-sdk')
+  if (!existsSync(join(sdk, 'cua-sdk.mjs'))) return false
+  cpSync(sdk, join(destination, 'cua-sdk'), { recursive: true, dereference: true })
+  const driverName = process.platform === 'win32' ? 'cua-driver.exe' : 'cua-driver'
+  const driver = join(staged, driverName)
+  if (!existsSync(driver)) return false
+  cpSync(driver, join(destination, driverName), { dereference: true })
+  // Windows ships a second helper beside the driver for background capture.
+  const background = join(staged, 'cua-driver-background.exe')
+  if (process.platform === 'win32' && existsSync(background)) {
+    cpSync(background, join(destination, 'cua-driver-background.exe'), { dereference: true })
+  }
+  return true
+}
+
+/**
+ * The CUA runtime a checkout built for this host platform.
+ * @param checkout - application checkout holding `dist-native`.
+ * @returns the directory holding `cua-sdk/` and the driver, or undefined.
+ */
+function cuaRuntimeFor(checkout: string): string | undefined {
+  const root = join(checkout, 'dist-native')
+  const candidates = process.platform === 'win32'
+    ? [join(root, `cua-win32-${process.arch === 'arm64' ? 'arm64' : 'x64'}`)]
+    : process.platform === 'darwin'
+      ? [join(root, process.arch === 'arm64' ? 'arm64' : 'x64')]
+      : [join(root, `cua-linux-${process.arch === 'arm64' ? 'arm64' : 'x64'}`)]
+  return candidates.find(candidate => existsSync(candidate))
 }
 
 /**

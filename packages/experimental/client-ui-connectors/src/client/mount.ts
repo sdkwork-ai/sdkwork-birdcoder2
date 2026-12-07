@@ -4,6 +4,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-plugin-manager/types'
+
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-client-ui-connectors/remote'
 import type { TypertRemoteContribution } from '@deepseek-ai/dsh-typert-protocol'
@@ -13,6 +14,21 @@ import { ConnectorsTab } from './ConnectorsTab.tsx'
 import { CustomServersController } from './custom-servers-store.ts'
 import { CustomServersSection } from './CustomServersSection.tsx'
 import { en, ja, es, fr, de, ru, pt, zh } from './locales.ts'
+
+declare module '@deepseek-ai/dsh-client-ui-slots/client' {
+  interface SlotMap {
+    /**
+     * The Connectors view of a composition that hosts this tab as one surface, such as the SDKWork market's built-in
+     * view: the host declares the seat and passes its own locale, the tab's surface declares the tab's
+     * `connectors.actions` and `connectors.custom` children, and the tab draws its lists there with no page of its own.
+     */
+    'connectors.builtin': {
+      kind: 'single'
+      scope: 'root'
+      owner: { readonly locale: string }
+    }
+  }
+}
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'connectors'
@@ -46,6 +62,13 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
   const t = ctx.locale.bind(NS)
   ctx.slots.inject('plugins.tab', () => ctx.slots.register({
     name: 'plugins.tab', id: TAB, label: () => t('title'), locale: NS, inject: () => face,
+    children: { 'connectors.actions': { kind: 'list', scope: 'root' }, 'connectors.custom': { kind: 'single', scope: 'root' } },
+  }, ConnectorsTab))
+  // The same tab as one surface of a composition's own Connectors view. This registration declares the tab's own
+  // children — which is what gives the tab its `renderSlot` — and the hosting page must not declare them again: a slot
+  // has exactly one declarer, and a second declaration fails at registration.
+  ctx.slots.inject('connectors.builtin', () => ctx.slots.register({
+    name: 'connectors.builtin', locale: NS, inject: () => ({ ...face, showPages: false }),
     children: { 'connectors.actions': { kind: 'list', scope: 'root' }, 'connectors.custom': { kind: 'single', scope: 'root' } },
   }, ConnectorsTab))
   const unmountRemote = await ctx.remote.$mount(contribution)

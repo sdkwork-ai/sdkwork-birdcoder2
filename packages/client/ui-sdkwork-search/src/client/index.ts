@@ -58,7 +58,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'search'
 
 /** Services required by the Search mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'layout']
+export const inject = ['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the rail entry and the page, each once its slot
@@ -82,6 +82,7 @@ export function apply(ctx: ClientContext): void {
   const runtime = createSearchRuntime({
     env: ctx.get('env') as EnvService,
     iam: ctx.get('iam') as SearchRuntimeIam,
+    tokenManager: ctx.sdkworkTokenManager,
     catalog: () => {
       const modes = availableModes()
       const t = ctx.locale.bind(NS)

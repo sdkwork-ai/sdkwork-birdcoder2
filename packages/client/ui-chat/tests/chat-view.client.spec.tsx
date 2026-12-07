@@ -374,7 +374,7 @@ function HarnessChatNode({
       return <SystemPromptNodeView {...nodeProps} node={owner.node} />
     case 'turn-tail':
       return <TurnTailNodeView {...nodeProps} node={owner.node}
-        usePerformanceUsage={usePerformanceUsage} renderSlot={renderTurnTailSlot} />
+        usePerformanceUsage={usePerformanceUsage} renderSlot={renderTurnTailSlot} {...{ modelNames: () => new Map() }} />
     case 'unknown':
       return <UnknownNodeView {...nodeProps} node={owner.node} />
     case 'tool-call': {
@@ -3831,6 +3831,30 @@ describe('ChatView', () => {
     expect(control?.disabled).toBe(true)
     expect(view.getByText('任务已停止')).toBeTruthy()
   })
+
+  it('names the model that produced the reply before the clock', withClock(2_031_000, () => {
+    const h = makeHarness({
+      nodes: [user(1, 'hi'), assistant(16, 'final answer', 1, 1)],
+      turnEnds: new Map([[1, 20]]),
+      turnUsages: new Map([[1, {
+        uncachedInputTokens: 10,
+        outputTokens: 20,
+        totalTokens: 30,
+        routes: [{ provider: 'deepseek-official', model: 'deepseek-flash' }],
+      }]]),
+    })
+    const view = render(<h.ChatView {...h.props} />)
+    const footer = view.container.querySelector<HTMLElement>('[data-turn-tail="1"]')!
+    const label = footer.querySelector<HTMLElement>('[data-turn-model]')!
+    // Without a recorded name the label falls back to the provider-owned model id.
+    expect(label.textContent).toBe('deepseek-flash')
+    expect(label.getAttribute('data-model-id')).toBe('deepseek-flash')
+    // The row reads usage → model → clock, so the model precedes the time.
+    const endInfo = footer.querySelector('[data-clock="end"]')!.lastElementChild!
+    expect([...endInfo.querySelectorAll('[data-turn-model]')]).toHaveLength(1)
+    const text = endInfo.textContent ?? ''
+    expect(text.indexOf('deepseek-flash')).toBeLessThan(text.search(/\d{1,2}:\d{2}$/))
+  }))
 
   it('withholds the usage-details trigger when turn usage is outside the window', () => {
     const settled: AssistantMessageNode = {

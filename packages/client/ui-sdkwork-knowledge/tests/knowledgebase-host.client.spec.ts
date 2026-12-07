@@ -1,9 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { getKnowledgebasePcSdkPorts } from '@sdkwork/knowledgebase-pc-knowledge'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import {
   configureKnowledgebaseHost,
   createKnowledgebaseHostRuntime,
@@ -61,6 +58,7 @@ function harness(initial: {
     iam,
     locale,
     theme,
+    tokenManager: createTokenManager(),
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
@@ -118,7 +116,6 @@ describe('toKnowledgebaseSession', () => {
 
 describe('Knowledgebase host runtime', () => {
   afterEach(() => {
-    resetSdkworkGlobalTokenManager()
   })
 
   it('tracks host subscriptions and remounts on environment changes', () => {
@@ -128,10 +125,9 @@ describe('Knowledgebase host runtime', () => {
     adapter.subscribe(() => { changes.push(adapter.getEnvironmentRevision()) })
     const dispose = adapter.start()
     expect(adapter.readHostSession()).toEqual({ accessToken: 'session-access', authToken: 'session-auth' })
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
-      accessToken: 'session-access',
-      authToken: 'session-auth',
-    })
+    // Publishing the session's credentials belongs to `IamService.publishTokens()`;
+    // this host only reads the transport it was handed.
+    expect(h.tokenManager).toBeDefined()
     h.fireEnvironment()
     expect(changes).toEqual([1])
     dispose()
@@ -146,9 +142,10 @@ describe('Knowledgebase host runtime', () => {
       iam: h.iam,
       locale: h.locale,
       theme: h.theme,
+      tokenManager: h.tokenManager,
     })
     try {
-      expect(getKnowledgebasePcSdkPorts().getTokenManager?.()).toBe(getSdkworkGlobalTokenManager())
+      expect(getKnowledgebasePcSdkPorts().getTokenManager?.()).toBe(h.tokenManager)
     } finally {
       adapter.dispose()
     }

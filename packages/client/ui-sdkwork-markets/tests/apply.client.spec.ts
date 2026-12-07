@@ -6,6 +6,7 @@
  * and workspaces services. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { SlotRegistry, createSnapshotStore } from '@deepseek-ai/dsh-client-runtime/client'
 import type { SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
@@ -64,6 +65,7 @@ async function bench(declare = true) {
     openSignIn,
   }
   ctx.provide('iam', iam)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   const theme = {
     getTheme: () => ({ active: { colorScheme: 'light' as const } }),
   }
@@ -165,8 +167,7 @@ describe('ui-sdkwork-markets apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual([
       'slots', 'locale', 'layout', 'sessions', 'workspaces', 'env', 'iam', 'theme',
-      'remote', 'remote.pluginInventory', 'remote.pluginManager', 'configForms',
-    ])
+      'remote', 'remote.pluginInventory', 'remote.pluginManager', 'configForms', 'sdkworkTokenManager'])
   })
 
   it('registers the sidebar entry and the page keyed by the markets mode id', async () => {
@@ -185,7 +186,17 @@ describe('ui-sdkwork-markets apply', () => {
 
     const [page] = b.slots.entries(PAGE)
     expect(page?.options.key).toBe('markets')
+    // The entry registers the page itself: one surface, one component, and the
+    // child seats are authorized by that same registration. A wrapper between
+    // the entry and the page splits that ownership.
     expect(page?.component).toBe(MarketsPage)
+    // The Connectors built-in view's seats are declared here and its surface lands.
+    // The Connectors built-in view's own seat. Its children (`connectors.actions`,
+    // `connectors.custom`) belong to the view's registration, not this page's:
+    // one declarer per slot.
+    expect(b.slots.spec('connectors.builtin')).toMatchObject({ kind: 'single', scope: 'root' })
+    expect(b.slots.spec('connectors.actions')).toBeUndefined()
+    expect(b.slots.spec('connectors.custom')).toBeUndefined()
     const [toast] = b.slots.entries(OVERLAY)
     expect(toast?.options.id).toBe('sdkwork-skills.toast')
     expect(toast?.component).toBe(SkillsToast)
@@ -413,6 +424,39 @@ describe('ui-sdkwork-markets apply', () => {
     b.sessions.list.set({ ...b.sessions.list.getSnapshot(), ids: [sessionId], current: sessionId })
     await vi.waitFor(() => {
       expect(session.prompt).toHaveBeenCalledWith([{ type: 'text', text: 'prompt.create' }], 'queue')
+    })
+  })
+
+  it('opens a new conversation on a skill when "try it" is chosen', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+
+    const sessionId = 'session-2' as SessionId
+    const session = { prompt: vi.fn().mockResolvedValue({ ok: true, value: { accepted: true } }) }
+    b.sessions.scope.mockReturnValue({ sessionId })
+    b.sessions.sessionOf.mockReturnValue(session)
+
+    // The record reaches the plugin's own dispatch face, which composes the
+    // prompt from the skill's name and slash key.
+    injected.onTrySkill({
+      id: 'skill-1',
+      name: 'Alpha',
+      skillKey: 'alpha',
+    } as Parameters<MarketsPageInjected['onTrySkill']>[0])
+
+    expect(b.layout.setMode).toHaveBeenCalledWith('code')
+    expect(b.workspaces.startSession).toHaveBeenCalledTimes(1)
+
+    b.sessions.list.set({ ...b.sessions.list.getSnapshot(), ids: [sessionId], current: sessionId })
+    await vi.waitFor(() => {
+      const call = session.prompt.mock.calls[0] as [{ type: string; text: string }[], string] | undefined
+      // The canonical user-invocable form: the slash token the composer inserts
+      // and the Host resolves into the skill's body.
+      expect(call?.[0]?.[0]?.text).toContain('/alpha')
+      expect(call?.[0]?.[0]?.text).toContain('Alpha')
+      expect(call?.[1]).toBe('queue')
     })
   })
 

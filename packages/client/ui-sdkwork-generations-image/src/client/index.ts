@@ -60,7 +60,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'generationsImage'
 
 /** Services required by the image generation mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager']
 
 /**
  * Register the creative host adapter, rail entry, and page.
@@ -76,6 +76,7 @@ export function apply(ctx: ClientContext): void {
       getColorScheme: () => (ctx.get('theme') as ThemeRuntime).getTheme().active.colorScheme,
       subscribe: listener => ctx.on('theme/change', listener),
     },
+    tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-generations-image: SDKWork creative host adapter')
 

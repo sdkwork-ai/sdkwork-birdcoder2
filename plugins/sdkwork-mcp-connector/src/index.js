@@ -2055,6 +2055,16 @@ export async function apply(ctx, config) {
   const customAuthorizations = new Map();
   ctx.effect(() => () => { for (const controller of customAuthorizations.values()) controller.abort(); });
   const api = {
+    /**
+     * 面板探针：嵌入方用它确认本部署挂载了 MCP 连接器（页面路由与 Host 半区）。
+     *
+     * 只回答挂载事实与页面路径，不读连接、凭据或目录数据，也不触发网络请求。
+     * 浏览器半区不再注册自己的面板，所以市场页无法从任何客户端注册得知这件事，
+     * 只能问这条同源路由。
+     */
+    async ping() {
+      return { ok: true, detail: { surfacePath: '/mcp-connector/ui/' } };
+    },
     async setCredentials({ apiBaseUrl, accessToken, authToken } = {}) {
       const normalize = (value) => (typeof value === 'string' ? value.trim() : '');
       const next = {

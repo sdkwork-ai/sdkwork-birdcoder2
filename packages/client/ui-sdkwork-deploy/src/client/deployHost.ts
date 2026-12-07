@@ -19,9 +19,6 @@ import {
 } from '@sdkwork/drive-app-sdk'
 import { createTokenManager, type AuthTokenManager } from '@sdkwork/sdk-common'
 import {
-  mergeSdkworkSessionTokens,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
-import {
   DEPLOY_APP_CONFIG_FILE,
   parseDeployLink,
   resolveDeployProfileId,
@@ -29,6 +26,33 @@ import {
 } from './deployAppConfig.ts'
 import { composeAppManifest, type AppManifestIdentity } from './appManifestCompose.ts'
 import { readProjectAppState, type ProjectAppState } from './projectApp.ts'
+
+/**
+ * Merge this host's IAM session credentials with the deployment access token.
+ *
+ * The session wins for Access-Token; the env token fills it while signed out, which is
+ * the credential the generated clients send as `Access-Token`. Kept beside the host
+ * because the transport it feeds is this package's own manager: reaching into another
+ * feature package for the same helper is what the client-bundle purity gate rejects.
+ * @param session - current IAM session, or null when signed out.
+ * @param staticAccessToken - the deployment's configured access token.
+ * @returns only the credentials that are present.
+ */
+function mergeSessionTokens(
+  session: DeployHostIamSession | null | undefined,
+  staticAccessToken: string,
+): { accessToken?: string; authToken?: string; refreshToken?: string } {
+  const staticToken = staticAccessToken.trim()
+  const iamAccessToken = session?.accessToken?.trim()
+  const authToken = session?.authToken?.trim()
+  const refreshToken = session?.refreshToken?.trim()
+  const accessToken = iamAccessToken || staticToken
+  const tokens: { accessToken?: string; authToken?: string; refreshToken?: string } = {}
+  if (accessToken) tokens.accessToken = accessToken
+  if (authToken) tokens.authToken = authToken
+  if (refreshToken) tokens.refreshToken = refreshToken
+  return tokens
+}
 
 /** IAM session shape consumed when syncing tokens. */
 export interface DeployHostIamSession {
@@ -574,7 +598,10 @@ export class DeployHost {
   }
 
   private syncTokens(): void {
-    const tokens = mergeSdkworkSessionTokens(
+    // The merge this host performs is local to its own manager, so it stays here
+    // rather than reaching into another feature package for the helper: the
+    // client-bundle purity gate rejects a cross-plugin value import.
+    const tokens = mergeSessionTokens(
       this.options.iam.controller.getState().session,
       this.options.env.accessToken(),
     )

@@ -20,6 +20,7 @@ import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { injectAuthenticatedModePage } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import { knowledgeSelectionService } from '@sdkwork/knowledgebase-pc-knowledge'
 import type {
@@ -65,13 +66,15 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'knowledge'
 
 /** Services required by the Knowledge Base mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'remote']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'remote', 'sdkworkTokenManager']
 
 /**
  * Configure the SDKWork host adapter through an injectable test seam.
  * @param env - active BirdCoder deployment environment service.
  * @param iam - active BirdCoder IAM session provider.
  * @param locale - BirdCoder locale runtime.
+ * @param theme - BirdCoder theme runtime bridge.
+ * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
  * @returns Configured SDKWork host adapter and its disposer.
  */
 export function createKnowledgebaseAdapter(
@@ -79,8 +82,9 @@ export function createKnowledgebaseAdapter(
   iam: KnowledgebaseHostIam,
   locale: LocaleRuntime,
   theme: KnowledgebaseHostTheme,
+  tokenManager: AuthTokenManager,
 ): KnowledgebaseHostAdapter {
-  return configureKnowledgebaseHost({ env, iam, locale, theme })
+  return configureKnowledgebaseHost({ env, iam, locale, theme, tokenManager })
 }
 
 /**
@@ -101,6 +105,7 @@ export function apply(ctx: ClientContext): void {
     iam,
     ctx.locale,
     theme,
+    ctx.sdkworkTokenManager,
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-knowledge: SDKWork host adapter')
 

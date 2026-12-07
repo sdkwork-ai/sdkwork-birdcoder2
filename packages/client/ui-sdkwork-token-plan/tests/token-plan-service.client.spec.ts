@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   hasTokenPlanCheckoutSession,
   readTokenPlanSessionTokens,
@@ -139,7 +140,7 @@ describe('TokenPlanService sign-in gate', () => {
 
   it('asks for a session before the recharge order and resumes that same call', async () => {
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     const commerce = service.readCommerce()
     const inner = order.createRecharge.mock.results.at(-1)?.value as { createOrder: ReturnType<typeof vi.fn> }
     inner.createOrder.mockResolvedValue({ orderId: 'order-1', status: 'pending' })
@@ -154,7 +155,7 @@ describe('TokenPlanService sign-in gate', () => {
 
   it('asks for a session before redeeming a coupon', async () => {
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     const commerce = service.readCommerce()
     const inner = order.createCoupon.mock.results.at(-1)?.value as { redeem: ReturnType<typeof vi.fn> }
     inner.redeem.mockResolvedValue({ benefitKind: 'points_credit', grantPoints: 12 })
@@ -166,7 +167,7 @@ describe('TokenPlanService sign-in gate', () => {
 
   it('reports the localized notice and runs nothing when the user dismisses sign-in', async () => {
     const fixture = harness({ session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     const commerce = service.readCommerce()
     const recharge = order.createRecharge.mock.results.at(-1)?.value as { createOrder: ReturnType<typeof vi.fn> }
     const coupon = order.createCoupon.mock.results.at(-1)?.value as { redeem: ReturnType<typeof vi.fn> }
@@ -204,7 +205,7 @@ describe('TokenPlanService account summary', () => {
       pendingAmount: '0',
     })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readAccountSummary()).resolves.toEqual({
       planName: '体验版',
@@ -232,7 +233,7 @@ describe('TokenPlanService account summary', () => {
       pendingAmount: '0',
     })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readAccountSummary()).resolves.toEqual({
       planName: '体验版',
@@ -251,7 +252,7 @@ describe('TokenPlanService account summary', () => {
     }))
     account.retrieveAccount.mockResolvedValue({ availableAmount: '12500000' })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readAccountSummary()).resolves.toEqual({
       planName: undefined,
@@ -270,7 +271,7 @@ describe('TokenPlanService account summary', () => {
     }))
     account.retrieveAccount.mockRejectedValue(new Error('account endpoint down'))
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readAccountSummary()).resolves.toEqual({
       planName: '体验版',
@@ -283,7 +284,7 @@ describe('TokenPlanService account summary', () => {
 
   it('does not reach the network while signed out', async () => {
     const fixture = harness({ session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     await expect(service.readAccountSummary()).resolves.toBeUndefined()
     expect(membership.bootstrap).not.toHaveBeenCalled()
     expect(account.createClient).not.toHaveBeenCalled()
@@ -303,7 +304,7 @@ describe('TokenPlanService compute account', () => {
       pendingAmount: '250000',
     })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readComputeAccount()).resolves.toEqual({
       assetType: 'token_bank',
@@ -322,7 +323,7 @@ describe('TokenPlanService compute account', () => {
       baseUrl: 'https://api.example/app/v3/api',
       session: { accessToken: 'access' },
     })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await service.readComputeAccount()
     expect(account.createClient).toHaveBeenCalledWith(expect.objectContaining({ baseUrl: 'https://api.example' }))
@@ -331,7 +332,7 @@ describe('TokenPlanService compute account', () => {
   it('reuses one account client until the origin changes', async () => {
     account.retrieveAccount.mockResolvedValue({ availableAmount: '0' })
     const fixture = harness({ session: { accessToken: 'access' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await service.readComputeAccount()
     await service.readComputeAccount()
@@ -348,7 +349,7 @@ describe('TokenPlanService compute account', () => {
   it('reports missing fields rather than inventing a balance', async () => {
     account.retrieveAccount.mockResolvedValue({})
     const fixture = harness({ session: { accessToken: 'access' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readComputeAccount()).resolves.toEqual({
       assetType: undefined,
@@ -360,7 +361,7 @@ describe('TokenPlanService compute account', () => {
 
   it('does not reach the network while signed out', async () => {
     const fixture = harness({ session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     await expect(service.readComputeAccount()).resolves.toBeUndefined()
     expect(account.createClient).not.toHaveBeenCalled()
   })
@@ -408,7 +409,7 @@ describe('TokenPlanService points snapshot', () => {
       pageInfo: { mode: 'offset', page: 1, pageSize: 20, totalItems: 2 },
     })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     await expect(service.readPointsSnapshot()).resolves.toEqual({
       planName: '体验版',
@@ -451,7 +452,7 @@ describe('TokenPlanService points snapshot', () => {
       },
     })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     const snapshot = await service.readPointsSnapshot()
     expect(snapshot?.history).toEqual([
@@ -474,7 +475,7 @@ describe('TokenPlanService points snapshot', () => {
     account.retrieveAccount.mockResolvedValue({ availableAmount: '0', frozenAmount: '0' })
     account.listLedger.mockResolvedValue({ code: 500, detail: 'history unavailable' })
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
 
     const snapshot = await service.readPointsSnapshot()
     expect(snapshot?.history).toEqual([])
@@ -483,7 +484,7 @@ describe('TokenPlanService points snapshot', () => {
 
   it('does not reach the network while signed out', async () => {
     const fixture = harness({ session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     await expect(service.readPointsSnapshot()).resolves.toBeUndefined()
     expect(membership.bootstrap).not.toHaveBeenCalled()
   })
@@ -496,7 +497,7 @@ describe('TokenPlanService checkout session', () => {
 
   it('is unconfigured until the environment says otherwise', () => {
     const fixture = harness({ configured: false, baseUrl: '', session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     expect(service.isConfigured()).toBe(false)
   })
 
@@ -505,7 +506,7 @@ describe('TokenPlanService checkout session', () => {
       accessToken: 'env-access',
       session: { authToken: 'iam-auth' },
     })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     expect(service.hasCheckoutSession()).toBe(true)
     const commerce = service.readCommerce()
     expect(commerce.checkout).toBe(order.createCheckout.mock.results[0]?.value)
@@ -525,7 +526,7 @@ describe('TokenPlanService checkout session', () => {
 
   it('does not treat an env-only access token as a checkout session', () => {
     const fixture = harness({ accessToken: 'env-access', session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     expect(service.hasCheckoutSession()).toBe(false)
     service.readCommerce()
     const membershipProvider = membership.configureTokens.mock.calls.at(-1)?.[0] as () => object
@@ -534,7 +535,7 @@ describe('TokenPlanService checkout session', () => {
 
   it('rebuilds commerce clients when the API origin changes', () => {
     const fixture = harness({ session: { accessToken: 'access', authToken: 'auth' } })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     const first = service.readCommerce()
     expect(service.readCommerce()).toBe(first)
     fixture.setBaseUrl('https://other.example')
@@ -553,14 +554,14 @@ describe('TokenPlanService checkout session', () => {
 
   it('fails loud when the API origin is missing', () => {
     const fixture = harness({ baseUrl: '  ', session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     expect(service.isConfigured()).toBe(true)
     expect(() => service.readCommerce()).toThrow('ui-sdkwork-token-plan: SDKWork API environment is not configured')
   })
 
   it('clears tokens when the session and env access token are both empty', () => {
     const fixture = harness({ accessToken: '', session: null })
-    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required')
+    const service = new TokenPlanService(fixture.env, fixture.iam, () => 'sign-in-required', createTokenManager())
     const listener = vi.fn()
     service.subscribe(listener)
     fixture.setSession({ accessToken: 'access', authToken: 'auth' })

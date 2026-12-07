@@ -137,6 +137,49 @@ describe('BotView', () => {
     clearBridge()
   })
 
+  it('reports the column again after an open that outlived a resize', async () => {
+    const bridge = stubBridge()
+    let settle: ((opened: { url: string }) => void) | undefined
+    bridge.open.mockImplementationOnce(() => new Promise((resolve) => { settle = resolve }))
+    const { container, unmount } = renderPage()
+    await waitFor(() => { expect(bridge.open).toHaveBeenCalledTimes(1) })
+
+    const host = container.firstElementChild as Element
+    const box = { left: 56, top: 40, width: 700, height: 600 } as const
+    host.getBoundingClientRect = () => ({
+      ...box,
+      x: box.left,
+      y: box.top,
+      right: box.left + box.width,
+      bottom: box.top + box.height,
+      toJSON: () => box,
+    })
+    // The column shrinks while the application is starting: the observer reports
+    // it, but there is no view yet to move.
+    act(() => { window.dispatchEvent(new Event('resize')) })
+    await act(async () => { settle?.({ url: 'http://127.0.0.1:28899' }) })
+
+    await waitFor(() => {
+      expect(bridge.setBounds).toHaveBeenLastCalledWith({ x: 56, y: 40, width: 700, height: 600 })
+    })
+    unmount()
+    clearBridge()
+  })
+
+  it('retries an open the shell closed during startup, once', async () => {
+    const bridge = stubBridge()
+    bridge.open.mockRejectedValueOnce(new Error(
+      "Error invoking remote method 'dsh-bot:open': Error: openmausbot: the Bot panel closed while it opened"))
+    const { queryByText, unmount } = renderPage()
+
+    await waitFor(() => { expect(bridge.open).toHaveBeenCalledTimes(2) })
+    // The document that lost the first view still wants the application; the
+    // second open owns the column instead of the page reporting a failed start.
+    expect(queryByText('view.unavailable')).toBeNull()
+    unmount()
+    clearBridge()
+  })
+
   it('hands the session to the shell so the application starts authenticated', async () => {
     const bridge = stubBridge()
     const view = renderPage()

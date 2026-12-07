@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-ui-renderer/client'
 import { stubConfigForm } from '@deepseek-ai/dsh-client-test-runtime'
 import { apply as applyLocale, inject as localeInject } from '@deepseek-ai/dsh-client-locale/client'
-import { resetSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as applyNode } from '../src/index.ts'
 import { ShareHost } from '../src/client/shareHost.ts'
@@ -60,6 +60,7 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
   ctx.provide('configForms', { get: () => stubConfigForm().scope } as never)
   ctx.provide('env', stubEnv())
   ctx.provide('iam', stubIam)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   await ctx.plugin({ inject: localeInject, apply: applyLocale }).await()
   ctx.locale.setLocale('zh')
   const fiber = ctx.plugin({ inject: [...inject], apply })
@@ -69,7 +70,7 @@ async function bench(): Promise<{ ctx: Context; fiber: ReturnType<Context['plugi
 
 describe('ui-sdkwork-share browser half', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
   })
 
   it('registers the share header utility, and fiber teardown removes it (HMR safety)', async () => {
@@ -96,13 +97,12 @@ describe('ui-sdkwork-share browser half', () => {
 
 describe('ui-sdkwork-share host adapter', () => {
   it('lists no applications when the API origin is unset (best-effort)', async () => {
-    const host = new ShareHost({ env: stubEnv(''), iam: stubIam })
+    const host = new ShareHost({ env: stubEnv(''), iam: stubIam, tokenManager: createTokenManager() })
     host.mount()
     try {
       expect(await host.listRecentApps(5)).toEqual([])
     } finally {
       host.dispose()
-      resetSdkworkGlobalTokenManager()
     }
   })
 })

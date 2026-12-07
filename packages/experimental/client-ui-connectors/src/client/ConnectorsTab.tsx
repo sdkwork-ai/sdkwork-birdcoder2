@@ -1,11 +1,11 @@
 /**
  * The Connectors tab: its actions beside the first heading, and the official connectors with their brand icons, each
- * with an Install action or its enable switch, above the custom servers section.
+ * with an Install action (or its install progress) or its enable switch, above the custom servers section.
  */
-import { useCallback, useEffect, type ReactNode } from 'react'
+import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react'
 import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
+import type { InjectFace, PropsLocale, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { PluginTabInstall } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import dingtalk from './assets/dingtalk.svg'
 import feishu from './assets/feishu.svg'
@@ -41,12 +41,31 @@ export interface ConnectorsActionOwnerProps {
   readonly setView: (view: CustomServersView) => void
 }
 
+/** The open action of a host that has no bundle page to open. */
+const openNothing = (): void => {}
+
 /**
  * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
  * the dictionary, and the injected face.
  */
-export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
-  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
+export type ConnectorsTabProps = InjectFace<ConnectorsFace> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
+  & PropsLocale<'connectors'> & {
+    /** A page the Plugins page has open in this tab, when its host draws the tab's pages. */
+    readonly page?: string | undefined
+    /** Open one of the tab's own pages, when its host draws them. */
+    readonly openPage?: ((page: string) => void) | undefined
+    /** Return to the tab's lists, when its host draws the tab's pages. */
+    readonly closePage?: (() => void) | undefined
+    /** The install action of the host that draws this tab, when it is the Plugins page. */
+    readonly install?: ((spec: string, title: string, version: string | undefined) => void) | undefined
+    /** The open action of the host that draws this tab, when it is the Plugins page. */
+    readonly openPackage?: ((packageName: string) => void) | undefined
+    /**
+     * Whether the host draws this tab's own pages. A host that renders the tab as one surface of its own (the SDKWork
+     * market's built-in view) passes false, and the tab then keeps its lists and its custom servers section always.
+     */
+    readonly showPages?: boolean
+  }
 
 /**
  * List every official connector above the custom servers section, with the tab's actions at the end of the first
@@ -58,23 +77,53 @@ export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<
  * @returns the tab's content.
  */
 export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
-  const { t, install, openPackage, page, openPage, closePage, ensure, retry, setEnabled, version } = props
-  const state = props.useConnectors(snapshot => snapshot)
+  const { t, setPage, ensure, retry, setEnabled, version } = props
+  // A host that renders this tab as one surface of its own has no Plugins page behind it, so its installs start from
+  // the section's own add flow and its rows open nothing.
+  const install = props.install
+  const openPackage = props.openPackage ?? openNothing
+  // The tab keeps its own page when its host draws one; a host that renders the tab as a single surface passes none.
+  const page = props.page
+  const openPage = props.openPage ?? undefined
+  const closePage = props.closePage ?? undefined
+  const pages = props.showPages !== false
+  const connectors = props.connectors
+  // The face carries its state source as plain data, so the tab subscribes to it directly: the renderer's hook binding
+  // for the inject face's `hooks` compartment does not resolve for `useConnectors` in this tab.
+  const state = useSyncExternalStore(
+    useCallback((notify: () => void) => connectors.subscribe(notify), [connectors]),
+    useCallback(() => connectors.getSnapshot(), [connectors]),
+    useCallback(() => connectors.getSnapshot(), [connectors]),
+  )
+  // The connectors' face installs and opens through the page, whose callbacks the tab receives on every render. A host
+  // that draws no pages of its own has no install action to offer, so the face reports the missing one instead.
+  const installAction = install === undefined ? undefined : (target: PluginTabInstall): void => {
+    install(target.spec, target.title, target.version)
+  }
+  useEffect(() => {
+    setPage(installAction === undefined
+      ? { openPackage }
+      : { install: installAction, openPackage })
+  }, [setPage, installAction, openPackage])
   useEffect(() => { ensure() }, [ensure])
   const customView = viewOf(page)
   const setCustomView = (view: CustomServersView): void => {
     switch (view.kind) {
-      case 'list': closePage(); return
-      case 'new': openPage(NEW_PAGE); return
-      case 'server': openPage(`${SERVER_PAGE}${view.id}`); return
+      case 'list': closePage?.(); return
+      case 'new': openPage?.(NEW_PAGE); return
+      case 'server': openPage?.(`${SERVER_PAGE}${view.id}`); return
       /* v8 ignore next -- closed view union */
       default: assertNever(view)
     }
   }
   const custom = props.renderSlot('connectors.custom', { view: customView, setView: setCustomView })
   // A custom server's page replaces the tab's lists.
-  if (customView.kind !== 'list') return <section className={css.section} data-connectors>{custom}</section>
-  const failed = CONNECTORS.find(connector => connector.packageName === state.failed)
+  if (pages && customView.kind !== 'list') return <section className={css.section} data-connectors>{custom}</section>
+  const failed = CONNECTORS.find(connector => connector.packageName === state.failed?.packageName)
+  const failure = failed === undefined ? undefined
+    : state.failed?.kind === 'install'
+      ? t('installFailed', { name: t(`${failed.id}.title`) })
+      : t('switchFailed', { name: t(`${failed.id}.title`) })
   return (
     <section className={css.section} data-connectors>
       <div className={css.headingRow}>
@@ -89,14 +138,12 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
           </p>
         )
         : null}
-      {failed === undefined
-        ? null
-        : <p className={css.notice} role="alert">{t('switchFailed', { name: t(`${failed.id}.title`) })}</p>}
+      {failure === undefined ? null : <p className={css.notice} role="alert">{failure}</p>}
       <ul className={css.list} aria-busy={state.status === 'loading'}>
         {CONNECTORS.map(connector => (
           <ConnectorRow key={connector.id} connector={connector} status={state.connectors[connector.packageName]}
-            busy={state.busy.includes(connector.packageName)} version={version} t={t} install={install}
-            openPackage={openPackage} setEnabled={setEnabled} />
+            busy={state.busy.includes(connector.packageName)} installing={state.installing.includes(connector.packageName)}
+            version={version} t={t} install={install} openPackage={openPackage} setEnabled={setEnabled} />
         ))}
       </ul>
       {custom}
@@ -104,24 +151,28 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   )
 }
 
-function ConnectorRow({ connector, status, busy, version, t, install, openPackage, setEnabled }: {
+function ConnectorRow({ connector, status, busy, installing, version, t, install, openPackage, setEnabled }: {
   readonly connector: Connector
   readonly status: ConnectorStatus | undefined
   readonly busy: boolean
+  readonly installing: boolean
   readonly version: string | undefined
   readonly t: Translate<ConnectorsLocaleKey>
-  readonly install: PluginTabProps['install']
-  readonly openPackage: PluginTabProps['openPackage']
+  readonly install: ConnectorsFace['install']
+  readonly openPackage: ConnectorsFace['openPackage']
   readonly setEnabled: ConnectorsFace['setEnabled']
 }): ReactNode {
   const { id, packageName } = connector
   const title = t(`${id}.title`)
   const installed = status === 'installed' || status === 'enabled'
   const onToggle = useCallback((enabled: boolean): void => { setEnabled(packageName, enabled) }, [packageName, setEnabled])
+  const onOpen = useCallback((): void => { openPackage(packageName) }, [openPackage, packageName])
+  // A connector whose install is running shows its progress instead of the button that started it.
+  const showInstall = !installed && !installing && status === 'missing' && version !== undefined
   const installConnector = useCallback((): void => {
     /* v8 ignore next -- the install button renders only once the connector declares a version */
     if (version === undefined) return
-    install({ spec: `${packageName}@${version}`, title, version })
+    install(`${packageName}@${version}`, title, version)
   }, [install, packageName, title, version])
   return (
     <li className={installed ? `${css.row} ${css.link}` : css.row} data-connector={id}>
@@ -130,7 +181,7 @@ function ConnectorRow({ connector, status, busy, version, t, install, openPackag
         {installed
           ? (
             <button type="button" className={`${css.title} ${css.open}`} aria-label={t('openTitle', { name: title })}
-              onClick={() => { openPackage(packageName) }}>{title}</button>
+              onClick={onOpen}>{title}</button>
           )
           : <span className={css.title}>{title}</span>}
         <span className={css.description}>{t(`${id}.description`)}</span>
@@ -142,7 +193,10 @@ function ConnectorRow({ connector, status, busy, version, t, install, openPackag
               onChange={onToggle} />
           )
           : null}
-        {status === 'missing' && version !== undefined
+        {installing
+          ? <span className={css.progress} role="status" aria-live="polite">{t('installing')}</span>
+          : null}
+        {showInstall
           ? (
             <Button variant="outline" size="sm" aria-label={t('installTitle', { name: title })}
               onClick={installConnector}>

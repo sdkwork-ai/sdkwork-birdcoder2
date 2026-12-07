@@ -463,48 +463,8 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The favourites rail: one chip that switches the grid and the featured row to
-   the records this machine has kept. */
-.rail {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.railChip {
-  display: inline-flex;
-  height: 30px;
-  align-items: center;
-  gap: 6px;
-  padding: 0 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 999px;
-  color: var(--dsw-alias-label-secondary);
-  background: transparent;
-  font: inherit;
-  font-size: 13px;
-  line-height: 20px;
-  cursor: pointer;
-}
-
-.railChip:hover {
-  color: var(--dsw-alias-label-primary);
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.railChipActive {
-  border-color: var(--dsw-alias-state-business-primary);
-  color: var(--dsw-alias-state-business-primary);
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
-}
-
-.railCount {
-  color: inherit;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.75;
-}
+/* The favourites chip that used to lead this page's shelf rail lives in the
+   page header now, beside the installed count it narrows against. */
 
 .skeletonCard {
   display: flex;
@@ -552,6 +512,21 @@
   border-right-color: transparent;
   border-radius: 50%;
   animation: spin 700ms linear infinite;
+}
+
+/* The paging footer under the grid: it is both the sentinel the scroll
+   observer watches and the fallback control. It reserves its own height so
+   the list does not jump when the last page lands and it disappears. */
+.loadMore {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 24px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 18px;
 }
 
 .notice {

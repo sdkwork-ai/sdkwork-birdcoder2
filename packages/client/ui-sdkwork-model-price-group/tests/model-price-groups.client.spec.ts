@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   ModelPriceGroupService,
   effectiveMultiplierLabel,
@@ -39,7 +40,7 @@ it('derives the vendor segment and the explicit model rule', () => {
 
 it('loads the groups and the user rule once per model', async () => {
   const transport = api()
-  const service = new ModelPriceGroupService({ env, iam, createApi: () => transport })
+  const service = new ModelPriceGroupService({ env, iam, tokenManager: createTokenManager(), createApi: () => transport })
   const state = await service.ensure('deepseek/deepseek-flash')
   expect(transport.listGroups).toHaveBeenCalledWith('deepseek/deepseek-flash')
   expect(state).toMatchObject({
@@ -60,6 +61,7 @@ it('reports the stored model rule as the pinned group', async () => {
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       listDefaults: async () => [
         { scope: 'model' as const, vendorCode: '', model: 'deepseek/deepseek-flash', modality: 'text', accountGroupCode: 'premium', accountGroupId: '2', accountGroupName: 'Premium pool', priority: 0 },
@@ -74,6 +76,7 @@ it('pins one group with the vendor segment and clears with an empty list', async
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       saveDefault: async (input) => { ids.push(input) },
     }),
@@ -89,6 +92,7 @@ it('clears the saving flag and keeps the failure on a rejected write', async () 
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       saveDefault: async () => { throw new Error('group is not available to this user') },
       listDefaults: async () => [],
@@ -103,6 +107,7 @@ it('drops the result of a superseded model load', async () => {
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       listGroups: model => model === 'old/model' ? first.promise : Promise.resolve([
         { code: 'new', name: 'New pool', multiplier: '1.00', isDefault: false, selected: true },
@@ -122,6 +127,7 @@ it('surfaces a failed read and retries it', async () => {
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       listGroups: async () => {
         calls += 1
@@ -139,6 +145,7 @@ it('refuses work after disposal and ignores late results', async () => {
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({ listGroups: async () => pending.promise }),
   })
   const load = service.ensure('deepseek/deepseek-flash')
@@ -176,6 +183,7 @@ it('describes the 倍率 of whichever group the model actually routes to', async
   const service = new ModelPriceGroupService({
     env,
     iam,
+    tokenManager: createTokenManager(),
     createApi: () => api({
       listDefaults: async () => [
         { scope: 'model' as const, vendorCode: '', model: 'deepseek/deepseek-flash', modality: 'text', accountGroupCode: 'premium', accountGroupId: '2', accountGroupName: 'Premium pool', priority: 0 },

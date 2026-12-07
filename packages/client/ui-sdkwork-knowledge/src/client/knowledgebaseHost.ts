@@ -16,10 +16,6 @@ import {
 import { createKnowledgebaseAppClient, type SdkworkKnowledgebaseAppClient } from '@sdkwork/knowledgebase-app-sdk'
 import { createClient as createDriveClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 
 /** Session data supplied to the SDKWork Knowledge Base runtime. */
 export interface KnowledgebaseSessionSnapshot {
@@ -127,6 +123,12 @@ export interface ConfigureKnowledgebaseHostOptions {
   iam: KnowledgebaseHostIam
   locale: KnowledgebaseHostLocale
   theme: KnowledgebaseHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -240,22 +242,19 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
   private disposed = false
 
   constructor(private readonly options: ConfigureKnowledgebaseHostOptions) {
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = this.options.tokenManager
   }
 
   /** Start subscriptions and return the disposer for the plugin effect. */
   start(): () => void {
-    this.syncTokens()
     this.offEnvironment = this.options.env.subscribe(() => {
       this.knowledgebaseClientInstance = undefined
       this.driveClient = undefined
       this.clientBaseUrl = undefined
       this.environmentRevision += 1
-      this.syncTokens()
       this.publish()
     })
     this.offIam = this.options.iam.controller.subscribe(() => {
-      this.syncTokens()
       this.publish()
     })
     return () => { this.dispose() }
@@ -330,7 +329,6 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
   /** Build or reuse the generated Knowledgebase app client. */
   private readKnowledgebaseClient(): SdkworkKnowledgebaseAppClient {
     const baseUrl = this.readBaseUrl()
-    this.syncTokens()
     if (this.knowledgebaseClientInstance === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.knowledgebaseClientInstance = createKnowledgebaseAppClient({
@@ -345,7 +343,6 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
   /** Build or reuse the generated Drive app client. */
   private readDriveClient(): SdkworkDriveAppClient {
     const baseUrl = this.readBaseUrl()
-    this.syncTokens()
     if (this.driveClient === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
       this.driveClient = createDriveClient({
@@ -363,12 +360,6 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
     return baseUrl
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-  }
 
   /** @returns the host theme bridge for the embedded Knowledge Base surface. */
   readThemeBridge(): HostThemeBridge {

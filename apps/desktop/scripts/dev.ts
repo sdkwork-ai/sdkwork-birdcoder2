@@ -13,6 +13,7 @@ import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './deskto
 import { prepareDevelopmentProject } from './development-project.ts'
 import { prepareDevelopmentApp } from './development-app.ts'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
+import { prepareDevelopmentOpenMausBot } from './prepare-development-openmausbot.ts'
 import { KEEP_INHERITED_SDKWORK_ENV, developmentLaunchEnvironment } from './development-sdkwork-env.ts'
 import { selectDevelopmentHome } from './development-home.ts'
 import { UPSTREAM_DSH_HOME_DIR_NAME, brandHomePath, resolveRuntimeBrand } from '../src/brand.ts'
@@ -222,6 +223,7 @@ interface LaunchingLane {
  * @param home - Harness home of this launch.
  * @param lane - lane state this launch owns and records.
  * @param onSpawned - receives the started shell's pid, after the lane record is written.
+ * @param stagedOpenMausBot - application payload this launch staged, named for the shell.
  */
 async function launchElectron(
   sdkworkEnvironment: NodeJS.ProcessEnv,
@@ -231,6 +233,7 @@ async function launchElectron(
   home: string,
   lane: LaunchingLane,
   onSpawned: (pid: number | undefined) => void,
+  stagedOpenMausBot?: string,
 ): Promise<void> {
   const require = createRequire(import.meta.url)
   const electron: unknown = require('electron')
@@ -253,6 +256,12 @@ async function launchElectron(
     DSH_DESKTOP_HOST_WEB_PORT: process.env.DSH_DESKTOP_HOST_WEB_PORT
       ?? String(online ? ONLINE_HOST_WEB_PORT : DEVELOPMENT_HOST_WEB_PORT),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',
+    // The staged application payload. An unpackaged Electron reports
+    // `process.resourcesPath` as the staged Electron distribution's own
+    // `resources` directory, never this checkout's build tree, so the staged
+    // location has to be named explicitly. `undefined` omits the variable, which
+    // leaves a launch that staged nothing to the shell's own diagnostics.
+    DSH_DESKTOP_OPENMAUSBOT_RESOURCES: stagedOpenMausBot === undefined ? undefined : stagedOpenMausBot,
     ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? '1',
     // A shell inside an Electron host inherits ELECTRON_RUN_AS_NODE; left set, this Electron
     // starts as plain Node, which rejects the Chromium switches below with "bad option" and
@@ -478,8 +487,19 @@ async function launchDevelopment(
       target: resolveDesktopBuildTarget(),
     })
     await preparePrimaryRuntime()
+    // Bot mode reads an application payload the way a packaged build does, from
+    // `runtime/openmausbot`; packaging stages it, so this lane stages the same tree
+    // here. Failure to stage never blocks the launch: Bot mode reports the absent
+    // application and every other mode keeps working.
+    const openMausBot = prepareDevelopmentOpenMausBot({ environment: process.env })
+    if (openMausBot.directory !== undefined) {
+      console.log(`desktop development: staged OpenMausBot at ${openMausBot.directory}`)
+    } else if (openMausBot.notice !== undefined) {
+      console.warn(`desktop development: ${openMausBot.notice}`)
+    }
     await launchElectron(launchEnvironment, online, options.insecureTLS, stateRoot, homeSelection.home,
-      { lane, port: lanePort, instancePath, userData, projectDir }, () => { launcherLock.release() })
+      { lane, port: lanePort, instancePath, userData, projectDir }, () => { launcherLock.release() },
+      openMausBot.directory)
   } finally {
     // The started shell has its own record, so the claim never outlives a failed
     // preparation or a launcher that stopped before spawning one.

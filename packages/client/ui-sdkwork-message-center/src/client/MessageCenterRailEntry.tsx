@@ -7,7 +7,7 @@
  * opening the page.
  */
 import { IconMailReadOutlineRegular, IconMailUnreadOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
+import { RailTooltip } from './RailTooltip.tsx'
 import type {
   HostObservable,
   InjectFace,

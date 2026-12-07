@@ -20,7 +20,7 @@
  */
 
 import { join } from 'node:path'
-import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent } from 'electron'
+import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { BOT_PANEL_IPC, readSessionToken, viewBounds, type BotPanelOpened } from './bridge.ts'
 import { OPENMAUSBOT_RESOURCES_ENV, resolveDataDirectory, resolveResources, resolveStaticDirectory, serverEntryFor } from './locate.ts'
 import { OpenMausBotServer } from './server.ts'
@@ -162,7 +162,36 @@ export class OpenMausBotRuntime {
   private readonly updatePreferencesFile: string
   /** Whether the last grant attempt handed this computer to the server. */
   private thisComputerGranted = false
+  /**
+   * The document that owns the panel right now.
+   *
+   * A native view outlives the page that opened it, so a reload, a crash or a
+   * navigation of that document would leave the view attached above whatever the
+   * shell shows next. The first open binds the sender here and closes the view
+   * when that document goes away.
+   */
+  private watchedPage: WebContents | undefined
+  /**
+   * Bumped by every open and every close.
+   *
+   * Opening waits on the server, the provider seed and the first navigation; a
+   * close that arrives in one of those gaps must win, so each step re-reads this
+   * and gives up rather than attaching a view nobody owns.
+   */
+  private panelGeneration = 0
   private shown = false
+
+  /**
+   * The server generation this shell last handed this computer to.
+   *
+   * The capability belongs to one server child: a restarted server is a new process
+   * that has to be told again, while a panel that is merely reopened must not restart
+   * the driver. Recording the owner capability that accepted the grant is what tells
+   * the two apart.
+   */
+  private grantedForToken: string | undefined
+  /** Whether the grant currently in flight is the only one. */
+  private granting: Promise<{ available: boolean; reason?: string }> | undefined
 
   /** @param options - payload locations, data directory, owner window, and diagnostics. */
   constructor(options: OpenMausBotRuntimeOptions) {
@@ -251,7 +280,9 @@ export class OpenMausBotRuntime {
     registerDesktopBridge({
       owner: this.ownerWindow,
       thisComputer: () => this.thisComputerGranted,
-      enableThisComputer: () => this.grantThisComputer(),
+      // An explicit enable is the person asking for it: never answer it from the
+      // cached grant, which may be the "off" they set earlier.
+      enableThisComputer: () => this.grantThisComputer({ force: true }),
       disableThisComputer: () => this.withdrawThisComputer(),
       ownPage: () => this.panelUrl,
       saveKey: (slot, value) => this.saveProviderKey(slot, value),
@@ -270,6 +301,8 @@ export class OpenMausBotRuntime {
     })
     ipcMain.handle(BOT_PANEL_IPC.open, async (event, bounds: unknown, session: unknown): Promise<BotPanelOpened> => {
       assertSender(event)
+      const generation = ++this.panelGeneration
+      this.watchPage(event.sender)
       // The page reports the session it just established; seeding reads it ahead of
       // the mirrored file so the first open after sign-in is already authenticated.
       const sessionToken = readSessionToken(session)
@@ -296,6 +329,7 @@ export class OpenMausBotRuntime {
         } catch (error) {
           this.report(`openmausbot: route mirroring failed (${error instanceof Error ? error.message : String(error)})`)
         }
+        this.assertCurrent(generation)
         await seedBirdCoderProvider({
           dataDirectory: this.dataDirectory,
           profile: this.profile,
@@ -309,13 +343,24 @@ export class OpenMausBotRuntime {
           },
           report: this.report,
         })
+        this.assertCurrent(generation)
       }
       const url = await server.ensureStarted()
+      this.assertCurrent(generation)
       const token = server.token
       if (token === undefined) throw new Error('openmausbot: the server holds no owner capability')
-      await this.grantThisComputer()
-      this.panelUrl = url
+      // Deliberately not awaited: this computer is a capability the page reports and
+      // can retry, so discovering it must never hold the panel behind a native driver
+      // that may take seconds — or the full timeout — to answer. The promise is kept
+      // alive so a rejection is reported rather than lost.
+      void this.grantThisComputer().catch((error: unknown) => {
+        this.report(`openmausbot: this computer failed to start (${error instanceof Error ? error.message : String(error)})`)
+      })
       await this.view.open(new URL(url), viewBounds(bounds), token)
+      // A close during the load already removed the view and this call returned;
+      // it must not leave `shown` claiming a panel the person dismissed.
+      this.assertCurrent(generation)
+      this.panelUrl = url
       this.shown = true
       return { url }
     })
@@ -343,13 +388,49 @@ export class OpenMausBotRuntime {
 
   /** Remove the view; the server keeps running so the next visit is instant. */
   hide(): void {
-    if (!this.shown) return
+    // Unconditional: a close can arrive while the first open is still starting
+    // the server, before `shown` is set. Dropping it there leaves the view to be
+    // attached afterwards with no page left to close it.
+    this.panelGeneration += 1
     this.shown = false
-    this.view.close()
+    // Conceal, never destroy: leaving Bot mode and coming back must show the same
+    // conversation rather than reload the application from its server.
+    this.view.hide()
+  }
+
+  /**
+   * Abandon an open whose panel was closed while it waited.
+   * @param generation - the open's generation, captured before its first await.
+   * @throws If a close or a newer open superseded this one.
+   */
+  private assertCurrent(generation: number): void {
+    if (generation === this.panelGeneration) return
+    throw new Error('openmausbot: the Bot panel closed while it opened')
+  }
+
+  /**
+   * Close the view when the document that opened it goes away.
+   *
+   * A native view outlives a renderer reload: nothing in the new document knows
+   * it exists, so it would keep painting above the shell at its last rectangle.
+   * @param page - the product page's web contents.
+   */
+  private watchPage(page: WebContents): void {
+    if (this.watchedPage === page) return
+    this.watchedPage = page
+    page.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument) this.hide()
+    })
+    page.on('render-process-gone', () => { this.hide() })
+    page.once('destroyed', () => {
+      if (this.watchedPage === page) this.watchedPage = undefined
+      this.hide()
+    })
   }
 
   /** Release the view and the server from the shell's quit path. */
   dispose(): void {
+    this.panelGeneration += 1
     this.shown = false
     void stopLocalComputer()
     this.view.dispose()
@@ -361,15 +442,47 @@ export class OpenMausBotRuntime {
    * desktop process does, and answer whether it is usable now.
    * @returns the capability the page reports for this computer.
    */
-  private async grantThisComputer(): Promise<{ available: boolean; reason?: string }> {
+  private async grantThisComputer(
+    options: { readonly force?: boolean } = {},
+  ): Promise<{ available: boolean; reason?: string }> {
+    const force = options.force === true
     const resources = this.applicationResources
     const server = this.server
     if (resources === undefined || server === undefined) return { available: false, reason: 'no application payload' }
+    // One grant per server child, and one attempt at a time: reopening the panel must
+    // not restart the driver, and two callers (the open handler and the page's own
+    // status probe) must not race for the same pipe.
+    const token = server.token
+    if (!force && token !== undefined && this.grantedForToken === token) return { available: this.thisComputerGranted }
+    if (this.granting !== undefined) return await this.granting
+    const attempt = this.grantOnce(resources, server, token)
+    this.granting = attempt
+    try {
+      return await attempt
+    } finally {
+      this.granting = undefined
+    }
+  }
+
+  /**
+   * Start this computer and hand it to one server child.
+   * @param resources - the application payload the driver and SDK come from.
+   * @param server - the server child that receives the capability.
+   * @param token - that child's owner capability, recorded once the grant landed.
+   * @returns the capability the page reports for this computer.
+   */
+  private async grantOnce(
+    resources: string,
+    server: OpenMausBotServer,
+    token: string | undefined,
+  ): Promise<{ available: boolean; reason?: string }> {
     const granted = await startLocalComputer(resources, this.profile.key)
     const delivered = server.post('connection' in granted
       ? { type: LOCAL_COMPUTER_GRANT, connection: granted.connection }
       : { type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: granted.reason } })
     this.thisComputerGranted = delivered && 'connection' in granted
+    // Only a delivered grant belongs to this child; a failed start stays retryable.
+    this.grantedForToken = delivered ? token : undefined
     if (!delivered) this.report('openmausbot: this computer could not be handed to the server')
     else if ('reason' in granted) this.report(`openmausbot: this computer is unavailable (${granted.reason})`)
     return 'connection' in granted
@@ -406,6 +519,9 @@ export class OpenMausBotRuntime {
   private async withdrawThisComputer(): Promise<void> {
     await stopLocalComputer()
     this.thisComputerGranted = false
+    // The person switched it off. The grant stays recorded against this server so
+    // reopening the panel does not quietly start the driver again; only the page's
+    // explicit enable gesture asks for it back.
     this.server?.post({ type: LOCAL_COMPUTER_GRANT, connection: { mode: 'unavailable', reason: 'turned off by the person' } })
   }
 

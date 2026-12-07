@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import {
   ExpertsCatalogPage,
   formatExpertUsage,
@@ -32,7 +32,7 @@ function pages<T>(items: T[]): ExpertsPageData<T> {
 }
 
 function division(overrides: Partial<ExpertDivisionRecord> = {}): ExpertDivisionRecord {
-  return { code: 'engineering', name: 'Engineering', sortOrder: 10, expertCount: 2, ...overrides }
+  return { code: 'engineering', name: 'Engineering', nameEn: 'Engineering', sortOrder: 10, expertCount: 2, ...overrides }
 }
 
 function expert(overrides: Partial<ExpertRecord> = {}): ExpertRecord {
@@ -40,7 +40,9 @@ function expert(overrides: Partial<ExpertRecord> = {}): ExpertRecord {
     slug: 'engineering-code-reviewer',
     agentId: 'agent.expert.engineering-code-reviewer',
     name: 'Code reviewer',
+    nameEn: 'Code reviewer',
     description: 'Reviews a change for correctness.',
+    descriptionEn: 'Reviews a change for correctness.',
     emoji: '🔍',
     divisionCode: 'engineering',
     tags: ['review', 'quality'],
@@ -55,6 +57,7 @@ function expert(overrides: Partial<ExpertRecord> = {}): ExpertRecord {
 function team(overrides: Partial<ExpertTeamRecord> = {}): ExpertTeamRecord {
   return {
     teamId: 'team-product',
+    divisionCode: 'product',
     name: 'Product review team',
     description: 'Reviews a product plan from four angles.',
     tags: ['product'],
@@ -110,7 +113,75 @@ function actions(fixture: CatalogFixture = {}): ExpertsCatalogActions & { listCo
   } as ExpertsCatalogActions & { listCollections: ReturnType<typeof vi.fn> }
 }
 
+// jsdom implements no ResizeObserver; the stub records instances so a test can
+// drive the shelf's size-change recompute path.
+const observers: { callback: ResizeObserverCallback; observed: Element[] }[] = []
+beforeEach(() => {
+  observers.length = 0
+  vi.stubGlobal('ResizeObserver', class {
+    observed: Element[] = []
+    constructor(callback: ResizeObserverCallback) {
+      observers.push({ callback, observed: this.observed })
+    }
+
+    observe(element: Element) { this.observed.push(element) }
+    disconnect() { this.observed.length = 0 }
+  })
+})
+
 afterEach(() => { cleanup() })
+afterEach(() => { vi.unstubAllGlobals() })
+
+/** Eight collections, so the shelf overflows any plausible first screen. */
+function shelfCollections(): ExpertCollectionRecord[] {
+  return Array.from({ length: 8 }, (_, index) => collection({
+    collectionCode: `collection-${index}`,
+    name: `场景 ${index}`,
+    sortOrder: index,
+  }))
+}
+
+const originalGetComputedStyle = globalThis.getComputedStyle.bind(globalThis)
+
+/**
+ * Stub the shelf's scroll geometry, which jsdom reports as zero. Each card's
+ * bounding box is stubbed too: the shelf sizes its pages from a card.
+ */
+function stubShelf(
+  rail: HTMLElement,
+  { scrollWidth, clientWidth, cardWidth = 100, gap = '12px' }: {
+    scrollWidth: number
+    clientWidth: number
+    cardWidth?: number
+    gap?: string
+  },
+) {
+  Object.defineProperty(rail, 'scrollWidth', { value: scrollWidth, configurable: true })
+  Object.defineProperty(rail, 'clientWidth', { value: clientWidth, configurable: true })
+  let scrollLeft = 0
+  Object.defineProperty(rail, 'scrollLeft', {
+    configurable: true,
+    get: () => scrollLeft,
+    set: (value: number) => { scrollLeft = value },
+  })
+  for (const card of Array.from(rail.children)) {
+    card.getBoundingClientRect = () => ({ width: cardWidth }) as DOMRect
+  }
+  // Only the shelf's own gap is needed; every other query keeps the real
+  // implementation the testing-library queries rely on.
+  vi.spyOn(globalThis, 'getComputedStyle').mockImplementation(element => (
+    element === rail ? ({ columnGap: gap } as CSSStyleDeclaration) : originalGetComputedStyle(element)
+  ))
+  const scrollBy = vi.fn((options: { left: number }) => {
+    scrollLeft = Math.max(0, Math.min(scrollWidth - clientWidth, scrollLeft + options.left))
+  })
+  rail.scrollBy = scrollBy as unknown as typeof rail.scrollBy
+  return {
+    scrollBy,
+    setScrollLeft: (value: number) => { scrollLeft = value },
+    restore: () => { vi.mocked(globalThis.getComputedStyle).mockRestore?.() },
+  }
+}
 
 describe('formatExpertUsage', () => {
   it('uses the market unit of each locale', () => {
@@ -124,7 +195,7 @@ describe('formatExpertUsage', () => {
 describe('ExpertsCatalogPage', () => {
   it('renders the curated shelf, the division chips and the expert cards from the catalog', async () => {
     const catalog = actions({
-      divisions: [division(), division({ code: 'design', name: 'Design', sortOrder: 20, expertCount: 1 })],
+      divisions: [division(), division({ code: 'design', name: '设计', nameEn: 'Design', sortOrder: 20, expertCount: 1 })],
       experts: [
         expert(),
         expert({ slug: 'designer', name: 'Designer', divisionCode: 'design', emoji: '🎨', usageCount: 900 }),
@@ -133,8 +204,10 @@ describe('ExpertsCatalogPage', () => {
     const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
 
     await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(2) })
-    // The featured shelf leads, with its curated links.
-    expect(view.getByText('电商运营')).toBeTruthy()
+    // The featured shelf leads, with its curated links. The card states the
+    // collection twice by design — once on the cover, once as its title — so
+    // this asserts the heading the reader scans by.
+    expect(view.getByRole('heading', { name: '电商运营' })).toBeTruthy()
     expect(view.getByRole('button', { name: /Code reviewer/ })).toBeTruthy()
     // The division chips carry the counts the catalog reports.
     const categories = view.getByRole('group', { name: 'experts.catalog.categories.label' })
@@ -150,7 +223,7 @@ describe('ExpertsCatalogPage', () => {
 
   it('filters by a division chip and by the page header query', async () => {
     const catalog = actions({
-      divisions: [division(), division({ code: 'design', name: 'Design', sortOrder: 20, expertCount: 1 })],
+      divisions: [division(), division({ code: 'design', name: '设计', nameEn: 'Design', sortOrder: 20, expertCount: 1 })],
       experts: [
         expert(),
         expert({ slug: 'designer', name: 'Designer', divisionCode: 'design', description: 'Draws flows.' }),
@@ -159,17 +232,56 @@ describe('ExpertsCatalogPage', () => {
     const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} searchQuery="" />)
     await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(2) })
 
-    fireEvent.click(view.getByRole('button', { name: /Design/ }))
+    fireEvent.click(view.getByRole('button', { name: /设计/ }))
     await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(1) })
     expect(view.container.querySelector('[data-expert-card]')!.getAttribute('data-expert-card')).toBe('designer')
     // Clicking the same chip clears the facet.
-    fireEvent.click(view.getByRole('button', { name: /Design/ }))
+    fireEvent.click(view.getByRole('button', { name: /设计/ }))
     await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(2) })
 
     // The header owns the search text; the page obeys it after the debounce.
     view.rerender(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} searchQuery="draws" />)
     await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(1) })
     expect(view.container.querySelector('[data-expert-card]')!.getAttribute('data-expert-card')).toBe('designer')
+  })
+
+  it('renders the English catalog fields and filters teams by their authored division', async () => {
+    const catalog = actions({
+      divisions: [
+        division({ code: 'engineering', name: '工程', nameEn: 'Engineering' }),
+        division({ code: 'design', name: '设计', nameEn: 'Design', sortOrder: 20, expertCount: 1 }),
+      ],
+      experts: [
+        expert({ name: '代码审查工程师', nameEn: 'Code reviewer' }),
+        expert({
+          slug: 'designer',
+          name: '设计师',
+          nameEn: 'Designer',
+          description: '设计流程',
+          descriptionEn: 'Draws flows.',
+          divisionCode: 'design',
+        }),
+      ],
+      teams: [
+        team({ teamId: 'team-design', divisionCode: 'design', name: '设计评审团' }),
+        team({ teamId: 'team-cross', divisionCode: 'engineering', name: '工程评审团' }),
+      ],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="en-US" t={t} />)
+    await waitFor(() => { expect(view.container.querySelectorAll('[data-expert-card]').length).toBe(2) })
+    const grid = view.container.querySelector('[data-experts-grid]') as HTMLElement
+    expect(within(grid).getByText('Code reviewer')).toBeTruthy()
+    expect(
+      within(view.getByRole('group', { name: 'experts.catalog.categories.label' })).getByText('Engineering'),
+    ).toBeTruthy()
+
+    // The team rail is classified by the persisted division; a cross-division
+    // team stays visible only under the divisions its members staff.
+    fireEvent.click(view.getByRole('tab', { name: /experts.catalog.view.teams/ }))
+    await waitFor(() => { expect(view.container.querySelectorAll('[data-team-card]').length).toBe(2) })
+    fireEvent.click(view.getByRole('button', { name: 'Design' }))
+    await waitFor(() => { expect(view.container.querySelectorAll('[data-team-card]').length).toBe(1) })
+    expect(view.container.querySelector('[data-team-card]')!.getAttribute('data-team-card')).toBe('team-design')
   })
 
   it('orders by the curated ranking, all-time usage and publication time', async () => {
@@ -354,5 +466,170 @@ describe('ExpertsCatalogPage', () => {
     await view.findByText('experts.catalog.empty.title')
     fireEvent.click(view.getByRole('button', { name: 'experts.catalog.clearFilters' }))
     expect(onClearSearch).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('ExpertsCatalogPage curated shelf', () => {
+  const SHELF = 'experts.catalog.collections.label'
+  const RIGHT = 'experts.catalog.collections.scrollRight'
+  const LEFT = 'experts.catalog.collections.scrollLeft'
+
+  async function renderShelf(collections = shelfCollections()) {
+    const view = render(
+      <ExpertsCatalogPage actions={actions({ collections })} locale="zh-CN" t={t} />,
+    )
+    await waitFor(() => { expect(view.container.querySelectorAll('[data-cover]').length).toBe(collections.length) })
+    return view
+  }
+
+  it('lays every collection out in one row instead of squeezing them all on screen', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    // One row: every card is a direct child of the shelf, so the row itself is
+    // what overflows and scrolls.
+    expect(shelf.querySelectorAll(':scope > [data-cover]').length).toBe(8)
+    // The curated experts still open their expert: every collection repeats
+    // the one curated link, and any of them resolves the slug.
+    fireEvent.click(view.getAllByRole('button', { name: /Code reviewer/ })[0]!)
+    expect((await view.findByRole('dialog')).textContent).toContain('Reviews a change for correctness.')
+  })
+
+  it('spells the whole collection name on its cover instead of one character', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    // Every cover states its collection's own name, so the artwork says what
+    // the card is about; a name too wide for the card truncates in CSS.
+    const covers = [...shelf.querySelectorAll('[data-cover] > span:first-child')]
+    expect(covers.length).toBe(8)
+    for (const cover of covers) {
+      expect(cover.textContent).toBeTruthy()
+      expect([...cover.textContent!].length).toBeGreaterThan(1)
+    }
+    expect(covers[0]!.textContent).toBe('场景 0')
+  })
+
+  it('announces the overflow once, and pages one screen of cards per arrow click', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    // jsdom reports no overflow, so no arrow renders yet.
+    expect(view.queryByLabelText(RIGHT)).toBeNull()
+    const { scrollBy, restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+    fireEvent.scroll(shelf)
+    // Same-edges scroll takes the memoized-state path.
+    fireEvent.scroll(shelf)
+    expect(view.queryByLabelText(LEFT)).toBeNull()
+
+    // clientWidth 200 with a 112px pitch shows one card: the page is one card.
+    fireEvent.click(view.getByLabelText(RIGHT))
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 112, behavior: 'smooth' })
+    fireEvent.scroll(shelf)
+    // Still 76px of cards to reveal (the end is one gap short of 400), so the
+    // right arrow stays offered while the left one leads back.
+    expect(view.getByLabelText(RIGHT)).toBeTruthy()
+    expect(view.getByLabelText(LEFT)).toBeTruthy()
+    fireEvent.click(view.getByLabelText(RIGHT))
+    fireEvent.scroll(shelf)
+    // The far edge keeps only the arrow that leads back.
+    expect(view.queryByLabelText(RIGHT)).toBeNull()
+    fireEvent.click(view.getByLabelText(LEFT))
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -112, behavior: 'smooth' })
+    fireEvent.scroll(shelf)
+    // 88px back in, both directions are still open.
+    expect(view.getByLabelText(RIGHT)).toBeTruthy()
+    fireEvent.click(view.getByLabelText(LEFT))
+    fireEvent.scroll(shelf)
+    // Back at the start: nothing leads further back.
+    expect(view.queryByLabelText(LEFT)).toBeNull()
+    restore()
+  })
+
+  it('pages by every card the screen shows at a wide window', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    // Six 112px cards fit 672 + the 12px gap of a seventh: (680 + 12) / 112.
+    const { scrollBy, restore } = stubShelf(shelf, { scrollWidth: 1200, clientWidth: 680 })
+    fireEvent.scroll(shelf)
+    fireEvent.click(view.getByLabelText(RIGHT))
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 6 * 112, behavior: 'smooth' })
+    restore()
+  })
+
+  it('shows both arrows mid-scroll and re-measures when the shelf itself resizes', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    const { setScrollLeft, restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+    setScrollLeft(100)
+    // The component observes the shelf element, not the window: a panel resize
+    // reaches it through the ResizeObserver callback.
+    expect(observers.at(-1)?.observed).toContain(shelf)
+    act(() => { observers.at(-1)!.callback([], undefined as never) })
+    expect(view.getByLabelText(LEFT)).toBeTruthy()
+    expect(view.getByLabelText(RIGHT)).toBeTruthy()
+    // A size change that makes the row fit again withdraws both arrows.
+    stubShelf(shelf, { scrollWidth: 200, clientWidth: 200 })
+    act(() => { observers.at(-1)!.callback([], undefined as never) })
+    expect(view.queryByLabelText(LEFT)).toBeNull()
+    expect(view.queryByLabelText(RIGHT)).toBeNull()
+    restore()
+  })
+
+  it('mounts both edge bands always, and keeps them inert until nothing is left that way', async () => {
+    const view = await renderShelf()
+    const bands = view.container.querySelectorAll('[data-experts-collections] [data-edge]')
+    // Both bands are mounted before any geometry is known, so the shelf can
+    // fade either end in without inserting an element under the pointer.
+    expect(bands.length).toBe(2)
+    expect([...bands].map(band => band.getAttribute('aria-hidden'))).toEqual(['true', 'true'])
+    const shelf = view.getByRole('group', { name: SHELF })
+    const { restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+    fireEvent.scroll(shelf)
+    // The start of the row offers nothing back, so only the right band is live.
+    expect([...bands].map(band => band.getAttribute('aria-hidden'))).toEqual(['true', null])
+    restore()
+  })
+
+  it('pages instantly under a reduced-motion preference', async () => {    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true }) as MediaQueryList))
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    const { scrollBy, restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+    fireEvent.scroll(shelf)
+    fireEvent.click(view.getByLabelText(RIGHT))
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 112, behavior: 'auto' })
+    restore()
+  })
+
+  it('keeps the shelf usable when ResizeObserver is unavailable', async () => {
+    vi.stubGlobal('ResizeObserver', undefined)
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    const { restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+    fireEvent.scroll(shelf)
+    expect(view.getByLabelText(RIGHT)).toBeTruthy()
+    restore()
+  })
+
+  it('pans on a trackpad swipe, clamped to one card, and leaves a vertical wheel to the page', async () => {
+    const view = await renderShelf()
+    const shelf = view.getByRole('group', { name: SHELF })
+    const { scrollBy, restore } = stubShelf(shelf, { scrollWidth: 400, clientWidth: 200 })
+
+    // A two-finger trackpad swipe: mostly horizontal, consumed so the page
+    // behind it does not scroll at the same time.
+    expect(fireEvent.wheel(shelf, { deltaX: 40, deltaY: 2 })).toBe(false)
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 40, behavior: 'auto' })
+    // A fast flick stops at the card it started on rather than jumping the row.
+    expect(fireEvent.wheel(shelf, { deltaX: -500, deltaY: -4 })).toBe(false)
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: -100, behavior: 'auto' })
+    // A horizontal-only device axis, and Firefox notch lines normalized to
+    // pixels.
+    expect(fireEvent.wheel(shelf, { deltaX: 2, deltaY: 0, deltaMode: WheelEvent.DOM_DELTA_LINE })).toBe(false)
+    expect(scrollBy).toHaveBeenLastCalledWith({ left: 32, behavior: 'auto' })
+    // A mostly vertical swipe keeps the page's own scroll.
+    expect(fireEvent.wheel(shelf, { deltaX: 6, deltaY: 40 })).toBe(true)
+    // A plain mouse-wheel notch, which the browser turns into the row's native
+    // horizontal scroll: the shelf does not double-apply it.
+    expect(fireEvent.wheel(shelf, { deltaX: 0, deltaY: 100 })).toBe(true)
+    expect(scrollBy).toHaveBeenCalledTimes(3)
+    restore()
   })
 })

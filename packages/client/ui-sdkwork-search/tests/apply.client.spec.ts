@@ -7,6 +7,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '@deepseek-ai/dsh-client-ui-sdkwork-search/client'
@@ -44,6 +45,7 @@ async function bench(setMode = vi.fn()) {
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv())
   ctx.provide('iam', fakeIam())
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('layout', { setMode })
   const slots = ctx.get('slots') as unknown as SlotRegistry
   // Stand in for the rail shell and the frame: the root declares the rail seat
@@ -76,7 +78,7 @@ function searchPageEntry(slots: SlotRegistry) {
 
 describe('ui-sdkwork-search apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'layout'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager'])
   })
 
   it('registers the rail entry and the page keyed by the search mode id', async () => {

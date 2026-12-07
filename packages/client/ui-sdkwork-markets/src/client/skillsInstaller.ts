@@ -107,6 +107,47 @@ export async function setSkillEnabled(packageKey: string, enabled: boolean): Pro
   })
 }
 
+/**
+ * Move one install between the enabled and disabled roots by directory id.
+ *
+ * A local package — imported from an archive, or copied into the skill root —
+ * has no catalog coordinate, so it is addressed by the directory the Host owns.
+ * This is what lets a batch "disable these" cover every row the installed view
+ * lists, not only the ones that came from the market.
+ * @param id - the install's directory id from the ledger.
+ * @param enabled - target state.
+ */
+export async function setSkillEnabledById(id: string, enabled: boolean): Promise<SkillhubEnabledResult> {
+  return request<SkillhubEnabledResult>(SKILLHUB_ENABLED_ROUTE, {
+    method: 'POST',
+    body: JSON.stringify({ id, enabled }),
+  })
+}
+
+/**
+ * Set one installed record's state through whichever address it has.
+ * @param entry - the installed record.
+ * @param enabled - target state.
+ */
+export async function setInstalledSkillEnabled(
+  entry: SkillhubInstalledSkill,
+  enabled: boolean,
+): Promise<SkillhubEnabledResult> {
+  return entry.packageKey === ''
+    ? setSkillEnabledById(entry.id, enabled)
+    : setSkillEnabled(entry.packageKey, enabled)
+}
+
+/**
+ * Remove one installed record through whichever address it has.
+ * @param entry - the installed record.
+ */
+export async function uninstallInstalledSkill(entry: SkillhubInstalledSkill): Promise<SkillhubUninstallResult> {
+  return entry.packageKey === ''
+    ? uninstallSkillDirectory(entry.id)
+    : uninstallSkill(entry.packageKey)
+}
+
 /** Upstream versions, security reports and file list for one record. */
 export async function fetchSkillDetail(packageKey: string, version?: string): Promise<SkillhubDetail> {
   const query = new URLSearchParams({ packageKey })

@@ -14,10 +14,6 @@ import { CourseSurfaceBoundary, type CourseSurfaceFailureLabels } from './Course
 import { createClient, type SdkworkAppClient } from '@sdkwork/course-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
-import {
   configureCourseDriveApiBaseUrl,
   getCourseGlobalTokenManager,
   resetDriveAppSdkClient,
@@ -118,6 +114,12 @@ export interface ConfigureCourseHostOptions {
   iam: CourseHostIam
   locale: CourseHostLocale
   theme: CourseHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -214,7 +216,7 @@ class CourseHostRuntimeImpl implements CourseHostRuntime {
   private disposed = false
 
   constructor(private readonly options: ConfigureCourseHostOptions) {
-    this.tokenManager = getSdkworkGlobalTokenManager()
+    this.tokenManager = options.tokenManager
   }
 
   /** Start subscriptions and return the disposer for the plugin effect. */
@@ -302,17 +304,16 @@ class CourseHostRuntimeImpl implements CourseHostRuntime {
   }
 
   private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
+    // The shared credential transport is already current: `IamService.publishTokens()`
+    // writes it on every session change, so this method only mirrors it into the
+    // course runtime and refreshes the environment-derived state.
     try {
       configureCourseDriveApiBaseUrl(this.readBaseUrl())
     } catch {
       // The environment can still be settling when the plugin starts; the
       // environment subscription calls this again with the resolved base URL.
     }
-    const hostTokens = getSdkworkGlobalTokenManager().getTokens()
+    const hostTokens = this.tokenManager.getTokens()
     const courseTokenManager = getCourseGlobalTokenManager()
     if (hostTokens.accessToken || hostTokens.authToken || hostTokens.refreshToken) {
       courseTokenManager.setTokens(hostTokens)

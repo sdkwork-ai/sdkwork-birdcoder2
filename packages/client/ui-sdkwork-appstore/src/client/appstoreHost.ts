@@ -15,7 +15,7 @@ import {
   type AppstorePcHostProps,
   type AppstorePcHostSession,
 } from '@sdkwork/appstore-pc-embed'
-import { getSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
    shared with ui-sdkwork-drive's driveHost.ts and ui-sdkwork-knowledge's knowledgebaseHost.ts:
@@ -96,6 +96,12 @@ export interface ConfigureAppstoreHostOptions {
   iam: AppstoreHostIam
   locale: AppstoreHostLocale
   theme: AppstoreHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 function readHostUserId(session: AppstoreHostSession | null | undefined): string | undefined {
@@ -207,6 +213,8 @@ export interface AppstoreHostRuntime extends AppstoreHostAdapter {
   subscribeHostColorScheme(listener: (scheme: 'light' | 'dark') => void): () => void
   /** @returns the render snapshot for the embedded host component. */
   getHostSnapshot(): AppstoreHostRenderSnapshot
+  /** @returns the credential transport the embedded surface authenticates with. */
+  readTokenManager(): AuthTokenManager
 }
 
 /** Host adapter implementation and SDKWork host prop owner. */
@@ -308,6 +316,16 @@ class AppstoreHostRuntimeImpl implements AppstoreHostRuntime {
     return this.options.theme
   }
 
+  /**
+   * @returns the credential transport the embedded surface must authenticate with.
+   *
+   * Read from the adapter rather than from a module global: the plugin injects one
+   * manager and this host owns it for the surface it renders.
+   */
+  readTokenManager(): AuthTokenManager {
+    return this.options.tokenManager
+  }
+
   /** Dispose subscriptions and prevent later adapter notifications. */
   dispose(): void {
     if (this.disposed) return
@@ -388,9 +406,9 @@ export function AppstoreApp(props: AppstoreAppProps): ReactNode {
       ...(snapshot.accessToken === '' ? {} : { accessToken: snapshot.accessToken }),
       locale: snapshot.locale,
       ...(snapshot.session === null ? { session: null } : { session: snapshot.session }),
-      // The embedded surface binds the shared global manager so every SDKWork
-      // client in the app uses exactly one TokenManager instance.
-      tokenManager: getSdkworkGlobalTokenManager(),
+      // The embedded surface binds the credential transport the plugin injected,
+      // so every SDKWork client in the app uses exactly one TokenManager instance.
+      tokenManager: adapter.readTokenManager(),
       initialPath: '/',
       // BirdCoder already renders language/theme/account chrome and real
       // desktop window controls around the embedded surface, so the App

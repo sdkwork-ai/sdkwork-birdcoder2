@@ -56,6 +56,7 @@ function surface(options: {
   bridge?: McpConnectorBridge
   colorScheme?: 'light' | 'dark'
   view?: 'market' | 'installed' | 'tools'
+  category?: string
   query?: string
   locale?: 'zh-CN' | 'en'
   addSeq?: number
@@ -70,6 +71,7 @@ function surface(options: {
       bridge={options.bridge ?? bridge()}
       colorScheme={options.colorScheme ?? 'light'}
       view={options.view ?? 'market'}
+      category={options.category ?? ''}
       query={options.query ?? ''}
       locale={options.locale ?? 'zh-CN'}
       addSeq={options.addSeq ?? 0}
@@ -149,13 +151,15 @@ describe('McpConnectorSurface', () => {
     const frame = frameOf(view)
     const posts = recordPosts(frame)
     fireEvent.load(frame)
-    // The page's own toolbar is owned by this application's header, so the load
-    // hands it that mode plus the header's current state, then the scope.
+    // The header owns the whole chrome — the view switch, search, add, refresh
+    // and the category rail — so the load tells the page that, then hands it the
+    // header's view, search, category and the scope.
     expect(posts.map(post => (post.message as { type: string }).type)).toEqual([
       MCP_CONNECTOR_FRAME_TYPES.hostToolbar,
       MCP_CONNECTOR_FRAME_TYPES.hostLocale,
       MCP_CONNECTOR_FRAME_TYPES.hostView,
       MCP_CONNECTOR_FRAME_TYPES.hostSearch,
+      MCP_CONNECTOR_FRAME_TYPES.hostCategory,
       MCP_CONNECTOR_FRAME_TYPES.workspaceContext,
     ])
     expect(posts.map(post => post.message)).toEqual([
@@ -163,6 +167,7 @@ describe('McpConnectorSurface', () => {
       { type: MCP_CONNECTOR_FRAME_TYPES.hostLocale, locale: 'en' },
       { type: MCP_CONNECTOR_FRAME_TYPES.hostView, view: 'installed' },
       { type: MCP_CONNECTOR_FRAME_TYPES.hostSearch, query: 'qcc' },
+      { type: MCP_CONNECTOR_FRAME_TYPES.hostCategory, category: '' },
       {
         type: MCP_CONNECTOR_FRAME_TYPES.workspaceContext,
         workspace: { workspaceId: 'w1', title: 'Project one' },
@@ -182,7 +187,11 @@ describe('McpConnectorSurface', () => {
       .filter(type => type !== MCP_CONNECTOR_FRAME_TYPES.workspaceContext
         && type !== MCP_CONNECTOR_FRAME_TYPES.hostToolbar
         && type !== MCP_CONNECTOR_FRAME_TYPES.hostLocale)
-    expect(commands()).toEqual([MCP_CONNECTOR_FRAME_TYPES.hostView, MCP_CONNECTOR_FRAME_TYPES.hostSearch])
+    expect(commands()).toEqual([
+      MCP_CONNECTOR_FRAME_TYPES.hostView,
+      MCP_CONNECTOR_FRAME_TYPES.hostSearch,
+      MCP_CONNECTOR_FRAME_TYPES.hostCategory,
+    ])
 
     posts.length = 0
     view.rerender(
@@ -192,6 +201,7 @@ describe('McpConnectorSurface', () => {
         bridge={bridge()}
         colorScheme="light"
         view="tools"
+        category=""
         query="wind"
         locale="zh-CN"
         addSeq={0}
@@ -204,6 +214,7 @@ describe('McpConnectorSurface', () => {
       { type: MCP_CONNECTOR_FRAME_TYPES.hostSearch, query: 'wind' },
     ])
 
+    // The header's rail is the only way a category reaches the page.
     posts.length = 0
     view.rerender(
       <McpConnectorSurface
@@ -212,6 +223,27 @@ describe('McpConnectorSurface', () => {
         bridge={bridge()}
         colorScheme="light"
         view="tools"
+        category="enterprise-data"
+        query="wind"
+        locale="zh-CN"
+        addSeq={0}
+        refreshSeq={0}
+        onState={() => {}}
+      />,
+    )
+    expect(posts.map(post => post.message)).toEqual([
+      { type: MCP_CONNECTOR_FRAME_TYPES.hostCategory, category: 'enterprise-data' },
+    ])
+
+    posts.length = 0
+    view.rerender(
+      <McpConnectorSurface
+        t={t}
+        panel={panel}
+        bridge={bridge()}
+        colorScheme="light"
+        view="tools"
+        category="enterprise-data"
         query="wind"
         locale="zh-CN"
         addSeq={1}
@@ -229,6 +261,7 @@ describe('McpConnectorSurface', () => {
         bridge={bridge()}
         colorScheme="light"
         view="tools"
+        category="enterprise-data"
         query="wind"
         locale="zh-CN"
         addSeq={1}
@@ -239,7 +272,7 @@ describe('McpConnectorSurface', () => {
     expect(posts).toEqual([])
   })
 
-  it('reports the page view and counts back to the header', () => {
+  it('reports the page view, the category rail and the counts back to the header', () => {
     const view = surface()
     const frame = frameOf(view)
     recordPosts(frame)
@@ -247,16 +280,70 @@ describe('McpConnectorSurface', () => {
     send(frame, {
       type: MCP_CONNECTOR_FRAME_TYPES.hostState,
       view: 'installed',
+      category: 'enterprise-data',
+      categories: [
+        { code: '', label: '全部' },
+        { code: 'enterprise-data', label: '企业数据' },
+      ],
       counts: { market: 7, installed: 2 },
     })
-    expect(reported).toEqual([{ view: 'installed', counts: { market: 7, installed: 2 } }])
+    expect(reported).toEqual([{
+      view: 'installed',
+      category: 'enterprise-data',
+      categories: [
+        { code: '', label: '全部' },
+        { code: 'enterprise-data', label: '企业数据' },
+      ],
+      counts: { market: 7, installed: 2 },
+    }])
     // A report that names no view, or carries unusable counts, is not a state.
     send(frame, { type: MCP_CONNECTOR_FRAME_TYPES.hostState, view: 'bogus', counts: {} })
     send(frame, { type: MCP_CONNECTOR_FRAME_TYPES.hostState, view: 'market', counts: { market: -1 } })
     expect(reported).toEqual([
-      { view: 'installed', counts: { market: 7, installed: 2 } },
-      { view: 'market', counts: { market: 0, installed: 0 } },
+      {
+        view: 'installed',
+        category: 'enterprise-data',
+        categories: [
+          { code: '', label: '全部' },
+          { code: 'enterprise-data', label: '企业数据' },
+        ],
+        counts: { market: 7, installed: 2 },
+      },
+      { view: 'market', category: '', categories: [], counts: { market: 0, installed: 0 } },
     ])
+  })
+
+  it('drops malformed category chips instead of drawing chips that cannot select', () => {
+    const view = surface()
+    const frame = frameOf(view)
+    recordPosts(frame)
+    fireEvent.load(frame)
+    send(frame, {
+      type: MCP_CONNECTOR_FRAME_TYPES.hostState,
+      view: 'market',
+      category: 'x'.repeat(65),
+      categories: [
+        { code: '', label: '全部' },
+        { code: 'recommended' },
+        { label: '没有代码' },
+        { code: 'a'.repeat(65), label: '过长代码' },
+        { code: 'code-too-long-label', label: '' },
+        { code: '', label: '重复代码' },
+        { code: 'enterprise-data', label: '企业数据' },
+        'not-a-chip',
+        null,
+      ],
+      counts: { market: 1, installed: 0 },
+    })
+    expect(reported).toEqual([{
+      view: 'market',
+      category: '',
+      categories: [
+        { code: '', label: '全部' },
+        { code: 'enterprise-data', label: '企业数据' },
+      ],
+      counts: { market: 1, installed: 0 },
+    }])
   })
 
   it('answers the page locale request with the application locale', () => {
@@ -345,6 +432,7 @@ describe('McpConnectorSurface', () => {
         bridge={bridge()}
         colorScheme="dark"
         view="market"
+        category=""
         query=""
         locale="zh-CN"
         addSeq={0}

@@ -8,6 +8,7 @@
  */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ConfigureDemandHallHostOptions } from '../src/client/demandHallHost.ts'
@@ -54,6 +55,7 @@ async function bench(directory: string | null = '/work') {
   ctx.provide('layout', layout)
   ctx.provide('env', { apiBaseUrl: () => '', accessToken: () => '', subscribe: () => () => {} })
   ctx.provide('iam', { controller: { getState: () => ({ session: null }), subscribe: () => () => {} } })
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', { getTheme: () => ({ active: { colorScheme: 'light' as const } }) })
   ctx.provide('workspaces', {
     pickDirectory: async () => directory,

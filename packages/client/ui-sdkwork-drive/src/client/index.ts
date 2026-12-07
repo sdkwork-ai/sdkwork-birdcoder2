@@ -18,6 +18,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { injectAuthenticatedModePage } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type {
   DriveHostAdapter,
@@ -48,7 +49,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'drive'
 
 /** Services required by the Drive mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager']
 
 /**
  * Configure the SDKWork host adapter through an injectable test seam.
@@ -56,6 +57,7 @@ export const inject = ['slots', 'locale', 'env', 'iam', 'theme']
  * @param iam - active BirdCoder IAM session provider.
  * @param locale - BirdCoder locale runtime.
  * @param theme - BirdCoder theme runtime bridge.
+ * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
  * @returns Configured SDKWork host adapter and its disposer.
  */
 export function createDriveAdapter(
@@ -63,8 +65,9 @@ export function createDriveAdapter(
   iam: DriveHostIam,
   locale: LocaleRuntime,
   theme: DriveHostTheme,
+  tokenManager: AuthTokenManager,
 ): DriveHostAdapter {
-  return configureDriveHost({ env, iam, locale, theme })
+  return configureDriveHost({ env, iam, locale, theme, tokenManager })
 }
 
 /**
@@ -83,6 +86,7 @@ export function apply(ctx: ClientContext): void {
     ctx.get('iam') as DriveHostIam,
     ctx.locale,
     theme,
+    ctx.sdkworkTokenManager,
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-drive: SDKWork host adapter')
 

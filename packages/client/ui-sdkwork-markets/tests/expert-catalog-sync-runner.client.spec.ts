@@ -36,7 +36,7 @@ function fakeClient(): { client: ExpertCatalogSdkClient; count(): number } {
         divisions: { list: async () => ({ items: [] }) },
         list: async () => {
           reads += 1
-          return { items: [{ slug: 'product-manager', agentId: 'agent.expert.product-manager', name: '产品经理', description: '需求', emoji: '🧩', divisionCode: 'product', tags: ['expert'] }] }
+          return { items: [{ slug: 'product-manager', agentId: 'agent.expert.product-manager', name: '产品经理', nameEn: 'Product Manager', description: '需求', descriptionEn: 'Requirements', emoji: '🧩', divisionCode: 'product', tags: ['expert'] }] }
         },
       },
       expertTeams: { list: async () => ({ items: [] }) },

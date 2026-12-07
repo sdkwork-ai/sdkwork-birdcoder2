@@ -1,5 +1,5 @@
 import clsx from 'clsx'
-import { RailTooltip } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip'
+import { RailTooltip } from './RailTooltip.tsx'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import { AppStoreIcon, AppStoreIconFilled } from './icons.tsx'

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -9,6 +9,7 @@ import { zipSync, strToU8 } from 'fflate'
 import { apply, name, type Config } from '../src/index.ts'
 import {
   SKILLHUB_CATEGORY_COUNTS_PATH,
+  SKILLHUB_ENABLED_PATH,
   SKILLHUB_FAVORITES_PATH,
   SKILLHUB_FILE_PATH,
   SKILLHUB_IMPORT_PATH,
@@ -223,6 +224,40 @@ describe('sdkwork-skillhub plugin', () => {
     expect(await call(install, { method: 'POST', body: {} })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
     expect(await call(install, { method: 'POST', body: { packageKey: 'skillhub.demo.dev' } }))
       .toMatchObject({ status: 400, body: { code: 'unsupported-coordinate' } })
+  })
+
+  it('toggles an installed skill by directory id when it has no catalog key', async () => {
+    // The batch controls of the installed shelf write every row through this
+    // route, including packages that never came from the market.
+    const { registrations, root } = await harness()
+    await mkdir(join(root, 'skills', 'local--picked'), { recursive: true })
+    await writeFile(
+      join(root, 'skills', 'local--picked', 'SKILL.md'),
+      '---\nname: picked\ndescription: d\n---\n',
+    )
+
+    const off = await call(routeOf(registrations, SKILLHUB_ENABLED_PATH), {
+      method: 'POST',
+      body: { id: 'local--picked', enabled: false },
+    })
+    expect(off.status).toBe(200)
+    expect(off.body).toMatchObject({ skill: { id: 'local--picked', enabled: false } })
+
+    const on = await call(routeOf(registrations, SKILLHUB_ENABLED_PATH), {
+      method: 'POST',
+      body: { id: 'local--picked', enabled: true },
+    })
+    expect(on.body).toMatchObject({ skill: { id: 'local--picked', enabled: true } })
+
+    // Exactly one address names the record, and it must be present.
+    expect(await call(routeOf(registrations, SKILLHUB_ENABLED_PATH), {
+      method: 'POST',
+      body: { enabled: true },
+    })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(routeOf(registrations, SKILLHUB_ENABLED_PATH), {
+      method: 'POST',
+      body: { packageKey: 'skillhub.demo/example', id: 'demo--example', enabled: true },
+    })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
   })
 
   it('imports a picked package into the skill root and publishes it live', async () => {

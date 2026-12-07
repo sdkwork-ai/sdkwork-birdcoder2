@@ -15,6 +15,7 @@ import {
   SdkworkI18nProvider,
 } from '@sdkwork/i18n-pc-react'
 import { agentsWorkbenchI18nCatalogs } from '@sdkwork/agents-pc-commons/i18n'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { configureDriveAppSdkClientProvider } from '@sdkwork/agents-pc-core/sdk/driveAppSdkClient'
 import { configureGenerationsAppSdkClientProvider } from '@sdkwork/agents-pc-core/sdk/generationsAppSdkClient'
 import { configureModelsAppSdkClientProvider } from '@sdkwork/agents-pc-core/sdk/modelsAppSdkClient'
@@ -24,10 +25,6 @@ import {
   persistAppSdkSessionTokens,
   type SdkworkChatSession,
 } from '@sdkwork/agents-pc-core/session'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import {
   createSignInRequestInterceptor,
   type SdkworkSignInRequirement,
@@ -132,6 +129,12 @@ export interface ConfigureCreativeHostOptions {
   iam: CreativeHostIam
   locale: CreativeHostLocale
   theme: CreativeHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /**
@@ -348,15 +351,13 @@ class CreativeHostRuntimeImpl implements CreativeHostRuntime {
     const baseUrl = normalizeCreativeGatewayBaseUrl(this.options.env.apiBaseUrl())
     if (baseUrl === '') {
       clearAppSdkSessionTokens()
-      syncSdkworkGlobalTokenManager(null, '')
       return
     }
 
     const iamSession = this.options.iam.controller.getState().session
     const staticAccessToken = this.options.env.accessToken().trim()
     const session = toCreativeSession(iamSession, staticAccessToken)
-    syncSdkworkGlobalTokenManager(iamSession, staticAccessToken)
-    const tokenManager = getSdkworkGlobalTokenManager()
+    const tokenManager = this.options.tokenManager
     const readSession = (): SdkworkChatSession | null => toCreativeSession(
       this.options.iam.controller.getState().session,
       this.options.env.accessToken(),

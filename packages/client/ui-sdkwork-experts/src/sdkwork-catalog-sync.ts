@@ -15,13 +15,20 @@
  * - when nothing has been ingested, every reader falls back to the bundled
  *   assets, so a deployment without the Agents service keeps working.
  *
+ * Ingestion validates every row against the contracts this package serves
+ * models and renders, and keeps the rows that satisfy them. The catalog is
+ * authored upstream (`sdkwork-specs`) and drifts from these bounds on its own
+ * schedule: rejecting the whole payload over one over-long team description
+ * would also discard the experts and personas in the same sync, which is a far
+ * worse outcome than serving the rest of the catalog without that team.
+ *
  * The overlay is process-local state owned by this plugin instance (no module
  * singleton); it is cleared when the plugin unloads and re-ingested when the
  * browser half reconnects.
  */
 import type { ExpertSummary } from './expert-contract.js'
 import { expertSummarySchema } from './expert-contract.js'
-import { teamInputSchema, teamSchema, type ExpertTeam, type TeamInput } from './team-contract.js'
+import { teamSchema, type ExpertTeam, type TeamInput } from './team-contract.js'
 
 /** Service key the overlay is published under for the Remote host service. */
 export const SDKWORK_CATALOG_SYNC_SERVICE = 'agencySdkworkCatalogSync'
@@ -37,9 +44,9 @@ export interface SdkworkPersonaInput {
 
 /** The overlay readers and writers the plugin composes. */
 export interface SdkworkCatalogSync {
-  /** Replace the expert overlay; returns the accepted count. */
+  /** Replace the expert overlay with the rows that satisfy the contract; returns the accepted count. */
   ingestExperts(experts: readonly ExpertSummary[]): number
-  /** Replace the team overlay; returns the accepted count. */
+  /** Replace the team overlay with the rows that satisfy the contract; returns the accepted count. */
   ingestTeams(teams: readonly SdkworkTeamInput[]): number
   /** Replace one locale's persona overlay; returns the accepted count. */
   ingestPersonas(locale: string, personas: readonly SdkworkPersonaInput[]): number
@@ -69,21 +76,21 @@ export function createSdkworkCatalogSync(): SdkworkCatalogSync {
 
   return {
     ingestExperts(next) {
-      const parsed = expertSummarySchema.array().parse([...next])
+      const parsed: ExpertSummary[] = []
+      for (const expert of next) {
+        const result = expertSummarySchema.safeParse(expert)
+        if (result.success) parsed.push(result.data)
+      }
       experts = parsed
       return parsed.length
     },
     ingestTeams(next) {
-      const parsed = next.map((input) => {
-        if (typeof input.id !== 'string' || input.id.trim() === '') {
-          throw new Error('SDKWork expert team is missing its id')
-        }
-        return teamSchema.parse({
-          ...teamInputSchema.parse(input),
-          id: input.id,
-          builtin: true,
-        })
-      })
+      const parsed: ExpertTeam[] = []
+      for (const input of next) {
+        if (typeof input?.id !== 'string' || input.id.trim() === '') continue
+        const result = teamSchema.safeParse({ ...input, builtin: true })
+        if (result.success) parsed.push(result.data)
+      }
       teams = parsed
       return parsed.length
     },

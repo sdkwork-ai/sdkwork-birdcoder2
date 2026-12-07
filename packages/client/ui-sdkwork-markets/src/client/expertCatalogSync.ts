@@ -42,6 +42,7 @@ export type ExpertCatalogLocale = 'zh-CN' | 'en-US'
 export interface ExpertCatalogDivision {
   code: string
   name: string
+  nameEn: string
   sortOrder: number
   expertCount: number
 }
@@ -51,7 +52,9 @@ export interface ExpertCatalogExpert {
   slug: string
   agentId: string
   name: string
+  nameEn: string
   description: string
+  descriptionEn: string
   emoji: string
   divisionCode: string
   tags: string[]
@@ -60,6 +63,7 @@ export interface ExpertCatalogExpert {
 /** One expert team as served by the Agents App API (already localized). */
 export interface ExpertCatalogTeam {
   teamId: string
+  divisionCode?: string | null
   name: string
   description: string
   tags: string[]
@@ -152,6 +156,15 @@ async function readAllPages<T>(
     const response = await fetchPage(page, pageSize)
     const batch = response.items ?? []
     items.push(...batch)
+    // The App API clamps `pageSize` to its own maximum and answers the real
+    // paging state. Reading until a short batch would stop after page 1 (20 of
+    // 331 experts), so follow `hasMore` whenever the response reports it and
+    // keep the short-batch rule only as the unwrapped-response fallback.
+    const hasMore = response.pageInfo?.hasMore
+    if (hasMore !== undefined) {
+      if (!hasMore) break
+      continue
+    }
     if (batch.length < pageSize) break
   }
   return items
@@ -195,12 +208,14 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
 
   const syncExperts: ExpertCatalogSyncExpert[] = experts.map(expert => ({
     slug: expert.slug,
-    name: expert.name,
-    // The managed-agent display column is seeded for one locale, so the
-    // second display field mirrors it rather than inventing a translation.
-    nameEn: expert.name,
-    description: expert.description,
-    descriptionEn: expert.description,
+    // The catalog serves both locales on the same row; each field keeps its own
+    // translation and only an empty value falls back to the other locale.
+    name: expert.name.trim() === '' ? (expert.nameEn ?? '') : expert.name,
+    nameEn: (expert.nameEn ?? '').trim() === '' ? expert.name : expert.nameEn,
+    description:
+      expert.description.trim() === '' ? (expert.descriptionEn ?? '') : expert.description,
+    descriptionEn:
+      (expert.descriptionEn ?? '').trim() === '' ? expert.description : expert.descriptionEn,
     emoji: expert.emoji,
     division: expert.divisionCode,
     divisionZh: divisionName.get(expert.divisionCode) ?? expert.divisionCode,
@@ -229,8 +244,7 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     coordinatorPrompt: team.coordinatorPrompt,
   }))
 
-  const delivered = await remote.syncSdkworkCatalog({ experts: syncExperts, teams: syncTeams })
-  unwrap(delivered)
+  const delivered = unwrap(await remote.syncSdkworkCatalog({ experts: syncExperts, teams: syncTeams }))
 
   let personas = 0
   for (const [locale, rows] of [['zh-CN', personasZh], ['en-US', personasEn]] as const) {
@@ -244,5 +258,7 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     personas += unwrap(result).count
   }
 
-  return { experts: syncExperts.length, teams: syncTeams.length, personas }
+  // The Host reports what it accepted: a row that violates the DSH contract is
+  // skipped there, so the summary must not claim it was delivered.
+  return { experts: delivered.experts, teams: delivered.teams, personas }
 }

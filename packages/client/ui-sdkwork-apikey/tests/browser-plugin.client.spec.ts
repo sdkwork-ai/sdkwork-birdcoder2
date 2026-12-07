@@ -2,6 +2,7 @@
 /** The api-key plugin's registrations: dictionaries, the host adapter, and the settings.apiKeys seat. */
 import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
 import { apply, inject } from '../src/client/index.ts'
@@ -39,12 +40,13 @@ async function bench() {
   ctx.provide('locale', locale)
   ctx.provide('env', makeEnv() as never)
   ctx.provide('iam', makeIam() as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   return { ctx, slots: ctx.get('slots') as unknown as SlotRegistry, locale }
 }
 
 describe('ui-sdkwork-apikey client plugin', () => {
   it('declares its required services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
   })
 
   it('registers the apikey dictionaries and tears them down', async () => {

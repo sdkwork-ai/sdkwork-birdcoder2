@@ -12,10 +12,6 @@ import {
   type AppStoreClient,
 } from '@sdkwork/appstore-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 // Type-only: pulls ctx.env (the shared deployment environment) into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
@@ -66,10 +62,15 @@ export class FeedbackService {
   private modal: FeedbackModalActions | undefined
   private offIam: (() => void) | undefined
 
-  constructor(env: EnvService, iam?: IamServiceLike) {
+  /**
+   * @param env - the deployment environment service.
+   * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
+   * @param iam - the IAM controller, when one is mounted.
+   */
+  constructor(env: EnvService, tokenManager: AuthTokenManager, iam?: IamServiceLike) {
     this.env = env
+    this.tokenManager = tokenManager
     this.iam = iam
-    this.tokenManager = getSdkworkGlobalTokenManager()
   }
 
   /** Whether the feedback channel is configured (a non-empty base URL). */
@@ -97,8 +98,10 @@ export class FeedbackService {
    */
   subscribeIam(): () => void {
     if (this.iam === undefined) return () => {}
-    this.syncTokens()
-    this.offIam = this.iam.controller.subscribe(() => { this.syncTokens() })
+    // Nothing to mirror here any more: `IamService.publishTokens()` writes the
+    // shared credential transport on every session change, so this surface only
+    // has to follow its own controller.
+    this.offIam = this.iam.controller.subscribe(() => {})
     return () => { this.offIam?.() }
   }
 
@@ -113,7 +116,6 @@ export class FeedbackService {
     if (content === '') {
       throw new Error('Feedback content is required')
     }
-    this.syncTokens()
     const client = this.readClient()
     const contact = draft.contact?.trim()
     await client.catalog.submitFeedback({
@@ -140,11 +142,4 @@ export class FeedbackService {
     return this.client
   }
 
-  /** Copy the current credentials into the shared SDKWork token manager. */
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.iam?.controller.getState().session ?? null,
-      this.env.accessToken(),
-    )
-  }
 }

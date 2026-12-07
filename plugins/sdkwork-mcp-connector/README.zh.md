@@ -54,7 +54,11 @@ SDKWork MCP 连接器把 MCP Server 的连接配置、授权、跨连接工具�
 
 `ui-sdkwork-markets` 的连接器 tab 就是这个插件的面板页，没有别的内容：页面内嵌 `/mcp-connector/ui/`，把插件的侧边栏行声明为已内嵌，并回答页面向父框架提出的两个问题——新连接默认落在哪个 Workspace，以及示例 Prompt 打开成哪个会话。两个包共享的字符串（`mcp-connector` 面板 key、`/mcp-connector/ui/` 页面路径、框架的消息名）住在 `packages/client/ui-sdkwork-markets/src/client/mcpConnectorPanel.ts`；`packages/bundle/web-app/tests/built-in-mcp-connector.spec.ts` 在任一已发布产物不再声明它们时失败，也会在随包目录重新出现时失败。
 
-**工具栏。** 单独打开时本页自带工具栏（视图切换、搜索、添加、刷新、语言、快速开始）。被连接器 tab 内嵌时，这些控件由应用表头承载（与技能 tab 相同的做法）：收到 `mcp-connector:host-toolbar` 后本页隐藏 `.toolbar`，改为接受 `host-view`、`host-search`、`host-add`、`host-refresh`、`host-locale`，并用 `host-state` 回报当前视图与计数。因此整个 tab 只有一行 chrome，面板内只剩分类导轨。
+**工具栏。** 无论单独打开还是被内嵌，本页都自带工具栏（视图切换、搜索、添加、刷新、语言、快速开始）。因此内嵌它的界面不再画第二个搜索框或添加按钮，而是保留本页的工具栏行，并用 `enabled: false` 发送 `host-toolbar`：本页据此保留 `.toolbar`，不隐藏它，同时照旧接受 `host-view`、`host-search`、`host-add`、`host-refresh`、`host-locale`，并用 `host-state` 回报当前视图与计数。属于外层「连接器」tab 的只有视图切换，它还会以自己实现的「官方内置」视图打头。
+
+**语言。** 面板以嵌入它的 DSH 应用的语言打开：`?locale=` 在每次打开时带上应用的默认语言，`host-locale` 广播应用内的语言切换，面板无需刷新即可应用。只有面板自己的语言开关会固定语言，方式是 `?uiLocale=` 与保存的 `mcp-connector.ui-language` 选择，固定后不再跟随应用后续的切换。插件配置里显式设置的语言优先级更高，中文始终是回退。
+
+**分类。** 分类导轨、分组与筛选都读稳定的分类 code，而不是目录里的显示文字。`categoryCode()` 把目录条目自带的 code，以及它可能退回的中文或英文显示名，映射到面板自己的 code（`enterprise-data`、`finance-investment`、`legal-compliance`、`developer-tools`、`office-collaboration`、`research-analysis`、`design-creative`、`productivity`、`other`），无法识别的名字归入**其他**，不会把任何一种语言的原文漏到界面上。每个 code 都经面板词典渲染，英文面板因此在英文标题下把同一批连接器分组，搜索同时匹配目录原文与本地化后的分类名。
 
 **主题。** 本页样式表是「先读宿主令牌」且扁平的：卡片无描边、无阴影，hover 只靠填充变化，每处表面、文字、强调色、圆角与海拔都读 `--dsw-*` 别名并带 `light-dark()` 回退，因此单独打开也自洽。被应用内嵌时，`ui-sdkwork-markets` 的 `connectorTheme.ts` 在每次加载与主题切换时把宿主别名的计算值与解析后的 `color-scheme` 注入本文档，面板因此跟随运行中的应用主题（含 OEM 品牌），而不是操作系统偏好。
 

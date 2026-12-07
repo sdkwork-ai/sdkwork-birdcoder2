@@ -42,7 +42,7 @@ export async function createReasoningRenderFixture(language = 'zh') {
   const owner = await runtime.mount({
     inject: ['slots'],
     apply: (ctx) => {
-      registerChatNodeRenderers(ctx, createSnapshotStore<PerformanceUsageMode>('detailed'))
+      registerChatNodeRenderers(ctx, createSnapshotStore<PerformanceUsageMode>('detailed'), () => () => new Map())
     },
   })
   await runtime.sessions.add({ id: 'reasoning-fixture' })

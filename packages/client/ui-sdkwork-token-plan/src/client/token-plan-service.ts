@@ -1,10 +1,5 @@
 import type { AuthTokenManager, AuthTokens } from '@sdkwork/sdk-common'
 import {
-  getSdkworkGlobalTokenManager,
-  mergeSdkworkSessionTokens,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
-import {
   createClient as createSdkworkAccountAppClient,
   type SdkworkAccountAppClient,
 } from '@sdkwork/account-app-sdk'
@@ -290,7 +285,33 @@ export function readTokenPlanSessionTokens(
   session: TokenPlanIamSession | null,
   staticAccessToken: string,
 ): AuthTokens {
-  return mergeSdkworkSessionTokens(session, staticAccessToken)
+  return mergeSessionTokens(session, staticAccessToken)
+}
+
+/**
+ * Merge the IAM session credentials with the deployment access token.
+ *
+ * The session wins for Access-Token; the env token fills it while signed out, which is
+ * the anonymous catalog credential. Kept here rather than imported from another feature
+ * package: the client-bundle purity gate rejects a cross-plugin value import.
+ * @param session - current IAM session, or null when signed out.
+ * @param staticAccessToken - ui-sdkwork-env access token from the active deployment.
+ * @returns only the credentials that are present.
+ */
+function mergeSessionTokens(
+  session: TokenPlanIamSession | null,
+  staticAccessToken: string,
+): AuthTokens {
+  const staticToken = staticAccessToken.trim()
+  const iamAccessToken = session?.accessToken?.trim()
+  const authToken = session?.authToken?.trim()
+  const refreshToken = session?.refreshToken?.trim()
+  const accessToken = iamAccessToken || staticToken
+  const tokens: AuthTokens = {}
+  if (accessToken) tokens.accessToken = accessToken
+  if (authToken) tokens.authToken = authToken
+  if (refreshToken) tokens.refreshToken = refreshToken
+  return tokens
 }
 
 /** Whether Membership checkout can run for this credential snapshot.
@@ -317,7 +338,7 @@ function appApiOrigin(baseUrl: string): string {
 
 /** Owns SDKWork clients and keeps their shared credentials current. */
 export class TokenPlanService {
-  private readonly tokenManager: AuthTokenManager = getSdkworkGlobalTokenManager()
+  private readonly tokenManager: AuthTokenManager
   private baseUrl: string | undefined
   private commerce: TokenPlanCommerce | undefined
   private accountClient: { baseUrl: string; client: SdkworkAccountAppClient } | undefined
@@ -333,7 +354,10 @@ export class TokenPlanService {
     private readonly env: EnvServiceLike,
     private readonly iam: IamServiceLike,
     private readonly signInRequiredMessage: () => string,
-  ) {}
+    tokenManager: AuthTokenManager,
+  ) {
+    this.tokenManager = tokenManager
+  }
 
   /** Whether the active deployment can serve Token Plan requests.
    * @returns Whether the environment has the required API configuration.
@@ -382,7 +406,6 @@ export class TokenPlanService {
    * @returns The shared Membership and Order commerce services.
    */
   readCommerce(): TokenPlanCommerce {
-    this.syncTokens()
     const baseUrl = this.env.apiBaseUrl().trim()
     if (baseUrl === '') throw new Error('ui-sdkwork-token-plan: SDKWork API environment is not configured')
     if (this.commerce !== undefined && this.baseUrl === baseUrl) return this.commerce
@@ -431,14 +454,15 @@ export class TokenPlanService {
    * @returns The team subscription port for the active deployment.
    */
   readTeamSubscriptionPort(): SdkworkTeamSubscriptionPort {
-    this.syncTokens()
     const baseUrl = appApiOrigin(this.env.apiBaseUrl())
     if (baseUrl === '') throw new Error('ui-sdkwork-token-plan: SDKWork API environment is not configured')
     if (this.teamPort !== undefined && this.teamPort.baseUrl === baseUrl) return this.teamPort.port
     const port = createTokenPlanTeamSubscriptionPort({
       baseUrl,
       checkout: this.readCommerce().checkout,
-      refreshSession: () => { this.syncTokens() },
+      // The shared transport is already current: `IamService.publishTokens()`
+      // writes it on every session change, so a refresh only has to re-read.
+      refreshSession: () => {},
       tokenManager: this.tokenManager,
     })
     this.teamPort = { baseUrl, port }
@@ -471,7 +495,6 @@ export class TokenPlanService {
    * @returns The account-app client.
    */
   private readAccountClient(): SdkworkAccountAppClient {
-    this.syncTokens()
     const baseUrl = appApiOrigin(this.env.apiBaseUrl())
     if (baseUrl === '') throw new Error('ui-sdkwork-token-plan: SDKWork API environment is not configured')
     if (this.accountClient?.baseUrl !== baseUrl) {
@@ -585,12 +608,10 @@ export class TokenPlanService {
         this.accountClient = undefined
         this.teamPort = undefined
       }
-      this.syncTokens()
       listener()
     }
     const offEnv = this.env.subscribe(refresh)
     const offIam = this.iam.controller.subscribe(refresh)
-    this.syncTokens()
     return () => { offEnv(); offIam() }
   }
 
@@ -601,10 +622,4 @@ export class TokenPlanService {
     )
   }
 
-  private syncTokens(): void {
-    syncSdkworkGlobalTokenManager(
-      this.iam.controller.getState().session,
-      this.env.accessToken(),
-    )
-  }
 }

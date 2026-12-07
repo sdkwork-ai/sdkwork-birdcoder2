@@ -16,7 +16,12 @@ export const PLATFORM_MODULES = [
   '@deepseek-ai/dsh-client-store',
   '@deepseek-ai/dsh-client-ui-slots',
   '@deepseek-ai/dsh-client-ui-primitives',
-  '@deepseek-ai/dsh-client-ui-renderer/client',
+  // NOTE: '@deepseek-ai/dsh-client-ui-renderer/client' must NOT be listed. That
+  // package is an `immediately` dynamic row registering
+  // '@deepseek-ai/dsh-client-ui-renderer', and `stripClientSuffix` answers a
+  // consumer's '<pkg>/client' request from it. Listing the '/client' spelling made
+  // the shell seed the renderer twice and bundle its React sources, so slots drawn
+  // from the shell copy called a hook on a null dispatcher.
   // NOTE: '@deepseek-ai/dsh-client-ui-attachment' must NOT be seeded here.
   // The seed key would equal the plugin's loader name, and import() resolves
   // seed-first — a seeded bare-name entry would shadow the dynamic client
@@ -24,9 +29,14 @@ export const PLATFORM_MODULES = [
   // unregistered (uploads succeed but never display). Upstream removed this
   // seed row added by an upstream change; keep it dynamic.
   '@deepseek-ai/dsh-client-ui-dockkit',
-  '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager',
-  '@deepseek-ai/dsh-client-ui-sdkwork-settings-menu/sdkwork-icons',
-  '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/sdkwork-rail-tooltip',
+  // FORK DIVERGENCE: the fork used to list three SDKWork feature modules here and
+  // seed them, so sibling plugins shared one glyph, token-manager, and tooltip
+  // identity. `packages/client/AGENTS.md` forbids a feature plugin from
+  // runtime-importing another feature plugin's values, and seeding a name here
+  // externalizes it for every consumer and forces the shell to carry the React
+  // those sources import. Every consumer now owns what it renders: the sign-out
+  // glyph moved into `ui-sdkwork-iam`, and the rail tooltip and token manager are
+  // the remaining two items of the same migration.
 ] as const
 
 /**

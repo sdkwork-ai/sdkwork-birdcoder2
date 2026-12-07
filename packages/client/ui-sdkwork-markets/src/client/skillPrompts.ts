@@ -22,6 +22,35 @@ export function skillSearchPrompt(t: Translate, query: string): string {
 }
 
 /**
+ * Compose the "try it" prompt for one catalog skill.
+ *
+ * The market cannot invoke a skill itself: invocation is the Host's
+ * pre-step boundary on the conversation's first line, and the canonical form
+ * of that line is the literal slash name the composer inserts when a skill is
+ * picked (`/name `, see `ui-skill`'s `onPick`). So the button opens a fresh
+ * conversation and sends the same literal — naming the skill both by its slash
+ * token and by its catalog name, because the token is what the Host matches and
+ * the name is what the reader recognizes.
+ *
+ * A record that does not reach the conversation as a user-invocable skill (a
+ * catalog-only record with no slug, or a cloud-library record) cannot be named
+ * that way; it gets the wording that asks the agent to find and use it, which
+ * is still a real request rather than a fabricated token that would do nothing.
+ * @param t - the market's translate seat.
+ * @param skill - the catalog record the reader pressed "try it" on.
+ * @returns the prompt the new conversation starts from.
+ */
+export function skillTryPrompt(
+  t: Translate,
+  skill: { readonly name: string; readonly skillKey: string },
+): string {
+  const key = skill.skillKey.trim()
+  return key === ''
+    ? t('prompt.skills.try.nameless').replace('{name}', skill.name)
+    : t('prompt.skills.try').replace('{name}', skill.name).replace('{key}', key)
+}
+
+/**
  * Compose the open-plugin-settings prompt from an inventory row and the
  * settings namespace the Host serves for it. The market owns no plugin
  * configuration form of its own — plugin configuration lives behind the

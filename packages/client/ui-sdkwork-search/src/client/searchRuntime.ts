@@ -19,14 +19,11 @@
  * sibling source.
  */
 import { createSdkworkSearchService, type SdkworkSearchAppQueryBody } from '@sdkwork/search-service'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type {
   SdkworkSearchDocument, SdkworkSearchQueryResponse, SdkworkSearchResult,
 } from '@sdkwork/search-contracts'
 import { createClient as createSearchAppClient } from '@sdkwork/search-app-sdk'
-import {
-  getSdkworkGlobalTokenManager,
-  syncSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import type { SearchCatalog, SearchDestination } from './catalog.ts'
 
 /** How many hits one query asks each source for. */
@@ -113,6 +110,12 @@ export interface SearchRuntimeOptions {
   readonly iam: SearchRuntimeIam
   /** @returns the locale-resolved local catalog for the current dictionaries. */
   readonly catalog: () => SearchCatalog
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 /** One SDKWork index query result, or the fact that it could not be read. */
@@ -125,6 +128,21 @@ class SearchRuntimeImpl implements SearchRuntime {
   private disposed = false
 
   constructor(private readonly options: SearchRuntimeOptions) {}
+
+  /** Build or reuse the generated app client for the active gateway. */
+  private readClient(): ReturnType<typeof createSearchAppClient> {
+    const baseUrl = this.options.env.apiBaseUrl().trim()
+    if (baseUrl === '') throw new Error('ui-sdkwork-search: SDKWork base URL is not configured')
+    if (this.client === undefined || this.clientBaseUrl !== baseUrl) {
+      this.clientBaseUrl = baseUrl
+      this.client = createSearchAppClient({
+        authMode: 'dual-token',
+        baseUrl,
+        tokenManager: this.options.tokenManager,
+      })
+    }
+    return this.client
+  }
 
   /** Run one query over both sources. */
   async run(query: string): Promise<SearchOutcome> {
@@ -187,22 +205,6 @@ class SearchRuntimeImpl implements SearchRuntime {
     return normalizeQueryResponse(payload)
   }
 
-  /** Build or reuse the generated app client for the active gateway. */
-  private readClient(): ReturnType<typeof createSearchAppClient> {
-    const baseUrl = this.options.env.apiBaseUrl().trim()
-    if (baseUrl === '') throw new Error('ui-sdkwork-search: SDKWork base URL is not configured')
-    const session = this.options.iam.controller.getState().session
-    syncSdkworkGlobalTokenManager(session, this.options.env.accessToken())
-    if (this.client === undefined || this.clientBaseUrl !== baseUrl) {
-      this.clientBaseUrl = baseUrl
-      this.client = createSearchAppClient({
-        authMode: 'dual-token',
-        baseUrl,
-        tokenManager: getSdkworkGlobalTokenManager(),
-      })
-    }
-    return this.client
-  }
 }
 
 /**

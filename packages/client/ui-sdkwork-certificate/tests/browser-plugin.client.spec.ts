@@ -2,16 +2,15 @@
 /** The certificate plugin's registrations: dictionaries, the settings.certificates seat, the injected face, and teardown. */
 import { Context } from '@deepseek-ai/cordis'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
-import { resetSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { apply, inject } from '../src/client/index.ts'
 import { apply as applyNode } from '../src/index.ts'
 import { en, NS, zh } from '../src/client/locales.ts'
 import type { CertificateModalInjected } from '../src/client/CertificateModal.tsx'
 
 afterEach(() => {
-  resetSdkworkGlobalTokenManager()
 })
 
 /** Controllable env/iam bench services. */
@@ -49,6 +48,7 @@ async function bench() {
   const services = makeServices()
   ctx.provide('env', services.env as never)
   ctx.provide('iam', services.iam as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager())
   return { ctx, locale, ...services }
 }
 
@@ -62,7 +62,7 @@ function declareSeat(slots: SlotRegistry): void {
 
 describe('ui-sdkwork-certificate client plugin', () => {
   it('declares its required services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
   })
 
   it('contributes no host-side behavior', () => {

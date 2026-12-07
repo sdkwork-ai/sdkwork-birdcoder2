@@ -33,7 +33,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Services required by the plugin: slot registration, copy, and the host faces. */
-export const inject = ['slots', 'locale', 'env', 'iam']
+export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the dictionaries, mount the host adapter, and
@@ -45,7 +45,7 @@ export function apply(ctx: ClientContext): void {
 
   const env = ctx.get('env') as EnvService
   const iam = ctx.get('iam') as IamService
-  const host = mountDnsHost({ env, iam })
+  const host = mountDnsHost({ env, iam, tokenManager: ctx.sdkworkTokenManager })
   ctx.effect(() => () => { host.dispose() }, 'ui-sdkwork-dns: SDKWork deployments host adapter')
 
   ctx.slots.inject('settings.dns', () => ctx.slots.register({

@@ -183,7 +183,16 @@ export interface SkillhubUninstallResult {
 
 /** Enable/disable request body. */
 export interface SkillhubEnabledPayload {
-  readonly packageKey: string
+  /**
+   * Catalog package key of a SkillHub install.
+   *
+   * Exactly one of `packageKey` and `id` addresses the record: a catalog
+   * install has the upstream coordinate, and a local package has only the
+   * directory the installer owns.
+   */
+  readonly packageKey?: string
+  /** Directory id of the install, for a record with no upstream coordinate. */
+  readonly id?: string
   readonly enabled: boolean
 }
 

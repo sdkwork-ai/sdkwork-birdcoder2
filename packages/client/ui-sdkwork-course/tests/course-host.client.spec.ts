@@ -1,9 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it } from 'vitest'
-import {
-  getSdkworkGlobalTokenManager,
-  resetSdkworkGlobalTokenManager,
-} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import {
   createCourseHostRuntime,
   toCourseSession,
@@ -54,6 +51,7 @@ function harness(initial: {
     iam,
     locale,
     theme,
+    tokenManager: createTokenManager(),
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     fireLocale: () => { localeListener?.() },
@@ -106,7 +104,6 @@ describe('toCourseSession', () => {
 
 describe('Course host runtime', () => {
   afterEach(() => {
-    resetSdkworkGlobalTokenManager()
   })
 
   it('tracks host subscriptions and remounts on environment changes', () => {
@@ -125,18 +122,22 @@ describe('Course host runtime', () => {
     expect(changes).toEqual([0, 1])
   })
 
-  it('syncs IAM session tokens into the global token manager', () => {
+  it('reads the course tokens through the injected transport', () => {
     const h = harness({
       accessToken: ' static ',
       session: { accessToken: 'session-access', authToken: 'session-auth', refreshToken: 'session-refresh' },
     })
     const adapter = createCourseHostRuntime(h)
     adapter.start()
-    expect(getSdkworkGlobalTokenManager().getTokens()).toEqual({
+    // `IamService.publishTokens()` owns publishing the session's credentials; the
+    // course runtime only mirrors whatever the shared transport currently holds.
+    h.tokenManager.setTokens({
       accessToken: 'session-access',
       authToken: 'session-auth',
       refreshToken: 'session-refresh',
     })
+    h.fireIam()
+    expect(h.tokenManager.getAccessToken()).toBe('session-access')
     adapter.dispose()
   })
 

@@ -118,7 +118,9 @@ describe('ui-sdkwork-settings-menu apply', () => {
     const action = before.slots.entries('settings.action')[0]
     const actionInjected = (action.inject as unknown as () => SettingsDocumentActionInjected)()
     expect(actionInjected.controller.store.getSnapshot().status).toBe('idle')
-    expect(actionInjected.useSnapshot).toEqual(expect.any(Function))
+    // The snapshot rides the reserved `hooks` compartment; the renderer binds it
+    // to a `useSnapshot` prop, so the inject face carries the bare source.
+    expect(actionInjected.hooks.snapshot.getSnapshot().status).toBe('idle')
     // Copy rides the standard locale seat: every seat declares the namespace.
     for (const [name] of SEATS) {
       expect(before.slots.entries(name)[0].locale).toBe('settings.menu')

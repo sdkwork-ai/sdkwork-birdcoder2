@@ -27,6 +27,9 @@ const UI_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'ui');
 
 /** GET /mcp-connector/api 允许调度的方法 → api 门面（白名单，杜绝任意反射调用）。 */
 const API_WHITELIST = new Map([
+  // 面板探针：嵌入方（市场页的 Connectors 分类）用它确认本部署挂载了面板页，
+  // 不读连接数据、不触发网络请求。是 Web 半区与市场页之间唯一的存活探测。
+  ['ping', (api) => api.ping()],
   ['versionStatus', (api, p) => api.versionStatus(p?.force === true)],
   // 同源 markets 页面把当前 IAM 会话送进来；app-api 的 `/app` 路由要求
   // `Authorization: Bearer`，Host 进程自己拿不到浏览器会话。

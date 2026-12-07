@@ -14,6 +14,7 @@
  * ({@link MarketsHostRuntime.requestSignIn}).
  */
 import { createElement, Fragment, useState, useSyncExternalStore, type FC, type ReactNode } from 'react'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type { HostObservable, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
 import { MarketsAuthSurface } from './MarketsAuthSurface.tsx'
@@ -26,20 +27,19 @@ import {
   type AppstoreMarketsSurfaceProps,
   type AppstoreMarketsSurfaceSession,
 } from '@sdkwork/appstore-pc-embed'
-import { getSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import type { PluginArtifactSource, PluginRecord, SdkworkPluginsAppClient } from '@sdkwork/plugins-app-sdk'
 import { createPluginsAppClient } from '@sdkwork/plugins-app-sdk'
 import { MarketplacePage, type MarketplaceInstallationState } from '@sdkwork/plugins-pc-marketplace'
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
 import { createDriveAppClient } from '@sdkwork/drive-app-sdk'
-import type { SdkworkSkillsAppClient } from '@sdkwork/skills-app-sdk'
-import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
+import type { SkillRecord, SdkworkSkillsAppClient } from '@sdkwork/skills-app-sdk'
 import { createSkillsAppClient } from '@sdkwork/skills-app-sdk'
-import { syncSdkworkGlobalTokenManager } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/sdkwork-global-token-manager'
 import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@deepseek-ai/dsh-plugin-manager/source'
 import type { PluginStore } from './pluginStore.ts'
 import type { MarketsKey } from './locales.ts'
 import { SkillsCatalogPage, type FeaturedShelvesList, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
+import type { ImportSkillResult } from './ImportSkillDialog.tsx'
+import { SkillUploadError, type SkillUploadRequest, type SkillUploadResult } from './skillUpload.ts'
 import {
   ExpertsCatalogPage,
   type ExpertRecord,
@@ -147,6 +147,12 @@ export interface ConfigureMarketsHostOptions {
   iam: MarketsHostIamFace
   locale: MarketsHostLocale
   theme: MarketsHostTheme
+  /**
+   * The SDKWork credential transport, handed in by the plugin from
+   * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
+   * is what the client-bundle purity gate rejects.
+   */
+  tokenManager: AuthTokenManager
 }
 
 function readHostUserId(session: MarketsHostSession | null | undefined): string | undefined {
@@ -479,6 +485,17 @@ export function toMarketsSession(
   }
 }
 
+/**
+ * Read one resource id that the gateway may send as a decimal string or a number.
+ * @param value - the field as it arrived.
+ * @returns the id as a string, or undefined when it names no resource.
+ */
+function readResourceId(value: unknown): string | undefined {
+  if (typeof value === 'string') return value.trim() === '' ? undefined : value
+  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
+  return undefined
+}
+
 /** Stable callbacks and live data supplied to the Markets page. */
 export interface MarketsHostAdapter {
   /** Host environment, identity, locale, and authentication snapshot. */
@@ -556,6 +573,11 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
       const shelves = skills.featuredShelves
       return shelves === undefined ? Promise.resolve({ items: [] }) : shelves.list(...args)
     },
+    // The upload route is newer than the generated client, so it is reached
+    // through the same base URL and credential the generated client uses. The
+    // body is one bounded JSON document carrying the archive as base64, which
+    // is the same shape the local installer route already accepts.
+    uploadSkillPackage: (request, options) => this.uploadSkillPackage(request, options),
   }
 
   constructor(private readonly options: ConfigureMarketsHostOptions) {}
@@ -640,33 +662,93 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
   /** Build or reuse the generated Skills client for this host. */
   getSkillsCatalogClient(): SdkworkSkillsAppClient {
     const baseUrl = this.options.env.apiBaseUrl().trim()
-    const session = this.options.iam.controller.getState().session
-    syncSdkworkGlobalTokenManager(session, this.options.env.accessToken())
     if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
     if (this.skillsClient === undefined || this.skillsClientBaseUrl !== baseUrl) {
       this.skillsClientBaseUrl = baseUrl
       this.skillsClient = createSkillsAppClient({
         baseUrl,
         authMode: 'dual-token',
-        tokenManager: getSdkworkGlobalTokenManager(),
+        tokenManager: this.options.tokenManager,
       })
     }
     return this.skillsClient
   }
 
+  /**
+   * Publish one skill archive to the cloud market.
+   *
+   * The route is newer than the generated client this build links, so it is
+   * called directly against the same base URL the generated client uses, with
+   * the same bearer credential its token manager holds. Nothing about tenant or
+   * organization travels in the request: the gateway resolves both from that
+   * credential, and a client-supplied scope would be a second authority.
+   * @param request - the archive and the overrides the reader chose.
+   * @param options - aborts the upload when the dialog closes.
+   */
+  async uploadSkillPackage(
+    request: SkillUploadRequest,
+    options?: { signal?: AbortSignal },
+  ): Promise<SkillUploadResult> {
+    const baseUrl = this.options.env.apiBaseUrl().trim()
+    if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
+    const token = this.options.tokenManager.getAuthToken()
+    const response = await fetch(`${baseUrl.replace(/\/+$/u, '')}/app/v3/api/skill_packages/upload`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'application/json',
+        ...(token === undefined || token === '' ? {} : { authorization: `Bearer ${token}` }),
+      },
+      body: JSON.stringify(request),
+      ...(options?.signal === undefined ? {} : { signal: options.signal }),
+    })
+    const payload: unknown = await response.json().catch(() => undefined)
+    if (!response.ok) {
+      const failure = payload as { code?: unknown; message?: unknown; detail?: unknown } | undefined
+      const message = typeof failure?.message === 'string'
+        ? failure.message
+        : typeof failure?.detail === 'string' ? failure.detail : `HTTP ${String(response.status)}`
+      // A coded failure names its reason with a short string; anything else is
+      // described by the status, which is all this client can honestly report.
+      const code = typeof failure?.code === 'string' || typeof failure?.code === 'number'
+        ? String(failure.code)
+        : `http-${String(response.status)}`
+      throw new SkillUploadError(code, message)
+    }
+    const data = (payload as { data?: unknown } | undefined)?.data as
+      | { package?: { id?: unknown; packageKey?: unknown; displayName?: unknown }; artifact?: { id?: unknown; versionLabel?: unknown } }
+      | undefined
+    // A resource id may arrive as a decimal string or a number depending on the
+    // gateway build; both name the same package, so read either.
+    const packageId = readResourceId(data?.package?.id)
+    const packageKey = data?.package?.packageKey
+    if (packageId === undefined || typeof packageKey !== 'string') {
+      throw new SkillUploadError('malformed-response', 'the upload route answered no package')
+    }
+    return {
+      package: {
+        id: packageId,
+        packageKey,
+        displayName: typeof data?.package?.displayName === 'string' ? data.package.displayName : packageKey,
+      },
+      artifact: {
+        id: readResourceId(data?.artifact?.id) ?? '',
+        versionLabel: typeof data?.artifact?.versionLabel === 'string' ? data.artifact.versionLabel : '',
+      },
+    }
+  }
+
   /** Build or reuse the generated Plugins and Drive clients for this host. */
   getPluginsMarketplaceHost(): PluginsMarketplaceHost {
     const baseUrl = this.options.env.apiBaseUrl().trim()
-    const session = this.options.iam.controller.getState().session
     const staticAccessToken = this.options.env.accessToken()
-    syncSdkworkGlobalTokenManager(session, staticAccessToken)
     if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
     if (this.pluginsClient === undefined || this.pluginsClientBaseUrl !== baseUrl) {
       this.pluginsClientBaseUrl = baseUrl
       this.pluginsClient = createPluginsAppClient({
         baseUrl,
         authMode: 'dual-token',
-        tokenManager: getSdkworkGlobalTokenManager(),
+        tokenManager: this.options.tokenManager,
       })
     }
     if (this.driveClient === undefined || this.driveClientBaseUrl !== baseUrl) {
@@ -674,7 +756,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
       this.driveClient = createDriveAppClient({
         baseUrl,
         authMode: 'dual-token',
-        tokenManager: getSdkworkGlobalTokenManager(),
+        tokenManager: this.options.tokenManager,
       })
     }
     const client = this.pluginsClient
@@ -802,6 +884,16 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
   /** @returns the host theme bridge for the embedded market page. */
   readThemeBridge(): HostThemeBridge {
     return this.options.theme
+  }
+
+  /**
+   * @returns the credential transport the embedded surface must authenticate with.
+   *
+   * Read from the adapter rather than from a module global: the plugin injects one
+   * manager and this host owns it for the surface it renders.
+   */
+  readTokenManager(): AuthTokenManager {
+    return this.options.tokenManager
   }
 
   /**
@@ -961,9 +1053,9 @@ export function MarketsApp(props: MarketsAppProps): ReactNode {
       ...(snapshot.accessToken === '' ? {} : { accessToken: snapshot.accessToken }),
       locale: snapshot.locale,
       ...(snapshot.session === null ? { session: null } : { session: snapshot.session }),
-      // The embedded surface binds the shared global manager so every SDKWork
-      // client in the app uses exactly one TokenManager instance.
-      tokenManager: getSdkworkGlobalTokenManager(),
+      // The embedded surface binds the credential transport the plugin injected,
+      // so every SDKWork client in the app uses exactly one TokenManager instance.
+      tokenManager: adapter.readTokenManager(),
       resolveHostColorScheme: () => adapter.readThemeBridge().getColorScheme(),
       subscribeHostColorScheme: (listener: (scheme: 'light' | 'dark') => void) => {
         return adapter.readThemeBridge().subscribe(() => { listener(adapter.readThemeBridge().getColorScheme()) })
@@ -980,13 +1072,21 @@ export interface SkillsCatalogSurfaceProps {
   onClearSearch?: () => void
   onAdded: (name: string) => void
   onAddFailed: () => void
-  /** A package imported from disk landed in this machine's skill root. */
-  onImported?: (imported: SkillhubLocalImport) => void
+  /** A package finished publishing to the cloud market. */
+  onImported?: (imported: ImportSkillResult) => void
+  /** Open a fresh conversation on one catalog skill. */
+  onTrySkill?: (skill: SkillRecord) => void
   /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
   importRequest?: number
   searchQuery?: string
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
+  /** Publish how many skills the reader starred, for the header's filter chip. */
+  onFavoriteCountChange?: (count: number) => void
+  /** The header's favourites filter, forwarded to the page it narrows. */
+  favoritesOnly?: boolean
+  /** Lift the header's favourites filter when the page clears its filters. */
+  onClearFavorites?: () => void
   t: TranslateNS<'markets'>
 }
 
@@ -999,9 +1099,13 @@ export function SkillsCatalogSurface({
   onAdded,
   onAddFailed,
   onImported,
+  onTrySkill,
   importRequest,
   searchQuery,
   onInstalledCountChange,
+  onFavoriteCountChange,
+  favoritesOnly,
+  onClearFavorites,
   t,
 }: SkillsCatalogSurfaceProps): ReactNode {
   // A request can still be rejected after the gate passed — an expired or
@@ -1018,10 +1122,14 @@ export function SkillsCatalogSurface({
     locale: snapshot.locale,
     t,
     ...(onClearSearch === undefined ? {} : { onClearSearch }),
+    ...(onClearFavorites === undefined ? {} : { onClearFavorites }),
+    ...(favoritesOnly === undefined ? {} : { favoritesOnly }),
     onInstalledCountChange,
+    ...(onFavoriteCountChange === undefined ? {} : { onFavoriteCountChange }),
     onAdded,
     onAddFailed,
     ...(onImported === undefined ? {} : { onImported }),
+    ...(onTrySkill === undefined ? {} : { onTrySkill }),
     ...(importRequest === undefined ? {} : { importRequest }),
     onAuthRequired: () => { setAuthRequired(true) },
   })

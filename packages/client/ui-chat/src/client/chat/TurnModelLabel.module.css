@@ -1,0 +1,15 @@
+/* Turn-route reading in the assistant tail. It shares the clock's size and
+   color so the row's figures read as one metadata cluster; only the name is
+   allowed to trim, so a long route can never push the clock out of the row. */
+
+.root {
+  display: inline-flex;
+  min-width: 0;
+  max-width: 18em;
+  overflow: hidden;
+  color: inherit;
+  font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px);
+  line-height: calc(24px + var(--dsh-content-font-delta, 0px));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

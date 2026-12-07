@@ -14,7 +14,11 @@ export const WEB_SOURCE_ALIASES = [
   // package's ./injections subpath; the bare name aliases to boot.ts only, so
   // the interpreter needs its own row to stay on Vite's src/ pipeline.
   { find: /^@deepseek-ai\/dsh-client-web\/injections$/, replacement: src('../../packages/client/web/src/apply-injections.ts') },
-  { find: /^@deepseek-ai\/dsh-client-ui-renderer\/client$/, replacement: src('../../packages/client/ui-renderer/src/client/index.ts') },
+  // NOTE: no alias for '@deepseek-ai/dsh-client-ui-renderer/client'. That package
+  // is an `immediately` dynamic row that registers '@deepseek-ai/dsh-client-ui-renderer',
+  // and `stripClientSuffix` resolves a consumer's '<pkg>/client' request to it.
+  // Compiling its source here would make the shell bundle the React its components
+  // import, and that copy's hooks reach a dispatcher the page's renderer never sets.
   { find: /^@deepseek-ai\/dsh-client-ui-slots$/, replacement: src('../../packages/client/ui-slots/src/client/index.ts') },
   { find: /^@deepseek-ai\/dsh-client-ui-primitives$/, replacement: src('../../packages/client/ui-primitives/src/client/index.ts') },
   // The seed table imports these three through their package `/client` subpath
@@ -33,20 +37,6 @@ export const WEB_SOURCE_ALIASES = [
   // the attachment slots never register and uploads never display. The plugin
   // must stay a dynamic graph row (an upstream change).
   { find: /^@deepseek-ai\/dsh-client-modules\/client$/, replacement: src('../../packages/client/modules/src/client/index.ts') },
-  // The seed table imports the IAM token manager through its package subpath;
-  // the emitted lib half imports @sdkwork/sdk-common, whose package entry
-  // points at a dist build that only exists in the sibling's own checkout.
-  // The sibling SDKWorks carry no dist on the release runner, so both the
-  // subpath and the sdk-common package resolve to their pinned sources here.
-  { find: /^@deepseek-ai\/dsh-client-ui-sdkwork-iam\/sdkwork-global-token-manager$/, replacement: src('../../packages/client/ui-sdkwork-iam/src/sdkwork-global-token-manager.ts') },
-  // The seed table imports the settings-menu sdkwork icons through its package
-  // subpath; the shell compiles the TSX source so the glyphs stay in Vite's
-  // pipeline (the package exports target lib/ for Node consumers).
-  { find: /^@deepseek-ai\/dsh-client-ui-sdkwork-settings-menu\/sdkwork-icons$/, replacement: src('../../packages/client/ui-sdkwork-settings-menu/src/client/sdkwork-icons.tsx') },
-  // The seed table imports the fork rail tooltip through its package subpath;
-  // the shell compiles the TSX source so its CSS module stays on Vite's
-  // pipeline (the package exports target lib/ for Node consumers).
-  { find: /^@deepseek-ai\/dsh-client-ui-sdkwork-app-modes\/sdkwork-rail-tooltip$/, replacement: src('../../packages/client/ui-sdkwork-app-modes/src/client/RailTooltip.tsx') },
   { find: /^@sdkwork\/sdk-common$/, replacement: src('../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript/src/index.ts') },
   // sdk-common imports `@sdkwork/utils/id`, and that sibling checkout's own
   // node_modules is not part of this workspace: its links may be stale or

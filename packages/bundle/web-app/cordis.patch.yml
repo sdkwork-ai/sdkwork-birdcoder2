@@ -514,6 +514,16 @@
     - id: ui-sdkwork-markets
       name: '@deepseek-ai/dsh-client-ui-sdkwork-markets'
 
+    # The Connectors tab of `ui-sdkwork-markets` leads with a built-in view of the
+    # official connector packages (Feishu, WeCom, DingTalk, Tencent Meeting,
+    # Notion, Tencent Docs, Linear), so this bundle mounts the package that owns
+    # those rows and their install/switch behaviour. It registers the same tab
+    # into the Plugins page as before, plus one surface into the market's
+    # `connectors.builtin` seat; the market page declares that seat and draws the
+    # surface, so the tab needs no page of its own there.
+    - id: ui-connectors
+      name: '@deepseek-ai/dsh-client-ui-connectors'
+
     # MCP connector: the first-party SDKWork MCP connector plugin lives in this
     # repository at `plugins/sdkwork-mcp-connector` (committed `lib/` + `ui/`,
     # not a git submodule) and mounts here by default, so a shipped build — and

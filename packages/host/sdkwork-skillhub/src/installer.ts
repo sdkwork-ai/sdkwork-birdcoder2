@@ -347,14 +347,33 @@ export class SkillhubInstaller {
     if (coord === undefined) {
       throw new SkillhubError('unsupported-coordinate', `${packageKey} does not carry a SkillHub namespace and slug`, 400)
     }
-    const id = directoryId(coord.namespace, coord.slug)
+    return this.setEnabledDirectory(directoryId(coord.namespace, coord.slug), enabled)
+  }
+
+  /**
+   * Move one install between the enabled and disabled roots by its directory id.
+   *
+   * A local package — an archive someone imported, a directory they copied into
+   * the skill root — has no upstream coordinate, so it is addressed the way the
+   * ledger and the roots already address everything: by the directory the
+   * installer owns. Without this, those rows could be listed and removed but
+   * never switched, which makes a batch "disable these" impossible to honor.
+   * @param id - the directory name under either skill root.
+   * @param enabled - target state.
+   * @returns the installed record at its new location.
+   * @throws {SkillhubError} when the id is not a directory this installer owns.
+   */
+  async setEnabledDirectory(id: string, enabled: boolean): Promise<SkillhubInstalledSkill> {
+    if (!SAFE_DIRECTORY_ID.test(id)) {
+      throw new SkillhubError('invalid-request', `${id} is not a skill directory this installer owns`, 400)
+    }
     const ledger = await this.#readLedger()
     const entry = ledger.skills[id]
     const source = join(enabled ? this.#disabledRoot : this.#skillsRoot, id)
     const destination = join(enabled ? this.#skillsRoot : this.#disabledRoot, id)
     const alreadyThere = await exists(destination)
     if (!await exists(source)) {
-      if (!alreadyThere) throw new SkillhubError('not-found', `${packageKey} is not installed`, 404)
+      if (!alreadyThere) throw new SkillhubError('not-found', `${id} is not installed`, 404)
       return this.#record(id, destination, enabled, entry)
     }
     await mkdir(dirname(destination), { recursive: true })
