@@ -187,10 +187,10 @@ it('reports a connector whose install cannot start because no release version is
 
 it('publishes nothing once disposed while an install runs', async () => {
   const run = Promise.withResolvers<undefined>()
-  const { face, controller } = pagedBench({ install: () => run.promise })
+  const { face, controller } = pagedBench({ install: () => run.promise, openPackage: vi.fn() })
   face.install(`${NOTION}@1.2.3`, 'Notion', '1.2.3')
   controller.dispose()
-  run.resolve()
+  run.resolve(undefined)
   await settled()
   expect(face.connectors.getSnapshot()).toMatchObject({ installing: [NOTION], failed: null })
 })
