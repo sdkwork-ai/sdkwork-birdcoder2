@@ -63,7 +63,7 @@ describe('reading the registry', () => {
     let fail = false
     const seam = port(() => (fail ? Promise.reject(new Error('socket closed')) : Promise.resolve([ROW])))
     const onError = vi.fn()
-    const inventory = createCordisInventory(seam.port, onError)
+    const inventory = createCordisInventory(seam.port, onError, { retryDelaysMs: [] })
     inventory.refresh()
     await vi.waitFor(() => { expect(inventory.getSnapshot().read).toBe(true) })
 
@@ -79,9 +79,8 @@ describe('reading the registry', () => {
   })
 
   it('reports a non-Error rejection without inventing a message', async () => {
-    // oxlint-disable-next-line typescript/prefer-promise-reject-errors -- the non-Error rejection is the scenario.
     const seam = port(() => Promise.reject('nope'))
-    const inventory = createCordisInventory(seam.port, vi.fn())
+    const inventory = createCordisInventory(seam.port, vi.fn(), { retryDelaysMs: [] })
     inventory.refresh()
     await vi.waitFor(() => { expect(inventory.getSnapshot().error).toBeDefined() })
     expect(inventory.getSnapshot().error).toBe('reading the cordis inventory failed')
@@ -136,6 +135,68 @@ describe('a reconnect while a read is in flight', () => {
     await Promise.resolve()
     await Promise.resolve()
     // The failure belongs to a connection nobody is looking at any more.
+    expect(onError).not.toHaveBeenCalled()
+    expect(inventory.getSnapshot()).toEqual({ rows: [], removed: new Set(), read: false })
+  })
+})
+
+describe('a transient carrier failure', () => {
+  it('retries the opening read instead of reporting a Host that is still booting', async () => {
+    // The page's first `/api` call is issued while the Host boots its plugin
+    // tree; the carrier can reset it and answer the identical call a moment later.
+    let calls = 0
+    const seam = port(() => {
+      calls += 1
+      return calls === 1 ? Promise.reject(new Error('Failed to fetch')) : Promise.resolve([ROW])
+    })
+    const onError = vi.fn()
+    const inventory = createCordisInventory(seam.port, onError, { retryDelaysMs: [0] })
+    inventory.refresh()
+    await vi.waitFor(() => { expect(inventory.getSnapshot().read).toBe(true) })
+    expect(seam.reads()).toBe(2)
+    expect(inventory.getSnapshot().rows).toEqual([ROW])
+    expect(inventory.getSnapshot().error).toBeUndefined()
+    expect(onError).not.toHaveBeenCalled()
+  })
+
+  it('stays single-flight while it waits to retry', async () => {
+    let calls = 0
+    const seam = port(() => {
+      calls += 1
+      return calls === 1 ? Promise.reject(new Error('Failed to fetch')) : Promise.resolve([ROW])
+    })
+    const inventory = createCordisInventory(seam.port, vi.fn(), { retryDelaysMs: [20] })
+    inventory.refresh()
+    await vi.waitFor(() => { expect(seam.reads()).toBe(1) })
+    inventory.refresh()
+    inventory.refresh()
+    expect(seam.reads()).toBe(1)
+    await vi.waitFor(() => { expect(inventory.getSnapshot().read).toBe(true) })
+    expect(seam.reads()).toBe(2)
+  })
+
+  it('reports the failure once the retries are exhausted', async () => {
+    const seam = port(() => Promise.reject(new Error('Failed to fetch')))
+    const onError = vi.fn()
+    const inventory = createCordisInventory(seam.port, onError, { retryDelaysMs: [0, 0] })
+    inventory.refresh()
+    await vi.waitFor(() => { expect(inventory.getSnapshot().error).toBeDefined() })
+    expect(seam.reads()).toBe(3)
+    expect(onError).toHaveBeenCalledTimes(1)
+    expect(inventory.getSnapshot().error).toBe('Failed to fetch')
+    expect(inventory.getSnapshot().read).toBe(false)
+  })
+
+  it('abandons the retry when the connection is replaced', async () => {
+    const seam = port(() => Promise.reject(new Error('Failed to fetch')))
+    const onError = vi.fn()
+    const inventory = createCordisInventory(seam.port, onError, { retryDelaysMs: [50] })
+    inventory.refresh()
+    await vi.waitFor(() => { expect(seam.reads()).toBe(1) })
+    inventory.reset()
+    await new Promise(resolve => setTimeout(resolve, 80))
+    // The retry belonged to the host this page left; its timer must not outlive it.
+    expect(seam.reads()).toBe(1)
     expect(onError).not.toHaveBeenCalled()
     expect(inventory.getSnapshot()).toEqual({ rows: [], removed: new Set(), read: false })
   })

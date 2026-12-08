@@ -15,6 +15,13 @@
  * the previous connection, so a reset both discards its answer and frees the slot
  * for a fresh one. Without that, a reconnect either loses its re-read to the old
  * call or has the old host's rows published on top of it.
+ *
+ * A failed read is retried briefly before it is reported. The opening read is
+ * the page's first `/api` call, issued while the Host is still booting its
+ * plugin tree, so the carrier can reset it (`read ECONNRESET` on the Host, a
+ * `Failed to fetch` here) and answer the identical call a moment later. That is
+ * a transient transport outcome, not a registry fact, so the read repeats
+ * instead of leaving the panel empty and blaming the Host.
  */
 
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -45,25 +52,94 @@ export interface CordisInventory extends HostObservable<CordisInventorySnapshot>
   reset(): void
 }
 
+/** Options for {@link createCordisInventory}. */
+export interface CordisInventoryOptions {
+  /**
+   * Delays before each retry after a failed read; an exhausted list reports the
+   * failure. Empty disables retries.
+   */
+  readonly retryDelaysMs?: readonly number[]
+}
+
+const RETRY_DELAYS_MS = [250, 1000] as const
+
 /**
  * Create the inventory source.
  * @param port - the RPC seam the read goes through.
  * @param onError - reporter for a failed read (console in production, captured in specs).
+ * @param options - retry policy for a transiently failed read.
  * @returns the inventory observable and its read trigger.
  */
 export function createCordisInventory(
   port: CordisDynamicPort,
   onError: (error: unknown) => void,
+  options: CordisInventoryOptions = {},
 ): CordisInventory {
+  const retryDelays = options.retryDelaysMs ?? RETRY_DELAYS_MS
   const listeners = new Set<() => void>()
   let snapshot: CordisInventorySnapshot = { rows: [], removed: new Set(), read: false }
   let inFlight: Promise<void> | undefined
   // Bumped by reset; a read whose generation is stale publishes nothing.
   let generation = 0
+  // One pending retry wait; reset releases it so no timer outlives its connection.
+  let retry: { readonly timer: ReturnType<typeof setTimeout>; readonly release: () => void } | undefined
 
   const publish = (next: CordisInventorySnapshot): void => {
     snapshot = next
     for (const listener of [...listeners]) listener()
+  }
+
+  const releaseRetry = (): void => {
+    const pending = retry
+    if (pending === undefined) return
+    retry = undefined
+    clearTimeout(pending.timer)
+    pending.release()
+  }
+
+  const pause = (delay: number): Promise<void> => new Promise<void>((resolve) => {
+    const finish = (): void => {
+      retry = undefined
+      resolve()
+    }
+    retry = { timer: setTimeout(finish, delay), release: finish }
+  })
+
+  const publishRows = (rows: readonly CordisInventoryRow[]): void => {
+    const removed = new Set(snapshot.removed)
+    const live = new Set(rows.map(row => row.pluginId))
+    for (const previous of snapshot.rows) {
+      if (!live.has(previous.pluginId)) removed.add(previous.pluginId)
+    }
+    publish({ rows, removed, read: true })
+  }
+
+  const read = async (issued: number): Promise<void> => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const rows = await port.inventory()
+        if (issued === generation) publishRows(rows)
+        return
+      } catch (error) {
+        // A stale read belongs to a connection nobody is looking at any more.
+        if (issued !== generation) return
+        const delay = retryDelays[attempt]
+        if (delay === undefined) {
+          onError(error)
+          // A failed read keeps whatever was shown and says why: dropping the
+          // rows would turn a transient wire failure into "nothing is defined".
+          publish({
+            rows: snapshot.rows,
+            removed: snapshot.removed,
+            read: snapshot.read,
+            error: error instanceof Error ? error.message : 'reading the cordis inventory failed',
+          })
+          return
+        }
+        await pause(delay)
+        if (issued !== generation) return
+      }
+    }
   }
 
   return {
@@ -75,29 +151,7 @@ export function createCordisInventory(
     refresh: () => {
       if (inFlight !== undefined) return
       const issued = generation
-      inFlight = port.inventory().then(
-        (rows) => {
-          if (issued !== generation) return
-          const removed = new Set(snapshot.removed)
-          const live = new Set(rows.map(row => row.pluginId))
-          for (const previous of snapshot.rows) {
-            if (!live.has(previous.pluginId)) removed.add(previous.pluginId)
-          }
-          publish({ rows, removed, read: true })
-        },
-        (error: unknown) => {
-          if (issued !== generation) return
-          onError(error)
-          // A failed read keeps whatever was shown and says why: dropping the
-          // rows would turn a transient wire failure into "nothing is defined".
-          publish({
-            rows: snapshot.rows,
-            removed: snapshot.removed,
-            read: snapshot.read,
-            error: error instanceof Error ? error.message : 'reading the cordis inventory failed',
-          })
-        },
-      ).then(() => { if (issued === generation) inFlight = undefined })
+      inFlight = read(issued).then(() => { if (issued === generation) inFlight = undefined })
     },
     retire: (pluginId) => {
       const removed = new Set(snapshot.removed)
@@ -107,6 +161,7 @@ export function createCordisInventory(
     reset: () => {
       generation += 1
       inFlight = undefined
+      releaseRetry()
       publish({ rows: [], removed: snapshot.removed, read: false })
     },
   }

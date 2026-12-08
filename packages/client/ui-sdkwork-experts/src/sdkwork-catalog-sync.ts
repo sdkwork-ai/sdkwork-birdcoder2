@@ -28,13 +28,28 @@
  */
 import type { ExpertSummary } from './expert-contract.js'
 import { expertSummarySchema } from './expert-contract.js'
-import { teamSchema, type ExpertTeam, type TeamInput } from './team-contract.js'
+import { teamFieldsSchema, type ExpertTeam } from './team-contract.js'
+import { z } from 'zod'
 
 /** Service key the overlay is published under for the Remote host service. */
 export const SDKWORK_CATALOG_SYNC_SERVICE = 'agencySdkworkCatalogSync'
 
+/**
+ * One catalog team id: `team-` plus the slug the catalog authored, hyphens
+ * included (`team-academic-evidence-writing`). A person-authored team id is
+ * narrower (`teamFieldsSchema.id`, `team-<word>` or `team-custom-<uuid>`), and
+ * the bundled teams use the narrow form, so the catalog rule lives here rather
+ * than widening the contract a person's own teams are saved under.
+ */
+const CATALOG_TEAM_ID = /^team-[a-z0-9]+(?:-[a-z0-9]+)*$/u
+
+/** One team row the overlay accepts: the team fields, the catalog's id, and a custom coordinator's own prompt. */
+const catalogTeamSchema = teamFieldsSchema
+  .extend({ id: z.string().regex(CATALOG_TEAM_ID) })
+  .refine(team => team.coordinatorMode !== 'custom' || team.coordinatorPrompt.trim().length > 0)
+
 /** One team as delivered by the browser half (the team id is required). */
-export type SdkworkTeamInput = TeamInput & { readonly id: string }
+export type SdkworkTeamInput = z.output<typeof catalogTeamSchema>
 
 /** One persona body as delivered by the browser half. */
 export interface SdkworkPersonaInput {
@@ -44,10 +59,14 @@ export interface SdkworkPersonaInput {
 
 /** The overlay readers and writers the plugin composes. */
 export interface SdkworkCatalogSync {
-  /** Replace the expert overlay with the rows that satisfy the contract; returns the accepted count. */
-  ingestExperts(experts: readonly ExpertSummary[]): number
+  /**
+   * Replace the expert overlay with the rows that satisfy the contract; returns
+   * the accepted count. The wire delivers untyped rows, so this row parse is the
+   * enforcement point.
+   */
+  ingestExperts(experts: readonly unknown[]): number
   /** Replace the team overlay with the rows that satisfy the contract; returns the accepted count. */
-  ingestTeams(teams: readonly SdkworkTeamInput[]): number
+  ingestTeams(teams: readonly unknown[]): number
   /** Replace one locale's persona overlay; returns the accepted count. */
   ingestPersonas(locale: string, personas: readonly SdkworkPersonaInput[]): number
   /** The ingested experts, or an empty list when none were ingested. */
@@ -87,9 +106,11 @@ export function createSdkworkCatalogSync(): SdkworkCatalogSync {
     ingestTeams(next) {
       const parsed: ExpertTeam[] = []
       for (const input of next) {
-        if (typeof input?.id !== 'string' || input.id.trim() === '') continue
-        const result = teamSchema.safeParse({ ...input, builtin: true })
-        if (result.success) parsed.push(result.data)
+        if (typeof input !== 'object' || input === null || Array.isArray(input)) continue
+        const row = input as Record<string, unknown>
+        if (typeof row.id !== 'string' || row.id.trim() === '') continue
+        const result = catalogTeamSchema.safeParse({ ...row, builtin: true })
+        if (result.success) parsed.push({ ...result.data, builtin: true })
       }
       teams = parsed
       return parsed.length

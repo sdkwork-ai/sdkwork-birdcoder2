@@ -103,6 +103,38 @@ describe('sdkwork catalog overlay', () => {
     expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
   })
 
+  it('accepts the catalog’s hyphenated team ids, which a person-authored team id may not use', () => {
+    const sync = createSdkworkCatalogSync()
+    // The catalog names its teams after their division and topic; the narrower
+    // person-authored rule only knows `team-<word>` and `team-custom-<uuid>`.
+    expect(sync.ingestTeams([team('team-product'), team('team-academic-evidence-writing')])).toBe(2)
+    expect(sync.teams().map(entry => entry.id)).toEqual(['team-product', 'team-academic-evidence-writing'])
+  })
+
+  it('skips a team id outside both id shapes', () => {
+    const sync = createSdkworkCatalogSync()
+    expect(sync.ingestTeams([team('not-a-team-id'), team('team-product')])).toBe(1)
+    expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
+  })
+
+  it('keeps a custom coordinator only when the catalog authored its prompt', () => {
+    const sync = createSdkworkCatalogSync()
+    const custom = (coordinatorPrompt: string) => ({
+      ...team('team-product'),
+      coordinatorMode: 'custom' as const,
+      coordinatorTemplateId: 'general' as const,
+      coordinatorPrompt,
+    })
+    expect(sync.ingestTeams([custom('统筹各角色意见，输出阶段目标。')])).toBe(1)
+    expect(sync.ingestTeams([custom('  ')])).toBe(0)
+  })
+
+  it('skips a team row that is not an object', () => {
+    const sync = createSdkworkCatalogSync()
+    expect(sync.ingestTeams(['team-product', null, 42, ['team-product'], team('team-product')])).toBe(1)
+    expect(sync.teams().map(entry => entry.id)).toEqual(['team-product'])
+  })
+
   it('skips a team the contract bounds reject instead of failing the whole payload', () => {
     const sync = createSdkworkCatalogSync()
     // The live catalog ships team descriptions longer than 160 characters and

@@ -76,7 +76,7 @@ kind: "package-reference"
 
 ## Known Limitations and Deferred Work
 
-- **数据面归 `sdkwork-agents` 所有。** 名册、分类、专家团、精选场景与每位专家的展示统计都由 `sdkwork-specs` 初始化、由 `sdkwork-agents` 拥有（每位专家一条受管 agent 记录，另加专家团、人格、展示画像与场景集合表）。Host 半边经 `sdkworkExperts` Remote（`syncSdkworkCatalog`、`syncSdkworkPersonas`）接收市场页推送的目录覆盖：一旦推送，专家、专家团与人格就替换包内名册，包内资产只作离线回退；没有市场页的组合仍读取包内名册。
+- **数据面归 `sdkwork-agents` 所有。** 名册、分类、专家团、精选场景与每位专家的展示统计都由 `sdkwork-specs` 初始化、由 `sdkwork-agents` 拥有（每位专家一条受管 agent 记录，另加专家团、人格、展示画像与场景集合表）。Host 半边经 `sdkworkExperts` Remote（`syncSdkworkCatalog`、`syncSdkworkPersonas`）接收市场页推送的目录覆盖：一旦推送，专家、专家团与人格就替换包内名册，包内资产只作离线回退；没有市场页的组合仍读取包内名册。`syncSdkworkCatalog` 的线协议只约束批量规模与"每行是对象"；一行是否满足 DSH 的专家团契约由覆盖层逐行判定——目录在上游编写、会按自己的节奏漂移，越界的那一行被跳过并计入"未接受"，而不是让同一次同步里的专家与人格一起失败。
 - **市场 tab 的画廊已不在本包。** 专家 tab 的云端目录（精选场景、专家 / 专家团、分类 chip、综合 / 最热 / 最新排序与卡片网格）由 `ui-sdkwork-markets` 的 `ExpertsCatalogPage` 绘制，读同一份目录；本包保留 `@` 选择器、六个召唤工具、专家团引擎、设置 → 专家页与 `main` 面板。参考设计中的精选集合与使用统计现在由 `sdkwork-agents` 的目录数据提供，因此本包不再需要为它们编造数据。
 - **上游运营方链接已中性化。** 设置页的「查看项目/反馈」按钮指向 SDKWork 站点而不是第三方仓库，因为本包是市场的 SDKWork 实现。
 - **专家卡封面未生成。** 专家卡使用包内画像池，而不是为每位专家生成美术图。
