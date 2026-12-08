@@ -1,6 +1,6 @@
 // Web e2e (verification): the sidebar quick entries switch the center column
 // and keep their own row selected. Boots the shipped web composition in a real
-// chromium, opens 插件·专家·技能·连接器 and 定时任务 from the left column, and
+// chromium, opens 专家·技能·插件·连接器 and 定时任务 from the left column, and
 // asserts the frame renders that entry's keyed page while the row stays
 // current; returning through a rail mode and the Conversation clears it.
 import type { Browser, Page } from 'playwright'
@@ -66,7 +66,7 @@ describe('web e2e: sidebar quick entries own the center column', () => {
 
   it('opens the market page from its row and keeps the row current', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-sidebar-selection'))
-    const market = page.getByRole('button', { name: /插件·专家·技能·连接器/u }).first()
+    const market = page.getByRole('button', { name: /专家·技能·插件·连接器/u }).first()
     await market.waitFor({ timeout: 15_000 })
     await market.click()
     await page.waitForTimeout(3000)
@@ -75,7 +75,8 @@ describe('web e2e: sidebar quick entries own the center column', () => {
     expect(state.modulePage).toBe(true)
     expect(state.mode).toBe('code')
     expect(state.conversationSelected).toBe(false)
-    expect(state.centerText).toContain('插件')
+    // The page opens on its Experts tab, so the row's first category is drawn.
+    expect(state.centerText).toContain('专家')
     // The pressed row is the one marked current, and it stays marked while the
     // reader moves around inside the market (here: onto the Experts tab).
     expect(await market.getAttribute('aria-current')).toBe('page')

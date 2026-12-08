@@ -12,10 +12,12 @@ kind: "package-reference"
 本包就是 SDKWork 专家能力的实现。它随包提供 The Agency 名册的 331 位领域专家与 5 个内置专家团，把专家作为可召唤的专家子代理暴露给模型，并绘制这些专家与专家团的库表面（市场 tab 的云端目录由 `ui-sdkwork-markets` 绘制，读的是同一份 `sdkwork-agents` 目录）：
 
 - **Host 半边** —— 读取包内人设资产（`assets/agency-agents`、`assets/agency-agents-zh`），发布专家库与专家团库，注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team` 六个工具，`sdkwork_propose_custom_expert` / `sdkwork_propose_expert_team` 起草工具及其打开编辑器的工具，`## SDKWork expert mode` 提示词分节，会话级的专家召唤绑定及其 `sdkwork-experts:summon` 分节，以及保存已启用名册、自定义专家与自定义专家团的 `sdkwork-experts` 设置命名空间。
-- **Browser 半边** —— 注册带 key 的 `sdkwork-experts` `main` 面板（含分类分组的专家画廊、专家团、AI 创建入口与启停管理）、侧边栏行、设置 → 专家页、composer `@` 选择器、任务推荐条，以及位于工具行内、权限控件右侧的召唤专家 chip。composer 默认不挂任何专家入口：只有召唤之后专家才会显示在那里；`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用。
+- **Browser 半边** —— 注册带 key 的 `sdkwork-experts` `main` 面板（含分类分组的专家画廊、专家团、AI 创建入口与启停管理）、侧边栏行、设置 → 专家页、composer `@` 选择器、任务推荐条，以及位于工具行内、权限控件右侧、带专家卡片头像与姓名的召唤专家 chip。composer 默认不挂任何专家入口：只有召唤之后专家才会显示在那里；`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用。
 - **Remote 半边** —— `src/remote.ts` 发布 `sdkworkExperts` Typert 命名空间，浏览器半边通过它读取目录、已启用列表、人设与专家团，并通过 `setSummoned` / `getSummoned` 写入与恢复召唤绑定。
 
 本包是一方包。它此前以 `plugins/sdkwork-dsh-agents` 子模块（`@michengai/dsh-agency-agents` 镜像）固定；本包就是该实现交由本仓库构建的版本，其 `lib/` 是本仓构建产物，而不是上游提交的构建产物。
+
+内置名册与 Host 能力面对齐上游 `@michengai/dsh-agency-agents` `v1.4.5`（2026-12-08）。这是功能与数据对齐——专家工具、提示词分节、按任务选择模型、原生 Agent Team 路径与创建流程都跟随该版本，英文/中文人设资产与其逐字节一致。市场页、composer chip 与 `@` 选择器是本产品自己的界面，不是上游面板的移植。
 
 ## Table of Contents
 
@@ -51,7 +53,7 @@ kind: "package-reference"
 - `src/settings-compat.ts`、`src/settings-memory.ts` —— 设置命名空间兼容层、旧设置导入与本地入口位置状态。
 - `src/subagent-registry.ts` —— 重启后重新施加人设作用域与工具黑名单的子代理注册表，带退出时刷盘的受限磁盘记录。
 - `src/client/index.ts` —— 浏览器半边：带 key 的 `main` 面板、画廊与分类筛选、专家团表面、编辑器、设置页、侧边栏行、composer `@` 选择器、推荐条与召唤 chip 的注册。
-- `src/client/summon-store.ts`、`src/client/summon-chip.tsx` —— 市场写入、chip 展示的召唤绑定：store 只保留 Host 的答复（写入被拒时 chip 保持原样），chip 的叉号把该专家从会话中移除。
+- `src/client/summon-store.ts`、`src/client/summon-chip.tsx` —— 市场写入、chip 展示的召唤绑定：store 只保留 Host 的答复（写入被拒时 chip 保持原样），chip 绘制专家卡片头像与姓名，hover/focus 显示的叉号把该专家从会话中移除。
 - `src/client/roster.ts` —— 生成的专家索引（slug、英文名、emoji、分类、中英简介），画廊筛选无需加载每个人设正文。
 
 <a id="model-experience"></a>
@@ -62,7 +64,7 @@ kind: "package-reference"
 
 #### What the model sees
 
-本包注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team`，以及 AI 创建草稿工具 `sdkwork_propose_custom_expert`、`sdkwork_propose_expert_team`、`sdkwork_open_custom_expert_editor`、`sdkwork_open_expert_team_editor`。它还贡献 `## SDKWork expert mode` 提示词分节，说明专家名册概念、启用规则、召唤契约与两步创建流程。当用户从市场卡片召唤某位专家后，第二个分节 `sdkwork-experts:summon` 会点名该专家，并规定该会话中携带任务的消息都用 `sdkwork_summon_expert`（绑定多位时用 `sdkwork_summon_experts`）委派给它，而问候与非任务消息仍由主控回答。`sdkwork_list_experts` 只返回按分类分组的名册与简介，不返回人设正文；只有在真正召唤某位专家时才读取其正文（最长 20,000 字符）。
+本包注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team`，以及 AI 创建草稿工具 `sdkwork_propose_custom_expert`、`sdkwork_propose_expert_team`、`sdkwork_open_custom_expert_editor`、`sdkwork_open_expert_team_editor`。它还贡献 `## SDKWork expert mode` 提示词分节，说明专家名册概念、启用规则、召唤契约与两步创建流程。当用户从市场卡片召唤某位专家后，第二个分节 `sdkwork-experts:summon` 会点名该专家，并规定该会话中携带任务的消息都用 `sdkwork_summon_expert`（绑定多位时用 `sdkwork_summon_experts`）委派给它，而问候与非任务消息仍由主控回答。被召唤到该会话的专家不受已启用名册门禁限制，因此市场启用写入仍在途中或被拒时召唤依然可用。`sdkwork_list_experts` 只返回按分类分组的名册与简介，不返回人设正文；只有在真正召唤某位专家时才读取其正文（最长 20,000 字符）。
 
 本包的三个召唤工具还接受按任务指定模型：`sdkwork_summon_expert` 接受 `provider`、`model` 与 `reasoning_effort`；`sdkwork_summon_experts` 可把它们作为整批默认值并支持逐项覆盖；`sdkwork_summon_expert_team` 接受团队默认值以及 `member_models` 列表。省略这些参数时子代理沿用当前会话模型，这也是提示词分节给出的默认。显式路线只在宿主授权时被接受：provider 必须支持 `agentOptions`，`provider`/`model` 必须成对提供，`reasoning_effort` 需同时提供两者，且该路线必须出现在宿主的子智能体模型选择策略中（策略未开启时只能等于父会话路线）。失败会说明具体原因，不会静默回退。宿主提供 `list_subagent_models` 时，提示词分节会要求模型先查询已授权路线；否则不输出该指引，避免要求没有该工具的宿主去调用它。
 

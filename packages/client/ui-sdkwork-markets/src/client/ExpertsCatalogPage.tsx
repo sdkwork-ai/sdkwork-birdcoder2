@@ -144,7 +144,7 @@ export interface ExpertsCatalogActions {
     options?: ExpertsRequestOptions,
   ): Promise<ExpertsPageData<ExpertTeamRecord>>
   listCollections(
-    params: { page: number; pageSize: number },
+    params: { page: number; pageSize: number; locale?: string },
     options?: ExpertsRequestOptions,
   ): Promise<ExpertsPageData<ExpertCollectionRecord>>
 }
@@ -332,9 +332,51 @@ function badgeKey(code: string | null | undefined): MarketsKey | undefined {
   }
 }
 
-/** Up to three tag chips, skipping blanks the catalog may carry. */
-function visibleTags(tags: readonly string[]): string[] {
-  return tags.map(tag => tag.trim()).filter(tag => tag !== '').slice(0, 3)
+/**
+ * Catalog tags that name what a record is rather than what it covers.
+ *
+ * The Agents catalog seeds every expert with the same kind tags — `expert`,
+ * `conversation`, and its division code — and stores them untranslated. They are
+ * taxonomy, not copy: rendered as chips they would put the catalog's English
+ * vocabulary on a Chinese card and restate the division the card already shows.
+ */
+const CATALOG_KIND_TAGS: ReadonlySet<string> = new Set(['expert', 'conversation', 'agent', 'official', 'commercial'])
+
+/** The most tag chips a card or the detail dialog shows. */
+const MAX_TAG_CHIPS = 3
+
+/**
+ * Build one row's visible chips in the reader's language.
+ *
+ * A subject tag the catalog authored is shown as served. A kind tag, a tag that
+ * repeats the row's own division, and a tag naming another division all resolve
+ * to that division's localized name, so no untranslated code reaches the card;
+ * when nothing survives, the division label states the same fact.
+ * @param tags - the row's catalog tags, in catalog order.
+ * @param divisionCode - the row's own division code.
+ * @param divisionName - the localized name of one division code, or ''.
+ * @param divisionLabel - the row's own localized division name, or ''.
+ * @returns up to {@link MAX_TAG_CHIPS} chip labels.
+ */
+export function catalogChips(
+  tags: readonly string[],
+  divisionCode: string,
+  divisionName: (code: string) => string,
+  divisionLabel: string,
+): string[] {
+  const own = bareDivisionCode(divisionCode)
+  const chips: string[] = []
+  for (const tag of tags) {
+    const text = tag.trim()
+    if (text === '') continue
+    const code = bareDivisionCode(text.toLowerCase())
+    if (CATALOG_KIND_TAGS.has(code) || code === own) continue
+    const label = divisionName(code) || text
+    if (chips.includes(label)) continue
+    chips.push(label)
+    if (chips.length === MAX_TAG_CHIPS) break
+  }
+  return chips.length === 0 && divisionLabel !== '' ? [divisionLabel] : chips
 }
 
 /**
@@ -352,11 +394,11 @@ function avatarTone(divisionCode: string): number {
 
 /** One expert card. */
 function ExpertCard({
-  expert, divisionLabel, locale, t, onOpen, onSummon,
+  expert, divisionName, locale, t, onOpen, onSummon,
 }: {
   expert: ExpertRecord
-  /** The division's display name, used when the catalog serves no subject tags. */
-  divisionLabel: string
+  /** Resolves one division code to its display name in the reader's language. */
+  divisionName: (code: string) => string
   locale: string
   t: ExpertsTranslate
   onOpen: () => void
@@ -365,11 +407,12 @@ function ExpertCard({
   const badge = badgeKey(expert.badgeCode)
   const name = localizedText(locale, expert.name, expert.nameEn)
   const description = localizedText(locale, expert.description, expert.descriptionEn)
-  const tags = visibleTags(expert.tags)
-  // The catalog's `tags` are the expert's subject tags. Until a deployment
-  // seeds them, the card shows the division it belongs to — the same fact the
-  // category facet filters by — rather than an empty rail.
-  const chips = tags.length > 0 ? tags : (divisionLabel === '' ? [] : [divisionLabel])
+  const divisionLabel = divisionName(expert.divisionCode)
+  // The catalog's `tags` mix subject tags with its own kind vocabulary. Until a
+  // deployment seeds subject tags, the card shows the division it belongs to —
+  // the same fact the category facet filters by — rather than an empty rail or
+  // the catalog's English codes.
+  const chips = catalogChips(expert.tags, expert.divisionCode, divisionName, divisionLabel)
   return (
     <article className={css.card} data-expert-card={expert.slug}>
       <button
@@ -424,7 +467,9 @@ function TeamCard({
   onOpen: () => void
   onUse: () => void
 }): ReactElement {
-  const tags = visibleTags(team.tags)
+  // A team's tags are the catalog's own localized labels, so they render as
+  // served; only the blanks and the cap are the client's business.
+  const tags = team.tags.map(tag => tag.trim()).filter(tag => tag !== '').slice(0, MAX_TAG_CHIPS)
   return (
     <article className={css.card} data-team-card={team.teamId}>
       <button
@@ -747,7 +792,10 @@ export function ExpertsCatalogPage({
     // never the roster: the section renders from whatever collections the
     // catalog serves, and an absent endpoint is simply no collections.
     void loadAllPages(
-      page => actions.listCollections({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
+      // The collection rows are localized server-side and the endpoint names the
+      // locale it serves, so the request carries the reader's language: without
+      // it a curated row's member labels arrive in the catalog's default.
+      page => actions.listCollections({ page, pageSize: PAGE_SIZE, locale }, { signal: controller.signal }),
       controller.signal,
     ).then((collections) => {
       partial.collections = collections
@@ -882,6 +930,16 @@ export function ExpertsCatalogPage({
     setSelectedTeam(null)
     onUseTeam?.(team)
   }, [onUseTeam, selectedTeam])
+  // The open expert's chips, resolved through the same rule the card uses so the
+  // dialog can never show the catalog's untranslated kind tags either.
+  const selectedExpertChips = selectedExpert === null
+    ? []
+    : catalogChips(
+      selectedExpert.tags,
+      selectedExpert.divisionCode,
+      divisionName,
+      divisionName(selectedExpert.divisionCode),
+    )
 
   const viewTabs: readonly { id: ExpertsCatalogView; label: MarketsKey; count: number }[] = [
     { id: 'experts', label: 'experts.catalog.view.experts', count: visibleExperts.length },
@@ -1012,7 +1070,7 @@ export function ExpertsCatalogPage({
                 <ExpertCard
                   key={expert.slug}
                   expert={expert}
-                  divisionLabel={divisionName(expert.divisionCode)}
+                  divisionName={divisionName}
                   locale={locale}
                   t={t}
                   // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
@@ -1039,7 +1097,7 @@ export function ExpertsCatalogPage({
                 categoryLabel={
                   team.divisionCode === null || team.divisionCode === undefined || team.divisionCode === ''
                     ? crossDivisionLabel
-                    : (divisionName(team.divisionCode) || crossDivisionLabel)
+                    : (divisionName(team.divisionCode) || t('experts.catalog.detail.divisionUnspecified'))
                 }
                 t={t}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
@@ -1088,7 +1146,9 @@ export function ExpertsCatalogPage({
               <div>
                 <dt>{t('experts.catalog.detail.division')}</dt>
                 <dd>
-                  {divisionName(selectedExpert.divisionCode) || selectedExpert.divisionCode}
+                  {/* A taxonomy row the catalog does not serve never falls back
+                      to its code: that code is the catalog's vocabulary, not copy. */}
+                  {divisionName(selectedExpert.divisionCode) || t('experts.catalog.detail.divisionUnspecified')}
                 </dd>
               </div>
               {typeof selectedExpert.usageCount === 'number' && selectedExpert.usageCount > 0 ? (
@@ -1098,9 +1158,9 @@ export function ExpertsCatalogPage({
                 </div>
               ) : null}
             </dl>
-            {selectedExpert.tags.length === 0 ? null : (
+            {selectedExpertChips.length === 0 ? null : (
               <div className={css.tags} aria-label={t('experts.catalog.detail.tags')}>
-                {selectedExpert.tags.map(tag => <span key={tag} className={css.tag}>{tag}</span>)}
+                {selectedExpertChips.map(tag => <span key={tag} className={css.tag}>{tag}</span>)}
               </div>
             )}
           </div>
@@ -1136,7 +1196,7 @@ export function ExpertsCatalogPage({
                   {selectedTeam.divisionCode === null || selectedTeam.divisionCode === undefined
                     || selectedTeam.divisionCode === ''
                     ? crossDivisionLabel
-                    : (divisionName(selectedTeam.divisionCode) || selectedTeam.divisionCode)}
+                    : (divisionName(selectedTeam.divisionCode) || t('experts.catalog.detail.divisionUnspecified'))}
                 </dd>
               </div>
               <div>
@@ -1158,12 +1218,17 @@ export function ExpertsCatalogPage({
             </dl>
             {selectedTeam.members.length === 0 ? null : (
               <ul className={css.memberList}>
-                {selectedTeam.members.map(member => (
-                  <li key={member.expertAgentId} className={css.memberRow}>
-                    <span className={css.memberName}>{expertBySlug.get(member.expertSlug)?.name ?? member.expertSlug}</span>
-                    <span className={css.memberDuty}>{member.duty}</span>
-                  </li>
-                ))}
+                {selectedTeam.members.map((member) => {
+                  const row = expertBySlug.get(member.expertSlug)
+                  return (
+                    <li key={member.expertAgentId} className={css.memberRow}>
+                      <span className={css.memberName}>
+                        {row === undefined ? member.expertSlug : localizedText(locale, row.name, row.nameEn)}
+                      </span>
+                      <span className={css.memberDuty}>{member.duty}</span>
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>

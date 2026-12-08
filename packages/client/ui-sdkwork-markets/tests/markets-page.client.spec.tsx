@@ -2,7 +2,7 @@
 /**
  * Markets page spec: the page is public — it renders its catalog chrome
  * without any IAM gate face — the header renders the four market categories
- * with Plugins selected first plus the per-category search field, the storefront
+ * with Experts selected first plus the per-category search field, the storefront
  * categories land on their cloud catalog (Skills and Connectors lead their chip
  * rows with it; Experts is that catalog), the Plugins tab lands on the community
  * SDKWork Plugins catalog, the Plugins tab carries
@@ -554,8 +554,10 @@ function page(options: {
   translate?: MarketsPageProps['t']
   /** The store read the market gate branches on. A ready read by default. */
   read?: PluginReadState
-  /** Leave the new SDKWork market page open instead of entering plugin management. */
+  /** Leave the Plugins tab on the new SDKWork market view instead of entering plugin management. */
   startOnMarketplace?: boolean
+  /** Stay on the page's own landing tab (Experts) instead of entering the Plugins surface. */
+  onLanding?: boolean
   /**
    * Whether the host holds a usable user session. True by default: the
    * catalogs mount. A signed-out build renders the sign-in face instead.
@@ -639,9 +641,17 @@ function page(options: {
       }}
     />,
   )
-  if (!options.startOnMarketplace) {
-    fireEvent.click(view.getByRole('button', { name: 'manage.plugins' }))
-    clickPluginSubTab(view, 'official')
+  // The page lands on Experts; this suite's subject is the Plugins surface, so
+  // every case enters it first. A case that says `onLanding` stays where the
+  // page put itself.
+  if (options.onLanding !== true) {
+    const pluginsTab = view.container.querySelector<HTMLElement>('[data-market-tab="plugins"]')
+    if (pluginsTab === null) throw new Error('the category row drew no Plugins tab')
+    fireEvent.click(pluginsTab)
+    if (!options.startOnMarketplace) {
+      fireEvent.click(view.getByRole('button', { name: 'manage.plugins' }))
+      clickPluginSubTab(view, 'official')
+    }
   }
   return view
 }
@@ -724,7 +734,7 @@ function rowOf(view: ReturnType<typeof page>, tail: string): HTMLElement {
 }
 
 describe('MarketsPage', () => {
-  it('keeps the shared four-category tabs on the plugin catalog landing', () => {
+  it('keeps the shared four-category tabs in product order on the Experts landing', () => {
     const labels: Record<string, string> = {
       'tab.plugins': '插件',
       'tab.experts': '专家',
@@ -732,27 +742,38 @@ describe('MarketsPage', () => {
       'tab.connectors': '连接器',
     }
     const view = page({
-      startOnMarketplace: true,
+      onLanding: true,
       translate: ((key: string) => labels[key] ?? key),
     })
     expect(view.container.querySelector('[data-mode-page="markets"]')).not.toBeNull()
+    // Experts leads the row and is the page's landing tab: the Plugins
+    // marketplace is one tab away, not the first screen.
+    expect(view.getByTestId('markets-app-experts')).toBeTruthy()
+    expect(view.container.querySelector('[data-sdkwork-marketplace]')).toBeNull()
+    const tabList = view.getByRole('tablist', { name: 'tabs.label' })
+    const tabs = Array.from(tabList.querySelectorAll<HTMLElement>('[role="tab"]'))
+    expect(tabs.map(tab => tab.textContent)).toEqual(['专家', '技能', '插件', '连接器'])
+    expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
+    // The header draws the landing category's own tools.
+    expect(view.getByRole('searchbox', { name: 'search.experts' })).not.toBeNull()
+    expect(view.getByRole('button', { name: 'mine.experts' })).not.toBeNull()
+
+    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
+    expect(tabs[1].getAttribute('aria-selected')).toBe('true')
+    expect(document.activeElement).toBe(tabs[1])
+  })
+
+  it('keeps the Plugins tab on the shared category row, not a toolbar of its own', () => {
+    const view = page({ startOnMarketplace: true })
     expect(view.container.querySelector('[data-sdkwork-marketplace]')).not.toBeNull()
     expect(view.container.querySelector('[data-plugin-market]')).not.toBeNull()
     expect(view.container.querySelector('[data-markets-tab]')).toBeNull()
-    const tabList = view.getByRole('tablist', { name: 'tabs.label' })
-    const tabs = Array.from(tabList.querySelectorAll<HTMLElement>('[role="tab"]'))
-    expect(tabs.map(tab => tab.textContent)).toEqual(['插件', '专家', '技能', '连接器'])
-    expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false', 'false'])
     expect(view.getByRole('searchbox', { name: 'search.market' })).not.toBeNull()
     // The catalog draws no toolbar of its own: the row above owns the search
     // and the Manage / Add pair, exactly as it does for the other categories.
     expect(view.container.querySelector('[data-market-toolbar]')).toBeNull()
     expect(view.getByRole('button', { name: 'manage.plugins' })).not.toBeNull()
     expect(view.getByRole('button', { name: 'add.aria' })).not.toBeNull()
-
-    fireEvent.keyDown(tabs[0], { key: 'ArrowRight' })
-    expect(tabs[1].getAttribute('aria-selected')).toBe('true')
-    expect(document.activeElement).toBe(tabs[1])
   })
 
   it('routes marketplace navigation to the existing Skills and Experts pages', () => {

@@ -46,17 +46,24 @@ function mountChip(store: ReturnType<typeof createSummonStore>, sessionId = 'ses
 afterEach(() => { cleanup() })
 
 describe('summoned-expert chip', () => {
-  it('shows the expert pinned to the conversation, with its remove action', async () => {
+  it('shows the expert name first, then its remove action', async () => {
     const { remote } = remoteDouble()
     const store = createSummonStore(() => remote)
-    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '代码审查专家' }])).toBe(true)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '代码审查专家', emoji: '🔍' }])).toBe(true)
 
     const view = mountChip(store)
     await waitFor(() => { expect(screen.getByText('代码审查专家')).toBeTruthy() })
     const row = view.container.querySelector('[data-agency-summon-row]')
     expect(row).not.toBeNull()
     expect(row!.getAttribute('data-agency-summon')).toBeNull()
-    expect(view.container.querySelector('[data-agency-summon="reviewer"]')).not.toBeNull()
+    const chip = view.container.querySelector('[data-agency-summon="reviewer"]')
+    expect(chip).not.toBeNull()
+    // The card's avatar and the expert's name are the resting content; the
+    // cross is the trailing hover/focus affordance.
+    expect(chip!.firstElementChild?.className).toBe('aag-summon-avatar')
+    expect(chip!.firstElementChild?.textContent).toBe('🔍')
+    expect(chip!.querySelector('.aag-summon-name')?.textContent).toBe('代码审查专家')
+    expect(chip!.querySelector('.aag-summon-remove')?.getAttribute('title')).toBe('取消召唤专家')
     // The accessible name names the expert, not just "remove".
     expect(screen.getByRole('button', { name: '取消召唤 代码审查专家' })).toBeTruthy()
   })
@@ -67,6 +74,8 @@ describe('summoned-expert chip', () => {
     mountChip(store)
     // A reloaded composer reads the Host's record instead of assuming none.
     await waitFor(() => { expect(screen.getByText('架构师')).toBeTruthy() })
+    // A pin from a build without the avatar glyph still gets a readable one.
+    expect(screen.getByText('架构师').parentElement?.firstElementChild?.textContent).toBe('架')
     expect(setSummoned).not.toHaveBeenCalled()
   })
 
@@ -101,10 +110,10 @@ describe('summon store', () => {
   it('adds a pin to the conversation instead of replacing an existing one', async () => {
     const { remote, setSummoned } = remoteDouble([{ slug: 'architect', name: '架构师' }])
     const store = createSummonStore(() => remote)
-    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(true)
+    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者', emoji: '🧐' }])).toBe(true)
     expect(setSummoned).toHaveBeenCalledWith('session-1', [
       { slug: 'architect', name: '架构师' },
-      { slug: 'reviewer', name: '审阅者' },
+      { slug: 'reviewer', name: '审阅者', emoji: '🧐' },
     ])
     expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['architect', 'reviewer'])
   })
@@ -130,6 +139,17 @@ describe('summon store', () => {
     const store = createSummonStore(() => undefined)
     expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(false)
     expect(store.snapshot('session-1')).toEqual([])
+  })
+
+  it('pins a fresh conversation without waiting for its initial Host read', async () => {
+    const { remote, setSummoned } = remoteDouble()
+    // A Host that never answers the read must not gate the first pin.
+    remote.getSummoned = vi.fn(() => new Promise<never>(() => {}))
+    const store = createSummonStore(() => remote)
+    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }], { fresh: true }))
+      .resolves.toBe(true)
+    expect(setSummoned).toHaveBeenCalledWith('session-1', [{ slug: 'reviewer', name: '审阅者' }])
+    expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['reviewer'])
   })
 
   it('lets a pin written during a slow read win over that read', async () => {

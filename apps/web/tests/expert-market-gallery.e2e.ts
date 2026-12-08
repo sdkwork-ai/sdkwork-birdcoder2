@@ -1,7 +1,7 @@
 // Web e2e: the Experts tab of the shipped web-app composition lands on its one
 // cloud catalog. This is the real-composition guard for the merged tab: it boots
 // the shipped bundle patches in a real chromium, opens
-// 插件·专家·技能·连接器 → 专家, and asserts the retired sub-tab split is gone and
+// 专家·技能·插件·连接器 → 专家, and asserts the retired sub-tab split is gone and
 // that the tab always draws an actionable face.
 //
 // Keyless: no model calls and no SDKWork sign-in. The catalog fetches its cloud
@@ -57,7 +57,7 @@ describe('web e2e: the built-in expert market gallery', () => {
 
   it('lands the Experts tab on the single cloud catalog', async () => {
     onTestFailed(() => saveFailureShot(page, 'web-e2e-expert-market-gallery'))
-    const market = page.getByRole('button', { name: /插件·专家·技能·连接器/u }).first()
+    const market = page.getByRole('button', { name: /专家·技能·插件·连接器/u }).first()
     await market.waitFor({ timeout: 15_000 })
     await market.click()
     await page.waitForTimeout(1500)

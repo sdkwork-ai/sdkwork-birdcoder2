@@ -20,6 +20,16 @@ internal static class SharedRuntime
         return $"dsh-cua-{scope}-{runtime}";
     }
 
+    // The service outlives its Host, and the Windows installer replaces the application directory by
+    // renaming it: Windows refuses that rename while any process's working directory is inside the tree.
+    // Starting the service in a per-user directory that no installation owns keeps the application
+    // directory replaceable while the service is still alive.
+    private static string SharedDirectory()
+    {
+        var directory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        return directory.Length != 0 && Directory.Exists(directory) ? directory : Path.GetTempPath();
+    }
+
     internal static async Task Connect(string launcherId, string runtime, int timeoutMs, int graceMs)
     {
         using var deadline = new CancellationTokenSource(timeoutMs);
@@ -30,7 +40,8 @@ internal static class SharedRuntime
             await using var sta = new StaDispatcher();
             var executable = Environment.ProcessPath!;
             await sta.Invoke(() => ShellBroker.Launch(executable,
-                $"--shared-server --runtime-key {runtime} --connect-timeout-ms {timeoutMs} --grace-ms {graceMs}", 0), deadline.Token);
+                $"--shared-server --runtime-key {runtime} --connect-timeout-ms {timeoutMs} --grace-ms {graceMs}", 0,
+                SharedDirectory()), deadline.Token);
             await pipe.ConnectAsync(deadline.Token);
         }
         var pid = VerifyServer(pipe, runtime);

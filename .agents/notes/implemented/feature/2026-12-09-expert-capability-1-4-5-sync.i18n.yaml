@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-09-expert-capability-1-4-5-sync.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-09-expert-capability-1-4-5-sync.md
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5:
+  en: e294eb066674a6f7
+  zh: 4e1d28b72fd4bcf1
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5/problem:
+  en: 621d819e86005331
+  zh: eba7ad316971d6c9
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5/decision:
+  en: 7d623bb9a7aaa26b
+  zh: 478e6a0b28c3f7c6
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5/alternatives-considered:
+  en: 895080ac0e99e97a
+  zh: 942f2cf83457f3d9
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5/consequences:
+  en: 1f184af0eece586d
+  zh: 6d100d6d840833ea
+/agent-note-sync-the-expert-capability-surface-with-agency-agents-1-4-5/related:
+  en: a4707b757621c033
+  zh: 6b04ec50116853f4

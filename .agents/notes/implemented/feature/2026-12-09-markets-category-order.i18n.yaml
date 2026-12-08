@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-09-markets-category-order.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-09-markets-category-order.md
+/agent-note-the-markets-category-row-leads-with-experts:
+  en: 63b85293e3f577bf
+  zh: 08e7117385c82c03
+/agent-note-the-markets-category-row-leads-with-experts/problem:
+  en: de1716c58ff1581a
+  zh: 76f4b4e6a0a73c78
+/agent-note-the-markets-category-row-leads-with-experts/decision:
+  en: fa96179db09f06dd
+  zh: f5e327044ce5e6c9
+/agent-note-the-markets-category-row-leads-with-experts/alternatives-considered:
+  en: 138257709892677b
+  zh: eecc06533ee04381
+/agent-note-the-markets-category-row-leads-with-experts/consequences:
+  en: c6d1430802800157
+  zh: cbccc58eb71f99cd

@@ -124,8 +124,14 @@ export interface AgencyExpertSummon {
   /**
    * Pin one expert to a conversation.
    * @param sessionId - the conversation the pin belongs to.
-   * @param expert - the catalog expert's stable slug and display name.
+   * @param expert - the catalog expert's stable slug, display name and card avatar.
+   * @param options.fresh - mark a conversation this summon just opened, so the
+   *   pin does not wait for a Host read that can only answer "no pin yet".
    * @returns whether the pin was accepted.
    */
-  bind(sessionId: string, expert: { slug: string; name: string }): Promise<boolean>
+  bind(
+    sessionId: string,
+    expert: { slug: string; name: string; emoji?: string },
+    options?: { fresh?: boolean },
+  ): Promise<boolean>
 }

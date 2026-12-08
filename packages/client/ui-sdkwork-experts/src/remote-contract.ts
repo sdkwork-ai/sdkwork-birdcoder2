@@ -71,6 +71,8 @@ const sdkworkPersonaSyncResultSchema = z.object({
 const summonedExpertSchema = z.object({
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,127}$/u),
   name: z.string().trim().min(1).max(64),
+  // Presentation only: the market card's avatar the composer chip draws.
+  emoji: z.string().trim().max(64).optional(),
 }).strict()
 const summonBindingSnapshotSchema = z.object({
   sessionId: z.string(),

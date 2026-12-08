@@ -29,14 +29,14 @@ function deps(overrides: Partial<SummonExpertDeps> = {}) {
 }
 
 describe('summon expert action', () => {
-  it('enables the expert and pins it to the conversation it opens', async () => {
+  it('enables the expert and pins it, with its card avatar, to the conversation it opens', async () => {
     const d = deps()
-    d.action({ slug: 'reviewer', name: '代码审查专家' })
+    d.action({ slug: 'reviewer', name: '代码审查专家', emoji: '🔍' })
     await flush()
 
     expect(d.enable).toHaveBeenCalledWith('reviewer')
     expect(d.openConversation).toHaveBeenCalledTimes(1)
-    expect(d.bind).toHaveBeenCalledWith('session-1', { slug: 'reviewer', name: '代码审查专家' })
+    expect(d.bind).toHaveBeenCalledWith('session-1', { slug: 'reviewer', name: '代码审查专家', emoji: '🔍' }, { fresh: true })
     // A pinned expert means the reader types the task in the composer; the
     // action must not send a message of its own.
     expect(d.sendPrompt).not.toHaveBeenCalled()
@@ -50,6 +50,17 @@ describe('summon expert action', () => {
 
     expect(d.warn).toHaveBeenCalledWith('[markets] could not enable the catalog expert:', expect.any(Error))
     expect(d.bind).toHaveBeenCalled()
+  })
+
+  it('pins the expert without waiting for a stalled enable write', async () => {
+    const stalledEnable = vi.fn(() => new Promise<void>(() => {}))
+    const d = deps({ enable: stalledEnable })
+    d.action({ slug: 'reviewer', name: '代码审查专家' })
+    await flush()
+
+    expect(stalledEnable).toHaveBeenCalledWith('reviewer')
+    expect(d.bind).toHaveBeenCalledWith('session-1', { slug: 'reviewer', name: '代码审查专家' }, { fresh: true })
+    expect(d.sendPrompt).not.toHaveBeenCalled()
   })
 
   it('stops when no conversation lands', async () => {

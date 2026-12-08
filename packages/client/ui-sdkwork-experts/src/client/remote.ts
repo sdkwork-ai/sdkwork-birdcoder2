@@ -43,6 +43,8 @@ export interface AgencyCreationRemote {
 export interface SummonedExpertRecord {
   slug: string
   name: string
+  /** The market card's avatar glyph; absent when the pin carried none. */
+  emoji?: string
 }
 
 /** One conversation's pin, as the Host reports it. */

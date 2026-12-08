@@ -245,6 +245,61 @@ describe('ExpertsCatalogPage', () => {
     expect(view.container.querySelector('[data-expert-card]')!.getAttribute('data-expert-card')).toBe('designer')
   })
 
+  it('states the localized division instead of the catalog kind tags', async () => {
+    const catalog = actions({
+      divisions: [division({ code: 'engineering', name: '工程', nameEn: 'Engineering' })],
+      experts: [
+        // The Agents catalog carries its own taxonomy as tags: every expert is
+        // seeded with the same kind words plus its division code, untranslated.
+        expert({ name: '代码审查工程师', tags: ['expert', 'conversation', 'engineering', 'official', 'commercial'] }),
+      ],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-expert-card]') as HTMLElement
+    // A Chinese reader gets the division in Chinese, never the catalog's codes.
+    expect(within(card).getByText('工程')).toBeTruthy()
+    for (const code of ['expert', 'conversation', 'official', 'commercial']) {
+      expect(within(card).queryByText(code)).toBeNull()
+    }
+    // The detail dialog reads the same chips, so opening a card cannot bring the
+    // untranslated vocabulary back.
+    fireEvent.click(within(card).getByRole('button', { name: /experts.catalog.openExpert/ }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).queryByText('conversation')).toBeNull()
+    expect(within(dialog).getAllByText('工程').length).toBeGreaterThan(0)
+  })
+
+  it('shows up to three authored subject tags and localizes a division tag', async () => {
+    const catalog = actions({
+      divisions: [
+        division({ code: 'engineering', name: '工程', nameEn: 'Engineering' }),
+        division({ code: 'sales', name: '销售', nameEn: 'Sales', sortOrder: 20, expertCount: 1 }),
+      ],
+      experts: [expert({ tags: ['评审', '质量', 'sales', 'beyond-the-cap'] })],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-expert-card]') as HTMLElement
+    expect(within(card).getByText('评审')).toBeTruthy()
+    expect(within(card).getByText('质量')).toBeTruthy()
+    // A tag naming another division is served in the reader's language too.
+    expect(within(card).getByText('销售')).toBeTruthy()
+    // The card keeps to three chips.
+    expect(within(card).queryByText('beyond-the-cap')).toBeNull()
+  })
+
+  it('asks the curated shelf for the reader language', async () => {
+    const catalog = actions()
+    render(<ExpertsCatalogPage actions={catalog} locale="en-US" t={t} />)
+    await waitFor(() => {
+      expect(catalog.listCollections).toHaveBeenCalledWith(
+        { page: 1, pageSize: 200, locale: 'en-US' },
+        expect.anything(),
+      )
+    })
+  })
+
   it('renders the English catalog fields and filters teams by their authored division', async () => {
     const catalog = actions({
       divisions: [
@@ -318,6 +373,54 @@ describe('ExpertsCatalogPage', () => {
     // statistic, because a team's value is its staffing.
     expect(within(card).getByText('experts.catalog.memberCount')).toBeTruthy()
     expect(view.container.querySelector('[data-expert-card]')).toBeNull()
+  })
+
+  it('names a team member in the catalog language', async () => {
+    const catalog = actions({
+      divisions: [division({ code: 'product', name: '产品', nameEn: 'Product' })],
+      experts: [
+        expert({ slug: 'product-manager', name: '产品经理', nameEn: 'Product manager', divisionCode: 'product' }),
+      ],
+      teams: [team()],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="en-US" t={t} />)
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    fireEvent.click(view.getByRole('tab', { name: /experts.catalog.view.teams/ }))
+    await waitFor(() => { expect(view.container.querySelector('[data-team-card]')).not.toBeNull() })
+    fireEvent.click(view.getByRole('button', { name: 'experts.catalog.openTeam' }))
+    const dialog = await view.findByRole('dialog')
+    // The member row resolves the staffing expert through the catalog, so it
+    // follows the same language as the rest of the page; the row it cannot
+    // resolve keeps the slug it was served.
+    expect(within(dialog).getByText('Product manager')).toBeTruthy()
+    expect(within(dialog).queryByText('产品经理')).toBeNull()
+  })
+
+  it('never states a taxonomy code when the catalog serves no division row', async () => {
+    const catalog = actions({
+      divisions: [],
+      experts: [expert({ divisionCode: 'academic', tags: ['expert', 'conversation', 'academic'] })],
+      teams: [team({ teamId: 'team-academic', divisionCode: 'academic' })],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-expert-card]') as HTMLElement
+    // Without a taxonomy row the card has no chip to draw, and it draws no code
+    // instead: `academic` is the catalog's vocabulary, not the reader's.
+    for (const code of ['expert', 'conversation', 'academic']) {
+      expect(within(card).queryByText(code)).toBeNull()
+    }
+    fireEvent.click(within(card).getByRole('button', { name: /experts.catalog.openExpert/ }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).getByText('experts.catalog.detail.divisionUnspecified')).toBeTruthy()
+    fireEvent.click(within(dialog).getAllByRole('button', { name: 'dialog.close' })[0])
+
+    fireEvent.click(view.getByRole('tab', { name: /experts.catalog.view.teams/ }))
+    await waitFor(() => { expect(view.container.querySelector('[data-team-card]')).not.toBeNull() })
+    expect(view.getAllByText('experts.catalog.detail.divisionUnspecified').length).toBeGreaterThan(0)
+    fireEvent.click(view.getByRole('button', { name: 'experts.catalog.openTeam' }))
+    const teamDialog = await view.findByRole('dialog')
+    expect(within(teamDialog).getByText('experts.catalog.detail.divisionUnspecified')).toBeTruthy()
   })
 
   it('opens one expert from the shelf or the grid and starts it from the dialog', async () => {

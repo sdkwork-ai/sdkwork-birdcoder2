@@ -67,8 +67,8 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls the sessions/workspaces Context merges (the prompt
 // dispatch's services, provided by the runtime plugin).
 import type {} from '@deepseek-ai/dsh-client-runtime/client'
-import type { IWorkspaces as RuntimeWorkspaces } from '@deepseek-ai/dsh-client-runtime/client'
-import type { IWorkspaces as ApiWorkspaces, WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-session/types'
 // Type-only: pulls ctx.env and ctx.iam into this program (the SDKWork host
 // adapter's services).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
@@ -235,6 +235,34 @@ interface MarketDraftOpener {
 }
 
 /**
+ * The one Workspace-navigation call the create/add flows make: start a fresh
+ * conversation. The capability belongs to ui-workspace; the runtime workspaces
+ * provision this plugin also injects is its read face, which has no
+ * session-flow method.
+ */
+interface MarketSessionStarter {
+  /**
+   * Start (or reuse) a blank conversation and navigate to it.
+   * @param workspaceId - target Workspace; undefined takes the current one.
+   */
+  startSession(workspaceId?: WorkspaceId): void
+}
+
+/**
+ * The Workspace-navigation call that opens a fresh conversation and reports
+ * the session it landed in. The New Session flow may reuse a blank member, so
+ * only this navigation face can name the destination before it opens.
+ */
+interface MarketWorkspaceNavigator {
+  /**
+   * Connect a Workspace and open its conversation.
+   * @param workspaceId - target Workspace.
+   * @param beforeOpen - receives the session the flow created or reused.
+   */
+  openWorkspace(workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void): Promise<void>
+}
+
+/**
  * Client plugin body: register the sidebar entry and the market page, each
  * once its slot declaration is on the ledger.
  * @param ctx - client root context.
@@ -354,7 +382,12 @@ export function apply(ctx: ClientContext): void {
       ...params,
       locale: params.locale === 'en-US' ? 'en-US' : 'zh-CN',
     }, options),
-    listCollections: (...args) => getAgentsAppSdkClient().ai.expertCollections.list(...args),
+    // The collection endpoint localizes its member labels server-side and names
+    // the same two catalog locales, so the surface's UI locale narrows here too.
+    listCollections: (params, options) => getAgentsAppSdkClient().ai.expertCollections.list({
+      ...params,
+      locale: params.locale === 'en-US' ? 'en-US' : 'zh-CN',
+    }, options),
   }
 
   // "Use this expert" enables the expert in the built-in package and starts a
@@ -468,15 +501,52 @@ export function apply(ctx: ClientContext): void {
   // fresh session to become current. The wait is bounded: a connect failure
   // (or no Workspace at all) leaves the frame on the conversation surface where
   // the user can act directly.
-  const openConversation = (): Promise<string | undefined> => {
+  const openConversation = async (): Promise<string | undefined> => {
     ctx.layout.setMode('code')
-    const before = ctx.sessions.list.getSnapshot().current
-    // The workspaces provision carries two faces — the api controller's read
-    // face (the Context merge's type) and the runtime's session-flow face —
-    // so the New Session entry is taken through a narrowing view of the same
-    // provision.
-    const workspaces = ctx.workspaces as ApiWorkspaces & Pick<RuntimeWorkspaces, 'startSession'>
-    workspaces.startSession()
+    const workspaces = ctx.workspaces.list.getSnapshot()
+    const current = ctx.sessions.list.getSnapshot().current
+    const currentWorkspaceId = current === undefined
+      ? undefined
+      : workspaces.items.find(item => item.sessionIds.includes(current))?.workspaceId
+    const workspaceId = currentWorkspaceId ?? workspaces.recentWorkspaceId ?? workspaces.items[0]?.workspaceId
+    // New Session is the Workspace surface's navigation capability, not the
+    // workspaces read face this plugin also injects (that one has no
+    // session-flow method). `openWorkspace` also names the session it reused
+    // or created, which is the only way to pin an expert to the conversation
+    // before the reader types.
+    const navigator = ctx.get('uiWorkspace') as MarketWorkspaceNavigator | undefined
+    if (workspaceId !== undefined && navigator !== undefined && typeof navigator.openWorkspace === 'function') {
+      let landed: SessionId | undefined
+      try {
+        await navigator.openWorkspace(workspaceId, (sessionId) => { landed = sessionId })
+      } catch (error) {
+        console.warn('[markets] could not open the summon conversation:', error)
+        return undefined
+      }
+      if (landed === undefined) return undefined
+      // The navigation may have been superseded; make this summon's
+      // destination current rather than trusting a later selection.
+      try {
+        ctx.sessions.open(landed)
+      } catch (error) {
+        console.warn('[markets] could not select the summon conversation:', error)
+      }
+      return landed
+    }
+    // Fallback for a Workspace surface that predates `openWorkspace`: start
+    // the New Session flow and wait for the session to become current.
+    const before = current
+    const opener = ctx.get('uiWorkspace') as MarketSessionStarter | undefined
+    if (opener !== undefined && typeof opener.startSession === 'function') {
+      opener.startSession()
+    } else {
+      const runtime = ctx.workspaces as { startSession?: () => void } | undefined
+      if (typeof runtime?.startSession !== 'function') {
+        console.warn('[markets] new session skipped: no Workspace session surface')
+        return undefined
+      }
+      runtime.startSession()
+    }
     return new Promise<string | undefined>((resolve) => {
       // finish hoists (a synchronous list tick cannot touch an uninitialized
       // binding); the timer lands before the subscription so any synchronous
@@ -487,10 +557,29 @@ export function apply(ctx: ClientContext): void {
         resolve(value)
       }
       const timer = setTimeout(() => { finish(undefined) }, DISPATCH_TIMEOUT_MS)
-      const unsubscribe = ctx.sessions.list.subscribe(() => {
-        const current = ctx.sessions.list.getSnapshot().current
-        if (current !== undefined && current !== before) finish(current)
-      })
+      // New Session reuses the first reusable blank member, which can be the
+      // session already selected. That reused blank session is the destination
+      // the dispatch must address, so an unchanged current is a result once it
+      // is blank.
+      const destination = (): string | undefined => {
+        const snapshot = ctx.sessions.list.getSnapshot()
+        const current = snapshot.current
+        if (current === undefined) return undefined
+        if (current !== before) return current
+        if (snapshot.byId[current]?.blank === true) return current
+        // Blank sessions are hidden from the list snapshot until their first
+        // prompt, so the mounted session face is the authoritative bit for a
+        // reused blank member.
+        const scope = ctx.sessions.scope(current)
+        const face = scope === undefined ? undefined : ctx.sessions.sessionOf(scope)
+        return face?.getSnapshot().blank === true ? current : undefined
+      }
+      const settle = (): void => {
+        const current = destination()
+        if (current !== undefined) finish(current)
+      }
+      const unsubscribe = ctx.sessions.list.subscribe(settle)
+      settle()
     })
   }
 
@@ -596,7 +685,7 @@ export function apply(ctx: ClientContext): void {
         expertsCatalog,
         onUseExpert: useExpert,
         onSummonExpert: (expert) => {
-          summonExpert({ slug: expert.slug, name: expertDisplayName(expert) })
+          summonExpert({ slug: expert.slug, name: expertDisplayName(expert), emoji: expert.emoji })
         },
         onUseTeam: useTeam,
         mcpConnectorPanel,

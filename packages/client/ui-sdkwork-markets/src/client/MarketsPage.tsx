@@ -124,11 +124,11 @@ import type { MarketsPluginSlots } from './PluginDetail.tsx'
 import css from './MarketsPage.module.css'
 
 /**
- * One market category tab id. The four top-level tabs are the market
- * categories; the three storefront categories are sub-roots whose panels switch
- * between the category's cloud catalog and its other views through the sub-tab
- * strip below the main bar. Plugins is the fourth: it is this application's own
- * plugin surface and has no cloud catalog.
+ * One market category tab id. The category row reads Experts, Skills, Plugins,
+ * Connectors. The three storefront categories lead: each switches between its
+ * cloud catalog and its other views through the sub-tab strip below the main
+ * bar. Plugins trails them because it is this application's own plugin surface
+ * and has no cloud catalog.
  */
 export type MarketsTab = 'plugins' | 'experts' | 'skills' | 'connectors'
 
@@ -163,7 +163,7 @@ const PLUGIN_VIEW_IDS: readonly PluginsSubTab[] = ['market', 'official', 'instal
 const PLUGIN_SUB_TAB_BREAKS: ReadonlySet<PluginsSubTab> = new Set<PluginsSubTab>(['official'])
 
 /** The market categories, in tab-bar order (the panel marker's id space). */
-const TAB_IDS: readonly MarketsTab[] = ['plugins', 'experts', 'skills', 'connectors']
+const TAB_IDS: readonly MarketsTab[] = ['experts', 'skills', 'plugins', 'connectors']
 
 /** Each category's dictionary keys, in {@link TAB_IDS} order. */
 const TAB_KEYS = {
@@ -457,8 +457,10 @@ export function MarketsPage({
     hostSnapshot.session?.authToken,
     hostSnapshot.session?.accessToken,
   ])
-  const [tab, setTab] = useState<MarketsTab>('plugins')
-  // The SDKWork Plugins catalog is the default landing view.
+  // The page opens on Experts: the storefront categories lead the row, and the
+  // Plugins surface — this application's own roster — is one tab away.
+  const [tab, setTab] = useState<MarketsTab>('experts')
+  // The Plugins tab opens on the SDKWork Plugins catalog.
   const [pluginSubTab, setPluginSubTab] = useState<PluginsSubTab>('market')
   const [query, setQuery] = useState('')
   // Which source-aware form is open: creating a plugin from a source, or

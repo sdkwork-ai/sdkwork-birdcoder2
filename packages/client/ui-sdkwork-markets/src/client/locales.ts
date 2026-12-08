@@ -2,8 +2,8 @@
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
-  'mode.markets': '插件·专家·技能·连接器',
-  'mode.markets.label': '插件·专家·技能·连接器',
+  'mode.markets': '专家·技能·插件·连接器',
+  'mode.markets.label': '专家·技能·插件·连接器',
   'tab.plugins': '插件',
   'tab.experts': '专家',
   'tab.skills': '技能',
@@ -55,7 +55,7 @@ export const zh = {
   'surface.unconfigured.title': '市场目录尚未配置',
   'surface.unconfigured.detail': '网关未配置，暂无法加载市场目录。',
   'surface.auth.title': '登录后浏览市场目录',
-  'surface.auth.detail': '登录后即可浏览云端目录中的插件、专家、技能与连接器',
+  'surface.auth.detail': '登录后即可浏览云端目录中的专家、技能、插件与连接器',
   'surface.auth.action': '登录',
   'surface.error.title': '市场目录加载失败',
   'surface.error.detail': '嵌入式市场页面出现异常，请重试。',
@@ -541,6 +541,7 @@ export const zh = {
   'experts.catalog.detail.constraints': '共同约束',
   'experts.catalog.detail.delivery': '交付要求',
   'experts.catalog.detail.none': '无',
+  'experts.catalog.detail.divisionUnspecified': '未分类',
   'experts.catalog.unit.tenThousand': '万',
   'experts.catalog.unit.thousand': 'K',
   'experts.catalog.unit.million': 'M',
@@ -551,8 +552,8 @@ export type MarketsKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
-  'mode.markets': 'Plugins · Experts · Skills · Connectors',
-  'mode.markets.label': 'Plugins · Experts · Skills · Connectors',
+  'mode.markets': 'Experts · Skills · Plugins · Connectors',
+  'mode.markets.label': 'Experts · Skills · Plugins · Connectors',
   'tab.plugins': 'Plugins',
   'tab.experts': 'Experts',
   'tab.skills': 'Skills',
@@ -606,7 +607,7 @@ export const en = {
   'surface.unconfigured.title': 'The market catalog is not configured',
   'surface.unconfigured.detail': 'The gateway is not configured, so the market catalog cannot load.',
   'surface.auth.title': 'Sign in to browse the market catalog',
-  'surface.auth.detail': 'Sign in to browse plugins, experts, skills, and connectors from the cloud catalog.',
+  'surface.auth.detail': 'Sign in to browse experts, skills, plugins, and connectors from the cloud catalog.',
   'surface.auth.action': 'Sign in',
   'surface.error.title': 'The market catalog failed to load',
   'surface.error.detail': 'The embedded market page hit an error. Please retry.',
@@ -1093,6 +1094,7 @@ export const en = {
   'experts.catalog.detail.constraints': 'Shared constraints',
   'experts.catalog.detail.delivery': 'Delivery requirements',
   'experts.catalog.detail.none': 'None',
+  'experts.catalog.detail.divisionUnspecified': 'Uncategorized',
   'experts.catalog.unit.tenThousand': '10K',
   'experts.catalog.unit.thousand': 'K',
   'experts.catalog.unit.million': 'M',

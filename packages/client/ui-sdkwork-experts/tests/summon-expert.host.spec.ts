@@ -13,6 +13,9 @@ import { apply, DEFAULT_DIVISIONS, type Config } from '../src/index.ts'
 /** The expert the spec summons: first Chinese roster entry, stable slug. */
 const EXPERT_SLUG = 'academic-anthropologist'
 const EXPERT_NAME = '人类学家'
+/** A roster expert the fake settings leave disabled. */
+const DISABLED_SLUG = 'engineering-frontend-developer'
+const DISABLED_NAME = '前端开发者'
 
 interface ActivationSpec {
   provider: string
@@ -161,6 +164,39 @@ describe('sdkwork_summon_expert at the plugin boundary', () => {
     expect(spec.agentOptions).toBeUndefined()
   })
 
+  it('resolves a conversation that carries no session id as unpinned', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('sdkwork_summon_expert')!
+    const result = await tool.execute(
+      { expert: EXPERT_NAME, task: '给出结论' },
+      { agent: { id: 'agent-parent' }, signal: new AbortController().signal },
+    )
+    expect(result).toEqual({ expert: EXPERT_NAME, answer: '专家给出的结论' })
+  })
+
+  it('refuses a roster expert the user has not enabled', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const tool = host.tools.get('sdkwork_summon_expert')!
+    await expect(tool.execute({ expert: DISABLED_NAME, task: '给出结论' }, exec()))
+      .rejects.toThrow(`专家 "${DISABLED_NAME}" 已停用`)
+    expect(host.startActivation).not.toHaveBeenCalled()
+  })
+
+  it('summons an expert the user pinned even while its enable write has not landed', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, experts: { slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ slug: DISABLED_SLUG, name: DISABLED_NAME }])
+    const tool = host.tools.get('sdkwork_summon_expert')!
+    const result = await tool.execute({ expert: DISABLED_NAME, task: '实现首页' }, exec())
+    expect(result).toEqual({ expert: DISABLED_NAME, answer: '专家给出的结论' })
+    expect(host.activations[0]!.label).toBe(DISABLED_NAME)
+  })
+
   it('reports a failed child instead of inventing an answer', async () => {
     const host = fakeHost({ activationError: new Error('spawn unavailable') })
     apply(host.ctx as never, config())
@@ -178,7 +214,7 @@ describe('sdkwork_summon_expert at the plugin boundary', () => {
     expect(host.startActivation).not.toHaveBeenCalled()
   })
 
-  it('refuses a disabled expert', async () => {
+  it('refuses an expert that is not in the roster', async () => {
     const host = fakeHost()
     apply(host.ctx as never, config())
     const tool = host.tools.get('sdkwork_summon_expert')!

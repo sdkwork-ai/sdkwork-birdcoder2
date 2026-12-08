@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-markets/README.md
 /:
-  en: 3b213ce2580b4621
-  zh: 4ee4786774fb78b8
+  en: 1b6a695c9d43f666
+  zh: d874f9bd06c85553
 /deepseek-ai-dsh-client-ui-sdkwork-markets:
   en: abadad5cdc4a2501
   zh: 02e746625d985b24
 /deepseek-ai-dsh-client-ui-sdkwork-markets/summary:
-  en: ce3c74cf06aad514
-  zh: 38dfb0c06a6e7dd6
+  en: 39892e98ec06a0b4
+  zh: ea737b8e072763a2
 /deepseek-ai-dsh-client-ui-sdkwork-markets/table-of-contents:
   en: ffd640d553db616a
   zh: ad857ca879b589bb
@@ -24,8 +24,8 @@
   en: f548a014e55b82cd
   zh: 144a59b105226e80
 /deepseek-ai-dsh-client-ui-sdkwork-markets/understand-the-implementation:
-  en: 9d8cee6f0f244ad5
-  zh: 1158fd4b120e18d6
+  en: 19280909e33ef2b7
+  zh: ca2bf48823e01738
 /deepseek-ai-dsh-client-ui-sdkwork-markets/model-experience:
   en: 45a1efe49dda99e6
   zh: c687cf14b723208e

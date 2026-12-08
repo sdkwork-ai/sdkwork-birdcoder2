@@ -7,7 +7,10 @@ namespace DeepSeek.Cua.Windows;
 
 internal static class ShellBroker
 {
-    internal static void Launch(string path, string arguments = "", int show = 4)
+    // The working directory is part of the launch contract, not an incidental default: Windows refuses to
+    // rename a directory that contains a live process's working directory, so a service that outlives its
+    // launcher must not start inside a directory someone else will replace.
+    internal static void Launch(string path, string arguments = "", int show = 4, string? workingDirectory = null)
     {
         var owned = new List<object>();
         T Own<T>(T value) where T : class { owned.Add(value); return value; }
@@ -28,7 +31,7 @@ internal static class ShellBroker
             Own(folder);
             var shell = Own(folder.GetType().InvokeMember("Application", BindingFlags.GetProperty, null, folder, null)!);
             shell.GetType().InvokeMember("ShellExecute", BindingFlags.InvokeMethod, null, shell,
-                [path, arguments, Path.IsPathFullyQualified(path) ? Path.GetDirectoryName(path)! : "", "open", show]);
+                [path, arguments, workingDirectory ?? (Path.IsPathFullyQualified(path) ? Path.GetDirectoryName(path)! : ""), "open", show]);
         }
         catch (Exception error) when (error is COMException or TargetInvocationException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
         {

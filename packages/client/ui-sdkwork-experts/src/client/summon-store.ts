@@ -19,6 +19,8 @@ export const AGENCY_SUMMON_CLIENT_SERVICE = 'agencyExpertSummon'
 export interface SummonedExpertView {
   slug: string
   name: string
+  /** The market card's avatar glyph, kept so the chip matches the card. */
+  emoji?: string
 }
 
 /** Shared empty snapshot: one reference, so an unpinned conversation never re-renders. */
@@ -30,8 +32,12 @@ export interface AgencySummonStore {
   snapshot(sessionId: string | undefined): readonly SummonedExpertView[]
   /** Subscribe to any conversation's pin changes. */
   subscribe(listener: () => void): () => void
-  /** Add experts to one conversation's pin, ignoring ones already pinned. */
-  bind(sessionId: string, experts: readonly SummonedExpertView[]): Promise<boolean>
+  /**
+   * Add experts to one conversation's pin, ignoring ones already pinned.
+   * @param fresh - a conversation the summon just opened; it has no Host pin to
+   *   read, so the write must not wait for that read to answer.
+   */
+  bind(sessionId: string, experts: readonly SummonedExpertView[], options?: { fresh?: boolean }): Promise<boolean>
   /** Remove one pinned expert. */
   remove(sessionId: string, slug: string): Promise<boolean>
   /** Load one conversation's pin from the Host, for a reloaded or reopened composer. */
@@ -70,7 +76,8 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
       const name = expert.name.trim()
       if (slug === '' || name === '' || seen.has(slug)) continue
       seen.add(slug)
-      merged.push({ slug, name })
+      const emoji = (expert.emoji ?? '').trim()
+      merged.push(emoji === '' ? { slug, name } : { slug, name, emoji })
     }
     return merged
   }
@@ -97,7 +104,14 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    async bind(sessionId, experts) {
+    async bind(sessionId, experts, options) {
+      if (options?.fresh === true) {
+        // The market just opened this conversation, so a Host read can only
+        // answer "no pin yet"; skipping it keeps a slow Remote from gating the
+        // first pin (and the chip that shows it).
+        known.add(sessionId)
+        return write(sessionId, merge([], experts))
+      }
       await ensure(sessionId)
       return write(sessionId, merge(store.snapshot(sessionId), experts))
     },

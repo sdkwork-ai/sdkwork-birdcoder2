@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-08-windows-cua-service-holds-install-directory.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-08-windows-cua-service-holds-install-directory.md
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory:
+  en: 69709a7f7872e23c
+  zh: a510862dcd955e5f
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory/problem:
+  en: a6517556d0de7f35
+  zh: 4977d0aeb3fc483b
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory/decision:
+  en: d24e475694fd2a9b
+  zh: 5efca02d1bfa8f4f
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory/alternatives-considered:
+  en: aa783fc63e32a5a9
+  zh: 0b8a359c8034971b
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory/consequences:
+  en: a3122b4c9fa13cf7
+  zh: 13836f28f0d79a6e
+/agent-note-the-windows-shared-computer-use-service-starts-outside-the-application-directory/related:
+  en: a346f7c9f8d22e0c
+  zh: c0eaaef95bcdb2be

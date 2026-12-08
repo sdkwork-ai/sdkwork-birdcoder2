@@ -546,7 +546,7 @@ import { RecommendBar, resolveRecommendInputs } from './recommend-bar.js'
 
 export const COMPOSER_CSS = '.aag-btn-wrap{position:relative;order:1;display:inline-flex;flex:0 0 auto}.aag-btn-wrap button{color:var(--dsw-alias-label-secondary);font-size:13px;line-height:20px;font-weight:500;padding:0 4px 0 8px}.aag-btn-wrap button:hover:not(:disabled),.aag-btn-wrap button[aria-expanded="true"]{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-secondary)}.aag-btn-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aag-btn-chevron{display:inline-flex;flex:0 0 auto;color:var(--dsw-alias-label-caption);transition:transform 120ms ease}.aag-btn-chevron-open,.aag-btn-wrap button[aria-expanded="true"] .aag-btn-chevron{transform:rotate(180deg)}.aag-menu{position:absolute;bottom:calc(100% + 4px);left:0;box-sizing:border-box;padding:4px;display:flex;flex-direction:column;gap:0;width:300px;max-width:360px;max-height:calc(100dvh - 24px);overflow-y:auto;border:0;border-radius:var(--dsw-radius-panel,16px);background:var(--dsw-alias-bg-layer-2);--dsw-elevation-stroke-color:var(--dsw-alias-border-l1);box-shadow:var(--dsw-elevation-prominent);z-index:10000}.aag-menu[data-placement="below"]{top:calc(100% + 4px);bottom:auto}.aag-menu-title{padding:8px 10px;font-size:12px;line-height:16px;color:var(--dsw-alias-label-tertiary)}.aag-menu-item{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:8px 10px;border:none;border-radius:var(--dsw-radius-md,10px);background:transparent;cursor:pointer;text-align:left;font-size:14px;line-height:22px;color:var(--dsw-alias-label-primary);box-sizing:border-box}.aag-menu-item:hover{background:var(--dsw-alias-interactive-bg-hover)}.aag-menu-empty{padding:8px 10px;color:var(--dsw-alias-label-secondary);font-size:13px}'
 // 召唤 chip：工具行内、权限控件右侧的可移除专家标签；叉号在左，与参考稿一致。
-export const SUMMON_CSS = '.aag-summon-row{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;min-width:0;max-width:100%;order:0}.aag-summon-chip{display:inline-flex;align-items:center;gap:2px;box-sizing:border-box;max-width:200px;height:24px;padding:0 9px 0 2px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.aag-summon-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:20px;height:20px;padding:0;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-caption);font:inherit;font-size:14px;line-height:1;cursor:pointer}.aag-summon-remove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.aag-summon-remove:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:1px}.aag-summon-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}'
+export const SUMMON_CSS = '.aag-summon-row{display:inline-flex;align-items:center;gap:6px;box-sizing:border-box;min-width:0;max-width:100%;order:0}.aag-summon-chip{display:inline-flex;align-items:center;box-sizing:border-box;min-width:0;max-width:200px;height:24px;padding:0 6px 0 3px;border:1px solid var(--dsw-alias-border-l2);border-radius:999px;background:var(--dsw-alias-bg-layer-1);color:var(--dsw-alias-label-secondary);font-size:12px;line-height:18px}.aag-summon-avatar{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:18px;height:18px;border-radius:999px;background:var(--dsw-alias-bg-layer-2);font-size:11px;line-height:1}.aag-summon-name{min-width:0;margin-left:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aag-summon-remove{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;width:0;height:18px;margin-left:0;padding:0;border:0;border-radius:999px;background:transparent;color:var(--dsw-alias-label-caption);font:inherit;font-size:14px;line-height:1;cursor:pointer;opacity:0;overflow:hidden;transition:width .12s ease,opacity .12s ease,margin-left .12s ease}.aag-summon-chip:hover .aag-summon-remove,.aag-summon-chip:focus-within .aag-summon-remove{width:18px;margin-left:4px;opacity:1}.aag-summon-remove:hover{background:var(--dsw-alias-interactive-bg-hover);color:var(--dsw-alias-label-primary)}.aag-summon-remove:focus-visible{outline:2px solid var(--dsw-alias-link);outline-offset:1px}@media (hover: none),(pointer: coarse){.aag-summon-chip .aag-summon-remove{width:18px;margin-left:2px;opacity:1}}@media (prefers-reduced-motion: reduce){.aag-summon-remove{transition:none}}'
 
 // 设置页版式对齐 dsh-skills-manager：工具栏 + 汇总条 + 分组卡片 + 行内启停按钮。
 export const SETTINGS_CSS = `
@@ -2132,9 +2132,32 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     }
   })
   ctx.reflect.provide(AGENCY_SUMMON_CLIENT_SERVICE, {
-    bind: (sessionId: string, expert: SummonedExpertView) => summonStore.bind(sessionId, [expert]),
+    bind: (sessionId: string, expert: SummonedExpertView, options?: { fresh?: boolean }) =>
+      summonStore.bind(sessionId, [expert], options),
     snapshot: (sessionId: string) => summonStore.snapshot(sessionId),
   })
+
+  // The composer has no standing expert entry: the composer row stays clean
+  // until an expert is summoned, and the Experts tab is the summon surface.
+  // `AgentsButton` remains exported for a composition that wants the picker
+  // inline, but this product does not mount it.
+  //
+  // 召唤后的专家在工具行以可移除 chip 呈现：位置在权限控件右侧（同一工具行），
+  // 叉号即取消召唤。chip 只读 store，写操作经 Remote 落到 Host 的会话绑定。
+  //
+  // 注册必须早于任何远端目录读取：`slots.inject` 只等待槽位声明，不需要网络；
+  // 若把注册放在 `await readEnabled(...)` 之后，一次挂起的设置读取就会让 chip
+  // 永远不出现，而市场侧的 pin 却已经写入。
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
+    {
+      name: 'conversation.input.left', id: 'sdkwork-experts-summon', order: 2, locale: NS,
+    },
+    props => React.createElement(SummonChips, {
+      sessionId: props.sessionId,
+      summon: summonStore,
+      t: props.t,
+    }),
+  ))
 
   const callApi = async (path: string, options?: RequestInit): Promise<unknown> => {
     const url = resolveApiUrl(path)
@@ -2196,7 +2219,9 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     for (const listener of lexiconListeners) listener()
   }), 'sdkwork-experts: catalog changes')
   if (typeof remote.getTeams === 'function') void refreshTeams(remote as TeamRemote).catch((error: unknown) =>{  console.warn('[sdkwork-experts] 专家团预加载失败：', error) })
-  await readEnabled(remote).catch((error: unknown) =>{  console.warn('[sdkwork-experts] 初始名册读取失败，设置页可重试：', error) })
+  // 名册读取只服务于设置页与推荐条，装好订阅后自行发布；`apply` 不等待它，
+  // 否则一次挂起的 Remote 读取会让它后面的所有槽位注册都失效。
+  void readEnabled(remote).catch((error: unknown) =>{  console.warn('[sdkwork-experts] 初始名册读取失败，设置页可重试：', error) })
   ctx.effect(() => {
     const names = installNativeTeamNames(async () => {
       if (!remote.getTeams) return new Map<string, string>()
@@ -2341,24 +2366,6 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
   if (typeof sidebarController.onLocationChange === 'function') {
     sidebarController.onLocationChange(() =>{  syncSettingsSection?.() })
   }
-
-  // The composer has no standing expert entry: the composer row stays clean
-  // until an expert is summoned, and the Experts tab is the summon surface.
-  // `AgentsButton` remains exported for a composition that wants the picker
-  // inline, but this product does not mount it.
-  //
-  // 召唤后的专家在工具行以可移除 chip 呈现：位置在权限控件右侧（同一工具行），
-  // 叉号即取消召唤。chip 只读 store，写操作经 Remote 落到 Host 的会话绑定。
-  ctx.slots.inject('conversation.input.left', () => ctx.slots.register(
-    {
-      name: 'conversation.input.left', id: 'sdkwork-experts-summon', order: 2, locale: NS,
-    },
-    props => React.createElement(SummonChips, {
-      sessionId: props.sessionId,
-      summon: summonStore,
-      t: props.t,
-    }),
-  ))
 
   ctx.slots.inject('conversation.hero.options', () => ctx.slots.register(
     {
