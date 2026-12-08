@@ -72,6 +72,7 @@ import type { ModelDirectoryState } from './directory.ts'
 import css from './ModelSelect.module.css'
 import { TextSearchIndex } from '@deepseek-ai/dsh-util-text-search'
 import { orderModelProviders } from './provider-order.ts'
+import { placePick, type PickPlacement } from './placement.ts'
 
 /** Which pane the dropdown shows: the root menu, one drilled-in list, or a plugin-owned detail pane. */
 type Pane =
@@ -377,6 +378,39 @@ export function ModelPicker(
   }
   const withinFlyout = (point: { x: number; y: number }): boolean =>
     flyoutRegion().some(box => insideRect(box, point.x, point.y))
+  // Where the open pick sits, in viewport coordinates. It stays null until the
+  // panel's own box has been measured, and the pick stays invisible for that
+  // first frame instead of painting where an unresolved anchor would put it.
+  const [flyoutPlacement, setFlyoutPlacement] = useState<PickPlacement | null>(null)
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    const flyout = flyoutRef.current
+    if (flyoutKey === null || panel === null || flyout === null) {
+      setFlyoutPlacement(null)
+      return
+    }
+    // Natural size: the height cap of a previous placement and all of the fixed
+    // positioning are dropped for the measurement, so a pick that grows keeps
+    // growing on its own.
+    const style = flyout.style
+    style.position = 'absolute'
+    style.visibility = 'hidden'
+    style.maxHeight = ''
+    const width = flyout.offsetWidth
+    const height = flyout.offsetHeight
+    style.position = ''
+    style.visibility = ''
+    const panelBox = panel.getBoundingClientRect()
+    const next = placePick(
+      { left: panelBox.left, top: panelBox.top, right: panelBox.right, bottom: panelBox.bottom },
+      { width, height },
+      { width: window.innerWidth, height: window.innerHeight },
+    )
+    setFlyoutPlacement(current => current !== null
+      && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight
+      ? current
+      : next)
+  })
 
   /**
    * Point the detail panel at one catalog row. Repeating the row it already
@@ -1156,19 +1190,28 @@ export function ModelPicker(
                   })}
                 </div>
               </div>
-              {/* The open entry's quick pick, beside the panel on the side
-                  facing the card. It hangs off the panel rather than off the
+              {/* The open entry's quick pick, docked beside the panel on the
+                  model card's side. It hangs off the panel rather than off the
                   row that opened it: a box placed against the row would cover
                   the panel it belongs to, and a box under the row has no room
                   — the row is the panel's last one. It carries its own marker
                   as the row does, so the pointer can cross between them, and it
                   lives inside the panel's box so the pointer region around the
-                  two cards is one subtree. */}
+                  two cards is one subtree. Its place comes from the panel's own
+                  box (`placePick`), not from CSS anchor positioning: a name that
+                  cannot be resolved there leaves the box at the viewport's
+                  corner, which is where a pick must never appear. */}
               {detailFlyoutKey !== null && (
                 <div
                   ref={flyoutRef}
                   className={css.detailFlyout}
+                  style={flyoutPlacement === null ? undefined : {
+                    left: flyoutPlacement.left,
+                    top: flyoutPlacement.top,
+                    ...flyoutPlacement.maxHeight === undefined ? {} : { maxHeight: flyoutPlacement.maxHeight },
+                  }}
                   data-model-flyout={detailFlyoutKey}
+                  data-pending={flyoutPlacement === null ? '' : undefined}
                   aria-label={t('flyout.aria', { name: previewChoice.model.name })}
                   onMouseEnter={() => {
                     setFlyoutKey(detailFlyoutKey)
