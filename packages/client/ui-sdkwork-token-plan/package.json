@@ -78,8 +78,10 @@
     "@tailwindcss/node": "catalog:",
     "@tailwindcss/oxide": "catalog:",
     "clsx": "^2.0.0",
+    "i18next": "catalog:",
     "lucide-react": "catalog:",
     "react": "^18.2.0",
+    "react-i18next": "catalog:",
     "tailwindcss": "catalog:"
   },
   "files": [

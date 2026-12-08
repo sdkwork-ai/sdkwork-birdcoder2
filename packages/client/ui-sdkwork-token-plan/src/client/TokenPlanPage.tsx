@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { AlertCircle, CheckCircle2, X } from 'lucide-react'
+import { I18nextProvider } from 'react-i18next'
 import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
 import {
   SdkworkSubscriptionCatalogPage,
@@ -15,6 +16,7 @@ import { TokenPlanService } from './token-plan-service.ts'
 import { createTokenPlanAccountStore, useTokenPlanAccount } from './token-plan-account.ts'
 import { createTokenPlanCommerceComponents } from './commerce-components.tsx'
 import { EnterpriseCertificationDialog } from './enterprise-certification.tsx'
+import { createTokenPlanI18n } from './token-plan-i18n.ts'
 import type { TokenPlanKey } from './locales.ts'
 import css from './TokenPlanPage.module.css'
 import './tokenPlan.css'
@@ -79,6 +81,13 @@ export function TokenPlanPage({
   // lookup through this ref instead of capturing the first one.
   const copyRef = useRef(t)
   useEffect(() => { copyRef.current = t }, [t])
+  // The embedded membership catalog and the IAM certification wizard both call
+  // `useTranslation()` themselves; one provider gives them a real instance
+  // instead of the react-i18next "no instance" fallback.
+  const i18n = useMemo(
+    () => createTokenPlanI18n(typeof navigator === 'undefined' ? 'zh-CN' : navigator.language),
+    [],
+  )
   const [enterpriseCertificationOpen, setEnterpriseCertificationOpen] = useState(false)
   const [teamRefreshKey, setTeamRefreshKey] = useState(0)
   const openEnterpriseCertification = useCallback(() => {
@@ -193,70 +202,72 @@ export function TokenPlanPage({
   const PointsPurchaseModal = commerceComponents?.pointsPurchaseModal
 
   return (
-    <div className={css.page} data-mode={mode} data-mode-page={mode}>
-      <SdkworkThemeProvider
-        className="h-full min-h-0 w-full min-w-0"
-        themeColor="tech-blue"
-        themeSelection={colorScheme}
-      >
-        <div
-          className={clsx('h-full min-h-0 w-full min-w-0 overflow-y-auto', colorScheme === 'dark' && 'dark')}
-          data-sdk-color-mode={colorScheme}
-          data-token-plan-surface="sdkwork"
-          style={{
-            background: 'var(--sdk-color-surface-canvas)',
-            color: 'var(--sdk-color-text-primary)',
-          }}
+    <I18nextProvider i18n={i18n}>
+      <div className={css.page} data-mode={mode} data-mode-page={mode}>
+        <SdkworkThemeProvider
+          className="h-full min-h-0 w-full min-w-0"
+          themeColor="tech-blue"
+          themeSelection={colorScheme}
         >
-          <div className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')} data-token-plan-catalog>
-            {commerceComponents !== undefined && commerce !== undefined ? (
-              <>
-                <SdkworkSubscriptionCatalogPage
-                  checkoutPort={commerce.checkout}
-                  components={commerceComponents}
-                  currentPoints={currentPoints}
-                  key={teamRefreshKey}
-                  notifyOutlet={NotifyOutlet}
-                  // In-place: a guest who picks a team plan and is sent to sign
-                  // in comes back to the same catalog, with the choice the team
-                  // surface kept. The settings-menu gesture can be configured to
-                  // render a full account page, which would unmount it.
-                  onLoginRequired={openSignInInPlace}
-                  onNotify={onNotify}
-                  team={team}
-                />
-                {pointsPurchaseRequested && PointsPurchaseModal !== undefined ? (
-                  <PointsPurchaseModal
+          <div
+            className={clsx('h-full min-h-0 w-full min-w-0 overflow-y-auto', colorScheme === 'dark' && 'dark')}
+            data-sdk-color-mode={colorScheme}
+            data-token-plan-surface="sdkwork"
+            style={{
+              background: 'var(--sdk-color-surface-canvas)',
+              color: 'var(--sdk-color-text-primary)',
+            }}
+          >
+            <div className={clsx(css.catalog, 'mx-auto w-full max-w-7xl')} data-token-plan-catalog>
+              {commerceComponents !== undefined && commerce !== undefined ? (
+                <>
+                  <SdkworkSubscriptionCatalogPage
+                    checkoutPort={commerce.checkout}
+                    components={commerceComponents}
                     currentPoints={currentPoints}
-                    isOpen
-                    onClose={clearPointsPurchase}
+                    key={teamRefreshKey}
+                    notifyOutlet={NotifyOutlet}
+                    // In-place: a guest who picks a team plan and is sent to sign
+                    // in comes back to the same catalog, with the choice the team
+                    // surface kept. The settings-menu gesture can be configured to
+                    // render a full account page, which would unmount it.
+                    onLoginRequired={openSignInInPlace}
+                    onNotify={onNotify}
+                    team={team}
                   />
-                ) : null}
-              </>
-            ) : (
-              <div className="flex h-full items-center justify-center px-6 py-12 text-sm text-zinc-500 dark:text-zinc-400">
-                <p>{t('page.unconfigured')}</p>
-              </div>
-            )}
+                  {pointsPurchaseRequested && PointsPurchaseModal !== undefined ? (
+                    <PointsPurchaseModal
+                      currentPoints={currentPoints}
+                      isOpen
+                      onClose={clearPointsPurchase}
+                    />
+                  ) : null}
+                </>
+              ) : (
+                <div className="flex h-full items-center justify-center px-6 py-12 text-sm text-zinc-500 dark:text-zinc-400">
+                  <p>{t('page.unconfigured')}</p>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </SdkworkThemeProvider>
-      {teamPort === undefined ? null : (
-        <div className={colorScheme === 'dark' ? 'dark' : undefined}>
-          <EnterpriseCertificationDialog
-            baseUrl={env.apiBaseUrl().trim().replace(/\/+$/u, '').replace(/\/app\/v3\/api$/u, '')}
-            onClose={closeEnterpriseCertification}
-            onCompleted={completeEnterpriseCertification}
-            onLoginRequired={openSignInInPlace}
-            open={enterpriseCertificationOpen}
-            signedIn={isSignedIn}
-            t={t}
-            teamPort={teamPort}
-            tokenManager={tokenManager}
-          />
-        </div>
-      )}
-    </div>
+        </SdkworkThemeProvider>
+        {teamPort === undefined ? null : (
+          <div className={colorScheme === 'dark' ? 'dark' : undefined}>
+            <EnterpriseCertificationDialog
+              baseUrl={env.apiBaseUrl().trim().replace(/\/+$/u, '').replace(/\/app\/v3\/api$/u, '')}
+              onClose={closeEnterpriseCertification}
+              onCompleted={completeEnterpriseCertification}
+              onLoginRequired={openSignInInPlace}
+              open={enterpriseCertificationOpen}
+              signedIn={isSignedIn}
+              t={t}
+              teamPort={teamPort}
+              tokenManager={tokenManager}
+            />
+          </div>
+        )}
+      </div>
+    </I18nextProvider>
   )
 }
 

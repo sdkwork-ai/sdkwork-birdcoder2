@@ -48,6 +48,15 @@ export interface IamServiceLike {
     getState(): { session: TokenPlanIamSession | null }
     subscribe(listener: () => void): () => void
   }
+  /**
+   * IAM profile projection, when the host's IAM service exposes it.
+   *
+   * `accountKind` is `enterprise` only when the session's login context carries
+   * a real organization id; a personal session reports `personal`, which is what
+   * tells this package not to read organization-scoped team endpoints.
+   * @returns the current profile snapshot, or undefined without the projection.
+   */
+  profileSnapshot?: () => { accountKind?: string; organizationId?: string }
   openSignIn(): void
   /**
    * Raise the sign-in surface as an overlay over the caller's own page.
@@ -465,6 +474,13 @@ export class TokenPlanService {
       // writes it on every session change, so a refresh only has to re-read.
       refreshSession: () => {},
       tokenManager: this.tokenManager,
+      hasOrganizationScope: () => {
+        const profile = this.iam.profileSnapshot?.()
+        if (profile === undefined) return true
+        return profile.accountKind === 'enterprise'
+          && profile.organizationId !== undefined
+          && profile.organizationId.trim() !== ''
+      },
       ...(this.startEnterpriseCertification === undefined
         ? {}
         : { startEnterpriseCertification: this.startEnterpriseCertification }),

@@ -693,32 +693,15 @@ export function ExpertsCatalogPage({
     let active = true
     setLoading(true)
     setError(null)
-    void Promise.all([
-      loadAllPages(
-        page => actions.listDivisions({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
-        controller.signal,
-      ),
-      loadAllPages(
-        page => actions.listExperts({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
-        controller.signal,
-      ),
-      loadAllPages(
-        page => actions.listTeams({ page, pageSize: PAGE_SIZE, locale }, { signal: controller.signal }),
-        controller.signal,
-      ),
-      // The curated shelf is the newest catalog surface, so a deployment whose
-      // Agents build predates it answers 404. That must cost only the shelf,
-      // never the roster: the section renders from whatever collections the
-      // catalog serves, and an absent endpoint is simply no collections.
-      loadAllPages(
-        page => actions.listCollections({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
-        controller.signal,
-      ).catch((): ExpertCollectionRecord[] => []),
-    ]).then(([divisions, experts, teams, collections]) => {
-      if (!active) return
-      setCatalog({ divisions, experts, teams, collections })
-      setLoading(false)
-    }).catch((cause: unknown) => {
+    // The four lists fill one snapshot independently: the roster alone decides
+    // when the grid can render, and the taxonomy, teams and curated shelf take
+    // their own seats in the chrome as they land. Waiting on all four used to
+    // hold the whole page behind the slowest one.
+    const partial: CatalogSnapshot = { divisions: [], experts: [], teams: [], collections: [] }
+    const publish = (): void => {
+      if (active) setCatalog({ ...partial })
+    }
+    const fail = (cause: unknown): void => {
       if (!active) return
       // A rejected credential is a sign-in prompt, not a catalog failure.
       if (onAuthRequired !== undefined && isAuthRequiredFailure(cause)) {
@@ -728,7 +711,52 @@ export function ExpertsCatalogPage({
       }
       setError(cause instanceof Error ? cause.message : '')
       setLoading(false)
+    }
+
+    void loadAllPages(
+      page => actions.listExperts({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
+      controller.signal,
+    ).then((experts) => {
+      if (!active) return
+      partial.experts = experts
+      publish()
+      setLoading(false)
+    }).catch(fail)
+
+    void loadAllPages(
+      page => actions.listDivisions({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
+      controller.signal,
+    ).then((divisions) => {
+      partial.divisions = divisions
+      publish()
+      // A taxonomy the credential cannot reach is the same rejection the roster
+      // would report, and a broken one leaves the page with nothing to filter:
+      // both belong to the page's own failure surface, not to a silent drop.
+    }).catch(fail)
+
+    void loadAllPages(
+      page => actions.listTeams({ page, pageSize: PAGE_SIZE, locale }, { signal: controller.signal }),
+      controller.signal,
+    ).then((teams) => {
+      partial.teams = teams
+      publish()
+    }).catch(fail)
+
+    // The curated shelf is the newest catalog surface, so a deployment whose
+    // Agents build predates it answers 404. That must cost only the shelf,
+    // never the roster: the section renders from whatever collections the
+    // catalog serves, and an absent endpoint is simply no collections.
+    void loadAllPages(
+      page => actions.listCollections({ page, pageSize: PAGE_SIZE }, { signal: controller.signal }),
+      controller.signal,
+    ).then((collections) => {
+      partial.collections = collections
+      publish()
+    }).catch(() => {
+      partial.collections = []
+      publish()
     })
+
     return () => {
       active = false
       controller.abort()

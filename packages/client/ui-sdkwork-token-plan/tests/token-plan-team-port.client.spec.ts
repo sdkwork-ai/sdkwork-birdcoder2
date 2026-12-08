@@ -193,7 +193,64 @@ function createPort(startEnterpriseCertification?: () => void) {
   })
 }
 
+/** Port whose host reports a personal (organization-less) session scope. */
+function createScopedPort(hasOrganizationScope: () => boolean) {
+  return createTokenPlanTeamSubscriptionPort({
+    baseUrl: 'https://api.example.test',
+    checkout: {
+      createCheckout: async () => { throw new Error('unconfigured') },
+      getCheckoutStatus: async () => { throw new Error('unconfigured') },
+    },
+    hasOrganizationScope,
+    tokenManager: {} as never,
+  })
+}
+
 describe('desktop team subscription port', () => {
+  it('reports the organization-less state without reading organization-scoped endpoints', async () => {
+    membershipState.calls.length = 0
+    const port = createScopedPort(() => false)
+
+    await expect(port.getOverview()).resolves.toMatchObject({
+      hasSubscription: false,
+      organizationId: '',
+      seatsPurchased: 0,
+    })
+    await expect(port.listSeatAssignments(100)).resolves.toEqual([])
+    // A personal-scope session must not provoke the 403 the platform returns
+    // for organization-scoped team reads.
+    expect(membershipState.calls).toEqual([])
+  })
+
+  it('reads the real overview when the session carries an organization', async () => {
+    membershipState.calls.length = 0
+    const port = createScopedPort(() => true)
+    await port.getOverview()
+    expect(membershipState.calls.some(call => call.method === 'teamSubscription.retrieve')).toBe(true)
+  })
+
+  it('stops asking after the platform rejects the session scope', async () => {
+    membershipState.calls.length = 0
+    membershipState.overviewIssue = Object.assign(new Error('organization scope required'), {
+      httpStatus: 403,
+      problem: {
+        code: 40301,
+        detail: 'organization_scope_required: team seat operations require an organization-scoped session',
+        reason: 'organization_scope_required',
+        status: 403,
+      },
+    })
+    const port = createScopedPort(() => true)
+
+    await expect(port.getOverview()).resolves.toMatchObject({ hasSubscription: false, organizationId: '' })
+    const callsAfterFirst = membershipState.calls.length
+    await expect(port.getOverview()).resolves.toMatchObject({ hasSubscription: false })
+    await expect(port.listSeatAssignments(100)).resolves.toEqual([])
+    // The rejected request is not repeated: the server's answer is the scope.
+    expect(membershipState.calls.length).toBe(callsAfterFirst)
+    membershipState.overviewIssue = undefined
+  })
+
   it('pages the IAM roster with the search term and normalizes the totals', async () => {
     iamState.rosterPages = [{
       items: [{
@@ -464,22 +521,7 @@ describe('desktop team subscription port', () => {
     membershipState.unboundOverview = false
   })
 
-  it('switches the organization through the IAM selection and refreshes the session', async () => {
-    iamState.organizationSelectionIssue = undefined
-    iamState.calls.length = 0
-    refreshCalls.length = 0
-    const port = createPort()
-
-    await port.switchOrganization('org-team')
-
-    const selection = iamState.calls.find(
-      call => call.method === 'auth.sessions.organizationSelection.create',
-    )
-    expect(selection?.args[0]).toMatchObject({ organizationId: 'org-team' })
-    expect(refreshCalls).toHaveLength(1)
-  })
-
-  it('asks for a fresh sign-in when the platform cannot switch this session', async () => {
+  it('never demands a login-time organization switch for a signed-in buyer', async () => {
     iamState.organizationSelectionIssue = Object.assign(new Error('continuation required'), {
       httpStatus: 400,
       problem: {
@@ -488,13 +530,17 @@ describe('desktop team subscription port', () => {
         status: 400,
       },
     })
+    iamState.calls.length = 0
     refreshCalls.length = 0
     const port = createPort()
 
-    await expect(port.switchOrganization('org-team')).rejects.toMatchObject({
-      reason: 'organization_sign_in_required',
-    })
-    expect(refreshCalls).toHaveLength(0)
+    // The server resolves the organization from the credential, so the client
+    // refreshes the current session instead of entering a login challenge.
+    await expect(port.switchOrganization('org-team')).resolves.toBeUndefined()
+    expect(iamState.calls.some(
+      call => call.method === 'auth.sessions.organizationSelection.create',
+    )).toBe(false)
+    expect(refreshCalls).toHaveLength(1)
     iamState.organizationSelectionIssue = undefined
   })
 
@@ -503,5 +549,20 @@ describe('desktop team subscription port', () => {
     const port = createPort(startEnterpriseCertification)
     port.startEnterpriseCertification?.()
     expect(startEnterpriseCertification).toHaveBeenCalledTimes(1)
+  })
+
+  it('reduces several memberships to the primary billing scope', async () => {
+    iamState.ownMemberships = {
+      items: [
+        { membershipKind: 'member', organizationId: 'org-a' },
+        { isPrimary: true, membershipKind: 'owner', organizationId: 'org-b' },
+        { membershipKind: 'admin', organizationId: 'org-c' },
+      ],
+      pageInfo: { mode: 'offset' },
+    }
+    const port = createPort()
+    const memberships = await port.listOwnMemberships()
+    expect(memberships.map(membership => membership.organizationId)).toEqual(['org-b'])
+    iamState.ownMemberships = { items: [], pageInfo: { mode: 'offset' } }
   })
 })

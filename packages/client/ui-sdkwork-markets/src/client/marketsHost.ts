@@ -53,6 +53,31 @@ import {
 } from './pluginInstallation.ts'
 import css from './MarketsPage.module.css'
 
+/**
+ * Transport settings for one catalog read.
+ *
+ * The SDK's defaults are tuned for mutating calls: a 30-second budget and three
+ * exponential retries, which turn one stalled page into two minutes of spinner.
+ * A catalog page is cheap and re-requestable, so it gets a short budget and a
+ * single retry; a failure then surfaces while the reader is still looking at the
+ * page instead of after they have given up.
+ */
+const CATALOG_TRANSPORT = {
+  timeout: 8_000,
+  retry: { maxRetries: 1 },
+} as const
+
+/**
+ * Transport settings for an artifact download or a package install.
+ *
+ * Those move megabytes through the generated SDK, so they keep the long default
+ * budget and gain nothing from an early abort.
+ */
+const ARTIFACT_TRANSPORT = {
+  timeout: 60_000,
+  retry: { maxRetries: 1 },
+} as const
+
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
    shared with ui-sdkwork-appstore's appstoreHost.ts and the other SDKWork
    surface packages: cross-package value imports are forbidden by the
@@ -670,6 +695,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         baseUrl,
         authMode: 'dual-token',
         tokenManager: this.options.tokenManager,
+        ...CATALOG_TRANSPORT,
       })
     }
     return this.skillsClient
@@ -750,6 +776,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         baseUrl,
         authMode: 'dual-token',
         tokenManager: this.options.tokenManager,
+        ...CATALOG_TRANSPORT,
       })
     }
     if (this.driveClient === undefined || this.driveClientBaseUrl !== baseUrl) {
@@ -758,6 +785,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         baseUrl,
         authMode: 'dual-token',
         tokenManager: this.options.tokenManager,
+        ...ARTIFACT_TRANSPORT,
       })
     }
     const client = this.pluginsClient
@@ -1079,6 +1107,12 @@ export interface SkillsCatalogSurfaceProps {
   onTrySkill?: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
   /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
   importRequest?: number
+  /**
+   * The header's installed chip, forwarded as a counter: the page swaps the
+   * catalog for the installed shelf on each tick, so a second press after
+   * returning to the market is a request too.
+   */
+  installedRequest?: number
   searchQuery?: string
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
@@ -1102,6 +1136,7 @@ export function SkillsCatalogSurface({
   onImported,
   onTrySkill,
   importRequest,
+  installedRequest,
   searchQuery,
   onInstalledCountChange,
   onFavoriteCountChange,
@@ -1132,6 +1167,7 @@ export function SkillsCatalogSurface({
     ...(onImported === undefined ? {} : { onImported }),
     ...(onTrySkill === undefined ? {} : { onTrySkill }),
     ...(importRequest === undefined ? {} : { importRequest }),
+    ...(installedRequest === undefined ? {} : { installedRequest }),
     onAuthRequired: () => { setAuthRequired(true) },
   })
 }

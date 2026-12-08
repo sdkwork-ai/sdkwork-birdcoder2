@@ -547,8 +547,11 @@ describe('SkillsCatalogPage', () => {
     // one both stay in the catalog, because the uninstalled one is what a
     // person installs from.
     expect(recommended(view).getByRole('button', { name: 'Beta' })).toBeTruthy()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
     expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
+    // A cloud-library row cannot be tried or removed from its card: the card
+    // states the state and the detail sheet owns the rest.
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeNull()
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.tryAria' })).toBeNull()
   })
 
   it('clears the search from the empty state', async () => {
@@ -693,8 +696,9 @@ describe('SkillsCatalogPage', () => {
     await act(async () => { settleInstallation?.(installation()) })
     await waitFor(() => { expect(onAdded).toHaveBeenCalledWith('Alpha') })
     expect(view.queryByRole('status')).toBeNull()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
     expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
+    // The card keeps the state statement; removal waits in the detail sheet.
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeNull()
   })
 
   it('falls back to the last published artifact when the newest revision is still a draft', async () => {
@@ -980,14 +984,33 @@ describe('SkillsCatalogPage', () => {
     fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
     await waitFor(() => { expect(installLocal).toHaveBeenCalledWith('skillhub.demo/example', undefined) })
     await waitFor(() => {
-      expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+      expect(recommended(view).getByRole('button', { name: 'skills.catalog.tryAria' })).toBeTruthy()
     })
     await waitFor(() => { expect(onInstalledCountChange).toHaveBeenLastCalledWith(1) })
     expect(view.container.querySelector('[data-install-notice]')!.textContent).toContain('skills.catalog.installDone')
     expect(mocks.createInstallation).not.toHaveBeenCalled()
   })
 
-  it('uninstalls a local install from its card, two clicks or nothing', async () => {
+  it('offers "try it" on an installed card instead of removing it', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    listInstalled.mockResolvedValue([installedSkill()])
+    const onTrySkill = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill })} />)
+    await waitForCards(view)
+
+    // Using the skill is the frequent press; removal left the card entirely.
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.tryAria' }))
+    await waitFor(() => { expect(onTrySkill).toHaveBeenCalledTimes(1) })
+    expect(onTrySkill).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Demo' }),
+      { name: 'demo', userInvocable: true },
+    )
+    // The press does not open the sheet: the conversation is the destination.
+    expect(view.queryByRole('dialog')).toBeNull()
+  })
+
+  it('uninstalls a local install from the detail sheet, two clicks or nothing', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
     listInstalled.mockResolvedValue([installedSkill()])
@@ -995,33 +1018,34 @@ describe('SkillsCatalogPage', () => {
     await waitForCards(view)
     expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
 
-    const uninstall = recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })
-    // The first click only arms the card.
-    fireEvent.click(uninstall)
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }).textContent)
-      .toBe('skills.catalog.confirmUninstall')
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Demo' }))
+    const dialog = await view.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.uninstall' }))
+    // The first click only arms the press.
+    expect(within(dialog).getByRole('button', { name: 'skills.catalog.confirmUninstall' })).toBeTruthy()
     expect(uninstallLocal).not.toHaveBeenCalled()
 
     listInstalled.mockResolvedValue([])
-    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.confirmUninstall' }))
     await waitFor(() => { expect(uninstallLocal).toHaveBeenCalledWith('skillhub.demo/example') })
     // The card goes back to its install action.
     await waitFor(() => {
       expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })).toBeTruthy()
     })
-    expect(recommended(view).queryByText('skills.catalog.installed')).toBeNull()
   })
 
-  it('uninstalls a cloud installation from its card by marking it removed', async () => {
+  it('uninstalls a cloud installation from the detail sheet by marking it removed', async () => {
     const mocks = catalogClient()
     mocks.installations.mockResolvedValue(installationsPage([
       installation({ id: 'installation-alpha', skillId: 'skill-alpha', packageId: 'package-alpha', version: '7' }),
     ]))
     const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
     await waitForCards(view)
-    const uninstall = recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })
-    fireEvent.click(uninstall)
-    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' }))
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Alpha' }))
+    const dialog = await view.findByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.uninstall' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'skills.catalog.confirmUninstall' }))
     await waitFor(() => {
       expect(mocks.updateInstallation).toHaveBeenCalledWith('installation-alpha', {
         expectedVersion: '7',
@@ -1038,8 +1062,10 @@ describe('SkillsCatalogPage', () => {
     const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
     await waitForCards(view)
     expect(recommended(view).getByText('skills.catalog.disabledState')).toBeTruthy()
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
-    // Enable/disable stays in the detail drawer, so the card keeps one action.
+    // A parked install cannot be tried: the conversation would name a skill the
+    // runtime does not hold. The sheet and the installed page carry the rest.
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.tryAria' })).toBeNull()
+    expect(recommended(view).queryByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeNull()
     expect(recommended(view).queryByRole('button', { name: 'skills.catalog.enableAria' })).toBeNull()
   })
 
@@ -1059,7 +1085,7 @@ describe('SkillsCatalogPage', () => {
       expect(recommended(view).getByText('skills.catalog.installed')).toBeTruthy()
     })
     expect(listInstalled).toHaveBeenCalledTimes(2)
-    expect(recommended(view).getByRole('button', { name: 'skills.catalog.uninstallAria' })).toBeTruthy()
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.tryAria' })).toBeTruthy()
     expect(onInstalledCountChange).toHaveBeenLastCalledWith(1)
   })
   it('loads upstream versions in the drawer and manages the installed skill', async () => {
@@ -1207,10 +1233,9 @@ describe('SkillsCatalogPage', () => {
     // the ledger reports — the same address its removal uses.
     await waitFor(() => { expect(setEnabledById).toHaveBeenCalledWith('local--picked-skill', false) })
     expect(setEnabled).not.toHaveBeenCalled()
-    fireEvent.click(shelf.getByRole('button', { name: 'skills.catalog.uninstall' }))
-    // A local package has no catalog key, so the removal addresses the
-    // directory the ledger reports instead.
-    await waitFor(() => { expect(uninstallDirectory).toHaveBeenCalledWith('local--picked-skill') })
+    // Removing files is the rare press: the shelf card states and toggles, and
+    // the installed page's batch tools carry the removal.
+    expect(shelf.queryByRole('button', { name: 'skills.catalog.uninstall' })).toBeNull()
   })
 
   it('swaps the catalog for the installed shelf on the header request', async () => {

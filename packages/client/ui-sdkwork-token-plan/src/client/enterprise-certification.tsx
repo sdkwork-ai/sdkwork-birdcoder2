@@ -113,7 +113,9 @@ export function EnterpriseCertificationDialog({
         const preferred = memberships.find(membership => membership.isPrimary)
           ?? memberships.find(membership => membership.role === 'owner' || membership.role === 'admin')
           ?? memberships[0]
-        setOrganizationId(preferred?.organizationId?.trim() || null)
+        setOrganizationId(
+          memberships.length === 0 ? null : (preferred.organizationId.trim() || null),
+        )
       })
       .catch(() => {
         if (alive) setOrganizationId(null)

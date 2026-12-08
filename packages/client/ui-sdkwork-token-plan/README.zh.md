@@ -74,8 +74,12 @@ IAM 会话令牌是结账凭证；环境静态 access token 只在 IAM 会话缺
 
 本包里的每个 SDKWork 客户端都读取注入为 `ctx.sdkworkTokenManager` 的同一个共享 `AuthTokenManager`；`TokenPlanService` 把它作为第四个构造参数。缺少它时，所有生成的客户端都会在请求发出前抛出 `non-open-api request requires Access-Token before request dispatch`，因此 apply 注册点和页面都必须把这个实例传下去。
 
+团队端口只在会话携带组织范围时读取组织级接口，并会记住平台返回的 `organization_scope_required`（`40301`），不再重复该请求：个人范围的登录无法满足它，重试只会在目录上覆盖一层错误。该状态下 `memberships/team/subscription` 仍能优雅降级（返回 `hasSubscription: false`），而 `memberships/team/seats` 会拒绝——这一规范层面的不对称由客户端吸收，而不是暴露给用户。
+
 构造任何生成客户端之前，已配置的 API 基础 URL 会先归一化为网关源：已配置的 `/app/v3/api` 后缀会被去掉一次，避免客户端自己的路径前缀被重复拼接。
 
 团队套餐目录是公开的，团队账号数据不是。页面始终把团队端口（`team` 属性）连同 `signedIn` 一起交给共享目录页：未登录访客能看到与登录买家相同的套餐卡片、按坐席价格、折扣标签、坐席步进器与合计，这些都来自公开的 `packages` 与 `package_groups` 读取。访客态下界面不会请求 `team/subscription` 与 IAM 成员关系（两者都会返回 401），购买动作交给登录界面而不是订单服务，因为订单必须有归属。此时套餐按钮文案为「登录后订阅」。只有当字典为共享包按 key 请求的每条团队界面文案都给出中英两种取值时，英文宿主才不会渲染出中文团队页；缺失的 key 会回落到共享包的中文默认值。客户端规格会拒绝任何英文取值仍含中日韩字符的 `token_plan.team.*` 条目。目录页的登录交接使用 `openSignInOverlay` 而不是设置菜单的 `openSignIn` 手势：后者可被配置为整页账号页，会卸载目录页并丢掉访客已选的套餐；登录浮层让目录页保持挂载，访客登录后会带着原来的选择回到团队页。
+
+**组织范围与企业认证。** 页面不再询问由哪个组织支付。本界面隐藏了共享团队面的组织头部、组织选择器和 `organization_scope_required` 提示，购买步骤也不再打开组织选择器：订单直接使用当前已登录会话创建，计费范围由服务端从已验证凭据解析（`API_SPEC.md` §10、`FRONTEND_SPEC.md` §6）。因此端口不会强制走 IAM 的登录时组织选择挑战——已登录买家不会再被送回登录按钮——平台无法服务的范围会作为订单自身的失败返回。没有组织的账号会打开宿主认证入口：已有组织运行 `sdkwork-iam` 的 PC 企业认证向导，没有组织则提交 `sdkwork-company` 的企业入驻申请。两条路径都使用共享的 `sdkworkTokenManager` 和生成的 app 客户端；页面不会自建凭据传输。认证或入驻成功后重新挂载目录，使下一次读取能看到新组织。
 
 </details>

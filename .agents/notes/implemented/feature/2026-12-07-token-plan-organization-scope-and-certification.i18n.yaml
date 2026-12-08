@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-07-token-plan-organization-scope-and-certification.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-07-token-plan-organization-scope-and-certification.md
+/agent-note-token-plan-organization-scope-and-enterprise-certification:
+  en: 10981e13c586be54
+  zh: d29efffd82518f42
+/agent-note-token-plan-organization-scope-and-enterprise-certification/problem:
+  en: 401c02aa40c25fc0
+  zh: 137bb23d3c5c5a52
+/agent-note-token-plan-organization-scope-and-enterprise-certification/decision:
+  en: 998df37d8aeed389
+  zh: 0fb5f3f3d38952cc
+/agent-note-token-plan-organization-scope-and-enterprise-certification/alternatives-considered:
+  en: 25524619cadf3037
+  zh: f52d18f4b5b524dd
+/agent-note-token-plan-organization-scope-and-enterprise-certification/consequences:
+  en: b04960c30858852a
+  zh: d93afe042366d9fa
+/agent-note-token-plan-organization-scope-and-enterprise-certification/related:
+  en: 82a2e103210ab25a
+  zh: e70a3ec41f9833d0

@@ -124,6 +124,13 @@ vi.mock('../src/client/enterprise-certification.tsx', () => ({
   ),
 }))
 
+// The page mounts the membership catalog's i18next provider. That provider
+// lives in a sibling checkout whose react-i18next resolves its own React copy,
+// which cannot run in this jsdom renderer; the passthrough keeps the tree shape.
+vi.mock('react-i18next', () => ({
+  I18nextProvider: ({ children }: { children?: React.ReactNode }) => children,
+}))
+
 function emptySessions() {
   return bindSnapshotSelector(createSnapshotStore<SessionListState>({
     ids: [], byId: {}, current: undefined, phase: 'ready', subagentsByParent: {},
@@ -250,6 +257,14 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('[data-team-plan-error="organization_scope_required"] > :first-child')
     // A team subscription paid before this rule must still have a bind path.
     expect(css).not.toContain('[data-team-organization-bind]')
+  })
+
+  it('centers the purchase-organization confirmation dialog', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    expect(css).toContain('[data-team-organization-confirmation]')
+    expect(css).toContain('align-items: center !important')
+    // The step confirms the payment; it never asks the buyer to choose a payer.
+    expect(css).toContain('[data-team-organization-confirmation] .space-y-2')
   })
 
   it('keeps the Tailwind entry structure the catalog utilities compile against', () => {

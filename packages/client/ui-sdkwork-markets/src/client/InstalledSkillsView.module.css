@@ -1,10 +1,11 @@
-/* The installed-skills view: a header with the way back, a batch toolbar, and
-   one group of compact rows per origin. The rows are denser than the market
-   cards on purpose — this list is scanned for "is it on", not browsed. */
+/* The installed-skills view: one header with the way back, the publish and
+   batch tools, then one grid of cards per origin. A card states the name, the
+   package badge, the catalog's one-line description, and the switch that says
+   whether the skill is on — this page is scanned for "is it on", not browsed. */
 
 .view {
   container-type: inline-size;
-  padding: 8px 16px 40px;
+  padding: 12px 20px 40px;
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-base);
 }
@@ -13,21 +14,22 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
-  padding-bottom: 16px;
+  gap: 10px;
+  padding-bottom: 20px;
 }
 
 .back {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
   border-radius: 8px;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
-  font-size: 13px;
   cursor: pointer;
 }
 
@@ -36,28 +38,22 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* The chevron points back the way the list came from. */
 .backIcon {
-  transform: rotate(90deg);
+  font-size: 16px;
+  line-height: 1;
 }
 
 .title {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
   margin: 0;
+  color: var(--dsw-alias-label-primary);
   font-size: 16px;
   font-weight: 600;
-}
-
-.titleCount {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 13px;
-  font-weight: 500;
+  line-height: 24px;
 }
 
 .tools {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin-left: auto;
@@ -77,8 +73,20 @@
 }
 
 .searchInput {
+  box-sizing: border-box;
   width: 220px;
-  padding-left: 30px;
+  height: 30px;
+  padding: 0 28px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.searchInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
 }
 
 .clear {
@@ -89,6 +97,7 @@
   justify-content: center;
   width: 18px;
   height: 18px;
+  padding: 0;
   border: 0;
   border-radius: 50%;
   color: var(--dsw-alias-label-tertiary);
@@ -101,30 +110,40 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.batchToggle {
+.tool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   height: 30px;
   padding: 0 12px;
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 8px;
   color: var(--dsw-alias-label-secondary);
   background: transparent;
+  font-family: inherit;
   font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
-.batchToggle:hover:not(:disabled) {
+.tool:hover:not(:disabled) {
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-.batchToggleOn {
+.toolOn {
   border-color: var(--dsw-alias-brand-primary);
   color: var(--dsw-alias-brand-primary);
 }
 
-.batchToggle:disabled {
+.tool:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.toolIcon {
+  flex: none;
 }
 
 /* The batch bar states the selection and offers only the three batch verbs, so
@@ -168,6 +187,7 @@
   border-radius: 8px;
   color: var(--dsw-alias-label-primary);
   background: var(--dsw-alias-bg-base);
+  font-family: inherit;
   font-size: 13px;
   cursor: pointer;
 }
@@ -191,12 +211,6 @@
   background: var(--dsw-alias-state-error-primary);
 }
 
-.summary {
-  margin: 0 0 12px;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
-}
-
 .groups {
   display: flex;
   flex-direction: column;
@@ -204,51 +218,28 @@
 }
 
 .groupTitle {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
   margin: 0 0 10px;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   font-weight: 500;
-}
-
-.groupCount {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 12px;
+  line-height: 20px;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
   gap: 12px;
 }
 
-@container (max-width: 900px) {
-  .grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@container (max-width: 560px) {
-  .grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .searchInput {
-    width: 140px;
-  }
-}
-
-/* One row: icon, name over its facts, and the switch at the far right, so a
-   column of switches scans without reading. */
+/* One card: the tile, the name with its badge over the description, and the
+   switch at the top right, so a column of switches scans without reading. */
 .card {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
@@ -262,6 +253,7 @@
 
 .cardCheck {
   flex: none;
+  align-self: center;
   margin: 0;
 }
 
@@ -270,11 +262,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
   color: var(--dsw-alias-label-inverse);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 
@@ -290,22 +282,44 @@
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+}
+
+.cardNameRow {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
 }
 
 .cardName {
+  min-width: 0;
   overflow: hidden;
   color: var(--dsw-alias-label-primary);
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 22px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.cardMeta {
+/* The badge states where the files came from — a market package rather than a
+   local import — so a mixed shelf still reads as two kinds of install. */
+.cardBadge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 18%, transparent);
+  color: var(--dsw-alias-state-business-primary);
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.cardSummary {
   overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 18px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -340,10 +354,17 @@
   border-radius: 8px;
   color: var(--dsw-alias-label-primary);
   background: transparent;
+  font-family: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 
 .emptyAction:hover {
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@container (max-width: 560px) {
+  .searchInput {
+    width: 140px;
+  }
 }

@@ -256,6 +256,7 @@ describe('MarketsHostRuntime', () => {
         onAddFailed,
         onImported,
         importRequest: 2,
+        installedRequest: 3,
         searchQuery: 'docs',
         onClearSearch,
       })
@@ -272,6 +273,9 @@ describe('MarketsHostRuntime', () => {
         onAddFailed,
         onImported,
         importRequest: 2,
+        // The header's installed chip travels through this surface to the page;
+        // dropping it here leaves the chip press with nowhere to land.
+        installedRequest: 3,
         locale: 'zh-CN',
       })
       expect(skillsPage.render.mock.calls[0][0].actions).toBe(actions)

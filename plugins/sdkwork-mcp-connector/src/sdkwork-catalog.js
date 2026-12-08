@@ -17,6 +17,7 @@
  * 目录是只读数据：这里不发任何写请求，也不保存凭证。
  */
 import { createClient } from '@sdkwork/mcp-app-sdk/generated';
+import { DEFAULT_REQUEST_TIMEOUT_MS } from './constants.js';
 
 /** `ui-sdkwork-env` 设置段的名字：SDKWork 部署环境（网关 + 应用凭据）。 */
 export const SDKWORK_ENV_SETTINGS_NAMESPACE = 'ui-sdkwork-env';
@@ -28,6 +29,16 @@ export const SDKWORK_ENVIRONMENTS = ['development', 'testing', 'production'];
 const CATALOG_PAGE_SIZE = 100;
 /** 防御性上限：目录是人工维护的货架，超过这么多页说明服务端分页异常。 */
 const MAX_CATALOG_PAGES = 20;
+
+/**
+ * 整份目录的单次读取接口。
+ *
+ * 分页读取是每页一次往返：一个 7 条目的目录要 20 次串行请求才能确定读完了
+ * （`MAX_CATALOG_PAGES`），而面板首屏就卡在这串请求上。`sdkwork-mcp` 为此提供了
+ * 一次返回整份目录的路由；本模块先试它，失败或部署未提供时才回退分页，
+ * 于是旧网关仍能工作。
+ */
+const CATALOG_SNAPSHOT_PATH = '/app/v3/api/mcp/catalog/snapshot';
 
 /** 宿主进程环境变量：网关地址（与 `ui-sdkwork-env` 的投影键一致）。 */
 const HOST_BASE_URL_KEYS = [
@@ -134,6 +145,10 @@ export async function fetchSdkworkCatalogEntries(source, { timeoutMs, signal, pa
   if (!source?.apiBaseUrl) {
     throw new Error('SDKWork 环境未配置网关地址，无法加载 MCP 连接器目录');
   }
+  // One request for the whole shelf; paging is only the fallback for a gateway
+  // that predates the snapshot route.
+  const snapshot = await fetchCatalogSnapshot(source, { timeoutMs, signal });
+  if (snapshot !== undefined) return snapshot;
   // `/app` 路由要求双令牌：静态访问令牌解决租户隔离，IAM 用户令牌解决
   // `Authorization: Bearer`。缺少用户令牌时保持旧的单令牌请求，让既有部署在
   // 尚未注入凭证时仍能按原样工作。
@@ -161,6 +176,47 @@ export async function fetchSdkworkCatalogEntries(source, { timeoutMs, signal, pa
     if (!hasMore) break;
   }
   return entries;
+}
+
+/**
+ * 一次请求读完整个目录。
+ *
+ * @param {{apiBaseUrl: string, accessToken: string, authToken?: string}} source - 解析好的环境。
+ * @param {{timeoutMs?: number, signal?: AbortSignal}} options - 请求选项。
+ * @returns {Promise<Array<object>|undefined>} 条目数组；网关不支持该路由时返回
+ *   `undefined`，由调用方回退到分页读取。
+ */
+async function fetchCatalogSnapshot(source, { timeoutMs, signal } = {}) {
+  const controller = new AbortController();
+  // Cap the optimistic read well under the caller's budget: when the route is
+  // absent the paging fallback must still start promptly, and a gateway that
+  // serves it answers in milliseconds.
+  const requested = Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : DEFAULT_REQUEST_TIMEOUT_MS;
+  const budget = Math.min(requested, 8_000);
+  const timer = setTimeout(() => { controller.abort(); }, budget);
+  const forwardAbort = () => { controller.abort(); };
+  signal?.addEventListener('abort', forwardAbort, { once: true });
+  try {
+    const response = await fetch(`${stripTrailingSlash(source.apiBaseUrl)}${CATALOG_SNAPSHOT_PATH}`, {
+      method: 'GET',
+      headers: {
+        accept: 'application/json',
+        ...(source.accessToken ? { 'Access-Token': source.accessToken } : {}),
+        ...(source.authToken ? { authorization: `Bearer ${source.authToken}` } : {}),
+      },
+      signal: controller.signal,
+    });
+    if (!response.ok) return undefined;
+    const payload = await response.json().catch(() => undefined);
+    const entries = payload?.data?.entries;
+    return Array.isArray(entries) ? entries : undefined;
+  } catch {
+    // An older gateway answers 404, a proxy may answer 405: both mean "page it".
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', forwardAbort);
+  }
 }
 
 /**

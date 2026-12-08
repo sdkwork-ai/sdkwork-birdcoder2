@@ -97,6 +97,7 @@ function view(overrides: Partial<Parameters<typeof SkillDetailSheet>[0]> = {}) {
     onClose: vi.fn(),
     onSetEnabled: vi.fn(),
     onInstall: vi.fn(),
+    canUninstall: true,
     onUninstall: vi.fn(),
     ...overrides,
   }
@@ -417,6 +418,13 @@ describe('SkillDetailSheet', () => {
     expect(within(more).queryByRole('button', { name: 'skills.catalog.reinstall' })).toBeNull()
     expect(ui.getByRole('button', { name: 'skills.catalog.reinstall' })).toBeTruthy()
     expect(ui.getByRole('button', { name: 'skills.catalog.uninstall' })).toBeTruthy()
+  })
+
+  it('draws the removal press only when the page says the record can be removed', () => {
+    view({ canUninstall: false })
+    // A cloud-library row can be added but not removed by this surface, so the
+    // owner withholds the press rather than the sheet drawing a dead one.
+    expect(within(dialog()).queryByRole('button', { name: 'skills.catalog.uninstall' })).toBeNull()
   })
 
   it('closes from the sheet header', () => {

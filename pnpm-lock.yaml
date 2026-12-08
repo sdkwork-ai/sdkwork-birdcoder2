@@ -2931,6 +2931,37 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  ../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-enterprise-certification:
+    dependencies:
+      '@sdkwork/iam-enterprise-certification-core':
+        specifier: workspace:*
+        version: link:../../../sdkwork-iam-common/packages/sdkwork-iam-enterprise-certification-core
+      lucide-react:
+        specifier: 'catalog:'
+        version: 1.72.0(@types/react@19.2.18)(react@19.2.8)
+      react-i18next:
+        specifier: 'catalog:'
+        version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@6.0.3)
+    devDependencies:
+      '@sdkwork/ui-pc-react':
+        specifier: workspace:*
+        version: link:../../../../../sdkwork-ui/sdkwork-ui-pc-react
+      '@types/react':
+        specifier: 'catalog:'
+        version: 19.2.18
+      '@types/react-dom':
+        specifier: 'catalog:'
+        version: 19.2.5(@types/react@19.2.18)
+      react:
+        specifier: 'catalog:'
+        version: 19.2.8
+      react-dom:
+        specifier: 'catalog:'
+        version: 19.2.8(react@19.2.8)
+      typescript:
+        specifier: 'catalog:'
+        version: 6.0.3
+
   ../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-runtime:
     dependencies:
       '@sdkwork/iam-app-sdk':
@@ -14911,9 +14942,18 @@ importers:
       '@sdkwork/account-app-sdk':
         specifier: workspace:*
         version: link:../../../../sdkwork-account/sdks/sdkwork-account-app-sdk/sdkwork-account-app-sdk-typescript
+      '@sdkwork/company-app-sdk':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-company/sdks/sdkwork-company-app-sdk/sdkwork-company-app-sdk-typescript
       '@sdkwork/iam-app-sdk':
         specifier: workspace:*
         version: link:../../../../sdkwork-iam/sdks/sdkwork-iam-app-sdk/sdkwork-iam-app-sdk-typescript
+      '@sdkwork/iam-enterprise-certification-core':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-enterprise-certification-core
+      '@sdkwork/iam-pc-enterprise-certification':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-enterprise-certification
       '@sdkwork/membership-app-sdk':
         specifier: workspace:*
         version: link:../../../../sdkwork-membership/sdks/sdkwork-membership-app-sdk/sdkwork-membership-app-sdk-typescript

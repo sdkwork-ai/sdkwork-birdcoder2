@@ -125,6 +125,14 @@ export interface SkillDetailSheetProps {
   onSetEnabled: (enabled: boolean) => void
   /** Install the record from the market, or add it to the cloud library. */
   onInstall: () => void
+  /**
+   * Whether this record can be removed from its install.
+   *
+   * The page owns that decision — a local install always can, a cloud-library
+   * row needs its update route — so the sheet only draws the press when the
+   * owner says it exists.
+   */
+  canUninstall: boolean
   /** Arm or run the uninstall; the sheet owns the two-step confirmation. */
   onUninstall: () => void
 }
@@ -243,7 +251,7 @@ function OverviewMatches({ text, query, t }: {
 export function SkillDetailSheet({
   skill, t, locale, detail, detailLoading, detailError, overview, overviewLoading, overviewError,
   local, installed, installing, adding, source, installNotice, versions, files, installedVersion,
-  onRequestDetail, onPreviewFile, preview, tags, onClose, onTry, onSetEnabled, onInstall, onUninstall,
+  onRequestDetail, onPreviewFile, preview, tags, onClose, onTry, onSetEnabled, onInstall, canUninstall, onUninstall,
 }: SkillDetailSheetProps): ReactNode {
   const [expanded, setExpanded] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
@@ -356,7 +364,9 @@ export function SkillDetailSheet({
                   ? adding ? t('skills.catalog.adding') : installed ? t('skills.catalog.added') : t('skills.catalog.addToCloud')
                   : installLabel}
               </Button>
-              {local === undefined ? null : (
+              {/* Uninstalling is the rare press: the cards offer "try it", so the
+                  removal lives here and on the installed page. */}
+              {!canUninstall ? null : (
                 <Button variant="ghost" onClick={requestUninstall}>
                   {confirmUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
                 </Button>

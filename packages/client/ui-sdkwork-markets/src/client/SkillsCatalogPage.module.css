@@ -330,13 +330,25 @@
   cursor: default;
 }
 
-/* An installed card swaps the add button for the manage actions: enable or
-   disable, then uninstall (armed on the first click). */
-.cardInstalledActions {
-  display: flex;
+/* An installed card swaps the add button for the press this sheet is used for
+   most: using the skill. Uninstalling is the rare press, so it lives in the
+   detail sheet and the installed page instead of on the card. */
+.cardTryAction {
+  display: grid;
+  width: 28px;
+  height: 28px;
   flex: none;
-  align-items: center;
-  gap: 4px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  cursor: pointer;
+}
+
+.cardTryAction:hover {
+  background: var(--dsw-alias-interactive-bg-active);
 }
 
 .cardMiniAction {
@@ -653,6 +665,7 @@
 }
 
 .cardAction:focus-visible,
+.cardTryAction:focus-visible,
 .cardName:focus-visible,
 .category:focus-visible,
 .refresh:focus-visible {

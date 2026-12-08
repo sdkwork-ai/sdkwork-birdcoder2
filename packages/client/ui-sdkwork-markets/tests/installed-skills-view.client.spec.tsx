@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, within } from '@testing-library/react'
 import type { SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
-import { InstalledSkillsView } from '../src/client/InstalledSkillsView.tsx'
+import { InstalledSkillsView, type InstalledSkillItem } from '../src/client/InstalledSkillsView.tsx'
 import type { MarketsKey } from '../src/client/locales.ts'
 
 /**
@@ -10,10 +10,11 @@ import type { MarketsKey } from '../src/client/locales.ts'
  * reader sees instead of the raw key. Every other key renders verbatim.
  */
 const TEMPLATES: Partial<Record<MarketsKey, string>> = {
+  'skills.installed.titleCount': 'Installed skills ({count})',
   'skills.installed.selected': '{count} selected',
-  'skills.installed.summary': '{enabled} of {total} enabled',
   'skills.installed.selectRow': 'Select {name}',
   'skills.installed.noMatch': 'No installed skill matches "{query}"',
+  'skills.installed.groupLabel': '{label} ({count})',
 }
 
 /** The test translate seat. */
@@ -31,7 +32,7 @@ function installed(overrides: Partial<SkillhubInstalledSkill> = {}): SkillhubIns
     id: 'demo--alpha',
     namespace: 'demo',
     slug: 'alpha',
-    packageKey: 'skillhub.demo.alpha',
+    packageKey: 'skillhub.demo/alpha',
     version: '1.0.0',
     enabled: true,
     directory: '/skills/alpha',
@@ -42,13 +43,26 @@ function installed(overrides: Partial<SkillhubInstalledSkill> = {}): SkillhubIns
   }
 }
 
+/** One row model, with the catalog reading the page supplies. */
+function item(overrides: Partial<InstalledSkillItem> = {}): InstalledSkillItem {
+  const entry = overrides.entry ?? installed()
+  return {
+    entry,
+    name: entry.slug,
+    summary: undefined,
+    fromMarket: entry.packageKey !== '',
+    ...overrides,
+  }
+}
+
 function view(overrides: Partial<Parameters<typeof InstalledSkillsView>[0]> = {}) {
   const props = {
-    entries: [installed()],
+    items: [item()],
     t,
     onSetEnabled: vi.fn<(entries: readonly SkillhubInstalledSkill[], enabled: boolean) => void>(),
     onUninstall: vi.fn<(entries: readonly SkillhubInstalledSkill[]) => void>(),
     onBack: vi.fn(),
+    onPublish: vi.fn(),
     busy: false,
     pendingIds: [] as readonly string[],
     ...overrides,
@@ -64,26 +78,52 @@ function rows(container: HTMLElement): HTMLElement[] {
 afterEach(() => { cleanup() })
 
 describe('InstalledSkillsView', () => {
-  it('lists what is installed, grouped by where the files came from', () => {
+  it('lists what is installed, grouped and counted by where the files came from', () => {
     const { container, getByText } = view({
-      entries: [
-        installed({ id: 'demo--alpha', slug: 'alpha' }),
-        installed({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', slug: 'alpha' }), name: 'Alpha' }),
+        item({
+          entry: installed({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
+          name: 'picked',
+          fromMarket: false,
+        }),
       ],
     })
     expect(rows(container)).toHaveLength(2)
     // A local package is not a lesser row: it groups under its own origin
     // rather than disappearing or pretending to be a market record.
-    expect(getByText('skills.installed.group.market')).toBeTruthy()
-    expect(getByText('skills.installed.group.local')).toBeTruthy()
+    expect(getByText('skills.installed.group.market (1)')).toBeTruthy()
+    expect(getByText('skills.installed.group.local (1)')).toBeTruthy()
     expect(getByText('picked')).toBeTruthy()
+    // The count belongs to the title, as on the market's own header.
+    expect(container.textContent).toContain('Installed skills (2)')
+  })
+
+  it('draws the catalog name, the package badge, and the one-line description', () => {
+    const { container } = view({
+      items: [item({ name: 'AI 开工前全自动自检技能', summary: '开工前先自检，避免误报。', fromMarket: true })],
+    })
+    const row = rows(container)[0]!
+    expect(within(row).getByText('AI 开工前全自动自检技能')).toBeTruthy()
+    expect(within(row).getByText('开工前先自检，避免误报。')).toBeTruthy()
+    expect(within(row).getByText('skills.installed.bundleBadge')).toBeTruthy()
+  })
+
+  it('draws a local import without a package badge and without inventing a description', () => {
+    const { container } = view({
+      items: [item({ entry: installed({ id: 'local--picked', packageKey: '' }), name: 'picked', fromMarket: false })],
+    })
+    const row = rows(container)[0]!
+    expect(within(row).queryByText('skills.installed.bundleBadge')).toBeNull()
+    // An absent description draws nothing: the tile and the name are the row.
+    expect(within(row).getByText('picked')).toBeTruthy()
   })
 
   it('states enabled and disabled rows honestly', () => {
     const { container } = view({
-      entries: [
-        installed({ id: 'demo--alpha', enabled: true }),
-        installed({ id: 'demo--beta', slug: 'beta', enabled: false }),
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', enabled: true }) }),
+        item({ entry: installed({ id: 'demo--beta', slug: 'beta', enabled: false }) }),
       ],
     })
     const [alpha, beta] = rows(container)
@@ -99,19 +139,29 @@ describe('InstalledSkillsView', () => {
     expect(props.onSetEnabled).toHaveBeenCalledWith([expect.objectContaining({ id: 'demo--alpha' })], false)
   })
 
-  it('searches the installed list by name and directory', () => {
+  it('searches the installed list by name and by contiguous description text', () => {
     const { container, getByRole } = view({
-      entries: [
-        installed({ id: 'demo--alpha', slug: 'alpha' }),
-        installed({ id: 'demo--beta', slug: 'beta' }),
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', slug: 'alpha' }), name: 'Alpha' }),
+        item({ entry: installed({ id: 'demo--beta', slug: 'beta' }), name: 'Beta', summary: '自动化自检' }),
       ],
     })
     fireEvent.change(getByRole('searchbox'), { target: { value: 'bet' } })
     expect(rows(container)).toHaveLength(1)
     expect(rows(container)[0]?.getAttribute('data-installed-skill')).toBe('demo--beta')
 
+    fireEvent.change(getByRole('searchbox'), { target: { value: '自检' } })
+    expect(rows(container)).toHaveLength(1)
+    expect(rows(container)[0]?.getAttribute('data-installed-skill')).toBe('demo--beta')
+
     fireEvent.change(getByRole('searchbox'), { target: { value: 'nothing matches' } })
     expect(rows(container)).toHaveLength(0)
+  })
+
+  it('opens the publish flow from the header', () => {
+    const { getByRole, props } = view()
+    fireEvent.click(getByRole('button', { name: 'skills.installed.publish' }))
+    expect(props.onPublish).toHaveBeenCalledTimes(1)
   })
 
   it('hides the batch bar until batch mode is entered', () => {
@@ -125,10 +175,10 @@ describe('InstalledSkillsView', () => {
 
   it('batch-enables only the rows that were ticked', () => {
     const { container, getByRole, props } = view({
-      entries: [
-        installed({ id: 'demo--alpha', slug: 'alpha', enabled: false }),
-        installed({ id: 'demo--beta', slug: 'beta', enabled: false }),
-        installed({ id: 'demo--gamma', slug: 'gamma', enabled: false }),
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', slug: 'alpha', enabled: false }) }),
+        item({ entry: installed({ id: 'demo--beta', slug: 'beta', enabled: false }) }),
+        item({ entry: installed({ id: 'demo--gamma', slug: 'gamma', enabled: false }) }),
       ],
     })
     fireEvent.click(getByRole('button', { name: 'skills.installed.batch' }))
@@ -146,9 +196,9 @@ describe('InstalledSkillsView', () => {
     const onSetEnabled = vi.fn<(entries: readonly SkillhubInstalledSkill[], enabled: boolean) => void>()
     const { getByRole } = view({
       onSetEnabled,
-      entries: [
-        installed({ id: 'demo--alpha', slug: 'alpha' }),
-        installed({ id: 'demo--beta', slug: 'beta' }),
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', slug: 'alpha' }) }),
+        item({ entry: installed({ id: 'demo--beta', slug: 'beta' }) }),
       ],
     })
     fireEvent.click(getByRole('button', { name: 'skills.installed.batch' }))
@@ -178,7 +228,10 @@ describe('InstalledSkillsView', () => {
 
   it('disables the batch verbs with an empty selection', () => {
     const { getByRole } = view({
-      entries: [installed({ id: 'demo--alpha' }), installed({ id: 'demo--beta', slug: 'beta' })],
+      items: [
+        item({ entry: installed({ id: 'demo--alpha' }) }),
+        item({ entry: installed({ id: 'demo--beta', slug: 'beta' }) }),
+      ],
     })
     fireEvent.click(getByRole('button', { name: 'skills.installed.batch' }))
     expect((getByRole('button', { name: 'skills.catalog.enable' }) as HTMLButtonElement).disabled).toBe(true)
@@ -194,14 +247,14 @@ describe('InstalledSkillsView', () => {
   })
 
   it('drops a selection whose row left the list', () => {
-    const entries = [installed({ id: 'demo--alpha' }), installed({ id: 'demo--beta', slug: 'beta' })]
     const { rerender, getByRole, container } = render(
       <InstalledSkillsView
-        entries={entries}
+        items={[item({ entry: installed({ id: 'demo--alpha' }) }), item({ entry: installed({ id: 'demo--beta', slug: 'beta' }) })]}
         t={t}
         onSetEnabled={vi.fn()}
         onUninstall={vi.fn()}
         onBack={vi.fn()}
+        onPublish={vi.fn()}
         busy={false}
         pendingIds={[]}
       />,
@@ -213,11 +266,12 @@ describe('InstalledSkillsView', () => {
     // The other surface removed one row; the selection must not address it.
     rerender(
       <InstalledSkillsView
-        entries={[installed({ id: 'demo--alpha' })]}
+        items={[item({ entry: installed({ id: 'demo--alpha' }) })]}
         t={t}
         onSetEnabled={vi.fn()}
         onUninstall={vi.fn()}
         onBack={vi.fn()}
+        onPublish={vi.fn()}
         busy={false}
         pendingIds={[]}
       />,
@@ -227,7 +281,7 @@ describe('InstalledSkillsView', () => {
   })
 
   it('offers the way back and the way to the market when nothing is installed', () => {
-    const { getByRole, props } = view({ entries: [] })
+    const { getByRole, props } = view({ items: [] })
     fireEvent.click(getByRole('button', { name: 'skills.installed.back' }))
     expect(props.onBack).toHaveBeenCalledTimes(1)
     fireEvent.click(getByRole('button', { name: 'skills.installed.browse' }))

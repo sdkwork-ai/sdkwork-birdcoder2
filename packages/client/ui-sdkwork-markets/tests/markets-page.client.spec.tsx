@@ -54,10 +54,11 @@ vi.mock('../src/client/marketsHost.ts', async () => {
     // import request the header's add menu raises, so the page contract can be
     // asserted without the SDK.
     SkillsCatalogSurface: ({
-      searchQuery, importRequest, t, onInstalledCountChange, onFavoriteCountChange, favoritesOnly,
+      searchQuery, importRequest, installedRequest, t, onInstalledCountChange, onFavoriteCountChange, favoritesOnly,
     }: {
       searchQuery?: string
       importRequest?: number
+      installedRequest?: number
       t: (key: string) => string
       onInstalledCountChange: (count: number) => void
       onFavoriteCountChange?: (count: number) => void
@@ -66,6 +67,7 @@ vi.mock('../src/client/marketsHost.ts', async () => {
       <div
         data-testid="markets-app-skills"
         data-import-request={String(importRequest ?? 0)}
+        data-installed-request={String(installedRequest ?? 0)}
         data-favorites-only={String(favoritesOnly ?? false)}
         {...(searchQuery === undefined ? {} : { 'data-search-query': searchQuery })}
       >
@@ -831,6 +833,15 @@ describe('MarketsPage', () => {
     expect(chip.tagName).toBe('BUTTON')
     expect(chip.getAttribute('aria-pressed')).toBeNull()
     expect(chip.getAttribute('aria-label')).toBe('skills.installed.open')
+
+    // The press has to reach the catalog page, where the catalog/shelf switch
+    // lives: the counter is the request, and the surface passes it through.
+    const catalog = view.getByTestId('markets-app-skills')
+    expect(catalog.getAttribute('data-installed-request')).toBe('0')
+    fireEvent.click(chip)
+    expect(catalog.getAttribute('data-installed-request')).toBe('1')
+    fireEvent.click(chip)
+    expect(catalog.getAttribute('data-installed-request')).toBe('2')
   })
 
   it('puts the favourites filter in the header row, ahead of the installed count', () => {

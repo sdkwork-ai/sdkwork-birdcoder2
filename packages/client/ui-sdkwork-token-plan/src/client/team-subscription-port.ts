@@ -24,7 +24,6 @@ import {
   normalizeSdkworkTeamError,
   parseOwnMemberships,
   readSdkworkTeamPackageNumericId,
-  SdkworkTeamSubscriptionError,
   type SdkworkTeamCheckoutInput,
   type SdkworkTeamCheckoutPayment,
   type SdkworkTeamOwnMembership,
@@ -71,6 +70,16 @@ export interface TokenPlanTeamSubscriptionPortInput {
    * The host returns the buyer to the plan cards after certification.
    */
   startEnterpriseCertification?: () => void
+  /**
+   * Whether the signed-in session carries an organization scope.
+   *
+   * Team endpoints resolve the organization from the verified credential, so a
+   * personal-scope session cannot read them: the platform answers `403`. The
+   * host knows the answer from the IAM profile projection, so the port asks
+   * instead of provoking the rejection, and reports the organization-less state
+   * the surface already understands.
+   */
+  hasOrganizationScope?: () => boolean
 }
 
 /** Reads the `totalItems` page counter, falling back to the page length. */
@@ -80,6 +89,29 @@ function readTotalItems(
 ): number {
   const parsed = Number.parseInt(pageInfo?.totalItems ?? '', 10)
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+/**
+ * Reduces the caller's memberships to the one billing scope the purchase may
+ * use.
+ *
+ * The page never asks which organization pays: an account with one current or
+ * primary organization buys for it directly, and an account with none gets the
+ * enterprise certification flow. Keeping the list to one entry also keeps the
+ * shared purchase step from rendering an organization picker.
+ * @param memberships - the caller's own IAM organization memberships.
+ * @returns at most one membership, in preference order.
+ */
+function billingMemberships(
+  memberships: readonly SdkworkTeamOwnMembership[],
+): readonly SdkworkTeamOwnMembership[] {
+  if (memberships.length <= 1) return memberships
+  const primary = memberships.find(membership => membership.isPrimary)
+  if (primary !== undefined) return [primary]
+  const manager = memberships.find(
+    membership => membership.role === 'owner' || membership.role === 'admin',
+  )
+  return [manager ?? memberships[0]]
 }
 
 /** Reads an organization name from one IAM organization row. */
@@ -143,6 +175,23 @@ export function createTokenPlanTeamSubscriptionPort(
 ): SdkworkTeamSubscriptionPort {
   let membershipClient: MembershipAppClient | undefined
   let iamClient: IamAppClient | undefined
+  /**
+   * Set once the platform answers `organization_scope_required`.
+   *
+   * The session's own profile can disagree with the credential it carries (a
+   * personal-scope login token while the account belongs to an organization),
+   * so the server's rejection — not a client-side guess — is the authority.
+   * After the first rejection the port stops asking: organization-scoped reads
+   * are answered from the organization-less state, and the page no longer
+   * repeats a request the credential cannot satisfy.
+   */
+  let organizationScopeMissing = false
+
+  /** Whether the caller's session can read organization-scoped team facts. */
+  function organizationScope(): boolean {
+    if (organizationScopeMissing) return false
+    return input.hasOrganizationScope?.() !== false
+  }
 
   function memberships(): MembershipAppClient['memberships'] {
     if (membershipClient === undefined) {
@@ -168,28 +217,45 @@ export function createTokenPlanTeamSubscriptionPort(
     return iamClient.iam
   }
 
-  function iamAuth(): IamAppClient['auth'] {
-    if (iamClient === undefined) {
-      iamClient = createIamAppClient({
-        authMode: 'dual-token',
-        baseUrl: input.baseUrl,
-        platform: 'pc',
-        tokenManager: input.tokenManager,
-      })
-    }
-    return iamClient.auth
-  }
-
   return {
     async getOverview(): Promise<SdkworkTeamSubscriptionOverview> {
+      if (!organizationScope()) {
+        // No organization scope: there is no organization-held subscription to
+        // read, and reading one would only earn a 403. Report the normal
+        // organization-less state so the catalog offers its plans and the order
+        // carries the billing scope decision.
+        return {
+          autoAssignSeat: false,
+          hasSubscription: false,
+          organizationId: '',
+          seatPolicy: 'strict',
+          seatsAvailable: 0,
+          seatsPurchased: 0,
+          seatsUsed: 0,
+        }
+      }
       try {
         return await memberships().teamSubscription.retrieve()
       } catch (error) {
-        throw normalizeSdkworkTeamError(error)
+        const normalized = normalizeSdkworkTeamError(error)
+        if (normalized.reason === 'organization_scope_required') {
+          organizationScopeMissing = true
+          return {
+            autoAssignSeat: false,
+            hasSubscription: false,
+            organizationId: '',
+            seatPolicy: 'strict',
+            seatsAvailable: 0,
+            seatsPurchased: 0,
+            seatsUsed: 0,
+          }
+        }
+        throw normalized
       }
     },
 
     async listSeatAssignments(seatLimit: number): Promise<readonly SdkworkTeamSeatAssignment[]> {
+      if (!organizationScope()) return []
       try {
         const api = memberships()
         const cap = Math.max(1, Math.trunc(seatLimit))
@@ -201,7 +267,12 @@ export function createTokenPlanTeamSubscriptionPort(
         }
         return collected.slice(0, cap)
       } catch (error) {
-        throw normalizeSdkworkTeamError(error)
+        const normalized = normalizeSdkworkTeamError(error)
+        if (normalized.reason === 'organization_scope_required') {
+          organizationScopeMissing = true
+          return []
+        }
+        throw normalized
       }
     },
 
@@ -232,7 +303,7 @@ export function createTokenPlanTeamSubscriptionPort(
         // The shared parser accepts loose wire records; the generated client
         // names the same fields through an interface without an index
         // signature, so project each row onto a plain record first.
-        return parseOwnMemberships(result.items.map(item => ({ ...item })))
+        return billingMemberships(parseOwnMemberships(result.items.map(item => ({ ...item }))))
       } catch (error) {
         throw normalizeSdkworkTeamError(error)
       }
@@ -406,29 +477,27 @@ export function createTokenPlanTeamSubscriptionPort(
     },
 
     /**
-     * Switches the IAM session to another organization.
+     * Acknowledges the organization the purchase will be billed to.
      *
-     * The membership team endpoints resolve the organization from the
-     * authenticated principal, so the session must be organization-scoped before
-     * the overview/roster reads can succeed. The IAM app API's organization
-     * selection continues a sign-in challenge; when this session has no pending
-     * challenge the platform answers 400 and the surface sends the user through
-     * a fresh sign-in instead of silently dropping the session.
+     * The IAM organization is server-resolved from the verified credential
+     * (`sdkwork-specs/API_SPEC.md` §10, `FRONTEND_SPEC.md` §6): a client never
+     * chooses its own tenant or organization, and a signed-in session is already
+     * scoped by the token it carries. Switching that scope is therefore not a
+     * client decision, and the previous implementation's
+     * `sessions.organizationSelection` call only worked while a sign-in
+     * challenge was still open — for an ordinary signed-in session the platform
+     * answers 400 and the buyer, who is already authenticated, was sent back to
+     * a login button.
+     *
+     * The order call remains the check: an order placed by a session whose scope
+     * cannot serve a team plan is rejected by the server, and that failure
+     * reaches the buyer as the real reason instead of a login demand.
+     * @param _organizationId - billing scope the surface preselected; the server
+     * resolves the effective scope from the credential.
      */
-    async switchOrganization(organizationId: string): Promise<void> {
-      try {
-        await iamAuth().sessions.organizationSelection.create({ organizationId })
-      } catch (error) {
-        const normalized = normalizeSdkworkTeamError(error)
-        if (normalized.httpStatus === 400) {
-          throw new SdkworkTeamSubscriptionError(
-            'organization_sign_in_required',
-            normalized.message,
-            normalized.httpStatus,
-          )
-        }
-        throw normalized
-      }
+    async switchOrganization(_organizationId: string): Promise<void> {
+      // Re-publish the current credentials so the next request carries the
+      // session's own scope; a token refresh may have rotated them meanwhile.
       await input.refreshSession?.()
     },
 

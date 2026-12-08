@@ -39,7 +39,7 @@ import type { MarketsKey } from './locales.ts'
 import { isAuthRequiredFailure } from './marketsAuth.ts'
 import type { SkillhubDetail, SkillhubFavorite, SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import type { SkillhubFilePayload } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
-import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon, StarIcon } from './icons.tsx'
+import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon, SparkIcon, StarIcon } from './icons.tsx'
 import {
   CATALOG_PAGE_SIZE,
   classifyCatalogPage,
@@ -67,7 +67,7 @@ import {
   importSkillPackage,
 } from './skillsInstaller.ts'
 import type { FeaturedShelfPayload } from '@sdkwork/featured-contracts'
-import { InstalledSkillsView } from './InstalledSkillsView.tsx'
+import { InstalledSkillsView, type InstalledSkillItem } from './InstalledSkillsView.tsx'
 import { SkillDetailSheet } from './SkillDetailSheet.tsx'
 import { ImportSkillDialog, type ImportSkillResult } from './ImportSkillDialog.tsx'
 import css from './SkillsCatalogPage.module.css'
@@ -452,30 +452,30 @@ type InstallState = 'local-enabled' | 'local-disabled' | 'cloud'
  * featured variant additionally carries the curated shelf it came from.
  *
  * A card states its installation explicitly: an installed skill shows a
- * localized "已安装" (or "已停用") pill and swaps the add action for the
- * uninstall action, so the same control both installs and removes. The star is
- * the favourite toggle and is always present, installed or not: curating a shelf
- * and installing a skill are different intents.
+ * localized "已安装" (or "已停用") pill and swaps the add action for the press
+ * this sheet is used for most — using the skill. Uninstalling is the rare press,
+ * so it lives in the detail sheet and the installed page instead of on the card.
+ * The star is the favourite toggle and is always present, installed or not:
+ * curating a shelf and installing a skill are different intents.
  */
 function SkillCard({
-  skill, locale, t, installState, pending, uninstalling, confirmingUninstall, canUninstall, favourite, featured,
-  shelfTitle, shelfKind, onOpen, onInstall, onUninstall, onToggleFavourite,
+  skill, locale, t, installState, pending, canTry, favourite, featured,
+  shelfTitle, shelfKind, onOpen, onInstall, onTry, onToggleFavourite,
 }: {
   skill: SkillRecord
   locale: string
   t: SkillsTranslate
   installState?: InstallState
   pending: boolean
-  uninstalling: boolean
-  confirmingUninstall: boolean
-  canUninstall: boolean
+  /** Whether the install on this machine is live, which is what "try it" needs. */
+  canTry: boolean
   favourite: boolean
   featured: boolean
   shelfTitle?: string
   shelfKind?: 'collection' | 'item'
   onOpen: () => void
   onInstall: () => void
-  onUninstall: () => void
+  onTry: () => void
   onToggleFavourite: () => void
 }) {
   const installed = installState !== undefined
@@ -483,7 +483,6 @@ function SkillCard({
   const installLabel = pending
     ? t('skills.catalog.adding')
     : t('skills.catalog.addAria', { name: skill.name })
-  const uninstallLabel = t('skills.catalog.uninstallAria', { name: skill.name })
   // The card is one target: a reader who clicks anywhere on it opened the
   // skill, not only one who hit the name. The name stays a real button so the
   // card is reachable from the keyboard, and every control inside the card
@@ -538,21 +537,17 @@ function SkillCard({
           <StarIcon size={15} filled={favourite} />
         </button>
         {installed ? (
-          <div className={css.cardInstalledActions}>
-            {canUninstall ? (
-              <button
-                type="button"
-                className={clsx(css.cardMiniAction, confirmingUninstall && css.cardMiniActionDanger)}
-                aria-label={uninstallLabel}
-                disabled={uninstalling}
-                onClick={inside(onUninstall)}
-              >
-                {uninstalling
-                  ? <span className={css.spinner} />
-                  : confirmingUninstall ? t('skills.catalog.confirmUninstall') : t('skills.catalog.uninstall')}
-              </button>
-            ) : null}
-          </div>
+          canTry ? (
+            <button
+              type="button"
+              className={css.cardTryAction}
+              aria-label={t('skills.catalog.tryAria', { name: skill.name })}
+              title={t('skills.catalog.tryHint')}
+              onClick={inside(onTry)}
+            >
+              <SparkIcon size={15} />
+            </button>
+          ) : null
         ) : (
           <button
             type="button"
@@ -617,15 +612,21 @@ function CatalogSkeleton({ label }: { label: string }) {
   )
 }
 
-/** The local shelf: one card per package this machine holds without a catalog record. */
+/**
+ * The local shelf: one card per package this machine holds without a catalog
+ * record.
+ *
+ * The card states what the ledger says and offers the state switch; removing
+ * files is the rare press and belongs to the installed page's batch tools, the
+ * same place every other install is removed from.
+ */
 function LocalSkillCard({
-  entry, t, pending, onToggle, onUninstall,
+  entry, t, pending, onToggle,
 }: {
   entry: SkillhubInstalledSkill
   t: SkillsTranslate
   pending: boolean
   onToggle: (enabled: boolean) => void
-  onUninstall: () => void
 }) {
   return (
     <article className={css.card} data-local-skill={entry.id}>
@@ -636,15 +637,6 @@ function LocalSkillCard({
         <div className={css.cardBody}>
           <span className={css.cardNameStatic}>{entry.slug}</span>
         </div>
-        <button
-          type="button"
-          className={clsx(css.cardMiniAction, pending && css.cardMiniActionDanger)}
-          aria-label={t('skills.catalog.uninstall')}
-          disabled={pending}
-          onClick={onUninstall}
-        >
-          {t('skills.catalog.uninstall')}
-        </button>
       </div>
       <p className={css.cardDescription}>{entry.directory}</p>
       <div className={css.cardMeta}>
@@ -747,11 +739,6 @@ export function SkillsCatalogPage({
   // The upstream detail is one request; this keeps a second tab press from
   // asking for it again while the first answer is still in flight.
   const detailPending = useRef(false)
-  // Card-level uninstall runs on the same page: the first click arms the card,
-  // the second one removes the skill, and a short timer disarms it so a stray
-  // click cannot delete anything later.
-  const [confirmUninstallId, setConfirmUninstallId] = useState<string | null>(null)
-  const [uninstallingIds, setUninstallingIds] = useState<ReadonlySet<string>>(new Set())
   const [installNotice, setInstallNotice] = useState<string | null>(null)
   // Favourites and category counts are machine-side facts read from the Host
   // installer routes; both are optional (an older Host answers nothing) and
@@ -783,6 +770,15 @@ export function SkillsCatalogPage({
   // a dependency that an inline callback would re-create on every render.
   const reportInstalledCount = useRef(onInstalledCountChange)
   useEffect(() => { reportInstalledCount.current = onInstalledCountChange })
+  // The header chip states a fact derived from two independently loaded lists,
+  // so it is published only once both have landed. Reporting from either
+  // promise alone made the chip read zero while the other list was in flight.
+  const firstPageLandedRef = useRef(false)
+  const installationsLandedRef = useRef(false)
+  const publishInstalledCount = useCallback((): void => {
+    if (!firstPageLandedRef.current || !installationsLandedRef.current) return
+    reportInstalledCount.current?.(countInstalled(catalogRef.current, installationsRef.current, installedRef.current))
+  }, [])
   const favoriteIds = useMemo(() => new Set(favorites.map(entry => entry.id)), [favorites])
   // The header's favourites chip states this count, so the page publishes it
   // whenever a star changes — the same latest-callback shape as the installed
@@ -798,7 +794,7 @@ export function SkillsCatalogPage({
         if (!active) return
         installedRef.current = skills
         setInstalled(skills)
-        reportInstalledCount.current(countInstalled(catalogRef.current, installationsRef.current, skills))
+        publishInstalledCount()
       }).catch(() => {
         // A composition without the installer host keeps the cloud-library flow.
       })
@@ -834,14 +830,6 @@ export function SkillsCatalogPage({
     const timeout = window.setTimeout(() => { setDebouncedQuery(searchQuery.trim()) }, 250)
     return () => { window.clearTimeout(timeout) }
   }, [searchQuery])
-
-  // An armed card-uninstall expires after a few seconds; the confirm state is
-  // page-level because only one card can be armed at a time.
-  useEffect(() => {
-    if (confirmUninstallId === null) return
-    const timeout = window.setTimeout(() => { setConfirmUninstallId(null) }, 4000)
-    return () => { window.clearTimeout(timeout) }
-  }, [confirmUninstallId])
 
   useEffect(() => () => {
     for (const controller of actionControllers.current) controller.abort()
@@ -907,29 +895,26 @@ export function SkillsCatalogPage({
     setLoading(true)
     setError(null)
     setMoreError(null)
+    // A new filter starts a new page: neither list is authoritative until the
+    // first page and the cloud ledger land again.
+    firstPageLandedRef.current = false
+    installationsLandedRef.current = false
 
-    void Promise.all([
-      readPage(1, controller.signal),
-      loadAllPages((page, signal) => actions.listCategories({ page, pageSize: 200, categoryType: 'skill_market' }, { signal }), controller.signal),
-      loadAllPages((page, signal) => actions.listInstallations({ page, pageSize: 200 }, { signal }), controller.signal),
-      loadFeaturedShelves(actions, controller.signal),
-    ]).then(([firstPage, categoryRows, installationRows, shelves]) => {
+    // The catalog's first page decides when the grid can render; the category
+    // strip, the installed ledger and the featured shelves fill in beside it.
+    // Waiting on all four used to hold the whole page behind the slowest one.
+    readPage(1, controller.signal).then((firstPage) => {
       if (!active) return
       const rows = mergeCatalogRows([], firstPage.items, 1)
       const settled: CatalogPageState = { page: 1, hasMore: classifyCatalogPage(firstPage, 1) === 'has-more' }
       skillsRef.current = rows
+      catalogRef.current = rows
       pageRef.current = settled
       setSkills(rows)
       setPageState(settled)
-      setCategories(categoryRows
-        .filter(category => category.visible && category.status === 1 && category.categoryType === 'skill_market')
-        .slice()
-        .sort((left, right) => left.sortWeight - right.sortWeight))
-      setInstallations(installationRows)
-      setFeaturedShelves(shelves)
       setLoading(false)
-      // Commit the header fact together with the data it is derived from.
-      reportInstalledCount.current(countInstalled(rows, installationRows, installedRef.current))
+      firstPageLandedRef.current = true
+      publishInstalledCount()
     }).catch((cause: unknown) => {
       if (!active) return
       // A rejected credential is a sign-in prompt, not a catalog failure.
@@ -942,6 +927,40 @@ export function SkillsCatalogPage({
       setError(detail === '' ? null : detail)
       setLoading(false)
     })
+
+    void loadAllPages((page, signal) => actions.listCategories({ page, pageSize: 200, categoryType: 'skill_market' }, { signal }), controller.signal)
+      .then((categoryRows) => {
+        if (!active) return
+        setCategories(categoryRows
+          .filter(category => category.visible && category.status === 1 && category.categoryType === 'skill_market')
+          .slice()
+          .sort((left, right) => left.sortWeight - right.sortWeight))
+      })
+      .catch(() => {
+        // An unreadable taxonomy narrows the filter chips, never the catalog.
+      })
+
+    void loadAllPages((page, signal) => actions.listInstallations({ page, pageSize: 200 }, { signal }), controller.signal)
+      .then((installationRows) => {
+        if (!active) return
+        installationsRef.current = installationRows
+        installationsLandedRef.current = true
+        setInstallations(installationRows)
+        // Commit the header fact together with the data it is derived from.
+        publishInstalledCount()
+      })
+      .catch(() => {
+        // The cloud library's own ledger is optional; the local ledger still marks rows.
+      })
+
+    void loadFeaturedShelves(actions, controller.signal)
+      .then((shelves) => {
+        if (!active) return
+        setFeaturedShelves(shelves)
+      })
+      .catch(() => {
+        // No curated shelf is a supported deployment, not a failure.
+      })
 
     return () => {
       active = false
@@ -1021,6 +1040,33 @@ export function SkillsCatalogPage({
   const localOnly = useMemo(() => {
     const claimed = new Set(skills.map(skill => skillSource(skill)).filter((value): value is string => value !== undefined))
     return installed.filter(entry => entry.packageKey === '' || !claimed.has(entry.packageKey))
+  }, [installed, skills])
+
+  /**
+   * The ledger rows with the catalog's reading of them: the display name, the
+   * one-line description, and whether the files came from a market package.
+   *
+   * A record the loaded catalog page no longer lists keeps its ledger slug and
+   * no description — the install is still real, so nothing is hidden for lack of
+   * a catalog row.
+   */
+  const installedItems = useMemo<readonly InstalledSkillItem[]>(() => {
+    const byPackageKey = new Map<string, SkillRecord>()
+    for (const skill of skills) {
+      const packageKey = skillSource(skill)
+      if (packageKey !== undefined) byPackageKey.set(packageKey, skill)
+    }
+    return installed.map((entry) => {
+      const record = entry.packageKey === '' ? undefined : byPackageKey.get(entry.packageKey)
+      const catalogName = record?.name.trim() ?? ''
+      const catalogSummary = record?.summary?.trim() ?? ''
+      return {
+        entry,
+        name: catalogName === '' ? nameOfInstalled(entry) : catalogName,
+        summary: catalogSummary === '' ? undefined : catalogSummary,
+        fromMarket: entry.packageKey !== '',
+      }
+    })
   }, [installed, skills])
 
   /** Local installation state for one record, when it is locally installed. */
@@ -1336,8 +1382,6 @@ export function SkillsCatalogPage({
     const local = localInstallOf(skill)
     const cloud = installationOf(skill)
     setNotice(null)
-    setConfirmUninstallId(null)
-    setUninstallingIds(current => new Set(current).add(skill.id))
     try {
       if (local !== undefined) {
         await uninstallSkill(local.packageKey)
@@ -1355,19 +1399,7 @@ export function SkillsCatalogPage({
       }
     } catch (error) {
       installFailure(error)
-    } finally {
-      setUninstallingIds((current) => {
-        const next = new Set(current)
-        next.delete(skill.id)
-        return next
-      })
     }
-  }
-
-  /** Arm the card's uninstall, or run it when the card is already armed. */
-  const onUninstallClick = (skill: SkillRecord): void => {
-    if (confirmUninstallId === skill.id) void uninstallFromCard(skill)
-    else setConfirmUninstallId(skill.id)
   }
 
   /**
@@ -1484,7 +1516,6 @@ export function SkillsCatalogPage({
     const packageKey = skillSource(skill)
     const installState = installStateOf(skill)
     const local = localInstallOf(skill)
-    const cloud = installationOf(skill)
     const key = recordKey(skill)
     return (
       <SkillCard
@@ -1494,9 +1525,7 @@ export function SkillsCatalogPage({
         t={t}
         installState={installState}
         pending={packageKey !== undefined ? installingKeys.has(packageKey) : pendingIds.has(skill.id)}
-        uninstalling={uninstallingIds.has(skill.id)}
-        confirmingUninstall={confirmUninstallId === skill.id}
-        canUninstall={local !== undefined || (cloud !== undefined && actions.updateInstallation !== undefined)}
+        canTry={local !== undefined && local.enabled}
         favourite={favoriteIds.has(key)}
         featured={featured}
         shelfTitle={shelf?.shelfTitle}
@@ -1509,7 +1538,7 @@ export function SkillsCatalogPage({
           else void addSkill(skill)
         }}
         // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-        onUninstall={() => { onUninstallClick(skill) }}
+        onTry={() => { trySkill(skill) }}
         // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
         onToggleFavourite={() => { void toggleFavorite(skill) }}
       />
@@ -1572,10 +1601,10 @@ export function SkillsCatalogPage({
    * for the name and invocation flag the prompt is composed from. The install
    * route registers the skill with the runtime immediately, so the prompt that
    * follows names a skill this session can load.
+   * @param skill - the catalog record the reader pressed "try it" on.
    */
-  const tryFromSheet = (): void => {
-    if (selectedSkill === null || onTrySkill === undefined) return
-    const skill = selectedSkill
+  const trySkill = (skill: SkillRecord): void => {
+    if (onTrySkill === undefined) return
     void (async () => {
       const ledger = await listInstalledSkills().catch(() => installed)
       if (localInstallIn(ledger, skill) === undefined) {
@@ -1597,8 +1626,15 @@ export function SkillsCatalogPage({
           .then(file => installedSkillIdentity(file.text))
           .catch(() => undefined)
       onTrySkill(skill, identity)
+      // The sheet is the only surface that opens a conversation from its own
+      // press; closing it here is a no-op for a card's press.
       setSelectedSkill(null)
     })()
+  }
+
+  const tryFromSheet = (): void => {
+    if (selectedSkill === null) return
+    trySkill(selectedSkill)
   }
 
   const uninstallFromSheet = useCallback((): void => {
@@ -1608,6 +1644,12 @@ export function SkillsCatalogPage({
 
   const closeImport = useCallback((): void => {
     setImportOpen(false)
+  }, [])
+
+  /** The installed view's "publish" press opens the same import/publish flow the
+   *  header offers: a package picked there is published and installed here. */
+  const openImport = useCallback((): void => {
+    setImportOpen(true)
   }, [])
 
   const installLocalFile = useCallback(async (file: File): Promise<boolean> => {
@@ -1654,13 +1696,14 @@ export function SkillsCatalogPage({
           </div>
         )}
         <InstalledSkillsView
-          entries={installed}
+          items={installedItems}
           t={t}
           busy={batchBusy}
           pendingIds={localBusyId === undefined ? [] : [localBusyId]}
           onSetEnabled={setInstalledEnabled}
           onUninstall={uninstallInstalled}
           onBack={backToMarket}
+          onPublish={openImport}
         />
       </div>
     )
@@ -1720,8 +1763,6 @@ export function SkillsCatalogPage({
                 pending={localBusyId === entry.id}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onToggle={(enabled) => { void toggleLocalEntry(entry, enabled) }}
-                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-                onUninstall={() => { void removeLocalEntry(entry) }}
               />
             ))}
           </div>
@@ -1855,6 +1896,10 @@ export function SkillsCatalogPage({
           {...(onTrySkill === undefined ? {} : { onTry: tryFromSheet })}
           onSetEnabled={setSheetEnabled}
           onInstall={installFromSheet}
+          canUninstall={
+            localInstallOf(selectedSkill) !== undefined
+            || (installationOf(selectedSkill) !== undefined && actions.updateInstallation !== undefined)
+          }
           onUninstall={uninstallFromSheet}
         />
       )}

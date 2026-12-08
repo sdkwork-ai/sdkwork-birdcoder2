@@ -7,11 +7,17 @@
  * them — pressing it swaps the catalog for this list rather than opening a
  * second surface.
  *
- * Every row is one install the Host ledger holds, whatever its origin: a
- * catalog package, an imported archive, or a directory someone copied into the
- * skill root. That is why the rows group by *where the files came from* rather
- * than by what the catalog knows — a skill whose catalog record was withdrawn
- * must still appear here, because it is still installed.
+ * One row is one install the Host ledger holds, whatever its origin: a catalog
+ * package, an imported archive, or a directory someone copied into the skill
+ * root. That is why the rows group by *where the files came from* rather than
+ * by what the catalog knows — a skill whose catalog record was withdrawn must
+ * still appear here, because it is still installed.
+ *
+ * The switch is the row's only control outside batch mode: this page answers
+ * "is it on", and the rare destructive press lives in batch management instead
+ * of on every row. The page supplies each row's catalog reading (name,
+ * description, and whether it came from a market package), because a ledger
+ * record carries none of it.
  *
  * Batch management is this view's own reading gesture, so it is local state:
  * which mode is on, which rows are ticked, and which write is in flight. The
@@ -27,27 +33,39 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconChevronDownOutlineRegular, IconCloseOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular,
-  Switch,
+  IconCloseOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular, Switch,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
+import { CheckPlateIcon, UploadIcon } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
 import css from './InstalledSkillsView.module.css'
 
 /** The view's translate seat. */
 type InstalledTranslate = (key: MarketsKey, params?: Record<string, unknown>) => string
 
-/** One row group: the origin label and the installs under it. */
+/** One installed row as the view draws it: the install and the catalog's reading of it. */
+export interface InstalledSkillItem {
+  /** The ledger record every action addresses. */
+  readonly entry: SkillhubInstalledSkill
+  /** Display name: the catalog name when the record still describes it. */
+  readonly name: string
+  /** One-line description from the catalog record, when it still has one. */
+  readonly summary: string | undefined
+  /** Whether the files came from a market package (the 套件 badge). */
+  readonly fromMarket: boolean
+}
+
+/** One group of rows: the origin label and the installs under it. */
 interface InstalledGroup {
   /** Dictionary key naming where these files came from. */
   readonly labelKey: MarketsKey
-  readonly entries: readonly SkillhubInstalledSkill[]
+  readonly items: readonly InstalledSkillItem[]
 }
 
 /** Inputs of the installed view. */
 export interface InstalledSkillsViewProps {
-  /** Every install the Host ledger holds, catalog-backed or local. */
-  entries: readonly SkillhubInstalledSkill[]
+  /** Every install the Host ledger holds, with the catalog's reading of each. */
+  items: readonly InstalledSkillItem[]
   t: InstalledTranslate
   /** Set one or more rows to one state. */
   onSetEnabled: (entries: readonly SkillhubInstalledSkill[], enabled: boolean) => void
@@ -55,30 +73,12 @@ export interface InstalledSkillsViewProps {
   onUninstall: (entries: readonly SkillhubInstalledSkill[]) => void
   /** Leave the view and return to the catalog. */
   onBack: () => void
+  /** Open the market's publish/import flow. */
+  onPublish: () => void
   /** Whether a batch write is in flight; blocks a second one. */
   busy: boolean
   /** Names whose single-row write is in flight. */
   pendingIds: readonly string[]
-}
-
-/**
- * Where one install came from, as the ledger can tell.
- * @param entry - the installed record.
- * @returns the group it belongs to.
- */
-function groupOf(entry: SkillhubInstalledSkill): 'market' | 'local' {
-  return entry.packageKey === '' ? 'local' : 'market'
-}
-
-/**
- * The name a row reads as: the catalog slug when the install came from the
- * market, the directory slug otherwise. Both are what the user typed or
- * downloaded, so neither is prettified.
- * @param entry - the installed record.
- * @returns the row's name.
- */
-function nameOf(entry: SkillhubInstalledSkill): string {
-  return entry.slug.trim() === '' ? entry.id : entry.slug
 }
 
 /**
@@ -87,7 +87,7 @@ function nameOf(entry: SkillhubInstalledSkill): string {
  * @returns the view's element tree.
  */
 export function InstalledSkillsView({
-  entries, t, onSetEnabled, onUninstall, onBack, busy, pendingIds,
+  items, t, onSetEnabled, onUninstall, onBack, onPublish, busy, pendingIds,
 }: InstalledSkillsViewProps): ReactNode {
   const [query, setQuery] = useState('')
   const [batchMode, setBatchMode] = useState(false)
@@ -98,7 +98,7 @@ export function InstalledSkillsView({
 
   // A row that left the list (uninstalled here or in another surface) must not
   // stay selected, or the next batch would address an install that is gone.
-  const ids = useMemo(() => new Set(entries.map(entry => entry.id)), [entries])
+  const ids = useMemo(() => new Set(items.map(item => item.entry.id)), [items])
   useEffect(() => {
     setSelected((current) => {
       const kept = [...current].filter(id => ids.has(id))
@@ -118,27 +118,30 @@ export function InstalledSkillsView({
 
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    if (needle === '') return entries
-    return entries.filter(entry =>
-      nameOf(entry).toLowerCase().includes(needle)
-      || entry.id.toLowerCase().includes(needle)
-      || entry.namespace.toLowerCase().includes(needle)
-      || entry.directory.toLowerCase().includes(needle))
-  }, [entries, query])
+    if (needle === '') return items
+    // Names and ids match as substrings; a description matches only as a
+    // contiguous run, per the reader-search rule.
+    return items.filter(item =>
+      item.name.toLowerCase().includes(needle)
+      || item.entry.id.toLowerCase().includes(needle)
+      || item.entry.namespace.toLowerCase().includes(needle)
+      || item.entry.directory.toLowerCase().includes(needle)
+      || (item.summary ?? '').toLowerCase().includes(needle))
+  }, [items, query])
 
   const groups = useMemo<readonly InstalledGroup[]>(() => {
-    const market = visible.filter(entry => groupOf(entry) === 'market')
-    const local = visible.filter(entry => groupOf(entry) === 'local')
+    const market = visible.filter(item => item.fromMarket)
+    const local = visible.filter(item => !item.fromMarket)
     const result: InstalledGroup[] = []
-    if (market.length > 0) result.push({ labelKey: 'skills.installed.group.market', entries: market })
-    if (local.length > 0) result.push({ labelKey: 'skills.installed.group.local', entries: local })
+    if (market.length > 0) result.push({ labelKey: 'skills.installed.group.market', items: market })
+    if (local.length > 0) result.push({ labelKey: 'skills.installed.group.local', items: local })
     return result
   }, [visible])
 
   // "Select all" speaks about the rows on screen: a search narrows both the
   // list and what the batch would touch, which is the only reading that cannot
   // delete something the reader cannot see.
-  const visibleIds = useMemo(() => visible.map(entry => entry.id), [visible])
+  const visibleIds = useMemo(() => visible.map(item => item.entry.id), [visible])
   const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id))
 
   const toggleOne = (id: string): void => {
@@ -157,8 +160,8 @@ export function InstalledSkillsView({
   }
 
   const selectedEntries = useMemo(
-    () => entries.filter(entry => selected.has(entry.id)),
-    [entries, selected],
+    () => items.filter(item => selected.has(item.entry.id)).map(item => item.entry),
+    [items, selected],
   )
 
   const runBatch = (action: 'enable' | 'disable' | 'uninstall'): void => {
@@ -178,21 +181,22 @@ export function InstalledSkillsView({
     onSetEnabled(selectedEntries, action === 'enable')
   }
 
-  const installedCount = entries.length
-  const enabledCount = entries.filter(entry => entry.enabled).length
+  const installedCount = items.length
 
   return (
     <div className={css.view} data-installed-skills="">
       <div className={css.header}>
-        <button type="button" className={css.back} onClick={onBack} data-installed-back="">
-          <IconChevronDownOutlineRegular size={14} className={css.backIcon} />
-          {t('skills.installed.back')}
+        <button
+          type="button"
+          className={css.back}
+          aria-label={t('skills.installed.back')}
+          title={t('skills.installed.back')}
+          data-installed-back=""
+          onClick={onBack}
+        >
+          <span aria-hidden="true" className={css.backIcon}>{'\u2190'}</span>
         </button>
-        <h2 className={css.title}>
-          {t('skills.installed.title')}
-          {' '}
-          <span className={css.titleCount}>{installedCount}</span>
-        </h2>
+        <h2 className={css.title}>{t('skills.installed.titleCount', { count: String(installedCount) })}</h2>
         <div className={css.tools}>
           <div className={css.search}>
             <IconSearchOutlineRegular size={14} className={css.searchIcon} />
@@ -215,13 +219,18 @@ export function InstalledSkillsView({
               </button>
             )}
           </div>
+          <button type="button" className={css.tool} onClick={onPublish}>
+            <UploadIcon size={14} className={css.toolIcon} />
+            {t('skills.installed.publish')}
+          </button>
           <button
             type="button"
-            className={clsx(css.batchToggle, batchMode && css.batchToggleOn)}
+            className={clsx(css.tool, batchMode && css.toolOn)}
             aria-pressed={batchMode}
             disabled={installedCount === 0}
             onClick={() => { enterBatch(!batchMode) }}
           >
+            <CheckPlateIcon size={14} className={css.toolIcon} />
             {batchMode ? t('skills.installed.batchExit') : t('skills.installed.batch')}
           </button>
         </div>
@@ -284,57 +293,51 @@ export function InstalledSkillsView({
           <p className={css.emptyText}>{t('skills.installed.noMatch', { query: query.trim() })}</p>
         </div>
       ) : (
-        <>
-          <p className={css.summary}>
-            {t('skills.installed.summary', { enabled: String(enabledCount), total: String(installedCount) })}
-          </p>
-          <div className={css.groups}>
-            {groups.map(group => (
-              <section key={group.labelKey} className={css.group} aria-label={t(group.labelKey)}>
-                <h3 className={css.groupTitle}>
-                  {t(group.labelKey)}
-                  {' '}
-                  <span className={css.groupCount}>{group.entries.length}</span>
-                </h3>
-                <div className={css.grid}>
-                  {group.entries.map(entry => (
-                    <InstalledSkillCard
-                      key={entry.id}
-                      entry={entry}
-                      t={t}
-                      batchMode={batchMode}
-                      selected={selected.has(entry.id)}
-                      enabledSwitchDisabled={pending.has(entry.id) || busy}
-                      // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-                      onToggleSelected={() => { toggleOne(entry.id) }}
-                      // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-                      onToggleEnabled={(next) => { onSetEnabled([entry], next) }}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
-          </div>
-        </>
+        <div className={css.groups}>
+          {groups.map(group => (
+            <section key={group.labelKey} className={css.group} aria-label={t(group.labelKey)}>
+              <h3 className={css.groupTitle}>
+                {t('skills.installed.groupLabel', { label: t(group.labelKey), count: String(group.items.length) })}
+              </h3>
+              <div className={css.grid}>
+                {group.items.map(item => (
+                  <InstalledSkillCard
+                    key={item.entry.id}
+                    item={item}
+                    t={t}
+                    batchMode={batchMode}
+                    selected={selected.has(item.entry.id)}
+                    enabledSwitchDisabled={pending.has(item.entry.id) || busy}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onToggleSelected={() => { toggleOne(item.entry.id) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onToggleEnabled={(next) => { onSetEnabled([item.entry], next) }}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
     </div>
   )
 }
 
 /**
- * One installed row.
+ * One installed row: the tile, the name with the package badge, the catalog's
+ * one-line description, and the switch at the top-right.
  *
  * The two interactive affordances answer different questions and never compete:
  * the checkbox chooses the row for a batch, the switch states and changes
  * whether the skill is on. In batch mode the checkbox leads and the switch is
  * inert, so a press can never be read as both.
- * @param props - the record and the row's callbacks.
+ * @param props - the row model and the row's callbacks.
  * @returns the card element.
  */
 function InstalledSkillCard({
-  entry, t, batchMode, selected, enabledSwitchDisabled, onToggleSelected, onToggleEnabled,
+  item, t, batchMode, selected, enabledSwitchDisabled, onToggleSelected, onToggleEnabled,
 }: {
-  entry: SkillhubInstalledSkill
+  item: InstalledSkillItem
   t: InstalledTranslate
   batchMode: boolean
   selected: boolean
@@ -342,7 +345,7 @@ function InstalledSkillCard({
   onToggleSelected: () => void
   onToggleEnabled: (enabled: boolean) => void
 }): ReactNode {
-  const name = nameOf(entry)
+  const { entry, name, summary } = item
   return (
     <article
       className={clsx(css.card, !entry.enabled && css.cardOff, selected && css.cardSelected)}
@@ -359,15 +362,16 @@ function InstalledSkillCard({
         />
       )}
       <span className={css.cardIcon} data-tone={iconToneOf(name)} aria-hidden="true">
-        {initialsOf(name) || <IconSkillOutlineRegular size={18} />}
+        {initialsOf(name) || <IconSkillOutlineRegular size={20} />}
       </span>
       <div className={css.cardBody}>
-        <span className={css.cardName} title={name}>{name}</span>
-        <span className={css.cardMeta}>
-          {entry.version === '' ? t('skills.installed.noVersion') : `v${entry.version}`}
-          {' · '}
-          {t('skills.catalog.installedFiles', { count: String(entry.files) })}
+        <span className={css.cardNameRow}>
+          <span className={css.cardName} title={name}>{name}</span>
+          {item.fromMarket ? <span className={css.cardBadge}>{t('skills.installed.bundleBadge')}</span> : null}
         </span>
+        {summary === undefined || summary.trim() === '' ? null : (
+          <span className={css.cardSummary} title={summary}>{summary}</span>
+        )}
       </div>
       <Switch
         checked={entry.enabled}

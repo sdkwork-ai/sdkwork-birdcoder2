@@ -157,6 +157,58 @@
   display: none;
 }
 
+/* The shared confirmation step is a bottom sheet below its `sm` breakpoint.
+ * This shell always presents it as a centered dialog, including on the wide
+ * desktop surface where a bottom sheet leaves the decision detached from the
+ * plan the buyer just tapped. */
+[data-token-plan-catalog] [data-team-organization-confirmation] {
+  align-items: center !important;
+  padding: 1.5rem !important;
+}
+
+[data-token-plan-catalog] [data-team-organization-confirmation] > div {
+  border-radius: 1rem !important;
+  max-height: min(90vh, 760px);
+  overflow-y: auto;
+  /* The shared sheet uses a near-black surface that disappears against this
+   * catalog. Give the decision its own raised, bordered panel. */
+  border: 1px solid var(--sdk-color-border-subtle, rgb(255 255 255 / 14%)) !important;
+  background: var(--sdk-color-surface-panel-raised, #26262a) !important;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 55%) !important;
+}
+
+[data-token-plan-catalog] [data-team-organization-confirmation] {
+  background: rgb(0 0 0 / 62%) !important;
+  backdrop-filter: blur(2px);
+}
+
+/* The plan summary is the one fact the buyer re-reads before paying; keep it
+ * above the surrounding copy in contrast. */
+[data-token-plan-catalog] [data-team-organization-confirmation] .space-y-3 > div:first-child {
+  border-color: var(--sdk-color-border-strong, rgb(255 255 255 / 22%)) !important;
+  background: var(--sdk-color-surface-panel-muted, #2f2f34) !important;
+}
+
+[data-token-plan-catalog] [data-team-organization-confirmation] .space-y-3 > div:first-child > p:first-child {
+  color: var(--sdk-color-text-primary, #f4f4f5) !important;
+  font-weight: 600;
+}
+
+[data-token-plan-catalog] [data-team-organization-confirmation] .space-y-3 > div:first-child > p:last-child {
+  color: var(--sdk-color-text-primary, #ffffff) !important;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+}
+
+/* The confirmation step exists to confirm a payment, not to pick a payer: the
+ * order is always billed to the caller's organization scope. Drop its heading
+ * and its organization list so the step shows only the plan, the amount, any
+ * real failure, and the actions. */
+[data-token-plan-catalog] [data-team-organization-confirmation] > div > div:first-child,
+[data-token-plan-catalog] [data-team-organization-confirmation] .space-y-2 {
+  display: none;
+}
+
 /* Comparison-table group headers. The Membership table gives the header bar
  * `bg-zinc-100 dark:bg-zinc-800/50` and its heading `dark:text-white`. Two
  * other Tailwind sheets in the shell — the web shell's and another embedded
