@@ -58,7 +58,7 @@ function frontmatter(text: string): Record<string, string> | undefined {
   const fields: Record<string, string> = {}
   for (const line of match[1].split(/\r?\n/u)) {
     const field = /^([A-Za-z][\w-]*):\s*(.*)$/u.exec(line)
-    if (field !== null) fields[field[1]] = unquote(field[2])
+    if (field !== null) fields[field[1]!] = unquote(field[2]!)
   }
   return fields
 }
