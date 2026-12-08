@@ -743,9 +743,10 @@
     # mounted here by name so a shipped build offers it with no installer step):
     # P2P, end-to-end encrypted remote access to this Harness from the web and
     # the mobile clients. One row carries both halves — the host half opens the
-    # remote-access channel, the pairing surface and the relay connection, and
-    # the browser half registers the remote sidebar over the slots its
-    # `dsh.client.inject` list names. The package's own `dsh.bundle.patch`
+    # remote-access channel and the relay connection, and the browser half is a
+    # headless bridge: it injects this page's `sdkworkTokenManager`, forwards the
+    # SDKWork IAM dual tokens to the Host and renders no UI. The package's own
+    # `dsh.bundle.patch`
     # inserts this same `ds-harness-remote` row, so it is deliberately NOT added
     # to the profile's bundle list: this row is the single mount, and its
     # `config` restates the plugin's own shipped defaults (the plugin's config

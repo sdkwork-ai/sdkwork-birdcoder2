@@ -185,6 +185,25 @@ assert(
     + 'in the web bundle',
 )
 
+// The browser half is headless. It must consume the page's shared SDKWork token
+// manager and forward the dual tokens to the Host instead of rendering a login
+// form, a settings card or any other plugin-owned surface.
+const clientBundle = readFileSync(clientPath, 'utf8')
+assert(
+  clientBundle.includes('sdkworkTokenManager'),
+  'the browser bundle does not inject sdkworkTokenManager; the Remote plugin has no host-owned identity source',
+)
+assert(
+  clientBundle.includes('account.tokens.set'),
+  'the browser bundle does not forward the SDKWork IAM session over account.tokens.set',
+)
+for (const retired of ['plugins.row.config', 'plugins.bundle.config', 'plugins.detail.actions', 'settings.plugin.item']) {
+  assert(
+    !clientBundle.includes(retired),
+    `the browser bundle still registers the retired '${retired}' UI surface`,
+  )
+}
+
 // ── the bundle row this repository mounts, and the plugin's own row ────────
 // Rows live at any indentation (`- insert:` nests them), and the id must be
 // followed by nothing but whitespace or the rest of the row's keys: `\b` alone
