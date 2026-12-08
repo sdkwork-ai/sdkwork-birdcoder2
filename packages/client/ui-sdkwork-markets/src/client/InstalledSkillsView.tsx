@@ -2,10 +2,11 @@
  * The installed-skills view of the Skills tab.
  *
  * The market catalog answers "what could I install"; this answers "what is on
- * this machine right now, and is it on". The two live under one tab because
- * they read as one shelf, and the page's installed chip is the switch between
- * them — pressing it swaps the catalog for this list rather than opening a
- * second surface.
+ * this machine right now, and is it on". This is a page of its own: the
+ * market's installed chip opens it, and while it is open the market's category
+ * row and its tools step aside. Its back control is therefore the only exit,
+ * which is why every path out of the view — the header arrow and the empty
+ * state's browse action — calls the same callback.
  *
  * One row is one install the Host ledger holds, whatever its origin: a catalog
  * package, an imported archive, or a directory someone copied into the skill

@@ -54,11 +54,13 @@ vi.mock('../src/client/marketsHost.ts', async () => {
     // import request the header's add menu raises, so the page contract can be
     // asserted without the SDK.
     SkillsCatalogSurface: ({
-      searchQuery, importRequest, installedRequest, t, onInstalledCountChange, onFavoriteCountChange, favoritesOnly,
+      searchQuery, importRequest, installedOpen, onCloseInstalled, t, onInstalledCountChange, onFavoriteCountChange,
+      favoritesOnly,
     }: {
       searchQuery?: string
       importRequest?: number
-      installedRequest?: number
+      installedOpen?: boolean
+      onCloseInstalled?: () => void
       t: (key: string) => string
       onInstalledCountChange: (count: number) => void
       onFavoriteCountChange?: (count: number) => void
@@ -67,13 +69,16 @@ vi.mock('../src/client/marketsHost.ts', async () => {
       <div
         data-testid="markets-app-skills"
         data-import-request={String(importRequest ?? 0)}
-        data-installed-request={String(installedRequest ?? 0)}
+        data-installed-open={String(installedOpen ?? false)}
         data-favorites-only={String(favoritesOnly ?? false)}
         {...(searchQuery === undefined ? {} : { 'data-search-query': searchQuery })}
       >
         Market surface skills {t('panel.skills.empty')}
         <button type="button" onClick={() => { onInstalledCountChange(3) }}>catalog.report.installed</button>
         <button type="button" onClick={() => { onFavoriteCountChange?.(2) }}>catalog.report.favorites</button>
+        {installedOpen === true && onCloseInstalled !== undefined && (
+          <button type="button" onClick={onCloseInstalled}>catalog.back.market</button>
+        )}
       </div>
     ),
     // The cloud expert catalog double stands in for the real page: it renders
@@ -552,6 +557,11 @@ function page(options: {
   /** Leave the new SDKWork market page open instead of entering plugin management. */
   startOnMarketplace?: boolean
   /**
+   * Whether the host holds a usable user session. True by default: the
+   * catalogs mount. A signed-out build renders the sign-in face instead.
+   */
+  authenticated?: boolean
+  /**
    * Whether the MCP connector plugin registered its panel. True by default for
    * the same reason: the Connectors tab frames the page that plugin serves, and
    * a case that says false exercises the notice a deployment without the row
@@ -572,7 +582,10 @@ function page(options: {
       mode="markets"
       t={options.translate ?? t}
       dispatchPrompt={dispatchPrompt}
-      useHostSnapshot={bindSnapshotSelector(createSnapshotStore(hostSnapshot))}
+      useHostSnapshot={bindSnapshotSelector(createSnapshotStore({
+        ...hostSnapshot,
+        authenticated: options.authenticated ?? true,
+      }))}
       skillsCatalog={skillsCatalog}
       requestSignIn={requestSignIn}
       onSkillAdded={onSkillAdded}
@@ -818,7 +831,7 @@ describe('MarketsPage', () => {
     expect(view.container.querySelector('[data-markets-tab]')).toBeNull()
   })
 
-  it('shows the skills installed count in the header and opens the installed shelf from it', () => {
+  it('shows the skills installed count in the header and opens the installed page from it', () => {
     const view = page()
     clickTab(view, 'tab.skills')
     const chip = view.container.querySelector('[data-skills-installed]') as HTMLElement
@@ -834,14 +847,32 @@ describe('MarketsPage', () => {
     expect(chip.getAttribute('aria-pressed')).toBeNull()
     expect(chip.getAttribute('aria-label')).toBe('skills.installed.open')
 
-    // The press has to reach the catalog page, where the catalog/shelf switch
-    // lives: the counter is the request, and the surface passes it through.
+    // The press opens the shelf, which is a page of its own: the category row
+    // and its tools step aside, and the shelf's back control is the only exit.
     const catalog = view.getByTestId('markets-app-skills')
-    expect(catalog.getAttribute('data-installed-request')).toBe('0')
+    const header = view.container.querySelector('[data-markets-header]') as HTMLElement
+    expect(catalog.getAttribute('data-installed-open')).toBe('false')
+    expect(header.hasAttribute('hidden')).toBe(false)
     fireEvent.click(chip)
-    expect(catalog.getAttribute('data-installed-request')).toBe('1')
+    expect(catalog.getAttribute('data-installed-open')).toBe('true')
+    expect(header.hasAttribute('hidden')).toBe(true)
+    // Leaving the shelf restores the row — and the tab it was on.
+    fireEvent.click(view.getByRole('button', { name: 'catalog.back.market' }))
+    expect(catalog.getAttribute('data-installed-open')).toBe('false')
+    expect(header.hasAttribute('hidden')).toBe(false)
+    expect(view.getByRole('tab', { name: 'tab.skills' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('keeps the category row when a signed-out reader presses the installed count', () => {
+    const view = page({ authenticated: false })
+    clickTab(view, 'tab.skills')
+    const header = view.container.querySelector('[data-markets-header]') as HTMLElement
+    const chip = view.container.querySelector('[data-skills-installed]') as HTMLElement
     fireEvent.click(chip)
-    expect(catalog.getAttribute('data-installed-request')).toBe('2')
+    // The signed-out surface is the sign-in face, which carries no back
+    // control: stepping the row aside would strand the reader.
+    expect(header.hasAttribute('hidden')).toBe(false)
+    expect(view.getByTestId('markets-app-skills').getAttribute('data-installed-open')).toBe('false')
   })
 
   it('puts the favourites filter in the header row, ahead of the installed count', () => {

@@ -176,6 +176,9 @@ interface CatalogPageState {
 /** A catalog that has read nothing yet. */
 const INITIAL_PAGE_STATE: CatalogPageState = { page: 0, hasMore: false }
 
+/** The installed shelf's back control when the owning page supplied none. */
+const NOOP = (): void => {}
+
 type SkillsApi = SdkworkSkillsAppClient['skills']
 type SkillPackageApi = SkillsApi['skillPackages']
 
@@ -282,12 +285,14 @@ export interface SkillsCatalogPageProps {
    */
   onTrySkill?: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
   /**
-   * The header's installed chip was pressed: a counter, so every press asks for
-   * the installed shelf. The chip states a fact and is also the way into the
-   * list behind it, which is why the switch travels through the surface rather
-   * than through the page's own controls.
+   * The installed shelf is open. The page's owner keeps this switch because
+   * the shelf is a page of its own: while it is open the owner hides the
+   * category row, so the shelf's back control is the only exit and the catalog
+   * underneath keeps its rows, filters and scroll.
    */
-  installedRequest?: number
+  installedOpen?: boolean
+  /** The shelf's back control was pressed: the owner restores its page. */
+  onCloseInstalled?: () => void
   /**
    * The header's import affordance was chosen. A counter rather than a boolean,
    * so two picks in a row are two openings: the page mounts the import dialog
@@ -673,7 +678,8 @@ export function SkillsCatalogPage({
   onAddFailed,
   onImported,
   onTrySkill,
-  installedRequest = 0,
+  installedOpen = false,
+  onCloseInstalled,
   importRequest = 0,
   onAuthRequired,
 }: SkillsCatalogPageProps) {
@@ -704,10 +710,6 @@ export function SkillsCatalogPage({
   // holds, so this list is the page's only statement of "installed on this
   // machine". Cloud-library records from the seed catalog keep their own flow.
   const [installed, setInstalled] = useState<readonly SkillhubInstalledSkill[]>([])
-  // Which shelf the tab is showing: the market catalog, or what is already on
-  // this machine. One tab, two readings of the same subject — the header's
-  // installed chip is the switch.
-  const [view, setView] = useState<'market' | 'installed'>('market')
   // A batch write is one request per row; this blocks a second batch while the
   // current one settles.
   const [batchBusy, setBatchBusy] = useState(false)
@@ -848,16 +850,6 @@ export function SkillsCatalogPage({
     seenImportRequest.current = importRequest
     setImportOpen(true)
   }, [importRequest])
-
-  // The header's installed chip is the way into the installed shelf; the
-  // counter makes each press a request, including a second one after a return
-  // to the market.
-  const seenInstalledRequest = useRef(installedRequest)
-  useEffect(() => {
-    if (installedRequest === seenInstalledRequest.current) return
-    seenInstalledRequest.current = installedRequest
-    setView('installed')
-  }, [installedRequest])
 
   // The filter is the identity of the list. A filter change restarts paging at
   // page 1 *during render*, so the fetch effect below never fires a page number
@@ -1106,6 +1098,13 @@ export function SkillsCatalogPage({
     () => skills.filter(skill => favoriteIds.has(recordKey(skill))),
     [favoriteIds, skills],
   )
+
+  // A query answers "where is this skill", so the page shows what matched and
+  // nothing else: the curated shelf would repeat rows the result grid already
+  // holds, and the machine shelf cannot match a query at all when its install
+  // left the catalog. Both are browsing aids, so they step aside while the
+  // reader is looking for one record.
+  const searching = debouncedQuery !== ''
 
   // 精选技能 draws one batch of five cards and "换一批" advances the window. The
   // row mixes both curated kinds: collections contribute their member skills
@@ -1545,10 +1544,6 @@ export function SkillsCatalogPage({
     )
   }
 
-  const backToMarket = useCallback((): void => {
-    setView('market')
-  }, [])
-
   const setInstalledEnabled = useCallback((
     entries: readonly SkillhubInstalledSkill[],
     enabled: boolean,
@@ -1679,9 +1674,26 @@ export function SkillsCatalogPage({
     onImported?.(result)
   }, [onImported, refreshInstalled, t])
 
+  // Publishing is reachable from both readings of the tab — the market's add
+  // menu and the installed page's publish control — so the one dialog is built
+  // once and mounted by whichever body is on screen.
+  const importDialog = importOpen
+    ? (
+      <ImportSkillDialog
+        t={t}
+        {...(actions.uploadSkillPackage === undefined ? {} : { onUpload: actions.uploadSkillPackage })}
+        onInstallLocal={installLocalFile}
+        onImported={handleImported}
+        onClose={closeImport}
+      />
+    )
+    : null
+
   // The installed shelf replaces the catalog rather than sitting under it: the
-  // two answer different questions, and one tab holds one answer at a time.
-  if (view === 'installed') {
+  // two answer different questions, and one page holds one answer at a time.
+  // The owner opens it and its back control asks the owner to restore the
+  // category row, which is why the page renders it from a prop.
+  if (installedOpen) {
     return (
       <div className={css.catalog} ref={catalogRoot}>
         {notice !== null && (
@@ -1702,9 +1714,10 @@ export function SkillsCatalogPage({
           pendingIds={localBusyId === undefined ? [] : [localBusyId]}
           onSetEnabled={setInstalledEnabled}
           onUninstall={uninstallInstalled}
-          onBack={backToMarket}
+          onBack={onCloseInstalled ?? NOOP}
           onPublish={openImport}
         />
+        {importDialog}
       </div>
     )
   }
@@ -1724,7 +1737,7 @@ export function SkillsCatalogPage({
         </div>
       )}
 
-      {featuredItems.length > 0 && (
+      {!searching && featuredItems.length > 0 && (
         <section className={css.section} aria-labelledby="skills-featured-title">
           <div className={css.sectionHeading}>
             <h2 id="skills-featured-title" className={css.sectionTitle}>{t('skills.catalog.featured')}</h2>
@@ -1749,7 +1762,7 @@ export function SkillsCatalogPage({
         </section>
       )}
 
-      {localOnly.length > 0 && (
+      {!searching && localOnly.length > 0 && (
         <section className={css.section} aria-labelledby="skills-local-title">
           <div className={css.sectionHeading}>
             <h2 id="skills-local-title" className={css.sectionTitle}>{t('skills.catalog.localTitle')}</h2>
@@ -1904,15 +1917,7 @@ export function SkillsCatalogPage({
         />
       )}
 
-      {importOpen && (
-        <ImportSkillDialog
-          t={t}
-          {...(actions.uploadSkillPackage === undefined ? {} : { onUpload: actions.uploadSkillPackage })}
-          onInstallLocal={installLocalFile}
-          onImported={handleImported}
-          onClose={closeImport}
-        />
-      )}
+      {importDialog}
     </div>
   )
 }

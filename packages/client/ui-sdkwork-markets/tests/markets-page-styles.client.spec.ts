@@ -7,6 +7,20 @@ const css = readFileSync(
   'utf8',
 ).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ')
 
+/** The search field's own sheet: the control lives in its own component. */
+const searchCss = readFileSync(
+  fileURLToPath(new URL('../src/client/MarketsSearch.module.css', import.meta.url)),
+  'utf8',
+).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ')
+
+function searchRule(selector: string): string {
+  const start = searchCss.indexOf(selector)
+  const open = searchCss.indexOf('{', start)
+  const end = searchCss.indexOf('}', open)
+  if (start < 0 || open < 0 || end < 0) throw new Error(`missing CSS rule: ${selector}`)
+  return searchCss.slice(start, end + 1)
+}
+
 function rule(selector: string): string {
   const matches: string[] = []
   let offset = 0
@@ -26,10 +40,14 @@ function rule(selector: string): string {
 
 describe('MarketsPage header tools', () => {
   it('draws the category search as one hairline field on the page fill', () => {
-    expect(rule('.search')).toContain('border: 1px solid var(--dsw-alias-border-l2)')
-    expect(rule('.search')).toContain('height: 34px')
-    expect(rule('.search')).toContain('background: var(--dsw-alias-bg-base)')
-    expect(rule('.search:focus-within')).toContain('border-color: var(--dsw-alias-state-business-primary)')
+    expect(searchRule('.field')).toContain('border: 1px solid var(--dsw-alias-border-l2)')
+    expect(searchRule('.field')).toContain('height: 34px')
+    expect(searchRule('.field')).toContain('background: var(--dsw-alias-bg-base)')
+    expect(searchRule('.field:focus-within')).toContain('border-color: var(--dsw-alias-state-business-primary)')
+  })
+
+  it('keeps the category row hidden behind the installed skills page', () => {
+    expect(rule('.header[hidden]')).toContain('display: none')
   })
 
   it('draws the skills installed filter as a chip with a filled pressed state', () => {

@@ -243,6 +243,7 @@ describe('MarketsHostRuntime', () => {
     const onAdded = vi.fn()
     const onAddFailed = vi.fn()
     const onImported = vi.fn()
+    const onCloseInstalled = vi.fn()
     const actions = adapter.skillsCatalog
     const requestSignIn = () => { adapter.requestSignIn() }
     const renderCatalog = (snapshot: ReturnType<typeof adapter.getHostSnapshot>) => (
@@ -256,7 +257,8 @@ describe('MarketsHostRuntime', () => {
         onAddFailed,
         onImported,
         importRequest: 2,
-        installedRequest: 3,
+        installedOpen: true,
+        onCloseInstalled,
         searchQuery: 'docs',
         onClearSearch,
       })
@@ -273,9 +275,10 @@ describe('MarketsHostRuntime', () => {
         onAddFailed,
         onImported,
         importRequest: 2,
-        // The header's installed chip travels through this surface to the page;
+        // The installed page's switch travels through this surface to the page;
         // dropping it here leaves the chip press with nowhere to land.
-        installedRequest: 3,
+        installedOpen: true,
+        onCloseInstalled,
         locale: 'zh-CN',
       })
       expect(skillsPage.render.mock.calls[0][0].actions).toBe(actions)

@@ -2,8 +2,8 @@
  * The Markets page: the center-column surface for the `markets` mode, keyed
  * into the frame's `mode.page` slot. The page header carries the category tab
  * bar (Plugins, Experts, Skills, Connectors) on the left and the catalog
- * tools on the right: a per-category search field, the Skills tab's installed
- * filter and its add affordance (find / upload / create skill), and the Plugins
+ * tools on the right: a per-category search field, the Skills tab's favourites
+ * filter, installed count and add affordance (find / upload / create skill), and the Plugins
  * add affordance (create or install plugin). The Skills cloud catalog draws no
  * toolbar of its own: it obeys the filter and search this row owns and
  * publishes the installed count the chip shows. The Experts tab's
@@ -47,14 +47,17 @@
  * The Skills tab is one surface: its cloud catalog over the Skills app SDK,
  * which renders a featured shelf and a recommendation grid with categories,
  * sorting, cloud-library installation state, and details. The interface it
- * obeys lives in the header row — the search field, the installed filter and
- * the find / upload / create add menu — because those are the page's tools for
- * this category rather than a toolbar of the catalog's own. The catalog
- * publishes the installed count the header chip shows, so the two can never
- * disagree. A skill added here lands in the cloud library; the independent
- * SkillHub market owns local installation and execution, and a skill installed
- * there lands in the harness skill root and is published to `ctx.skills`, so
- * the Skills settings page lists it and the model can invoke it in the running
+ * obeys lives in the header row — the search field, the favourites filter, the
+ * installed count and the find / upload / create add menu — because those are
+ * the page's tools for this category rather than a toolbar of the catalog's
+ * own. The catalog publishes the installed count the header chip shows, so the
+ * two can never disagree. Its installed count is also the way into the
+ * installed shelf, and that shelf is a page of its own: while it is open this
+ * page's category row steps aside and the shelf's back control is the only way
+ * out. A skill added here lands in the cloud library; the independent SkillHub
+ * market owns local installation and execution, and a skill installed there
+ * lands in the harness skill root and is published to `ctx.skills`, so the
+ * Skills settings page lists it and the model can invoke it in the running
  * session.
  *
  * The page also declares — and therefore owns the render face of — the seven
@@ -81,7 +84,7 @@ import type { ModeIconProps } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes
 import {
   CheckPlateIcon, ConnectorsIcon, ExpertsIcon, InstalledIcon, OfficialIcon, MineIcon, PluginsIcon,
   PlusIcon, RefreshIcon, StarIcon,
-  SearchIcon, SkillsIcon,
+  SkillsIcon,
 } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
 import type { ConfigLedger } from './configItems.ts'
@@ -112,6 +115,7 @@ import { SurfaceBoundary } from './SurfaceBoundary.tsx'
 import { MineExpertsPage } from './MineExpertsPage.tsx'
 import { PluginInstallDialog } from './PluginInstallDialog.tsx'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
+import { MarketsSearch } from './MarketsSearch.tsx'
 import {
   OfficialPluginsPanel,
   type PluginRow,
@@ -474,9 +478,11 @@ export function MarketsPage({
   // The header's import affordance asks the catalog page to open its import
   // dialog; a counter makes each press a fresh request.
   const [skillImportSeq, setSkillImportSeq] = useState(0)
-  // The installed chip asks the catalog page to swap to the installed shelf;
-  // a counter so the second press after returning is also a request.
-  const [skillInstalledSeq, setSkillInstalledSeq] = useState(0)
+  // The installed shelf is its own page, not a filter over the catalog: while
+  // it is open the page draws no category row, so its own back control is the
+  // only exit. The catalog stays mounted underneath, which is what lets the
+  // return land on the same rows and scroll position.
+  const [skillsInstalledOpen, setSkillsInstalledOpen] = useState(false)
   // The Experts tab's my-catalog affordance swaps the whole market chrome for
   // the My-experts page; its back control restores the market exactly as it
   // stood (the market's own tab/query state lives above this flag).
@@ -546,6 +552,7 @@ export function MarketsPage({
     // the tab, so its own view and search reset with it; the skills count is
     // cleared because the remounted catalog publishes it again as it loads.
     setSkillsInstalledCount(0)
+    setSkillsInstalledOpen(false)
     setConnectorView('market')
     setConnectorCategory('')
     setConnectorCategories([])
@@ -638,6 +645,21 @@ export function MarketsPage({
   const requestSkillImport = useCallback((): void => {
     setSkillImportSeq(sequence => sequence + 1)
   }, [])
+  /**
+   * Open the installed shelf.
+   *
+   * The shelf replaces the whole column, so the page only steps aside once it
+   * has a page to step aside for: a deployment with no host environment, or a
+   * signed-out reader, keeps the category row because those surfaces are the
+   * sign-in face and carry no back control of their own.
+   */
+  const openInstalledSkills = useCallback((): void => {
+    if (hostSnapshot.apiBaseUrl === '' || !hostSnapshot.authenticated) return
+    setSkillsInstalledOpen(true)
+  }, [hostSnapshot.apiBaseUrl, hostSnapshot.authenticated])
+  const closeInstalledSkills = useCallback((): void => {
+    setSkillsInstalledOpen(false)
+  }, [])
   const clearMarketSearch = useCallback((): void => {
     setQuery('')
   }, [])
@@ -679,17 +701,13 @@ export function MarketsPage({
   // One search field for the whole page: it filters the embedded catalog on
   // every category, and the Plugins catalog takes its query from here too.
   const pageSearch = (
-    <div className={css.search}>
-      <SearchIcon size={14} className={css.searchIcon} />
-      <input
-        className={css.searchInput}
-        type="search"
-        value={query}
-        placeholder={t(searchKey)}
-        aria-label={t(searchKey)}
-        onChange={(e) => { setQuery(e.target.value) }}
-      />
-    </div>
+    <MarketsSearch
+      name="page"
+      value={query}
+      label={t(searchKey)}
+      clearLabel={t('search.clear')}
+      onChange={setQuery}
+    />
   )
 
   if (marketSubTab) {
@@ -760,7 +778,15 @@ export function MarketsPage({
       data-mode-page={mode}
       data-markets-surface="sdkwork"
     >
-      <div className={css.header}>
+      {/* The installed shelf is a page of its own: its back control is the
+          only exit, so the category row and its tools step aside while it is
+          open. The row stays mounted — hidden, not removed — so returning
+          restores the tab, the query and the catalog state as they stood. */}
+      <div
+        className={css.header}
+        data-markets-header=""
+        hidden={tab === 'skills' && skillsInstalledOpen}
+      >
         {categoryTabs}
         {/* The embedded panels hand the column to their own page, which
             carries its own search and filters — so this header keeps only the
@@ -799,7 +825,7 @@ export function MarketsPage({
                 data-skills-installed=""
                 aria-label={t('skills.installed.open')}
                 title={t('skills.installed.open')}
-                onClick={() => { setSkillInstalledSeq(sequence => sequence + 1) }}
+                onClick={openInstalledSkills}
               >
                 <CheckPlateIcon size={15} className={css.toolIcon} />
                 {t('skills.catalog.installedCount', { count: String(skillsInstalledCount) })}
@@ -867,18 +893,13 @@ export function MarketsPage({
                   </button>
                 ))}
               </div>
-              <label className={css.search}>
-                <SearchIcon size={14} className={css.searchIcon} />
-                <input
-                  className={css.searchInput}
-                  type="search"
-                  value={connectorQuery}
-                  aria-label={t('search.connectors')}
-                  placeholder={t('search.connectors')}
-                  data-connector-search=""
-                  onChange={(event) => { setConnectorQuery(event.currentTarget.value) }}
-                />
-              </label>
+              <MarketsSearch
+                name="connectors"
+                value={connectorQuery}
+                label={t('search.connectors')}
+                clearLabel={t('search.clear')}
+                onChange={setConnectorQuery}
+              />
               <button
                 type="button"
                 className={clsx(css.mineButton, css.mineButtonLive)}
@@ -1057,8 +1078,10 @@ export function MarketsPage({
                         onClearFavorites={clearSkillsFavorites}
                         onImported={handleSkillImported}
                         onTrySkill={onTrySkill}
-                        installedRequest={skillInstalledSeq}
                         importRequest={skillImportSeq}
+                        installedOpen={skillsInstalledOpen}
+                        onCloseInstalled={closeInstalledSkills}
+                        onAuthRequired={closeInstalledSkills}
                       />
                     </div>
                   )

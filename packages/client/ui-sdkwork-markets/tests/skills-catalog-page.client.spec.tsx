@@ -494,6 +494,38 @@ describe('SkillsCatalogPage', () => {
     })
   })
 
+  it('shows only the results while a query is active', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(
+      skillsPage([skill({ id: 'alpha', name: 'Alpha', featured: true })]),
+    )
+    listInstalled.mockResolvedValue([
+      installedSkill({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
+    ])
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: '' })} />)
+    await waitForCards(view)
+    // Browsing draws both aids: the curated shelf and the machine shelf.
+    expect(view.getByRole('heading', { name: 'skills.catalog.featured' })).toBeTruthy()
+    expect(view.getByRole('heading', { name: 'skills.catalog.localTitle' })).toBeTruthy()
+
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: 'alp' })} />)
+    await waitFor(() => {
+      expect(view.queryByRole('heading', { name: 'skills.catalog.featured' })).toBeNull()
+    })
+    // A query answers "where is this skill", so only the results stay: the
+    // curated shelf would repeat them, and the machine shelf cannot match a
+    // query at all.
+    expect(view.queryByRole('heading', { name: 'skills.catalog.localTitle' })).toBeNull()
+    expect(recommended(view).getByRole('button', { name: 'Alpha' })).toBeTruthy()
+
+    // Clearing the query brings the browsing aids back.
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: '' })} />)
+    await waitFor(() => {
+      expect(view.getByRole('heading', { name: 'skills.catalog.featured' })).toBeTruthy()
+    })
+    expect(view.getByRole('heading', { name: 'skills.catalog.localTitle' })).toBeTruthy()
+  })
+
   it('sorts by installs and newest with keyboard navigation', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([
@@ -1238,7 +1270,7 @@ describe('SkillsCatalogPage', () => {
     expect(shelf.queryByRole('button', { name: 'skills.catalog.uninstall' })).toBeNull()
   })
 
-  it('swaps the catalog for the installed shelf on the header request', async () => {
+  it('draws the installed shelf when its owner opens it and leaves on back', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([skill()]))
     listInstalled.mockResolvedValue([
@@ -1246,22 +1278,40 @@ describe('SkillsCatalogPage', () => {
       installedSkill({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
     ])
     mocks.categories.mockResolvedValue(categoriesPage([category()]))
-    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 0 })} />)
+    const onCloseInstalled = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: false, onCloseInstalled })} />)
     await waitForCards(view)
     expect(view.container.querySelector('[data-installed-skills]')).toBeNull()
 
-    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 1 })} />)
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: true, onCloseInstalled })} />)
     const shelf = await view.findByRole('heading', { name: /skills\.installed\.title/u })
     expect(shelf).toBeTruthy()
     expect(view.container.querySelector('[data-installed-skills]')).not.toBeNull()
     // The catalog is replaced, not stacked: one tab shows one answer.
     expect(view.queryByRole('heading', { name: 'skills.catalog.recommended' })).toBeNull()
 
-    // The way back restores the catalog without refetching it.
+    // The back control reports to the owner, which restores the category row:
+    // the catalog itself never unmounted, so its rows are still there.
     fireEvent.click(view.getByRole('button', { name: 'skills.installed.back' }))
+    expect(onCloseInstalled).toHaveBeenCalledTimes(1)
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: false, onCloseInstalled })} />)
     await waitFor(() => {
       expect(view.getByRole('heading', { name: 'skills.catalog.recommended' })).toBeTruthy()
     })
+  })
+
+  it('opens the import flow from the installed page publish control', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill()]))
+    listInstalled.mockResolvedValue([installedSkill()])
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: true })} />)
+    await view.findByRole('heading', { name: /skills\.installed\.title/u })
+    expect(view.queryByRole('dialog')).toBeNull()
+
+    // Publishing is the installed page's own affordance, not the market add
+    // menu's: the dialog belongs to both readings of the tab.
+    fireEvent.click(view.getByRole('button', { name: 'skills.installed.publish' }))
+    expect(await view.findByRole('dialog')).toBeTruthy()
   })
 
   it('writes a batch one row at a time and refreshes once', async () => {
@@ -1275,9 +1325,9 @@ describe('SkillsCatalogPage', () => {
     mocks.categories.mockResolvedValue(categoriesPage([category()]))
     setEnabled.mockResolvedValue({ skill: installedSkill({ enabled: false }) })
 
-    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 0 })} />)
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: false })} />)
     await waitForCards(view)
-    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 1 })} />)
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: true })} />)
     const shelf = await view.findByRole('heading', { name: /skills\.installed\.title/u })
     expect(shelf).toBeTruthy()
 
@@ -1306,9 +1356,9 @@ describe('SkillsCatalogPage', () => {
     ])
     mocks.categories.mockResolvedValue(categoriesPage([category()]))
 
-    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 0 })} />)
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: false })} />)
     await waitForCards(view)
-    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedRequest: 1 })} />)
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: true })} />)
     await view.findByRole('heading', { name: /skills\.installed\.title/u })
 
     fireEvent.click(view.getByRole('button', { name: 'skills.installed.batch' }))

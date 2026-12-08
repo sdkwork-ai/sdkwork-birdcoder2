@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for 2026-12-08-markets-search-and-installed-page.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/feature/2026-12-08-markets-search-and-installed-page.md
+/agent-note-one-search-field-and-an-installed-page-of-its-own-in-the-markets:
+  en: 8687293cc4048765
+  zh: f3eacfaeeac9e0e7
+/agent-note-one-search-field-and-an-installed-page-of-its-own-in-the-markets/problem:
+  en: 2da5c842d178e6fb
+  zh: 9af9f77ae170f4f1
+/agent-note-one-search-field-and-an-installed-page-of-its-own-in-the-markets/decision:
+  en: 23c6feaefd0f5389
+  zh: f5fda0b6212fdaa4
+/agent-note-one-search-field-and-an-installed-page-of-its-own-in-the-markets/alternatives-considered:
+  en: 8dea2501b05e06a4
+  zh: 7da76ea78b6b5a46
+/agent-note-one-search-field-and-an-installed-page-of-its-own-in-the-markets/consequences:
+  en: 4b2cac60a44f1b19
+  zh: 8b6a7ef585826b61

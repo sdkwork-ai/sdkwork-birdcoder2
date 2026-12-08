@@ -10,8 +10,10 @@ import { createTokenManager } from '@sdkwork/sdk-common'
 import { TokenPlanPage, type TokenPlanPageProps } from '../src/client/TokenPlanPage.tsx'
 
 let capturedTeam: { port: object } | undefined
+let capturedAngel: { translate: (key: string, defaultValue?: string) => string } | undefined
 vi.mock('@sdkwork/membership-pc-subscription/catalog', () => ({
   SdkworkSubscriptionCatalogPage: (props: {
+    angel?: { translate: (key: string, defaultValue?: string) => string }
     currentPoints?: number | null
     notifyOutlet?: () => unknown
     onLoginRequired?: () => void
@@ -19,6 +21,7 @@ vi.mock('@sdkwork/membership-pc-subscription/catalog', () => ({
     team?: { port: object }
   }) => {
     const Outlet = props.notifyOutlet
+    capturedAngel = props.angel
     capturedTeam = props.team
     return (
       <div data-testid="token-plan-catalog">
@@ -195,6 +198,7 @@ describe('TokenPlanPage host chrome', () => {
     cleanup()
     vi.useRealTimers()
     capturedTeam = undefined
+    capturedAngel = undefined
     capturedCommerceOptions = undefined
     openSignIn.mockClear()
     openSignInInPlace.mockClear()
@@ -224,6 +228,19 @@ describe('TokenPlanPage host chrome', () => {
     expect(typeof openEnterpriseCertification).toBe('function')
     act(() => { openEnterpriseCertification?.() })
     expect(document.querySelector('[data-testid="enterprise-certification-dialog"]')).not.toBeNull()
+  })
+
+  it('hands the angel membership capability to the catalog even without a team port', () => {
+    configured = true
+    readTeamSubscriptionPort.mockReturnValueOnce(undefined as never)
+    renderPage('light')
+    // The angel catalog is user-scoped, so its capability must not depend on
+    // the organization (team) port being available.
+    expect(capturedTeam).toBeUndefined()
+    expect(typeof capturedAngel?.translate).toBe('function')
+    // The host lookup echoes the key when it has no entry; the shared surface's
+    // default copy is then the correct fallback.
+    expect(capturedAngel?.translate('token_plan.audience.angel', '天使会员')).toBe('天使会员')
   })
 
   it('keeps light mode without the dark class and shows the unconfigured copy', () => {

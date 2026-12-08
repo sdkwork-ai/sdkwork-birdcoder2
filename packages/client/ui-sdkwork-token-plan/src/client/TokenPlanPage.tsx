@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next'
 import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
 import {
   SdkworkSubscriptionCatalogPage,
+  type SdkworkSubscriptionCatalogAngelProps,
   type SdkworkSubscriptionCatalogTranslate,
   type SdkworkSubscriptionCatalogTeamProps,
 } from '@sdkwork/membership-pc-subscription/catalog'
@@ -193,6 +194,15 @@ export function TokenPlanPage({
       : { port: teamPort, signedIn: isSignedIn, translate: teamTranslate }),
     [isSignedIn, teamPort, teamTranslate],
   )
+  // The angel program is operator-gated on the membership backend: the shared
+  // catalog reads its switch and only then renders the angel audience tab, so
+  // this host supplies the same localized lookup and leaves the decision to the
+  // server. It is independent of the team port because an angel buyer is a
+  // single user, not an organization.
+  const angel = useMemo<SdkworkSubscriptionCatalogAngelProps>(
+    () => ({ translate: teamTranslate }),
+    [teamTranslate],
+  )
   // A guest has no Token Bank balance to show; a signed-in account forwards its
   // settled figure (or a stale one while a refresh is failing) to the dialogs.
   const currentPoints = account.status === 'signed-out' ? null : account.points
@@ -222,6 +232,7 @@ export function TokenPlanPage({
               {commerceComponents !== undefined && commerce !== undefined ? (
                 <>
                   <SdkworkSubscriptionCatalogPage
+                    angel={angel}
                     checkoutPort={commerce.checkout}
                     components={commerceComponents}
                     currentPoints={currentPoints}

@@ -1108,11 +1108,18 @@ export interface SkillsCatalogSurfaceProps {
   /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
   importRequest?: number
   /**
-   * The header's installed chip, forwarded as a counter: the page swaps the
-   * catalog for the installed shelf on each tick, so a second press after
-   * returning to the market is a request too.
+   * The installed shelf is open. Its owner keeps the switch because the shelf
+   * replaces the whole column: while it is open the owner hides the category
+   * row, and the shelf's back control is the only exit.
    */
-  installedRequest?: number
+  installedOpen?: boolean
+  /** The shelf's back control: the owner restores the category row. */
+  onCloseInstalled?: () => void
+  /**
+   * The catalog rejected its credential after the gate passed, so it now draws
+   * the sign-in face. The owner uses this to restore any chrome it hid.
+   */
+  onAuthRequired?: () => void
   searchQuery?: string
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
@@ -1136,7 +1143,9 @@ export function SkillsCatalogSurface({
   onImported,
   onTrySkill,
   importRequest,
-  installedRequest,
+  installedOpen,
+  onCloseInstalled,
+  onAuthRequired,
   searchQuery,
   onInstalledCountChange,
   onFavoriteCountChange,
@@ -1167,8 +1176,12 @@ export function SkillsCatalogSurface({
     ...(onImported === undefined ? {} : { onImported }),
     ...(onTrySkill === undefined ? {} : { onTrySkill }),
     ...(importRequest === undefined ? {} : { importRequest }),
-    ...(installedRequest === undefined ? {} : { installedRequest }),
-    onAuthRequired: () => { setAuthRequired(true) },
+    ...(installedOpen === undefined ? {} : { installedOpen }),
+    ...(onCloseInstalled === undefined ? {} : { onCloseInstalled }),
+    onAuthRequired: () => {
+      setAuthRequired(true)
+      onAuthRequired?.()
+    },
   })
 }
 
