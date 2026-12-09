@@ -1,0 +1,246 @@
+# Mirror one published GitHub Release into the ModelScope dataset, so downloads in
+# mainland China come off ModelScope's domestic CDN instead of GitHub.
+#
+# container-release.yml calls this after it publishes a birdcoder-v* Release, and
+# a workflow_dispatch run re-syncs one version, one target, or a staged dry run
+# without repackaging. Uploading needs MODELSCOPE_API_TOKEN, so a pull request and
+# a fork can never reach the dataset.
+name: Mirror release to ModelScope
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Release version without the birdcoder-v prefix
+        required: true
+        type: string
+      channel:
+        description: 'nightly or stable; confirmed against the version when given'
+        required: false
+        type: string
+        default: ''
+      targets:
+        description: 'Comma-separated Desktop targets, or all'
+        required: false
+        type: string
+        default: all
+      dataset:
+        description: 'ModelScope dataset to mirror into; defaults to vars.MODELSCOPE_DATASET'
+        required: false
+        type: string
+        default: ''
+      dry-run:
+        description: Stage the mirror tree and stop before uploading
+        required: false
+        type: boolean
+        default: false
+    secrets:
+      MODELSCOPE_API_TOKEN:
+        description: ModelScope token with write access to the dataset.
+        required: false
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '发布版本（不带 birdcoder-v 前缀），留空取 package.json'
+        required: false
+        type: string
+      channel:
+        description: 'nightly 或 stable；留空按版本号自动判定'
+        required: false
+        type: string
+        default: ''
+      targets:
+        description: '打包目标：all 或逗号分隔的 win-x64、mac-arm64 等'
+        required: false
+        type: string
+        default: all
+      dataset:
+        description: '镜像写入的数据集，留空用 vars.MODELSCOPE_DATASET'
+        required: false
+        type: string
+        default: ''
+      dry-run:
+        description: '只生成上传目录并打印结果，不上传'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # One upload at a time: two versions committing to the same dataset branch would
+  # race for its head.
+  group: modelscope-sync
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  sync:
+    name: Sync ${{ inputs.version }} to ModelScope
+    if: vars.MODELSCOPE_SYNC_ENABLED != 'false'
+    runs-on: ${{ vars.MODELSCOPE_SYNC_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env:
+      # A dispatch may name another dataset (a scratch one for a rehearsal); the
+      # repository variable is what the tag pipeline publishes into.
+      MODELSCOPE_DATASET: ${{ inputs.dataset || vars.MODELSCOPE_DATASET || 'sdkwork/birdcoder' }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+
+      - name: Install the release tooling
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      # The tag and its Release are the authority on what exists; package.json only
+      # supplies a version for a dispatch that leaves the input empty. The channel
+      # follows the version's prerelease suffix in one place — the staging script —
+      # so this step derives it only to name the release the run downloads.
+      - name: Resolve version, channel and targets
+        id: plan
+        shell: bash
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+          DISPATCH_CHANNEL: ${{ inputs.channel }}
+          DISPATCH_TARGETS: ${{ inputs.targets }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          version="${DISPATCH_VERSION:-$(node -p "require('./package.json').version")}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "invalid release version $version" >&2
+            exit 1
+          }
+          case "$version" in
+            *-*) derived=nightly ;;
+            *) derived=stable ;;
+          esac
+          if [[ -n "$DISPATCH_CHANNEL" && "$DISPATCH_CHANNEL" != "$derived" ]]; then
+            echo "version $version is $derived, not $DISPATCH_CHANNEL" >&2
+            exit 1
+          fi
+          targets="${DISPATCH_TARGETS:-all}"
+          # The GitHub Release refuses a partial asset set for the same reason: a
+          # partial selection diagnoses packaging, it does not publish. Half the
+          # catalog names refreshed beside a checksum file listing all six would be
+          # worse than either.
+          if [[ "$targets" != all && "${DRY_RUN:-false}" != 'true' ]]; then
+            echo "a partial target selection cannot update $MODELSCOPE_DATASET; stage it with dry-run instead" >&2
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "channel=$derived"
+            echo "targets=$targets"
+            echo "dry-run=${DRY_RUN:-false}"
+          } >> "$GITHUB_OUTPUT"
+          echo "mirroring birdcoder-v$version ($derived)"
+
+      - name: Require the upload credential
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "${MODELSCOPE_API_TOKEN:-}" || {
+            echo "MODELSCOPE_API_TOKEN is unset; add a write-level ModelScope token as a repository secret" >&2
+            exit 1
+          }
+
+      # Desktop installers, their updater metadata and the release checksums are
+      # this mirror's whole scope; the container archives stay on GitHub.
+      - name: Download the release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "birdcoder-v$VERSION" --dir release-assets --clobber \
+            --pattern 'BirdCoder-*' --pattern 'latest*.yml' --pattern 'SHA256SUMS'
+
+      - name: Stage the mirror tree
+        shell: bash
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+          TARGETS: ${{ steps.plan.outputs.targets }}
+        run: |
+          set -euo pipefail
+          pnpm exec tsx scripts/release/stage-modelscope-mirror.ts \
+            --source release-assets \
+            --output mirror \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --targets "$TARGETS" \
+            --dataset "$MODELSCOPE_DATASET" \
+            --repository "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID"
+
+      - name: Report the staged tree
+        if: steps.plan.outputs.dry-run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          find mirror -type f -printf '%10s  %p\n' | sort -k2
+          echo "dry run: staged the $MODELSCOPE_DATASET upload tree and uploaded nothing"
+
+      # modelscope-hub is the lightweight client: uploads resume from a cached
+      # tracker, sizes above 64 KiB go through LFS, and the whole tree lands in one
+      # commit, so a half-finished run leaves the dataset unchanged.
+      - name: Upload to the ModelScope dataset
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_API_TOKEN }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/modelscope-hub"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --quiet --disable-pip-version-check 'modelscope-hub==0.6.1'
+          cd mirror
+          "$venv/bin/ms-hub" upload "$MODELSCOPE_DATASET" . \
+            --repo-type dataset \
+            --revision master \
+            --commit-message "Mirror $VERSION ($CHANNEL) from GitHub run $GITHUB_RUN_ID" \
+            --max-workers 4 \
+            --disable-tqdm
+
+      - name: Verify the published links
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release/verify-modelscope-mirror.mjs \
+            --root mirror \
+            --manifest "mirror/releases/$VERSION/mirror.json"
+
+      - name: Summarize the mirror
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### ModelScope 镜像"
+            echo
+            echo "- 数据集：\`$MODELSCOPE_DATASET\`"
+            echo "- 版本：\`${{ steps.plan.outputs.version }}\`（${{ steps.plan.outputs.channel }}）"
+            echo "- 目标：\`${{ steps.plan.outputs.targets }}\`"
+            echo "- 文件列表：https://www.modelscope.cn/datasets/$MODELSCOPE_DATASET/files"
+          } >> "$GITHUB_STEP_SUMMARY"

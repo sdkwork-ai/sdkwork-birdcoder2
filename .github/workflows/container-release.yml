@@ -608,3 +608,22 @@ jobs:
             fi
             sleep 2
           done
+
+  # The mirror runs after the Release exists and never holds it up: a failure
+  # marks this job and the run red, and re-running this job alone repairs the
+  # dataset without repackaging anything. A partial packaging dispatch publishes
+  # no Release, so the `release` job's success gate already excludes it.
+  modelscope:
+    name: Mirror release to ModelScope
+    needs: [resolve, release]
+    if: >-
+      always() && needs.release.result == 'success' &&
+      startsWith(github.ref, 'refs/tags/birdcoder-v')
+    uses: ./.github/workflows/modelscope-sync.yml
+    with:
+      version: ${{ needs.resolve.outputs.version }}
+    # The mirror uploads with MODELSCOPE_API_TOKEN, a repository secret the called
+    # workflow declares; a reusable workflow receives no secrets by default.
+    secrets: inherit
+    permissions:
+      contents: read

@@ -41,6 +41,22 @@ const TARGETS = {
 const DEFAULT_BASE_URL = 'https://www.modelscope.cn/datasets/sdkwork/birdcoder/resolve/master'
 const DEFAULT_BRAND = 'birdcoder'
 
+/**
+ * The architecture spelling electron-builder writes into a release filename.
+ *
+ * Linux artifacts use the distributor's naming: x64 AppImage and rpm files say
+ * `x86_64`, deb says `amd64`, and arm64 rpm says `aarch64`. The published name
+ * below keeps the target spelling (`linux-x64`), which is what the download
+ * catalog and the seeds link.
+ */
+function releaseArch(target) {
+  if (target.os !== 'linux') return target.arch
+  if (target.arch === 'arm64') return target.ext === 'rpm' ? 'aarch64' : 'arm64'
+  if (target.ext === 'AppImage' || target.ext === 'rpm') return 'x86_64'
+  if (target.ext === 'deb') return 'amd64'
+  return 'x64'
+}
+
 function usage() {
   return [
     'Usage: publish-release-artifacts.mjs --target <' + Object.keys(TARGETS).join('|') + '>',
@@ -159,7 +175,7 @@ function main() {
     process.exit(2)
   }
 
-  const sourceName = `${prefix}-${version}-${target.os}-${target.arch}.${target.ext}`
+  const sourceName = `${prefix}-${version}-${target.os}-${releaseArch(target)}.${target.ext}`
   const publishedName = `${prefix}-${target.os}-${target.arch}.${target.ext}`
   const sourcePath = join(input, sourceName)
   const url = `${baseUrl}/${publishedName}`
