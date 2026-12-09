@@ -267,6 +267,20 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('repeat(4, minmax(0, 1fr))')
   })
 
+  it('pins the angel package row and both intro-banner surfaces', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    // Another Tailwind sheet in the shell re-declares `md:grid-cols-2` after this
+    // one, so the shared angel surface's own `lg:grid-cols-3` loses above `lg`
+    // and the third package wraps onto a row of its own.
+    expect(css).toContain('[data-token-plan-catalog] :where(.grid:has([data-angel-package]))')
+    expect(css).toContain('repeat(3, minmax(0, 1fr)) !important')
+    // The same fight costs the banner its `dark:` gradient stops, which leaves
+    // `dark:text-white` heading ink on a cream card.
+    expect(css).toContain('[data-token-plan-surface] [data-angel-subscription-surface] > .border-amber-200')
+    expect(css).toContain('[data-token-plan-surface].dark [data-angel-subscription-surface] > .border-amber-200')
+    expect(css).toContain('var(--sdk-color-surface-panel, #18181b)')
+  })
+
   it('hides organization chrome but keeps the unbound recovery panel', () => {
     const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
     expect(css).toContain('[data-team-plan-surface] > header')
