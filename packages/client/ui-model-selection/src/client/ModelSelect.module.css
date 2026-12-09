@@ -312,10 +312,6 @@
   color: var(--dsw-alias-label-primary);
   --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
   --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
-  /* The action rows mark which contribution opened the flyout; the flyout
-     itself hangs off the panel. The name is scoped here so only this panel's
-     rows answer for it. */
-  anchor-scope: --dsh-model-flyout-anchor;
   position-try-fallbacks:
     flip-inline,
     --dsh-model-detail-low,
@@ -440,13 +436,14 @@
   display: block;
 }
 
-/* Docked beside the panel, out of the panel's flow and scroll area, so the
-   panel keeps its width and height and its `overflow` cannot crop this box.
-   Its left and top arrive from the panel's measured box; none of them comes
-   from CSS anchor positioning, whose unresolved names fall back to the
-   viewport's corner. Until that measurement lands the box is not painted, so
-   no frame shows it misplaced. Height follows the content up to the cap the
-   measurement passes in for a viewport too short to hold it. */
+/* Docked beside the panel, or under/over it when the window leaves no room on
+   that side, and always out of the panel's flow and scroll area so the panel
+   keeps its width and height and its `overflow` cannot crop this box. Its left
+   and top arrive from the panel's measured box; none of them comes from CSS
+   anchor positioning, whose unresolved names fall back to the viewport's
+   corner. Until that measurement lands the box is not painted, so no frame
+   shows it misplaced. Height follows the content up to the cap the measurement
+   passes in for a space too small to hold it. */
 .detailFlyout {
   position: fixed;
   z-index: 2;

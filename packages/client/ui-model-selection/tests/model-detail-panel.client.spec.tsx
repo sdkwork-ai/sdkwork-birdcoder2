@@ -13,6 +13,13 @@ import { en } from '../src/client/locales.ts'
 
 afterEach(cleanup)
 
+/**
+ * How far the model list has scrolled, in pixels. The detail panel is docked to
+ * the hovered row, so scrolling the list moves the panel — and the pick measured
+ * against it.
+ */
+let listScroll = 0
+
 // jsdom implements no layout, so the list's scroll-into-view needs a stub.
 beforeEach(() => {
   const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
@@ -33,10 +40,12 @@ beforeEach(() => {
     value(this: Element): DOMRect {
       const panel = this.closest<HTMLElement>('[data-model-detail-panel]')
       if (panel === null) return box(0, 0, 0, 0)
-      return this === panel ? box(300, 100, 600, 300) : box(604, 100, 904, 220)
+      const top = 100 - listScroll
+      return this === panel ? box(300, top, 600, top + 200) : box(604, top, 904, top + 120)
     },
   })
   onTestFinished(() => {
+    listScroll = 0
     if (descriptor === undefined) Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
     else Object.defineProperty(Element.prototype, 'scrollIntoView', descriptor)
     if (boxes === undefined) Reflect.deleteProperty(Element.prototype, 'getBoundingClientRect')
@@ -174,41 +183,65 @@ it('keeps the flyout inside the panel that scopes its anchor', () => {
   const panel = screen.getByRole('group', { name: 'Beta' })
   const flyout = document.querySelector<HTMLElement>('[data-model-flyout="fixture"]:not([role="menuitem"])')
   expect(flyout).not.toBeNull()
-  // The panel scopes the anchor name to its own subtree, so a flyout outside
-  // that scope could not see the row it answers for and would sit at the
-  // viewport's inset instead of beside the row.
+  // The pick is a child of the panel whose box it is measured against, so the
+  // two are one subtree for the pointer region around them.
   expect(panel.contains(flyout)).toBe(true)
 })
 
-it('docks the flyout beside the panel, on the side that faces the model list', async () => {
+it('docks the flyout beside the panel, on the side that faces the model list', () => {
   setup()
   fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
   fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
   const flyout = document.querySelector<HTMLElement>('[data-model-flyout="fixture"]:not([role="menuitem"])')
   expect(flyout).not.toBeNull()
-  // jsdom resolves no layout and loads no stylesheet, so the placement is
-  // asserted on the rule that produces it. The panel sits between the model
-  // list and the flyout, so the flyout takes the panel rectangle's inline-end
-  // side: it always has room there, where a pick placed between the panel and
-  // the viewport's end runs out of it and lands on top of the row that opened
-  // it (the panel's last row), covering the very list being browsed.
-  const sheet = await readFile(
-    resolve(process.cwd(), 'packages/client/ui-model-selection/src/client/ModelSelect.module.css'),
-    'utf8',
-  )
-  const rule = sheet.slice(sheet.indexOf('.detailFlyout {'))
-  expect(rule.slice(0, rule.indexOf('}'))).toContain('position-area: inline-end span-block-start')
-  // An `inset` would pin the box to the viewport's own edges and override the
-  // area the browser resolved.
-  expect(rule.slice(0, rule.indexOf('}'))).toContain('inset: auto')
-  // The height follows the content: a box stretched over the whole block
-  // would be taller than its pick and hang past the rows it offers.
-  expect(rule.slice(0, rule.indexOf('}'))).not.toMatch(/^\s*height:/m)
-  expect(rule.slice(0, rule.indexOf('}'))).not.toContain('block-end span-inline-end')
-  // No fallback may flip the box to the panel's own side: that side is the
-  // panel's content.
-  expect(rule).not.toContain('position-area: block-end')
-  expect(rule).not.toContain('position-area: block-start')
+  // The panel sits between the model list and the pick, so the pick takes the
+  // panel's trailing edge: it always has room there, where a pick placed
+  // between the panel and the viewport's end runs out of it and lands on top
+  // of the row that opened it (the panel's last row), covering the very list
+  // being browsed. The place comes from the panel's measured box, not from a
+  // CSS anchor name: an unresolved name leaves the box at the viewport's
+  // corner, which is exactly what a pick must never do.
+  expect(flyout?.style.left).toBe('604px')
+  expect(flyout?.style.top).toBe('100px')
+  // Nothing pins the box to the viewport's own edges; those would override the
+  // measured place.
+  expect(flyout?.style.right).toBe('')
+  expect(flyout?.style.bottom).toBe('')
+  // It is not left hidden waiting for a measurement that already landed.
+  expect(flyout?.hasAttribute('data-pending')).toBe(false)
+})
+
+it('follows the panel when the list it hangs off scrolls', () => {
+  setup()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
+  fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
+  const flyout = (): HTMLElement | null =>
+    document.querySelector('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  expect(flyout()?.style.top).toBe('100px')
+  // The detail panel is docked to the hovered row, so scrolling the list moves
+  // the panel; the pick measured against it has to move with it, or it stays
+  // behind over a row nobody pointed at.
+  listScroll = 40
+  act(() => { document.dispatchEvent(new Event('scroll')) })
+  expect(flyout()?.style.top).toBe('60px')
+  // A resize moves nothing in this laid-out fixture, but it re-measures all the
+  // same: the panel may have been placed against the old window.
+  act(() => { window.dispatchEvent(new Event('resize')) })
+  expect(flyout()?.style.top).toBe('60px')
+})
+
+it('hides the flyout until its place has been measured', () => {
+  setup()
+  fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))
+  const flyout = document.querySelector<HTMLElement>('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  // No open row yet, so no pick: the panel is showing and the pick is absent.
+  expect(flyout).toBeNull()
+  fireEvent.mouseOver(screen.getByRole('menuitem', { name: 'Group for beta' }))
+  // A rendered pick always carries its measured place, never an unpositioned
+  // box that a stylesheet would leave at the viewport's corner.
+  const mounted = document.querySelector<HTMLElement>('[data-model-flyout="fixture"]:not([role="menuitem"])')
+  expect(mounted).not.toBeNull()
+  expect(mounted?.style.left).not.toBe('')
 })
 
 it('gives the flyout the panel\'s width, so the two read as one column', async () => {

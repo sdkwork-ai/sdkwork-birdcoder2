@@ -24,11 +24,15 @@
  * band joining the panel to the flyout. A capture-phase sweep reads every
  * pointer interaction against that region, so leaving the row starts a short
  * grace instead of a close and entering the region again cancels it. The pick is
- * docked beside the panel on the model list's side, where it always has room,
- * and its height follows its content up to the viewport. It takes the panel's
- * own width, so it lines up with the panel edge to edge. The panel is
- * hover-only, so phones and tablets keep those rows in the root menu for the
- * current selection instead, with no flyout.
+ * docked beside the panel while the window has room for it there, and goes
+ * below or above the panel when it does not — never across the model list. Its
+ * place is measured from the panel's box rather than taken from a CSS anchor
+ * name: an anchor the browser cannot resolve leaves the box at the viewport's
+ * corner, and drops it there for as long as the pick is open. Its height
+ * follows its content up to the room it has. It takes the panel's own width, so
+ * it lines up with the panel edge to edge. The panel is hover-only, so phones
+ * and tablets keep those rows in the root menu for the current selection
+ * instead, with no flyout.
  * Selecting restores trigger focus without a ring until the trigger loses focus
  * or the menu reopens. Mobile devices restore button focus when opening or
  * drilling; model search takes focus only after explicit user input.
@@ -380,37 +384,61 @@ export function ModelPicker(
     flyoutRegion().some(box => insideRect(box, point.x, point.y))
   // Where the open pick sits, in viewport coordinates. It stays null until the
   // panel's own box has been measured, and the pick stays invisible for that
-  // first frame instead of painting where an unresolved anchor would put it.
+  // first frame instead of painting where a stylesheet would leave an
+  // unpositioned box.
   const [flyoutPlacement, setFlyoutPlacement] = useState<PickPlacement | null>(null)
-  useLayoutEffect(() => {
+  const measureFlyout = useCallback((): PickPlacement | null => {
     const panel = panelRef.current
     const flyout = flyoutRef.current
-    if (flyoutKey === null || panel === null || flyout === null) {
-      setFlyoutPlacement(null)
-      return
-    }
-    // Natural size: the height cap of a previous placement and all of the fixed
+    if (panel === null || flyout === null) return null
+    // Natural size: the height cap of a previous placement and the fixed
     // positioning are dropped for the measurement, so a pick that grows keeps
     // growing on its own.
-    const style = flyout.style
+    const { style } = flyout
+    const position = style.position
+    const visibility = style.visibility
+    const cap = style.maxHeight
     style.position = 'absolute'
     style.visibility = 'hidden'
     style.maxHeight = ''
     const width = flyout.offsetWidth
     const height = flyout.offsetHeight
-    style.position = ''
-    style.visibility = ''
-    const panelBox = panel.getBoundingClientRect()
-    const next = placePick(
-      { left: panelBox.left, top: panelBox.top, right: panelBox.right, bottom: panelBox.bottom },
+    style.position = position
+    style.visibility = visibility
+    style.maxHeight = cap
+    const box = panel.getBoundingClientRect()
+    return placePick(
+      { left: box.left, top: box.top, right: box.right, bottom: box.bottom },
       { width, height },
       { width: window.innerWidth, height: window.innerHeight },
     )
-    setFlyoutPlacement(current => current !== null
-      && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight
+  }, [])
+  const applyPlacement = useCallback((next: PickPlacement | null): void => {
+    setFlyoutPlacement(current => current === next
+      || (current !== null && next !== null
+        && current.left === next.left && current.top === next.top && current.maxHeight === next.maxHeight)
       ? current
       : next)
+  }, [])
+  // Measured in a layout effect so the first painted frame of an open pick is
+  // already in place, and again whenever the panel can have moved: the panel is
+  // anchored to the hovered row, so scrolling the list it hangs off, or
+  // resizing the window, moves the box this pick is measured against.
+  useLayoutEffect(() => {
+    applyPlacement(flyoutKey === null ? null : measureFlyout())
   })
+  useEffect(() => {
+    if (flyoutKey === null) return
+    const update = (): void => { applyPlacement(measureFlyout()) }
+    window.addEventListener('resize', update)
+    // Capture: the list that moves the panel is a scrolling descendant, and a
+    // bubbling listener on the window would miss it.
+    document.addEventListener('scroll', update, true)
+    return () => {
+      window.removeEventListener('resize', update)
+      document.removeEventListener('scroll', update, true)
+    }
+  }, [flyoutKey, applyPlacement, measureFlyout])
 
   /**
    * Point the detail panel at one catalog row. Repeating the row it already
@@ -1146,9 +1174,10 @@ export function ModelPicker(
               {renderPane?.(pane.pane.key, { ...controls, target: pane.pane.target })}
             </div>
           )}
-          {/* Sits beside the previewed row (CSS anchor positioning on
+          {/* Docked beside the previewed row (CSS anchor positioning on
               data-model-detail), outside the card's flow: the card keeps its
-              width and the panel is never clipped by its scroll area. */}
+              width and the panel is never clipped by its scroll area. The
+              panel is the box the pick beside it is measured against. */}
           {pane.kind === 'model' && previewChoice !== undefined && (
             <div
               ref={panelRef}
@@ -1190,12 +1219,13 @@ export function ModelPicker(
                   })}
                 </div>
               </div>
-              {/* The open entry's quick pick, docked beside the panel on the
-                  model card's side. It hangs off the panel rather than off the
-                  row that opened it: a box placed against the row would cover
-                  the panel it belongs to, and a box under the row has no room
-                  — the row is the panel's last one. It carries its own marker
-                  as the row does, so the pointer can cross between them, and it
+              {/* The open entry's quick pick: beside the panel while there is
+                  room, otherwise under or over it, never across the model
+                  list. It hangs off the panel rather than off the row that
+                  opened it: a box placed against the row would cover the panel
+                  it belongs to, and a box under the row has no room — the row
+                  is the panel's last one. It carries its own marker as the row
+                  does, so the pointer can cross between them, and it
                   lives inside the panel's box so the pointer region around the
                   two cards is one subtree. Its place comes from the panel's own
                   box (`placePick`), not from CSS anchor positioning: a name that
