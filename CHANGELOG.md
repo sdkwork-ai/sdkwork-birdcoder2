@@ -58,6 +58,7 @@
 * **测试面类型门禁收敛**：`tsconfig.client.tests.json` 本身是 `noEmit` 检查面，显式关闭继承的 `declaration/declarationMap`，消除对本应只读的 SDKWork 兄弟源码的 TS2883 误报；各包真实声明产物不受影响。干净 HEAD 宿主面与测试面全量通过。
 * **发布范围**：四个插件子模块均已核对并更新到各自跟踪分支；`dsh-better-sidebar` 固定到适配 DSH 0.2.3-alpha.4 的 `v0.34.0-alpha.4`，`sdkwork-OpenMausBot` 同步到最新 `origin/main`。dsh release family 的 89 个 fork 自有成员（`apps/*` + `packages/*/*` 的 sdkwork 面）与 `packages/host/sdkwork-oem` 一并补升到 `0.2.3-alpha.4`，消除 `DshFamily.verifyVersions` 的版本一致性红（`release:verify --family dsh` 通过：521 成员 / 521 pack 成员全量对齐 alpha.4）。插件子模块的 dsh 依赖精确 pin 不随动——它们解析自 npm registry 的上游发布包而非 workspace 链接，行为与上一版发布一致。本地开发继续使用 `../sdkwork-*` 相对路径与 `workspace:*`，release 继续使用 manifest/workflow 双 pin 的 git 仓库依赖。
 * **发布依赖可复现**：将 pnpm closure 的 SDKWork 固定提交同步到当前已推送的 `origin/main`，并在与 CI 相同的干净 sibling 布局中重算 `pnpm-lock.yaml`；`pnpm install --frozen-lockfile --ignore-scripts`、双 pin 一致性和 release family 版本校验均通过，修复发布 runner 上的 `ERR_PNPM_OUTDATED_LOCKFILE`。Cargo-only 依赖保持原固定提交。
+* **桌面打包文档暂存**：根产品构建通过独立的 `build:artifacts:docs` 脚本固定传入 `--stage-dsh-docs`，避免嵌套 npm 参数转发产生多余的 `--`；六个桌面目标在 `pack-local-packages` 前均能生成 `apps/cli/docs`，修复 release tarball 打包失败。
 
 ### 已知待收口
 
