@@ -6,6 +6,7 @@ import { SdkworkThemeProvider } from '@sdkwork/ui-pc-react'
 import {
   SdkworkSubscriptionCatalogPage,
   type SdkworkSubscriptionCatalogAngelProps,
+  type SdkworkSubscriptionCatalogBoardProps,
   type SdkworkSubscriptionCatalogTranslate,
   type SdkworkSubscriptionCatalogTeamProps,
 } from '@sdkwork/membership-pc-subscription/catalog'
@@ -203,6 +204,10 @@ export function TokenPlanPage({
     () => ({ translate: teamTranslate }),
     [teamTranslate],
   )
+  const board = useMemo<SdkworkSubscriptionCatalogBoardProps>(
+    () => ({ translate: teamTranslate }),
+    [teamTranslate],
+  )
   // A guest has no Token Bank balance to show; a signed-in account forwards its
   // settled figure (or a stale one while a refresh is failing) to the dialogs.
   const currentPoints = account.status === 'signed-out' ? null : account.points
@@ -233,6 +238,7 @@ export function TokenPlanPage({
                 <>
                   <SdkworkSubscriptionCatalogPage
                     angel={angel}
+                    board={board}
                     checkoutPort={commerce.checkout}
                     components={commerceComponents}
                     currentPoints={currentPoints}
