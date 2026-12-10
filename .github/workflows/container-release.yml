@@ -12,17 +12,23 @@ on:
         description: Release version to rehearse (use the package.json version)
         required: true
         type: string
-      # Repair path for a tag run where exactly one packaging lane failed: reuse
-      # every successful artifact from that run and replace only the repaired
-      # lane's artifact, so a green lane is never rebuilt. Both inputs must be
-      # supplied together; ordinary tag pushes leave them empty and package all
-      # lanes exactly as before.
+      # Repair path for a tag run where some packaging lanes failed: reuse
+      # every successful artifact from one run and replace only the repaired
+      # lanes from another, so a green lane is never rebuilt. Two forms:
+      #   - repair-base-run + repair-mac-x64-run  (single-lane, legacy)
+      #   - repair-base-run + repair-desktop-run   (replace all six desktop
+      #     lanes; the desktop run supplies dsh-desktop-* artifacts and
+      #     repair-base-run supplies containers + landlock + deployment)
       repair-base-run:
-        description: Run id whose successful artifacts are reused
+        description: Run id whose successful artifacts are reused as the base
         required: false
         type: string
       repair-mac-x64-run:
-        description: Run id providing a replacement dsh-desktop-macos-x64 artifact
+        description: Run id providing a replacement dsh-desktop-macos-x64 artifact (single-lane legacy form)
+        required: false
+        type: string
+      repair-desktop-run:
+        description: Run id providing replacement dsh-desktop-* artifacts for all six desktop lanes
         required: false
         type: string
 
@@ -44,6 +50,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       repair: ${{ steps.version.outputs.repair }}
+      repair-desktop-run-id: ${{ steps.version.outputs.repair-desktop-run-id }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -57,6 +64,7 @@ jobs:
           DISPATCH_VERSION: ${{ inputs.version }}
           REPAIR_BASE_RUN: ${{ inputs.repair-base-run }}
           REPAIR_MAC_X64_RUN: ${{ inputs.repair-mac-x64-run }}
+          REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
@@ -73,18 +81,42 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # A repair only makes sense from a tag dispatch; a partial repair
           # would otherwise publish artifacts from unrelated runs.
-          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" ]]; then
+          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" ]]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
-            test -n "$REPAIR_BASE_RUN" && test -n "$REPAIR_MAC_X64_RUN" || {
-              echo "repair needs both repair-base-run and repair-mac-x64-run" >&2
+            # Two mutually exclusive repair forms:
+            #   legacy:  base-run + mac-x64-run  (single desktop lane)
+            #   modern:  base-run + desktop-run   (all six desktop lanes)
+            if [[ -n "$REPAIR_DESKTOP_RUN" ]]; then
+              test -n "$REPAIR_BASE_RUN" || {
+                echo "repair-desktop-run requires repair-base-run (container source)" >&2
+                exit 1
+              }
+              test -z "$REPAIR_MAC_X64_RUN" || {
+                echo "repair-desktop-run and repair-mac-x64-run are mutually exclusive" >&2
+                exit 1
+              }
+              [[ "$REPAIR_BASE_RUN" =~ ^[0-9]+$ && "$REPAIR_DESKTOP_RUN" =~ ^[0-9]+$ ]] || {
+                echo "repair run ids must be numeric" >&2
+                exit 1
+              }
+              test "$REPAIR_BASE_RUN" != "$REPAIR_DESKTOP_RUN"
+              echo 'repair=true' >> "$GITHUB_OUTPUT"
+              echo "repair-desktop-run-id=$REPAIR_DESKTOP_RUN" >> "$GITHUB_OUTPUT"
+            elif [[ -n "$REPAIR_MAC_X64_RUN" ]]; then
+              test -n "$REPAIR_BASE_RUN" || {
+                echo "repair-mac-x64-run requires repair-base-run" >&2
+                exit 1
+              }
+              [[ "$REPAIR_BASE_RUN" =~ ^[0-9]+$ && "$REPAIR_MAC_X64_RUN" =~ ^[0-9]+$ ]] || {
+                echo "repair run ids must be numeric" >&2
+                exit 1
+              }
+              test "$REPAIR_BASE_RUN" != "$REPAIR_MAC_X64_RUN"
+              echo 'repair=true' >> "$GITHUB_OUTPUT"
+            else
+              echo "repair needs either (repair-base-run + repair-desktop-run) or (repair-base-run + repair-mac-x64-run)" >&2
               exit 1
-            }
-            [[ "$REPAIR_BASE_RUN" =~ ^[0-9]+$ && "$REPAIR_MAC_X64_RUN" =~ ^[0-9]+$ ]] || {
-              echo "repair run ids must be numeric" >&2
-              exit 1
-            }
-            test "$REPAIR_BASE_RUN" != "$REPAIR_MAC_X64_RUN"
-            echo 'repair=true' >> "$GITHUB_OUTPUT"
+            fi
           else
             echo 'repair=false' >> "$GITHUB_OUTPUT"
           fi
@@ -467,16 +499,21 @@ jobs:
       # download-artifact accepts ONE glob per step, so each family downloads
       # in its own step into the same artifacts directory.
       # A normal run assembles artifacts from itself. A repair run reads every
-      # green lane from the base run and replaces only the repackaged lane.
-      - uses: actions/download-artifact@v4
+      # green lane from the base run and replaces only the repackaged lanes.
+      # Two repair forms: legacy single-lane (base + mac-x64 override) and
+      # modern full-desktop (desktop-run supplies all six dsh-desktop-*).
+      - name: Download desktop artifacts
+        uses: actions/download-artifact@v4
         with:
           pattern: dsh-desktop-*
           path: artifacts
-          run-id: ${{ needs.resolve.outputs.repair == 'true' && inputs.repair-base-run || github.run_id }}
+          run-id: ${{ needs.resolve.outputs.repair-desktop-run-id != '' && needs.resolve.outputs.repair-desktop-run-id || (needs.resolve.outputs.repair == 'true' && inputs.repair-base-run || github.run_id) }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Replace the repaired mac-x64 artifact
-        if: needs.resolve.outputs.repair == 'true'
+      - name: Replace the repaired mac-x64 artifact (legacy single-lane repair)
+        if: >-
+          needs.resolve.outputs.repair == 'true' &&
+          needs.resolve.outputs.repair-desktop-run-id == ''
         uses: actions/download-artifact@v4
         with:
           name: dsh-desktop-macos-x64
