@@ -72,6 +72,16 @@ export interface CollectionsActions {
   loadMore(): Promise<void>
   /** Open one item in the detail pane. */
   open(itemId: string | undefined): void
+  /**
+   * Save inline edits to one loaded item's title and body.
+   *
+   * The patch is sent with the item's loaded version, so a concurrent change
+   * on another device fails instead of being overwritten.
+   * @param itemId - item being edited.
+   * @param patch - replacement title and body.
+   * @returns the stored item after the update.
+   */
+  updateItem(itemId: string, patch: UpdateItemPatch): Promise<CollectionItemView>
   /** Remove one item and drop it from the list. */
   remove(itemId: string): Promise<void>
   /** Capture a message as a prompt collection; returns the stored item. */
@@ -113,6 +123,14 @@ export interface CreateItemInput {
   mimeType?: string
   /** Payload size in bytes when known. */
   sizeBytes?: number
+}
+
+/** Editable fields of a collection item. */
+export interface UpdateItemPatch {
+  /** Replacement title; an empty title reads as untitled. */
+  title: string
+  /** Replacement body text; omitted for kinds that store no text. */
+  textContent?: string
 }
 
 /** Payload for capturing a conversation message. */
@@ -291,6 +309,20 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
 
     open(itemId) {
       publish({ openId: itemId })
+    },
+
+    async updateItem(itemId, patch) {
+      const current = snapshot.items.find(item => item.id === itemId)
+      if (current === undefined) {
+        throw new Error('collections: the item is no longer loaded')
+      }
+      const updated = await port.update(itemId, {
+        title: patch.title,
+        ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
+        expectedVersion: current.version,
+      })
+      publish({ items: snapshot.items.map(item => (item.id === itemId ? updated : item)) })
+      return updated
     },
 
     async remove(itemId) {

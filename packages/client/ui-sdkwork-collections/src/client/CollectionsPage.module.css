@@ -29,14 +29,6 @@
   background: var(--dsw-alias-bg-skeleton);
 }
 
-.railGroupTitle {
-  padding: 8px 12px 4px;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 20px;
-  color: var(--dsw-alias-label-tertiary);
-}
-
 .railRow {
   display: flex;
   align-items: center;
@@ -224,8 +216,20 @@
   line-height: 22px;
 }
 
+/* Editable copy keeps its text shape at rest and states the gesture by cursor;
+   the Edit control carries the keyboard path. */
+.detailEditable {
+  cursor: text;
+}
+
+.detailActions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
 /* Text-only affordance that tints on hover; no button chrome at rest. */
-.detailRemove {
+.detailAction {
   flex: none;
   padding: 4px 8px;
   border: none;
@@ -238,12 +242,12 @@
   cursor: pointer;
 }
 
-.detailRemove:hover {
+.detailAction:hover {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
 }
 
-.detailRemove:focus-visible {
+.detailAction:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: 1px;
 }
@@ -283,6 +287,115 @@
   font-size: 13px;
   line-height: 20px;
   color: var(--dsw-alias-label-secondary);
+}
+
+/* ── Inline editor ───────────────────────────────────────────────────── */
+
+.editHint {
+  font-size: 11px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* The editor reuses the detail pane's reading geometry: a tinted field for the
+   title, the body block's fill for the textarea, no strokes. */
+.editTitle {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 22px;
+}
+
+.editText {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 240px;
+  margin: 0;
+  padding: 12px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.editTitle::placeholder {
+  color: var(--dsw-alias-label-dimmed);
+}
+
+.editTitle:focus-visible,
+.editText:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+
+.editError {
+  padding: 8px 12px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-state-error-primary, var(--dsw-alias-label-primary));
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.editActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.editPrimary,
+.editSecondary {
+  padding: 8px 18px;
+  border: none;
+  border-radius: var(--dsw-radius-md);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+/* One filled primary against a flat text secondary, as in the new-item sheet. */
+.editPrimary {
+  background: var(--dsw-alias-button-info-fill);
+  color: var(--dsw-alias-label-primary-foreground);
+  font-weight: 500;
+}
+
+.editPrimary:hover:not(:disabled) {
+  background: var(--dsw-alias-button-info-hover);
+}
+
+.editPrimary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.editSecondary {
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.editSecondary:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+
+.editPrimary:focus-visible,
+.editSecondary:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
 }
 
 /* ── Shared states ───────────────────────────────────────────────────── */

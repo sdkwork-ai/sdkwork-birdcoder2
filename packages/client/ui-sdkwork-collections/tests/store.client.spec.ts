@@ -44,11 +44,20 @@ function item(overrides: Partial<CollectionItemView> = {}): CollectionItemView {
  * @returns the fake port and the call log.
  */
 function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
-  calls: { list: ListCollectionItemsQuery[]; created: CreateCollectionItemInput[]; removed: string[] }
+  calls: {
+    list: ListCollectionItemsQuery[]
+    created: CreateCollectionItemInput[]
+    updated: { collectionId: string; patch: { title?: string; textContent?: string; expectedVersion?: number } }[]
+    removed: string[]
+  }
 } {
   const calls = {
     list: [] as ListCollectionItemsQuery[],
     created: [] as CreateCollectionItemInput[],
+    updated: [] as {
+      collectionId: string
+      patch: { title?: string; textContent?: string; expectedVersion?: number }
+    }[],
     removed: [] as string[],
   }
   let items = [...seed]
@@ -87,8 +96,22 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
       return created
     }),
     retrieve: vi.fn(async (collectionId: string) => items.find(entry => entry.id === collectionId) ?? item()),
-    update: vi.fn(async (collectionId: string, patch: { title?: string }) =>
-      item({ id: collectionId, title: patch.title ?? 'updated' })),
+    update: vi.fn(async (
+      collectionId: string,
+      patch: { title?: string; textContent?: string; expectedVersion?: number },
+    ) => {
+      calls.updated.push({ collectionId, patch })
+      const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
+      const updated = {
+        ...current,
+        ...(patch.title === undefined ? {} : { title: patch.title }),
+        ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
+        version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
+      }
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return updated
+    }),
     remove: vi.fn(async (collectionId: string) => {
       calls.removed.push(collectionId)
       items = items.filter(entry => entry.id !== collectionId)
@@ -234,6 +257,58 @@ describe('collections store', () => {
     expect(port.calls.removed).toEqual(['clc_1'])
     expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_2'])
     expect(store.getSnapshot().openId).toBeUndefined()
+  })
+
+  it('saves an inline edit with the loaded version and refreshes the row', async () => {
+    const port = fakePort([item({ id: 'clc_1' }), item({ id: 'clc_2', title: 'Other', version: 3 })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    const updated = await store.actions.updateItem('clc_2', {
+      title: 'Retitled',
+      textContent: 'New body',
+    })
+
+    expect(port.calls.updated).toEqual([{
+      collectionId: 'clc_2',
+      patch: { title: 'Retitled', textContent: 'New body', expectedVersion: 3 },
+    }])
+    expect(updated.version).toBe(4)
+    expect(store.getSnapshot().items).toHaveLength(2)
+    // Only the edited row is replaced; the list keeps the order it had.
+    expect(store.getSnapshot().items[0]?.id).toBe('clc_1')
+    expect(store.getSnapshot().items[1]).toBe(updated)
+  })
+
+  it('updates a title without sending a body', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'Body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.updateItem('clc_1', { title: 'Only the title' })
+
+    expect(port.calls.updated[0]?.patch).toEqual({ title: 'Only the title', expectedVersion: 1 })
+    expect(store.getSnapshot().items[0]?.textContent).toBe('Body')
+  })
+
+  it('refuses an edit to an item that is no longer loaded', async () => {
+    const port = fakePort()
+    const store = createCollectionsStore({ port })
+
+    await expect(store.actions.updateItem('clc_missing', { title: 'Lost' }))
+      .rejects.toThrow('no longer loaded')
+    expect(port.calls.updated).toEqual([])
+  })
+
+  it('keeps the stored row when the remote update fails', async () => {
+    const port = fakePort([item({ id: 'clc_1' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    port.update = vi.fn(async () => { throw new Error('version conflict') })
+
+    await expect(store.actions.updateItem('clc_1', { title: 'Draft' }))
+      .rejects.toThrow('version conflict')
+    expect(store.getSnapshot().items[0]?.title).toBe('Summarize the diff')
   })
 
   it('notifies subscribers and keeps snapshot identity stable between changes', async () => {

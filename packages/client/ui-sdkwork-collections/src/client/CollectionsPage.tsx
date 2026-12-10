@@ -4,12 +4,24 @@
  *
  * The component receives everything through props (owner data, store snapshot,
  * actions and the `t` seat); it never reaches for ctx or subscribes itself.
+ *
+ * Prompt and document items carry the user's own text, so the detail pane
+ * doubles as an editor: double-clicking the title or the body, or pressing the
+ * Edit control, swaps in a form that saves through `actions.updateItem`. The
+ * same header copies the open item's content.
  */
-import { useState, type ReactNode } from 'react'
+import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { clsx } from 'clsx'
+import { useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
 
 import type { CollectionItemView } from './collectionsPort.ts'
-import type { CollectionFacet, CollectionsActions, CollectionsSnapshot, CreateItemInput } from './store.ts'
+import type {
+  CollectionFacet,
+  CollectionsActions,
+  CollectionsSnapshot,
+  CreateItemInput,
+  UpdateItemPatch,
+} from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { NewItemDialog } from './NewItemDialog.tsx'
 import { CollectionsAddIcon } from './icons.tsx'
@@ -38,6 +50,18 @@ const FACETS: readonly { facet: CollectionFacet; copyKey: CollectionsKey }[] = [
   { facet: 'video', copyKey: 'kindVideo' },
   { facet: 'document', copyKey: 'kindDocument' },
 ]
+
+/** Kinds whose body is the user's own text and can be edited in place. */
+const TEXT_KINDS: ReadonlySet<string> = new Set(['prompt', 'document'])
+
+/**
+ * Whether the detail pane can edit one item's title and body.
+ * @param item - the open item.
+ * @returns `true` for the text kinds.
+ */
+function isTextItem(item: CollectionItemView): boolean {
+  return TEXT_KINDS.has(item.kind)
+}
 
 /** Kind → localized label key. */
 const UNKNOWN_KIND_KEY: CollectionsKey = 'kindUnknown'
@@ -119,27 +143,57 @@ function CollectionDetail({
   item,
   t,
   onRemove,
+  onEdit,
 }: {
   item: CollectionItemView
   t: (key: CollectionsKey) => string
   onRemove: () => void
+  onEdit: () => void
 }): ReactNode {
   const kindCopy = KIND_LABEL[item.kind] ?? UNKNOWN_KIND_KEY
+  const editable = isTextItem(item)
+  // A link's address is what the user wants on the clipboard; text kinds copy
+  // their body. Binary kinds carry neither, so they offer no copy control.
+  const copyText = item.url ?? item.textContent ?? ''
+  const { copied, onCopy } = useClipboardCopy(copyText)
   return (
     <div className={css.detail}>
       <div className={css.detailHead}>
-        <div className={css.detailTitle}>{item.title === '' ? t('untitled') : item.title}</div>
-        <button type="button" className={css.detailRemove} onClick={onRemove}>
-          {t('delete')}
-        </button>
+        <div
+          className={clsx(css.detailTitle, editable && css.detailEditable)}
+          onDoubleClick={editable ? onEdit : undefined}
+        >
+          {item.title === '' ? t('untitled') : item.title}
+        </div>
+        <div className={css.detailActions}>
+          {copyText !== '' && (
+            <button type="button" className={css.detailAction} onClick={onCopy}>
+              {copied ? t('copied') : t('copy')}
+            </button>
+          )}
+          {editable && (
+            <button type="button" className={css.detailAction} onClick={onEdit}>
+              {t('edit')}
+            </button>
+          )}
+          <button type="button" className={css.detailAction} onClick={onRemove}>
+            {t('delete')}
+          </button>
+        </div>
       </div>
       <div className={css.detailMeta}>
         <span>{t(kindCopy)}</span>
         <span>{formatCapturedAt(item.createdAt)}</span>
         <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
       </div>
+      {editable && <div className={css.editHint}>{t('editHint')}</div>}
       {item.textContent !== undefined && (
-        <pre className={css.detailText}>{item.textContent}</pre>
+        <pre
+          className={clsx(css.detailText, editable && css.detailEditable)}
+          onDoubleClick={editable ? onEdit : undefined}
+        >
+          {item.textContent}
+        </pre>
       )}
       {item.url !== undefined && (
         <a className={css.detailLink} href={item.url} target="_blank" rel="noreferrer noopener">
@@ -156,6 +210,110 @@ function CollectionDetail({
 }
 
 /**
+ * Inline editor for the open text item.
+ *
+ * A successful save is the caller's commit point: it clears the editing state,
+ * which unmounts this form. A failure keeps the draft and reports in place so
+ * no text is lost.
+ * @param props - the edited item, the save callback and localized copy.
+ * @returns the editor form.
+ */
+function CollectionEditor({
+  item,
+  t,
+  save,
+  onCancel,
+}: {
+  item: CollectionItemView
+  t: (key: CollectionsKey) => string
+  save: (patch: UpdateItemPatch) => Promise<void>
+  onCancel: () => void
+}): ReactNode {
+  const [title, setTitle] = useState(item.title)
+  const [body, setBody] = useState(item.textContent ?? '')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | undefined>(undefined)
+
+  const submit = async (): Promise<void> => {
+    // A second Enter while the request is in flight would write twice.
+    if (busy) return
+    setBusy(true)
+    setError(undefined)
+    try {
+      await save({ title: title.trim(), textContent: body })
+    } catch (cause) {
+      setError(cause instanceof Error && cause.message !== '' ? cause.message : t('editFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** Leave the editor; a pending write keeps the draft on screen. */
+  const cancel = (): void => {
+    if (busy) return
+    onCancel()
+  }
+
+  /**
+   * Handle the keys both fields share.
+   * @param event - the key event.
+   */
+  const handleEscape = (event: KeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape') return
+    event.preventDefault()
+    cancel()
+  }
+
+  return (
+    <div className={css.detail}>
+      <input
+        className={css.editTitle}
+        aria-label={t('fieldTitle')}
+        placeholder={t('fieldTitleHint')}
+        value={title}
+        autoFocus
+        onChange={(event) => { setTitle(event.currentTarget.value) }}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            void submit()
+            return
+          }
+          handleEscape(event)
+        }}
+      />
+      <div className={css.detailMeta}>
+        <span>{t(KIND_LABEL[item.kind] ?? UNKNOWN_KIND_KEY)}</span>
+        <span>{formatCapturedAt(item.createdAt)}</span>
+        <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
+      </div>
+      <textarea
+        className={css.editText}
+        aria-label={t('fieldText')}
+        value={body}
+        rows={12}
+        onChange={(event) => { setBody(event.currentTarget.value) }}
+        onKeyDown={handleEscape}
+      />
+      {error !== undefined && <div className={css.editError} role="alert">{error}</div>}
+      <div className={css.editActions}>
+        <button type="button" className={css.editSecondary} disabled={busy} onClick={cancel}>
+          {t('cancel')}
+        </button>
+        <button
+          type="button"
+          className={css.editPrimary}
+          disabled={busy}
+          onClick={() => { void submit() }}
+        >
+          {busy ? t('editSaving') : t('editSave')}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+/**
  * Render the collections page.
  * @param props - snapshot, actions and localized copy.
  * @returns the page element.
@@ -163,11 +321,16 @@ function CollectionDetail({
 export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPageProps): ReactNode {
   const openItem = snapshot.items.find(item => item.id === snapshot.openId)
   const [composing, setComposing] = useState(false)
+  /**
+   * Item whose detail pane is in edit mode. A row selection that lands on a
+   * different item ends the session, so a draft never attaches to the wrong
+   * item.
+   */
+  const [editingId, setEditingId] = useState<string | undefined>(undefined)
 
   return (
     <div className={css.page}>
       <nav className={css.rail} aria-label={t('kinds')}>
-        <div className={css.railGroupTitle}>{t('all')}</div>
         {FACETS.map(entry => (
           <button
             key={entry.facet}
@@ -229,7 +392,16 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
               role="option"
               aria-selected={item.id === snapshot.openId}
               className={css.rowButton}
-              onClick={() => { actions.open(item.id) }}
+              onClick={() => {
+                actions.open(item.id)
+                if (editingId !== undefined && editingId !== item.id) setEditingId(undefined)
+              }}
+              onDoubleClick={isTextItem(item)
+                ? () => {
+                  actions.open(item.id)
+                  setEditingId(item.id)
+                }
+                : undefined}
             >
               <CollectionRow item={item} selected={item.id === snapshot.openId} t={t} />
             </button>
@@ -251,21 +423,40 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
       <section className={css.detailColumn}>
         {openItem === undefined
           ? <div className={css.state}>{t('selectItem')}</div>
-          : (
-            <CollectionDetail
-              item={openItem}
-              t={t}
-              onRemove={() => {
-                if (!globalThis.confirm(t('deleteConfirm'))) return
-                void actions.remove(openItem.id)
-              }}
-            />
-          )}
+          : editingId === openItem.id
+            ? (
+              <CollectionEditor
+                key={openItem.id}
+                item={openItem}
+                t={t}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the save target is the open item.
+                save={async (patch) => {
+                  await actions.updateItem(openItem.id, patch)
+                  setEditingId(undefined)
+                }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- editor exit belongs to this pane.
+                onCancel={() => { setEditingId(undefined) }}
+              />
+            )
+            : (
+              <CollectionDetail
+                item={openItem}
+                t={t}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the edit target is the open item.
+                onEdit={() => { setEditingId(openItem.id) }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- removal needs the dialog copy.
+                onRemove={() => {
+                  if (!globalThis.confirm(t('deleteConfirm'))) return
+                  void actions.remove(openItem.id)
+                }}
+              />
+            )}
       </section>
 
       {composing && (
         <NewItemDialog
           create={create}
+          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- closing the sheet is local state.
           onClose={() => { setComposing(false) }}
           t={t}
         />

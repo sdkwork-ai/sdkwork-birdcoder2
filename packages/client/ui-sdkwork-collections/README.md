@@ -10,6 +10,8 @@ service.
 | Surface | Seat | Behavior |
 | --- | --- | --- |
 | Collections page | `mode.page` (key `collections`) | Three-column browsing: category rail, item list, detail pane. |
+| Inline editor | the detail pane's Edit control, or a double-click on the title or body | Edits a prompt or document item's title and text in place and saves it through `collections.update` with the loaded `version`. |
+| Detail header | the detail pane's Copy and Remove controls | Copies a link's address or a text item's body through the shared clipboard helper (the label confirms for one second), and removes the open item. |
 | New-collection dialog | the page's own `New` control | Creates any of the six kinds: prompt, link, file, image, video, document. |
 | Left-column row | `ctx.sdkworkSidebar.registerPage` | Opens the Collections mode. |
 | Message save control | `conversation.chat.message.leading` | Renders **before** the copy control on finalized assistant turns; bookmark outline → filled once saved, and reports a failed capture instead of swallowing it. |
@@ -29,6 +31,11 @@ The service API (`/app/v3/api/collections`) exposes `collections.list`,
 `collections.delete` and `collections.check`. A capture that repeats the same
 `sourceMessageId` returns the existing item, so a double-clicked save is
 idempotent.
+
+The inline editor is limited to the two text kinds (`prompt` and `document`),
+whose body is the user's own copy. Its save carries `expectedVersion`, so an
+item changed on another device fails the write instead of overwriting the newer
+text. A failure keeps the draft on screen and reports beside it.
 
 ## Hidden by default
 

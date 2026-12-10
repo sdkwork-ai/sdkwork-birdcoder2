@@ -37,7 +37,7 @@ import { CollectionsNoticeHost, type CollectionsNoticeInjected } from './NoticeH
 import { en, zh, type CollectionsKey } from './locales.ts'
 
 export type { CollectionItemView, CollectionKind, CollectionsPort } from './collectionsPort.ts'
-export type { CollectionsSnapshot, CollectionsActions, CreateItemInput } from './store.ts'
+export type { CollectionsSnapshot, CollectionsActions, CreateItemInput, UpdateItemPatch } from './store.ts'
 export type { CollectionsKey } from './locales.ts'
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
