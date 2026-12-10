@@ -249,7 +249,7 @@ describe('TokenPlanPage host chrome', () => {
     const surface = container.querySelector('[data-token-plan-surface="sdkwork"]')!
     expect(surface.classList.contains('dark')).toBe(false)
     expect(surface.getAttribute('data-sdk-color-mode')).toBe('light')
-    expect(container.querySelector('[data-sdk-theme-provider]')?.getAttribute('data-theme')).toBe('tech-blue')
+    expect(container.querySelector('[data-sdk-theme-provider]')?.getAttribute('data-theme')).toBe('orange')
     expect(document.documentElement.classList.contains('dark')).toBe(false)
     expect(document.documentElement.getAttribute('data-sdk-color-mode')).toBe('light')
     expect(surface.textContent).toContain('page.unconfigured')
@@ -279,6 +279,25 @@ describe('TokenPlanPage host chrome', () => {
     expect(css).toContain('[data-token-plan-surface] [data-angel-subscription-surface] > .border-amber-200')
     expect(css).toContain('[data-token-plan-surface].dark [data-angel-subscription-surface] > .border-amber-200')
     expect(css).toContain('var(--sdk-color-surface-panel, #18181b)')
+  })
+
+  it('keeps dark variants ahead of the light utilities other sheets re-declare', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    // Tailwind's stock `:where(.dark, ...)` variant adds no specificity, so a
+    // sibling sheet that re-declares a base utility after this one repaints a
+    // dark surface with its light fill while the dark ink stays. `:is()` adds
+    // the one class that keeps every `dark:` rule on top.
+    expect(css).toContain('@custom-variant dark (&:is(.dark, .dark *));')
+    expect(css).not.toContain('@custom-variant dark (&:where(.dark, .dark *));')
+  })
+
+  it('lets the board catalog size its own package tracks', () => {
+    const css = readFileSync(resolve(process.cwd(), 'packages/client/ui-sdkwork-token-plan/src/client/tokenPlan.css'), 'utf8')
+    // One annual package must fill the row; several must tile. A sibling sheet
+    // re-declares the base single track after the shared `md:grid-cols-2`
+    // media query, which is what left the lone card in half a row.
+    expect(css).toContain('[data-token-plan-catalog] :where(.grid:has([data-board-package]))')
+    expect(css).toContain('repeat(auto-fit, minmax(min(100%, 22rem), 1fr))')
   })
 
   it('hides organization chrome but keeps the unbound recovery panel', () => {

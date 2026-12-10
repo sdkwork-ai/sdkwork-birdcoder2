@@ -8,7 +8,19 @@
 @source "../../../../../../sdkwork-ui/sdkwork-ui-pc-react/src";
 @source ".";
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* Dark variants must outrank the light utilities they replace.
+ *
+ * Tailwind's stock variant uses `:where(.dark, .dark *)`, which adds no
+ * specificity, so `dark:bg-x` and `bg-y` are both one class and the later
+ * declaration wins. This page embeds three SDKWork application surfaces whose
+ * classes are compiled here, while the shell and sibling plugins each ship
+ * their own Tailwind sheet; whichever of those lands last re-declares the base
+ * utilities (`from-indigo-50`, `bg-white/80`, `bg-zinc-100`, ...) after the
+ * `dark:` counterparts, leaving light fills behind dark-mode ink. `:is()` keeps
+ * the same selector semantics and gives every dark rule one extra class of
+ * specificity, so a dark fill or ink always wins over its light twin no matter
+ * which sheet the browser reads last. */
+@custom-variant dark (&:is(.dark, .dark *));
 
 @theme {
   --color-primary-50: var(--theme-primary-50);
@@ -136,6 +148,21 @@
   [data-token-plan-catalog] :where(.grid:has([data-angel-package])) {
     grid-template-columns: minmax(0, 1fr) !important;
   }
+}
+
+/* Board package cards: one package owns the row, several tile across it.
+ *
+ * The shared board surface renders `grid grid-cols-1 gap-5 md:grid-cols-2` and
+ * emits two cards when the operator sells more than one term. In this shell a
+ * sibling Tailwind sheet re-declares the base single track after this sheet's
+ * media query, so the intended second track never appeared and a lone annual
+ * package either sat in half a row on narrow catalogs or stretched its call to
+ * action across the whole page. An `auto-fit` track set derives the column count
+ * from the cards that exist: one card fills the row, two or more tile and the
+ * empty tracks collapse, so the geometry no longer depends on which sheet the
+ * browser reads last. */
+[data-token-plan-catalog] :where(.grid:has([data-board-package])) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)) !important;
 }
 
 /* Angel intro banner: state both surfaces here instead of inheriting them from
