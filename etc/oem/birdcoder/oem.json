@@ -64,7 +64,7 @@
     "sdkwork-birdcoder2-web": {
       "deployApplicationId": "382418217538162688",
       "deployApplicationUuid": "1906659d-ef4c-4b89-b72f-606512821ad7",
-      "primaryDomain": "app{envSuffix}.{suffix}"
+      "primaryDomain": "platform{envSuffix}.{suffix}"
     },
     "sdkwork-birdcoder2-web-app": {
       "deployApplicationId": "382429273778032640",
