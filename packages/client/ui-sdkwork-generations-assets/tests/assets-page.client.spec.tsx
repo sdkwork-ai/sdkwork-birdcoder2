@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 /** Assets page mounts the SDKWork Agents assets (资产) surface. */
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from '@testing-library/react'
 import { createSnapshotStore, type SessionListState } from '@deepseek-ai/dsh-client-runtime/client'
@@ -47,5 +49,23 @@ describe('AssetsPage', () => {
     expect(page.getAttribute('data-mode')).toBe('assets')
     expect(page.getAttribute('data-assets-surface')).toBe('sdkwork')
     expect(getByTestId('sdkwork-assets-app')).toBeTruthy()
+  })
+
+  it('prevents the embedded category strip from scrolling vertically', () => {
+    const css = readFileSync(
+      resolve(process.cwd(), 'packages/client/ui-sdkwork-generations-assets/src/client/AssetsPage.module.css'),
+      'utf8',
+    ).replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/\s+/g, ' ')
+    const selector = "[data-sdk-surface='agents-assets'] [role='tablist']"
+    const start = css.indexOf(selector)
+    const open = css.indexOf('{', start)
+    const end = css.indexOf('}', open)
+    expect(start).toBeGreaterThanOrEqual(0)
+    expect(open).toBeGreaterThan(start)
+    expect(end).toBeGreaterThan(open)
+    const rule = css.slice(start, end + 1)
+    expect(rule).toContain('overflow-y: hidden')
+    expect(rule).toContain('padding-bottom: 12px')
+    expect(rule).toContain('margin-bottom: -12px')
   })
 })

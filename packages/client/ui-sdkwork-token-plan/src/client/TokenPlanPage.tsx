@@ -64,6 +64,14 @@ const NOTICE_ICON = {
 } satisfies Record<NoticeTone, typeof AlertCircle>
 
 /**
+ * Accent the membership commerce surfaces share. The personal, team, angel and
+ * private-board catalogs all paint their calls to action and price highlights
+ * with `--sdk-color-brand-primary`, so one kit theme color turns the whole
+ * page warm instead of patching four surfaces.
+ */
+const TOKEN_PLAN_THEME_COLOR = 'orange' as const
+
+/**
  * Render the SDKWork membership catalog inside the Agents Token Plan chrome,
  * following the host light/dark scheme through SdkworkThemeProvider.
  * @param props - mode id, environment, IAM, theme, the purchase-request lifecycle, and locale seat.
@@ -221,7 +229,7 @@ export function TokenPlanPage({
       <div className={css.page} data-mode={mode} data-mode-page={mode}>
         <SdkworkThemeProvider
           className="h-full min-h-0 w-full min-w-0"
-          themeColor="tech-blue"
+          themeColor={TOKEN_PLAN_THEME_COLOR}
           themeSelection={colorScheme}
         >
           <div

@@ -6,13 +6,17 @@
  */
 import type { ModeIconProps } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 
-/** Generated-assets mode, outline: media card over a second sheet (the asset library). */
+/** Generated-assets mode, outline: a three-dimensional asset package. */
 export const AssetsGenIcon = ({ size = 24, className }: ModeIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-    <path d="M15.1 20.8H5.8A2.6 2.6 0 0 1 3.2 18.2V9.2" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    <rect x="6.8" y="3.2" width="14" height="14" rx="2.8" stroke="currentColor" strokeWidth="1.8" />
     <path
-      d="M9.9 14.2 12.2 10.6l1.7 2.1 1.2-1.3 2.1 2.8"
+      d="M12 3.1 20 7.65v8.7L12 20.9l-8-4.55v-8.7L12 3.1Z"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+    />
+    <path
+      d="m4.35 7.85 7.65 4.4 7.65-4.4M12 12.25v8.1"
       stroke="currentColor"
       strokeWidth="1.8"
       strokeLinecap="round"
@@ -21,14 +25,20 @@ export const AssetsGenIcon = ({ size = 24, className }: ModeIconProps) => (
   </svg>
 )
 
-/** Generated-assets mode, filled: the solid media card plus the sheet it sits on. */
+/** Generated-assets mode, filled: three solid faces separated by the package seams. */
 export const AssetsGenIconFilled = ({ size = 24, className }: ModeIconProps) => (
   <svg width={size} height={size} className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path
-      fillRule="evenodd"
-      d="M9.6 2.3h8.4a3.7 3.7 0 0 1 3.7 3.7v8.4a3.7 3.7 0 0 1-3.7 3.7H9.6a3.7 3.7 0 0 1-3.7-3.7V6a3.7 3.7 0 0 1 3.7-3.7Zm.3 12 2.3-3.6 1.7 2.1 1.2-1.3 2.1 2.8H9.9Z"
+      d="M11.2 3.03a1.6 1.6 0 0 1 1.6 0l7.1 4.05c.25.14.45.34.59.59L12 12.15 3.51 7.67c.14-.25.34-.45.59-.59l7.1-4.05Z"
       fill="currentColor"
     />
-    <path d="M15.1 19.9H5.8A1.7 1.7 0 0 1 4.1 18.2V9.2H2.3V18.2A3.5 3.5 0 0 0 5.8 21.7H15.1Z" fill="currentColor" />
+    <path
+      d="M3.4 8.83c-.11.25-.17.52-.17.8v6.15a1.6 1.6 0 0 0 .8 1.39l6.6 3.77c.18.1.37.17.57.21V13.3L3.4 8.83Z"
+      fill="currentColor"
+    />
+    <path
+      d="M20.6 8.83c.11.25.17.52.17.8v6.15a1.6 1.6 0 0 1-.8 1.39l-6.6 3.77c-.18.1-.37.17-.57.21V13.3l7.8-4.47Z"
+      fill="currentColor"
+    />
   </svg>
 )

@@ -10,3 +10,15 @@
   box-sizing: border-box;
   background: var(--dsw-alias-bg-base);
 }
+
+/* The embedded header makes the category strip horizontally scrollable. CSS
+   computes its visible overflow-y to auto in that combination, and the active
+   tab's underline extends below the button, so the strip gains a redundant
+   vertical scrollbar. Keep that axis hidden while reserving enough inner
+   space for the underline and focus ring; the negative margin keeps the
+   header's original height. */
+.page [data-sdk-surface='agents-assets'] [role='tablist'] {
+  overflow-y: hidden;
+  padding-bottom: 12px;
+  margin-bottom: -12px;
+}
