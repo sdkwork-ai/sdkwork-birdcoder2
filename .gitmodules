@@ -41,7 +41,7 @@
 	url = https://github.com/sdkwork-ai/sdkwork-dsh-harness-remote.git
 	# Advance the pin with `git submodule update --remote plugins/ds-harness-remote`,
 	# which follows this branch; the committed gitlink stays the release pin
-	# (currently `b57893f0` on `main`: `0.6.10` plus the fork's headless
+	# (currently `4f1279d2` on `main`: `0.6.10` plus the fork's headless
 	# host-owned identity change, which drops every plugin-rendered UI surface,
 	# consumes the shared `sdkworkTokenManager` dual tokens and keeps device
 	# onboarding).

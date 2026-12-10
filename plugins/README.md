@@ -275,7 +275,7 @@ runs those committed artifacts instead of rebuilding them — the same shape as
 `dsh-ui-usage-billing`, and the reason an upgrade here is a pin bump rather than
 a merge of source changes.
 
-**Pin.** The gitlink is `b57893f0`, the `0.6.10` line's head on `main`. Its peer
+**Pin.** The gitlink is `4f1279d2`, the `0.6.10` line's head on `main`. Its peer
 ranges name this fork's harness line (`0.2.3-alpha.4`) explicitly, so the pin is
 loadable here as it stands.
 

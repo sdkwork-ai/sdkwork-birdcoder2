@@ -758,7 +758,11 @@
       config:
         enabled: true
         role: host
-        serverUrl: https://dsh.r2049.cn
+        # OEM-selected Remote Server origin. The BirdCoder binding's
+        # production apiBaseUrl is https://api.birdcoder.com; another OEM can
+        # override it through DSH_REMOTE_SERVER or the platform gateway env
+        # without editing the plugin.
+        serverUrl: !!js process.env.DSH_REMOTE_SERVER || process.env.SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL || 'https://api.birdcoder.com'
         codex:
           enabled: true
           binary: codex
