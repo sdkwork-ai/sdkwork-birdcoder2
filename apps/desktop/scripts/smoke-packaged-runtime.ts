@@ -1,9 +1,13 @@
 /** Validate the assembled application, including native Office conversion outside ASAR. */
+
 import { existsSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { dirname, join, relative } from 'node:path'
+
 import { parseArgs } from 'node:util'
+
 import { desktopArtifactOutput, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { resolveMacOSBundleDirectory } from './desktop-application-identity.mjs'
+
 import { readDesktopRuntime, verifyDesktopRuntime } from '../src/runtime-tree.ts'
 import { verifyWindowsCode } from './windows-runtime-signature.mjs'
 import {
@@ -33,6 +37,7 @@ const UNPACKED_DIRECTORIES: Record<string, string | undefined> = {
 const paths = resolveDesktopTargetBuildPaths()
 const { values } = parseArgs({ options: { unsigned: { type: 'boolean', default: false }, 'skip-notarization': { type: 'boolean', default: false } }, allowPositionals: false })
 const target = resolveDesktopBuildTarget()
+
 
 /**
  * Longest Windows absolute path a packaged Office engine is allowed to reach.
@@ -151,5 +156,5 @@ const executable = macOS ? join(application, 'Contents', 'MacOS', 'birdcoder')
   : join(application, windows ? 'birdcoder.exe' : 'birdcoder')
 const descriptor = await verifyDesktopRuntime(paths.dsh, readDesktopRuntime(paths.dsh).release.version,
   resolveDesktopPackageTarget(target))
-if (windows && !values.unsigned) await verifyWindowsCode(application)
+if (windows && !values.unsigned) await verifyWindowsCode(dirname(executable))
 await smokePreparedRuntime(join(resources, 'app.asar', 'dsh'), executable, join(resources, 'runtime'), descriptor)

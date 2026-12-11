@@ -551,6 +551,7 @@ afterEach(async () => {
 })
 
 describe('desktop main startup', () => {
+
   it('accepts a self-signed HTTPS certificate on both network stacks when this launch opts in', async () => {
     vi.stubEnv('DSH_DESKTOP_INSECURE_TLS', '1')
     onTestFinished(() => { delete process.env.NODE_TLS_REJECT_UNAUTHORIZED })

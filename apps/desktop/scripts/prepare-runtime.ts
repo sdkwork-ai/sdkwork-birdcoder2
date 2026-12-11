@@ -8,62 +8,26 @@ import { parseArgs } from 'node:util'
 import { downloadArtifact } from '@electron/get'
 import extractZip from 'extract-zip'
 import { readPrimaryRuntime } from '../../../packages/skill/tool-workspace-dependencies/src/index.ts'
-import { desktopTargetPlatform, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { desktopTargetPlatform, preparedElectronExecutable, resolveDesktopBuildTarget, resolveDesktopTargetBuildPaths } from './desktop-build-paths.mjs'
 import { packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDesktopCli } from './prepare-cli.ts'
 import { prepareCommandLink } from './prepare-command-link.ts'
-import { OPENMAUSBOT_APP_ENV, prepareOpenMausBotSidecar } from './prepare-openmausbot-sidecar.ts'
-import { buildOpenMausBotPayload } from './build-openmausbot-payload.ts'
 
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
 const RUNTIME_ROOT = BUILD_PATHS.runtime
 
 type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 
-const ELECTRON_DOWNLOAD_ATTEMPTS = 4
-const ELECTRON_DOWNLOAD_BACKOFF_MS = 20_000
-
-/**
- * Download the target Electron distribution with bounded retries.
- *
- * `downloadArtifact` surfaces transient runner network failures as a bare
- * `TypeError: fetch failed` and aborts an otherwise healthy packaging run
- * (the linux-x64 lane of the 0.2.2-alpha.4 release failed this way), so the
- * download retries with backoff and reports the last cause before giving up.
- */
-async function downloadElectronDistribution(target: DesktopTarget): Promise<string> {
-  const require = createRequire(import.meta.url)
-  const { version } = require('electron/package.json') as { version: string }
-  let lastError: unknown
-  for (let attempt = 1; attempt <= ELECTRON_DOWNLOAD_ATTEMPTS; attempt += 1) {
-    try {
-      return await downloadArtifact({
-        version, platform: target.platform, arch: target.arch,
-        artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads,
-      })
-    } catch (error) {
-      lastError = error
-      if (attempt < ELECTRON_DOWNLOAD_ATTEMPTS) {
-        console.error(`download:electron attempt ${attempt}/${ELECTRON_DOWNLOAD_ATTEMPTS} failed:`, error)
-        await new Promise(resolve => setTimeout(resolve, ELECTRON_DOWNLOAD_BACKOFF_MS * attempt))
-      }
-    }
-  }
-  throw lastError
-}
-
 /** Extract the target Electron distribution and return its embedded Node version. */
 async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
+  const require = createRequire(import.meta.url)
+  const { version } = require('electron/package.json') as { version: string }
   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadElectronDistribution({ platform, arch }))
+    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
-  // FORK DIVERGENCE (upstream packages macOS and Windows only): `desktopTargetPlatform`
-  // reports the Linux payload of the fork's linux-<arch> targets too, and that
-  // distribution keeps Electron's plain `electron` executable name.
-  const executable = join(BUILD_PATHS.electron, platform === 'win32' ? 'electron.exe'
-    : platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron')
+  const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
   return execFileSync(executable, ['-p', 'process.versions.node'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()
@@ -73,10 +37,7 @@ function prepareCli({ platform, arch }: DesktopTarget): void {
   cpSync(join(import.meta.dirname, 'node-bin'), join(RUNTIME_ROOT, 'bin'), { recursive: true })
   chmodSync(join(RUNTIME_ROOT, 'bin', 'node'), 0o755)
   const cli = join(RUNTIME_ROOT, 'cli')
-  // FORK DIVERGENCE: the fork's packaging lane also builds linux targets, and the
-  // bundled CLI launchers upstream prepares exist for darwin and win32 only; the
-  // linux runtime keeps shipping without them, as before this upstream feature landed.
-  if (platform !== 'linux') prepareDesktopCli(cli, platform)
+  prepareDesktopCli(cli, platform)
   if (platform === 'darwin') {
     const minimumVersion = execFileSync('/usr/libexec/PlistBuddy', [
       '-c', 'Print LSMinimumSystemVersion', join(BUILD_PATHS.electron, 'Electron.app', 'Contents', 'Info.plist'),
@@ -107,21 +68,6 @@ async function main(): Promise<void> {
   const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
-  // FORK DIVERGENCE: the packaged OpenMausBot application rides inside
-  // `resources/runtime` with the rest of the runtime payload and is launched by the
-  // shell as its own process. A job that supplies a packaged application directory
-  // through `DSH_DESKTOP_OPENMAUSBOT_APP` stages that; otherwise the pinned
-  // application checkout is built here, because a package that stages nothing ships a
-  // Bot mode that cannot start (`openmausbot: this build carries no application`).
-  // `DSH_DESKTOP_OPENMAUSBOT_BUILD=0` is the explicit way to ship without Bot mode.
-  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:openmausbot', async () => {
-    const supplied = (process.env[OPENMAUSBOT_APP_ENV] ?? '').trim()
-    const built = supplied === '' ? buildOpenMausBotPayload(process.env) : undefined
-    prepareOpenMausBotSidecar({
-      ...process.env,
-      [OPENMAUSBOT_APP_ENV]: supplied === '' ? built?.directory ?? '' : supplied,
-    })
-  })
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,

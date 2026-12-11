@@ -6,6 +6,8 @@ import {
   desktopTargetPlatform,
   developmentRuntimeDirectory,
   resolveDesktopBuildTarget,
+  preparedElectronExecutable,
+  unpackedDesktopPaths,
   resolveDesktopTargetBuildPaths,
 } from '../scripts/desktop-build-paths.mjs'
 
@@ -102,10 +104,20 @@ describe('desktop build paths', () => {
       .toContain(join('targets', 'win-x64', 'runtime', 'primary-runtime'))
   })
 
+  it('locates the extracted and assembled Linux executables and resources', () => {
+    const paths = desktopTargetBuildPaths('linux-x64')
+    expect(preparedElectronExecutable(paths.electron, 'linux')).toBe(join(paths.electron, 'electron'))
+    const unpacked = join(paths.unsignedArtifacts, 'linux-unpacked')
+    expect(unpackedDesktopPaths(paths.unsignedArtifacts, 'linux-x64')).toEqual({
+      executable: join(unpacked, 'deepseek-harness'), resources: join(unpacked, 'resources'),
+    })
+  })
+
   it('maps every target to the platform and architecture of the payload it prepares', () => {
     expect(desktopTargetPlatform('mac-arm64')).toEqual({ platform: 'darwin', arch: 'arm64' })
     expect(desktopTargetPlatform('mac-x64')).toEqual({ platform: 'darwin', arch: 'x64' })
     expect(desktopTargetPlatform('win-x64')).toEqual({ platform: 'win32', arch: 'x64' })
+
     // FORK DIVERGENCE: upstream's three-target lane never had to describe a Windows arm64 or
     // Linux payload, so it reported those as macOS x64.
     expect(desktopTargetPlatform('win-arm64')).toEqual({ platform: 'win32', arch: 'arm64' })
@@ -119,6 +131,7 @@ describe('desktop build paths', () => {
       DSH_DESKTOP_TARGET_ARCH: 'x64',
     }, 'darwin', 'arm64')).toBe('mac-x64')
     expect(resolveDesktopBuildTarget({}, 'win32', 'x64')).toBe('win-x64')
+
     // FORK DIVERGENCE: the six-target release resolves Windows arm64 and both
     // Linux architectures, which upstream's three-target set rejected outright.
     expect(resolveDesktopBuildTarget({}, 'win32', 'arm64')).toBe('win-arm64')

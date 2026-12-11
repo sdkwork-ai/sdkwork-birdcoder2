@@ -34,6 +34,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['apps/cli/src/installed-bin.ts', 'installed dsh command entry'],
   ['apps/cli/src/bin.ts', 'supported dsh application launcher'],
   ['apps/desktop/scripts/logged-notarytool.mjs', 'build-only notarization logging wrapper'],
+
   ['apps/desktop/scripts/publish-release-artifacts.mjs', 'build-only retained-release artifact publisher'],
   ['apps/desktop/scripts/run-desktop.mjs', 'fork desktop application launcher (multi-environment shell boot)'],
   ['apps/sdkwork-birdcoder2-pad/scripts/clean.mjs', 'tablet build-only cleanup utility'],
@@ -41,6 +42,7 @@ const EXECUTABLE_SOURCE_ALLOWLIST = new Map<string, string>([
   ['apps/sdkwork-birdcoder2-pad/scripts/stop-tablet.mjs', 'tablet build-only dev host stopper'],
   ['apps/sdkwork-birdcoder2-pad/scripts/tablet.mjs', 'tablet build-only native target driver (Xcode/Gradle)'],
   ['packages/boot/sdkwork-env-bootstrap/src/bin.ts', 'fork bootstrap-token CLI invoked by root build scripts'],
+  ['packages/context/latest-reminder/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/context/time-context/tests/fixtures/driver.ts', 'test-only subprocess driver'],
   ['packages/experimental/webworker-packer/bin.js', 'build-only wrapper'],
   ['packages/experimental/webworker-packer/src/bin.ts', 'build-only implementation'],

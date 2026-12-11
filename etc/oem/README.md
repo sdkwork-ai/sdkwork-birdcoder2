@@ -1,5 +1,7 @@
 # OEM Deployment Bindings
 
+English | [中文](README.zh.md)
+
 One application repository, one selected deployment binding. This directory is the **server**
 authority for the repository: which servers a deployment talks to, which tenant and deploy
 applications it registers, and which customer the build belongs to. The **domain family** those

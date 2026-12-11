@@ -4,7 +4,6 @@
     - button "通用设置"
     - button "侧边栏"
     - button "模型"
-    - button "插件管理"
     - button "Agent 预设"
     - button "远程连接"
   - button "打开配置文件"
@@ -16,7 +15,10 @@
       - text: openrouter
       - button "编辑 openrouter": 编辑
       - button "删除 openrouter": 删除
-      - alert: "llm-pi-ai: provider \"openrouter\" model \"111\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
+      - alert: "llm-pi-ai: provider \"openrouter\" cannot serve model \"111\"; the installed catalog does not list it, and this provider's models use more than one API protocol, so its protocol cannot be inferred; add the model through a custom model API instead"
+      - paragraph:
+        - link "模型配置指南":
+          - /url: https://deepseek-harness.github.io/deepseek-harness/guide/providers
     - listitem:
       - text: zai
       - button "编辑 zai": 编辑
@@ -26,4 +28,7 @@
       - button "编辑 acme-gateway": 编辑
       - button "删除 acme-gateway": 删除
       - alert: "llm-pi-ai: provider \"acme-gateway\" model \"custom-model\" needs an api; the installed catalog does not describe it, so set the route's api to the wire protocol its endpoint speaks"
+      - paragraph:
+        - link "模型配置指南":
+          - /url: https://deepseek-harness.github.io/deepseek-harness/guide/providers
   - button "添加模型提供商"

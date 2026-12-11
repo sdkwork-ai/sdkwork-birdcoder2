@@ -1664,6 +1664,7 @@ describe('Python release workflows', () => {
   })
 })
 
+
 describe('Weighted approval workflow', () => {
   it('publishes from the trusted default branch after pull request and review updates', () => {
     const publisher = loadWorkflow('.github/workflows/weighted-approval.yml')
@@ -1808,8 +1809,10 @@ describe('Weighted approval workflow', () => {
     const machine = loadWorkflow('.github/workflows/weighted-approval-machine.yml')
     const publishCondition = workflowJob(publisher, 'publish-status').if
     const machineJob = workflowJob(machine, 'evaluate')
+    const reviewJob = workflowJob(machine, 'review_coverage')
     const machineCondition = machineJob.if
-    if (typeof publishCondition !== 'string' || typeof machineCondition !== 'string') {
+    const reviewCondition = reviewJob.if
+    if (typeof publishCondition !== 'string' || typeof machineCondition !== 'string' || typeof reviewCondition !== 'string') {
       throw new TypeError('weighted approval jobs must define trigger conditions')
     }
     const format = (template: string, ...values: unknown[]): string =>
@@ -1818,6 +1821,8 @@ describe('Weighted approval workflow', () => {
       typeof value === 'string' && typeof search === 'string' && value.includes(search)
     const context = (github: Record<string, unknown>): Record<string, unknown> => ({
       github,
+      always: () => true,
+      cancelled: () => false,
       contains,
       format,
       inputs: {},
@@ -1880,9 +1885,12 @@ describe('Weighted approval workflow', () => {
       const suffix = scores ? 'weighted-approval-review-event:42' : 'ignored:9001'
       expect(condition(publishCondition, github), label).toBe(scores)
       expect(condition(machineCondition, github), label).toBe(scores)
+      expect(condition(reviewCondition, github), label).toBe(scores)
       expect(group(publisher.concurrency, github), label).toBe(`weighted-approval-${suffix}`)
       expect(group(machineJob.concurrency, github), label).toBe(`weighted-approval-machine-${suffix}`)
+      expect(group(reviewJob.concurrency, github), label).toBe(`weighted-approval-review-coverage-${suffix}`)
     }
+
   })
 })
 
@@ -1912,6 +1920,8 @@ describe('Weighted approval machine workflow', () => {
     expect(publisher.permissions).toEqual({ contents: 'read', issues: 'write', 'pull-requests': 'read' })
     expect(job.permissions).toBeUndefined()
     expect(publisher.concurrency).toBeUndefined()
+    if (!isRecord(publisher.jobs)) throw new TypeError('weighted approval workflow must define jobs')
+    expect(Object.keys(publisher.jobs)).toEqual(['review_coverage', 'evaluate'])
     expect(job.concurrency).toEqual({
       group: "weighted-approval-machine-${{ ((github.event_name == 'pull_request_target' && (github.event.pull_request.state != 'open' || "
         + "(github.event.action == 'edited' && github.event.changes.base.ref == null))) || "
@@ -1925,7 +1935,8 @@ describe('Weighted approval machine workflow', () => {
       'cancel-in-progress': false,
     })
     expect(job).toMatchObject({
-      if: "(vars.DSH_APPROVAL_REVIEW_SCOPE == 'all' || (vars.DSH_APPROVAL_REVIEW_SCOPE != '' &&\n"
+      needs: 'review_coverage',
+      if: "!cancelled() && (vars.DSH_APPROVAL_REVIEW_SCOPE == 'all' || (vars.DSH_APPROVAL_REVIEW_SCOPE != '' &&\n"
         + "  (github.event_name == 'workflow_run' && github.event.workflow_run.display_title == format('weighted-approval-review-event:{0}', vars.DSH_APPROVAL_REVIEW_SCOPE) ||\n"
         + "  vars.DSH_APPROVAL_REVIEW_SCOPE == format('{0}', inputs.pull_number || github.event.pull_request.number || github.event.issue.number)))) &&\n"
         + "(github.event_name != 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) && "
@@ -1960,6 +1971,7 @@ describe('Weighted approval machine workflow', () => {
     // The final step receives the configured scope verbatim; an unset variable stays unset.
     expect(steps.at(-1)?.env).toEqual({
       APPROVAL_TOKEN: '${{ secrets.DSH_APPROVAL_BOT_TOKEN }}',
+
       GITHUB_TOKEN: '${{ github.token }}',
       DSH_APPROVAL_REVIEW_SCOPE: '${{ vars.DSH_APPROVAL_REVIEW_SCOPE }}',
     })
@@ -1969,6 +1981,7 @@ describe('Weighted approval machine workflow', () => {
     expect(JSON.stringify(publisher)).not.toContain('statuses')
     expect(JSON.stringify(publisher)).not.toContain('checks')
     expect(JSON.stringify(publisher)).not.toContain('github.event.pull_request.head')
+
     expect(JSON.stringify(publisher).match(/secrets\.[A-Za-z0-9_]+/gu)).toEqual(['secrets.DSH_APPROVAL_BOT_TOKEN'])
   })
 })
@@ -2257,20 +2270,6 @@ describe('Policy workflows', () => {
     expect(events.push.branches).toEqual(branches)
   })
 
-  it('decides the review verdict in one Approve Check job that can publish the check run', () => {
-    const workflow = loadWorkflow('.github/workflows/pr-check-after-approve.yml')
-    if (!isRecord(workflow.jobs)) throw new TypeError('the workflow must define jobs')
-    expect(Object.keys(workflow.jobs)).toEqual(['approve'])
-    const job = workflow.jobs.approve
-    if (!isRecord(job) || !isRecord(job.permissions)) throw new TypeError('the approve job must declare permissions')
-    expect(job.name).toBe('Approve Check')
-    expect(job.permissions.checks).toBe('write')
-    const check = stepsOf(job).find(step => typeof step.uses === 'string' && step.uses.startsWith('deepseek-harness/deepseek-harness-check@'))
-    if (check === undefined || !isRecord(check.env)) throw new TypeError('the job must run the check action with env')
-    expect(String(check.env.CHECK_MODE)).toContain('vars.MERGE_POLICY_HEAD_DIFF')
-    expect(JSON.stringify(workflow)).not.toContain('MERGE_POLICY_REVIEW')
-  })
-
   it('keeps the pre-merge build behind the merge step, which honours the mode on its failures', () => {
     const steps = stepsOf(workflowJob(loadWorkflow('.github/workflows/pr-check-on-head-branch.yml'), 'pre-merge'))
     const merge = steps.findIndex(step => step.id === 'merge')
@@ -2291,5 +2290,33 @@ describe('Policy workflows', () => {
     // The script annotates its own failures; the step keeps a mode-aware guard for a check that crashes.
     expect(run).toContain('exited without reporting')
     expect(run).toContain('"$CHECK_MODE" = block')
+  })
+
+  it('keeps Approve Check on the head-diff check without publishing a review check run', () => {
+    const workflow = loadWorkflow('.github/workflows/pr-check-after-approve.yml')
+    if (!isRecord(workflow.jobs)) throw new TypeError('the workflow must define jobs')
+    expect(Object.keys(workflow.jobs)).toEqual(['approve'])
+    const job = workflow.jobs.approve
+    if (!isRecord(job)) throw new TypeError('the workflow must define the approve job')
+    expect(job.name).toBe('Approve Check')
+    expect(job.if).toBe("${{ vars.MERGE_POLICY_HEAD_DIFF != '' && vars.MERGE_POLICY_HEAD_DIFF != 'off' }}")
+    expect(job.permissions).toBeUndefined()
+    const steps = stepsOf(job)
+    expect(steps.some(step => typeof step.uses === 'string' && step.uses.startsWith('actions/create-github-app-token@'))).toBe(false)
+    const check = stepsOf(job).find(step => typeof step.uses === 'string' && step.uses.startsWith('deepseek-harness/deepseek-harness-check@'))
+    if (check === undefined || !isRecord(check.env) || !isRecord(check.with)) throw new TypeError('the job must run the check action with env and inputs')
+    expect(check.uses).toBe('deepseek-harness/deepseek-harness-check@master')
+    expect(check.env).toEqual({ CHECK_MODE: '${{ vars.MERGE_POLICY_HEAD_DIFF }}' })
+    expect(check.with).toMatchObject({
+      check: 'head-diff',
+      'base-branch': '${{ github.event.pull_request.base.ref }}',
+      'head-sha': '${{ github.event.pull_request.head.sha }}',
+      'pr-number': '${{ github.event.pull_request.number }}',
+      'pr-author': '${{ github.event.pull_request.user.login }}',
+    })
+    const serialized = JSON.stringify(workflow)
+    expect(workflow.permissions).toEqual({ contents: 'read', 'pull-requests': 'read' })
+    expect(serialized).not.toContain('CHECK_TOKEN')
+    expect(serialized).not.toMatch(/"(?:permission-)?checks":/u)
   })
 })

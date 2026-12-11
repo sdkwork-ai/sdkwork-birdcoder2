@@ -400,6 +400,8 @@ describe('resolution work budget', () => {
     [320, 2836, 907_520],
     [340, 3320, 1_128_800],
     [341, 3332, 1_136_212],
+    [377, 3740, 1_409_980],
+    [377, 3744, 1_411_488],
   ])('accepts the measured dual-release graph with %i packages and %i edges', (packages, edges, units) => {
     expect(assertResolutionWorkBudget({ dshPackagesPerVersion: packages, checkedDshEdges: edges }))
       .toBe(units)
@@ -411,7 +413,7 @@ describe('resolution work budget', () => {
   })
 
   it('accepts a graph exactly at the budget and rejects one internal edge above it', () => {
-    const packages = 341
+    const packages = 377
     const edgesAtBudget = Math.floor(MAX_RESOLUTION_WORK_UNITS / packages)
 
     const unitsAtBudget = packages * edgesAtBudget
@@ -425,6 +427,7 @@ describe('resolution work budget', () => {
   })
 
   it('accepts the headroom and rejects a runaway graph with its own measured counts', () => {
+
     expect(assertResolutionWorkBudget({ dshPackagesPerVersion: 300, checkedDshEdges: 2800 }))
       .toBe(840_000)
     // FORK DIVERGENCE: derive the runaway graph from the budget instead of

@@ -45,6 +45,7 @@ The kernel packages boot and serve the page; the UI feature packages present it.
 | [`ui-primitives/`](ui-primitives/README.md) | Provides shared React controls, icons, and content renderers | — |
 | [`ui-attachment/`](ui-attachment/README.md) | Registers composer and message-image attachment presentation | — |
 | [`ui-layout/`](ui-layout/README.md) | Arranges the main application regions | — |
+| [`ui-device-info/`](ui-device-info/README.md) | Reads the current page’s browser and device information on demand | `ctx.deviceInfo` |
 | [`ui-sdkwork-app-modes/`](ui-sdkwork-app-modes/README.md) | Provides the app-mode rail shell and the two base mode entries and one placeholder page | — |
 | [`ui-sdkwork-appstore/`](ui-sdkwork-appstore/README.md) | Provides the SDKWork-backed App Store mode as an independent plugin | — |
 | [`ui-sdkwork-generations-image/`](ui-sdkwork-generations-image/README.md) | Provides the SDKWork Agents image generation mode as an independent plugin | — |

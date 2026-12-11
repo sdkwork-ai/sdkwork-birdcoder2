@@ -189,6 +189,7 @@ export function createElectronBuilderConfig(
   // or COS credential — so every macOS, Windows, and Linux artifact ships unsigned.
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
+
   // FORK DIVERGENCE (Linux packaging): the mandatory policy API identifies installed
   // clients as desktop-win or desktop-mac only (`desktopClientHeaders`), so Linux
   // builds embed no policy and local Linux packaging needs no policy origins.
@@ -206,6 +207,7 @@ export function createElectronBuilderConfig(
   // `bin/landlock-run` launcher has no extension to match the native-binary
   // pattern below, and an executable inside the archive cannot be spawned.
   const receiverBase = `lib/native/${resolvedPlatform}-${resolvedArch}/frame-forwarding`
+
   const unpack = [`${receiverBase}.json`, '**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
     '**/node_modules/@deepseek-ai/node-addon-system-*/bin/**/*',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
@@ -214,6 +216,7 @@ export function createElectronBuilderConfig(
     '**/node_modules/@deepseek-ai/dsh-cua-macos/native/bin/**/*',
     // Windows starts the Computer Use helper from its publish directory, where the executable reads the
     // configuration files beside it from disk. ASAR entries are invisible to that process.
+
     '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*']
   // FORK DIVERGENCE: `apps/desktop/tsdown.config.ts` externalises every name in
   // this manifest's `dependencies`, so each of them has to resolve from
@@ -577,7 +580,10 @@ export function createElectronBuilderConfig(
       // contract publishes a portable ZIP beside it, on both architectures.
       target: ['nsis', 'zip'],
     },
+    // The static AppImage runtime avoids libfuse2. Recheck first launch as a regular user after upgrades.
+    ...(resolvedPlatform === 'linux' ? { toolsets: { appimage: '1.0.3' } } : {}),
     linux: {
+
       icon: icons.linux,
       category: 'Development',
       synopsis: 'Desktop agent harness',

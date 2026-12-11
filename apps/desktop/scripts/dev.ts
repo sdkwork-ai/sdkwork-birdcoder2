@@ -12,6 +12,8 @@ import type { DesktopRelease } from '../src/release.ts'
 import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
 import { prepareDevelopmentProject } from './development-project.ts'
 import { prepareDevelopmentApp } from './development-app.ts'
+import { prepareDevelopmentState } from './development-state.ts'
+import { buildNativePackage, nativeBuildEnvironment, nativePackageBuildAt, type NativePackageBuild } from './native-package-builds.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDevelopmentOpenMausBot } from './prepare-development-openmausbot.ts'
 import { KEEP_INHERITED_SDKWORK_ENV, developmentLaunchEnvironment } from './development-sdkwork-env.ts'
@@ -19,7 +21,6 @@ import { selectDevelopmentHome } from './development-home.ts'
 import { UPSTREAM_DSH_HOME_DIR_NAME, brandHomePath, resolveRuntimeBrand } from '../src/brand.ts'
 import { applyDevelopmentGateway, resolveDevelopmentGateway } from './development-gateway.ts'
 import { parseDevelopmentArguments, type DevelopmentArguments } from './development-arguments.ts'
-import { buildNativePackage, nativeBuildEnvironment, nativePackageBuildAt, type NativePackageBuild } from './native-package-builds.mjs'
 import type { DevelopmentLane } from './development-ports.ts'
 import {
   acquireDevelopmentLauncherLock,
@@ -108,6 +109,7 @@ function workspaceNativePackages(): NativePackageBuild[] {
 }
 async function runPackageScript(script: string, cwd: string, environment: NodeJS.ProcessEnv): Promise<void> {
   if (process.env.npm_execpath === undefined || process.env.npm_execpath === '') {
+
     throw new Error('desktop development: invoke this launcher through pnpm run dev:desktop or start:desktop')
   }
   // FORK DIVERGENCE (upstream always runs `npm_execpath` through Node): the standalone
@@ -449,6 +451,16 @@ async function launchDevelopment(
       for (const declaration of workspaceNativePackages()) {
         try { buildNativePackage(declaration, process.arch, nativeBuildEnvironment(process.arch)) } catch (error) {
           console.warn(`desktop development: ${declaration.name} native addon not built: ${error instanceof Error ? error.message : String(error)}`)
+        }
+      }
+      // On Windows the capture helper is Desktop's own child, loaded from its package directory; it builds in packaging's
+      // environment, the MSVC developer environment for this architecture. Without the helper, previews report it missing.
+      if (process.platform === 'win32') {
+        try {
+          await run(process.execPath, [join(REPOSITORY_ROOT, 'packages/experimental/app-cast/native/build.mjs'), '--arch', process.arch],
+            REPOSITORY_ROOT, nativeBuildEnvironment(process.arch))
+        } catch (error) {
+          console.warn(`desktop development: application capture helper not built: ${error instanceof Error ? error.message : String(error)}`)
         }
       }
     }

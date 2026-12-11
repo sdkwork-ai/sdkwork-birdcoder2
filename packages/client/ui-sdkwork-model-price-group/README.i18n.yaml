@@ -3,23 +3,23 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-model-price-group/README.md
 /:
-  en: df494eed97baaa33
-  zh: cc782e4db0bbd4be
+  en: f8d26af4ed28c64c
+  zh: 6d9e0a514e8b258f
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group:
   en: 59092ea8d3f4b70f
   zh: a928262729a8940e
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group/summary:
-  en: 7264ada7ca7695b4
-  zh: daff703796534770
+  en: b4899c9b013961ac
+  zh: e52aebdcb45c1547
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group/table-of-contents:
   en: 2fee9973f19f9401
   zh: 8ab4b55413cb8408
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group/use-this-package:
-  en: 4b1e232e17d3c07c
-  zh: f106be1cd066b55a
+  en: 630a54ce55851673
+  zh: 7b9f987e90a6bcf6
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group/understand-the-implementation:
-  en: 5b47154362c9d6a5
-  zh: d4f3bacd0dd4251c
+  en: f075b41fbdb4e767
+  zh: 3679d62a21106668
 /deepseek-ai-dsh-client-ui-sdkwork-model-price-group/build:
   en: 78d396a54f344ff4
   zh: d5716738fbbdc16c

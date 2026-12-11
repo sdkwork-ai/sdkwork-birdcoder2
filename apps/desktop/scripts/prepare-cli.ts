@@ -27,7 +27,7 @@ import { resolveBrand, shippedBrand } from './brand-manifest.mjs'
  */
 export function prepareDesktopCli(
   destination: string,
-  platform: 'darwin' | 'win32',
+  platform: 'darwin' | 'win32' | 'linux',
   env: Record<string, string | undefined> = process.env,
 ): void {
   const shipped = shippedBrand()
@@ -42,5 +42,5 @@ export function prepareDesktopCli(
     .replaceAll('@BRAND_HOME@', home)
     .replaceAll('@BRAND_PROTOCOL@', brand.desktop.protocol)
     .replaceAll('@BRAND_APP_ID@', brand.desktop.appId))
-  if (platform === 'darwin') chmodSync(command, 0o755)
+  if (platform !== 'win32') chmodSync(command, 0o755)
 }

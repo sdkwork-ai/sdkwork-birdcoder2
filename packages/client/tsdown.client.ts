@@ -116,6 +116,7 @@ function compiledClientStyle(
  * contract can be tested — and exercised in a real browser — without loading
  * the bundler.
  */
+
 export {
   EMBEDDED_APP_CSS_LAYER,
   EMBEDDED_APP_LAYER_ORDER,
@@ -124,7 +125,8 @@ export {
   scopeStyleSheetUtilities,
   type EmbeddedAppStyleOptions,
 } from './embedded-app-styles.ts'
-export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:brand|deque|error|file-reference|fs-patch|host-apiproxy|llm|official-bundles|output-retention|session|tools|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-client-sdkwork-office(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-sdkwork-skillhub\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry|source)$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:brand|deque|error|file-reference|fs-patch|host-apiproxy|llm|official-bundles|output-retention|session|session-reference|tools|typert-protocol|util-code-language|util-crypto|util-text-search|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-client-sdkwork-office(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-sdkwork-skillhub\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:grammar|registry|source)$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-spill-policy\/notice$)/
+
 
 /**
  * Vendored framework libraries: rescoped into @deepseek-ai, so the gate below

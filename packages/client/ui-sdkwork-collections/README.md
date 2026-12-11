@@ -1,5 +1,7 @@
 # @deepseek-ai/dsh-client-ui-sdkwork-collections
 
+English | [中文](README.zh.md)
+
 SDKWork Collections: a WeChat-style favorites surface for prompts, links,
 files, images, videos and documents, stored remotely by the
 [`sdkwork-collections`](https://github.com/sdkwork-ai/sdkwork-collections)

@@ -45,6 +45,7 @@ kind: "package-group"
 | [`ui-primitives/`](ui-primitives/README.zh.md) | 提供共享 React 控件、图标与内容渲染器 | — |
 | [`ui-attachment/`](ui-attachment/README.zh.md) | 注册输入框与消息图片的附件呈现 | — |
 | [`ui-layout/`](ui-layout/README.zh.md) | 排列应用的主要区域 | — |
+| [`ui-device-info/`](ui-device-info/README.zh.md) | 按需读取当前页面的浏览器和设备信息 | `ctx.deviceInfo` |
 | [`ui-sdkwork-app-modes/`](ui-sdkwork-app-modes/README.zh.md) | 提供应用模式栏外壳、两个基础模式条目与一个占位页 | — |
 | [`ui-sdkwork-appstore/`](ui-sdkwork-appstore/README.zh.md) | 以独立插件提供 SDKWork 驱动的应用商店模式 | — |
 | [`ui-sdkwork-generations-image/`](ui-sdkwork-generations-image/README.zh.md) | 以独立插件提供 SDKWork Agents 图片生成模式 | — |

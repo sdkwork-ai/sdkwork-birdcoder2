@@ -42,7 +42,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   const repository = resolve(import.meta.dirname, '../../..')
   const before = readFileSync(join(repository, 'pnpm-lock.yaml'))
   const plan = prepareRuntimePatches(project, repository)
-  expect(plan.patches.map(entry => entry.spec)).toEqual(['@earendil-works/pi-ai@1.8.0', 'node-pty@1.2.0-beta.15'])
+  expect(plan.patches.map(entry => entry.spec)).toEqual(['@earendil-works/pi-ai@1.9.0', 'node-pty@1.2.0-beta.15'])
   // Every root patch decision that stays out of the Desktop runtime: the root
   // workspace gained the `lexical` editor patch with the upstream sweep, plus
   // the upstream electron-updater and gfm-autolink literal patches.
@@ -51,7 +51,7 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   expect(plan.workspaceOnly).toContain('lexical')
   const settings = yaml.load(readFileSync(join(project, 'pnpm-workspace.yaml'), 'utf8')) as { overrides: Record<string, string> }
   expect(settings.overrides['@earendil-works/pi-ai']).toBeUndefined()
-  expect(settings.overrides['@earendil-works/pi-ai@^1.8.0']).toBe('1.8.0')
+  expect(settings.overrides['@earendil-works/pi-ai@^1.9.0']).toBe('1.9.0')
   expect(readFileSync(join(repository, 'pnpm-lock.yaml'))).toEqual(before)
   writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
     patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),
