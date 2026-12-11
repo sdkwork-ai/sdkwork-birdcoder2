@@ -275,7 +275,7 @@ runs those committed artifacts instead of rebuilding them — the same shape as
 `dsh-ui-usage-billing`, and the reason an upgrade here is a pin bump rather than
 a merge of source changes.
 
-**Pin.** The gitlink is `ab42832c`, the `0.6.10` line's head on `main`. Its peer
+**Pin.** The gitlink is `24af1dbe`, the `0.6.10` line's head on `main`. Its peer
 ranges name this fork's harness line (`0.2.3-alpha.4`) explicitly, so the pin is
 loadable here as it stands.
 
@@ -294,6 +294,14 @@ rather than a second login entry point. What stays is the **device** domain —
 pairing, device registration codes, token rotation, membership and routing —
 because it is remote access plumbing, not account sign-in. Do not reintroduce an
 account form or plugin-rendered UI here.
+
+**Connection diagnostics in the page console.** The same pin prints connection
+diagnostics where the headless plugin has no UI of its own: each page WebSocket's
+open/close/error (origin plus path only, never the query string), Remote status
+transitions, and a polled mirror of the Host plugin log tail, so the Server
+control channel and client-mode gateway events are visible from the page. Lines
+keep the `[ds-harness-remote]` prefix and redaction, and `?dshRemoteDebug=1` stays
+the browser-side verbose switch.
 
 **What holds the pin to this checkout.**
 `scripts/verify-ds-harness-remote.mjs` asserts the contract a pin bump can
