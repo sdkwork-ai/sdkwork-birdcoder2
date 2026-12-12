@@ -54,12 +54,13 @@ describe('readMessagePage', () => {
         wire(),
         wire({ id: 'n-2', type: 'alert', read: true, showAsPopup: true, popupSeen: true, archived: true, actionUrl: '/console' }),
       ],
-      pageInfo: { hasMore: true },
+      pageInfo: { mode: 'cursor', hasMore: true, nextCursor: 'cursor-2' },
     })
     expect(page.items).toHaveLength(2)
     expect(page.items[0]).toMatchObject({ id: 'n-1', type: 'info', read: false, actionUrl: null })
     expect(page.items[1]).toMatchObject({ id: 'n-2', type: 'alert', read: true, archived: true, actionUrl: '/console' })
     expect(page.hasMore).toBe(true)
+    expect(page.nextCursor).toBe('cursor-2')
   })
 
   it('accepts every notification kind the API reports', () => {
@@ -79,10 +80,16 @@ describe('readMessagePage', () => {
     expect(page).toMatchObject({ hasMore: false })
   })
 
-  it('derives continuation from page and total page counts', () => {
-    expect(readMessagePage({ items: [], pageInfo: { page: 1, totalPages: 3 } }).hasMore).toBe(true)
-    expect(readMessagePage({ items: [], pageInfo: { page: 3, totalPages: 3 } }).hasMore).toBe(false)
-    expect(readMessagePage({ items: [], pageInfo: { page: 3 } }).hasMore).toBe(false)
+  it('derives continuation from the cursor flag pair, not offset fields', () => {
+    const cont = readMessagePage({ items: [], pageInfo: { mode: 'cursor', hasMore: true, nextCursor: 'c2' } })
+    expect(cont.hasMore).toBe(true)
+    expect(cont.nextCursor).toBe('c2')
+    // A continuation flag without a usable cursor cannot be followed.
+    expect(readMessagePage({ items: [], pageInfo: { hasMore: true, nextCursor: null } }).hasMore).toBe(false)
+    expect(readMessagePage({ items: [], pageInfo: { hasMore: true, nextCursor: '  ' } }).hasMore).toBe(false)
+    expect(readMessagePage({ items: [], pageInfo: { hasMore: false, nextCursor: 'c2' } }).hasMore).toBe(false)
+    // Offset-shaped page info is not this API's cursor contract.
+    expect(readMessagePage({ items: [], pageInfo: { page: 1, totalPages: 3 } }).hasMore).toBe(false)
     expect(readMessagePage({ items: [], pageInfo: 'none' }).hasMore).toBe(false)
   })
 

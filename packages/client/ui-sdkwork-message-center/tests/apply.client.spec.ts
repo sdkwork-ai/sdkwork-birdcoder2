@@ -61,7 +61,7 @@ function listResponse(items: readonly Record<string, unknown>[], hasMore = false
   return new Response(JSON.stringify({
     code: 0,
     traceId: 'trace',
-    data: { items, pageInfo: { page: 1, hasMore } },
+    data: { items, pageInfo: { mode: 'cursor', pageSize: 20, hasMore, nextCursor: hasMore ? 'cursor-2' : null } },
   }), { status: 200, headers: { 'content-type': 'application/json' } })
 }
 

@@ -128,7 +128,14 @@ export class MessageCenterService {
   private readonly listeners = new Set<() => void>()
   private transport: MessageCenterTransport | undefined
   private transportBaseUrl: string | undefined
-  private page = 1
+  /**
+   * Opaque cursor continuing the loaded set, from the last successful
+   * page's `pageInfo.nextCursor`; null when no continuation is known. A
+   * refresh always restarts from a null cursor: acknowledging a
+   * notification reorders the inbox, so a cursor minted before the write
+   * no longer names the same position.
+   */
+  private nextCursor: string | null = null
   private inflight: Promise<void> | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private disposed = false
@@ -209,7 +216,7 @@ export class MessageCenterService {
   refresh(): Promise<void> {
     if (this.disposed) return Promise.resolve()
     if (!this.options.env.isConfigured()) {
-      this.page = 1
+      this.nextCursor = null
       this.publish({
         status: 'unconfigured',
         items: NO_ITEMS,
@@ -221,11 +228,11 @@ export class MessageCenterService {
     }
     if (this.inflight !== undefined) return this.inflight
     if (!this.hasCredentials()) {
-      this.page = 1
+      this.nextCursor = null
       this.publishSignedOut()
       return Promise.resolve()
     }
-    return this.track(this.loadPage(1, true))
+    return this.track(this.loadPage(null, true))
   }
 
   /**
@@ -235,7 +242,9 @@ export class MessageCenterService {
   async loadMore(): Promise<void> {
     if (this.disposed || this.inflight !== undefined) return
     if (this.current.status !== 'ready' || !this.current.hasMore) return
-    await this.track(this.loadPage(this.page + 1, false))
+    const cursor = this.nextCursor
+    if (cursor === null) return
+    await this.track(this.loadPage(cursor, false))
   }
 
   /**
@@ -274,20 +283,22 @@ export class MessageCenterService {
   }
 
   /**
-   * @param page - page to load.
+   * @param cursor - opaque continuation of the loaded set, or null for the first page.
    * @param replace - whether this page replaces the loaded set.
    */
-  private async loadPage(page: number, replace: boolean): Promise<void> {
+  private async loadPage(cursor: string | null, replace: boolean): Promise<void> {
     const previous = this.current
     this.publish(replace && previous.items.length === 0
       ? { ...previous, status: 'loading', failure: null }
       : { ...previous, failure: null })
     try {
-      const payload = await this.readTransport().list(page, this.options.pageSize())
+      const payload = await this.readTransport().list(cursor, this.options.pageSize())
       if (this.disposed) return
       const parsed = readMessagePage(payload)
       const items = replace ? parsed.items : [...previous.items, ...parsed.items]
-      this.page = page
+      // Only a successful read moves the continuation; a failed append
+      // keeps the cursor that reaches the same next page for the retry.
+      this.nextCursor = parsed.nextCursor
       this.publish({
         status: 'ready',
         items,
@@ -372,6 +383,7 @@ export class MessageCenterService {
 
   /** Publish the signed-out state and clear the badge. */
   private publishSignedOut(): void {
+    this.nextCursor = null
     this.publish({ status: 'signed-out', items: NO_ITEMS, unreadCount: 0, hasMore: false, failure: null })
   }
 

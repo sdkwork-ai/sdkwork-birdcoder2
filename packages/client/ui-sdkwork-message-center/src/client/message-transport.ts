@@ -34,11 +34,14 @@ export interface MessageCenterCredentials {
 /** The operations the message center performs against the notification service. */
 export interface MessageCenterTransport {
   /**
-   * @param page - one-based page number.
+   * The list is cursor-paginated (PAGINATION_SPEC §3): `page` navigation is
+   * not offered, and sending `page` is refused by the server.
+   * @param cursor - opaque `pageInfo.nextCursor` of the previous page, or
+   * null for the first page (the parameter is then omitted entirely).
    * @param pageSize - notifications requested per page.
    * @returns the unwrapped `data` member of the list response.
    */
-  list(page: number, pageSize: number): Promise<unknown>
+  list(cursor: string | null, pageSize: number): Promise<unknown>
   /**
    * Mark one notification consumed for the signed-in user.
    * @param id - server notification id.
@@ -78,7 +81,12 @@ export function createMessageCenterTransport(options: MessageCenterTransportOpti
     return client
   }
   return {
-    list: (page, pageSize) => send().get<unknown>(NOTIFICATION_PATH, { page, page_size: pageSize }),
+    list: (cursor, pageSize) => send().get<unknown>(NOTIFICATION_PATH, {
+      // A blank cursor names the first page; the server treats an empty
+      // cursor value as invalid, so the parameter is omitted instead.
+      ...(cursor ? { cursor } : {}),
+      page_size: pageSize,
+    }),
     acknowledge: async (id) => {
       await send().post<unknown>(`${NOTIFICATION_PATH}/${encodeURIComponent(id)}/acknowledge`)
     },

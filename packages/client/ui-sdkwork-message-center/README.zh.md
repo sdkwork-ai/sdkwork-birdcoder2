@@ -40,12 +40,12 @@ Web 组合以 `ui-sdkwork-message-center` 挂载本插件。它只贡献两个�
 
 | 操作 | 请求 |
 |---|---|
-| 列表 | `GET /app/v3/api/notification/notifications?page=<n>&page_size=<n>` |
+| 列表 | `GET /app/v3/api/notification/notifications?cursor=<nextCursor>&page_size=<n>`（第一页省略 cursor） |
 | 确认 | `POST /app/v3/api/notification/notifications/<id>/acknowledge` |
 
 请求携带 SDKWork 双令牌凭据头（`Access-Token` 与 `Authorization: Bearer`），两者都可缺席且都来自会话。请求有意不发送 `app_id`：平台从凭据推导应用上下文，并拒绝客户端自带的上下文选择器。响应使用共享的 `{ code, data, traceId }` 信封；`data` 为 `{ items, pageInfo }`。
 
-每条通知携带 `id`、`appId`、`title`、`desc`、`content`、`time`、`type`（`info`/`billing`/`warning`/`alert`）、`read`、`showAsPopup`、`popupSeen`、`archived` 以及可选的 `actionUrl`。正文为空时回退到摘要。不可用的条目会被跳过并记录诊断，因此相邻的有效条目仍会渲染；`pageInfo.hasMore`，或 `page < totalPages`，报告是否还有下一页。页面按解析后的发布时间把通知排成由新到旧，未带时间的通知排在最后，并用其文本开头的日期作为未带时间通知的分组前缀。仅当 `actionUrl` 是绝对 HTTP(S) URL 或站点相对路径时才会变成链接。
+每条通知携带 `id`、`appId`、`title`、`desc`、`content`、`time`、`type`（`info`/`billing`/`warning`/`alert`）、`read`、`showAsPopup`、`popupSeen`、`archived` 以及可选的 `actionUrl`。正文为空时回退到摘要。不可用的条目会被跳过并记录诊断，因此相邻的有效条目仍会渲染；`pageInfo.hasMore` 与不透明的 `pageInfo.nextCursor` 一起报告是否还有下一页，下一页请求把该游标原样作为 `cursor` 传回。页面按解析后的发布时间把通知排成由新到旧，未带时间的通知排在最后，并用其文本开头的日期作为未带时间通知的分组前缀。仅当 `actionUrl` 是绝对 HTTP(S) URL 或站点相对路径时才会变成链接。
 
 <a id="configuration"></a>
 ## 配置

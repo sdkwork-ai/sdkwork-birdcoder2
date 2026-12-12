@@ -31,9 +31,16 @@ function wire(overrides: Record<string, unknown> = {}): Record<string, unknown> 
   }
 }
 
-/** A scripted notification page. */
+/** A scripted notification page in the server's cursor-mode pageInfo shape. */
 function page(items: readonly Record<string, unknown>[], hasMore = false): unknown {
-  return { items, pageInfo: { hasMore } }
+  return {
+    items,
+    pageInfo: {
+      mode: 'cursor',
+      hasMore,
+      nextCursor: hasMore ? 'next-cursor' : null,
+    },
+  }
 }
 
 /** The shared environment profile stand-in. */
@@ -87,7 +94,7 @@ function fakeIam(tokens: { accessToken?: string; authToken?: string } = { access
 
 /** A transport factory that records its calls and reads the credential closure. */
 function scriptedTransport() {
-  const list = vi.fn((_pageNumber: number, _pageSize: number): Promise<unknown> => Promise.resolve(page([], false)))
+  const list = vi.fn((_cursor: string | null, _pageSize: number): Promise<unknown> => Promise.resolve(page([], false)))
   const acknowledge = vi.fn((_id: string): Promise<void> => Promise.resolve())
   const transport: MessageCenterTransport = { list, acknowledge }
   let credentials: (() => MessageCenterCredentials) | undefined
@@ -132,7 +139,7 @@ describe('MessageCenterService read states', () => {
     expect(s.instance.snapshot()).toMatchObject({ status: 'loading', items: [] })
     await s.instance.refresh()
     expect(s.transport.factory).toHaveBeenCalledWith(BASE_URL, expect.any(Function))
-    expect(s.transport.list).toHaveBeenCalledWith(1, 20)
+    expect(s.transport.list).toHaveBeenCalledWith(null, 20)
     expect(s.instance.snapshot()).toMatchObject({ status: 'ready', unreadCount: 1, hasMore: true })
     expect(s.instance.snapshot().items.map(item => item.id)).toEqual(['n-1', 'n-2'])
   })
@@ -210,11 +217,24 @@ describe('MessageCenterService paging', () => {
     await s.instance.refresh()
     s.transport.list.mockResolvedValueOnce(page([wire({ id: 'n-2' })], false))
     await s.instance.loadMore()
-    expect(s.transport.list).toHaveBeenLastCalledWith(2, 20)
+    expect(s.transport.list).toHaveBeenLastCalledWith('next-cursor', 20)
     expect(s.instance.snapshot().items.map(item => item.id)).toEqual(['n-1', 'n-2'])
     expect(s.instance.snapshot().hasMore).toBe(false)
     await s.instance.loadMore()
     expect(s.transport.list).toHaveBeenCalledTimes(2)
+  })
+
+  it('restarts from an empty cursor on refresh instead of continuing the old chain', async () => {
+    const s = service()
+    s.transport.list.mockResolvedValueOnce(page([wire()], true))
+    await s.instance.refresh()
+    s.transport.list.mockResolvedValueOnce(page([wire({ id: 'n-2' })], true))
+    await s.instance.loadMore()
+    expect(s.transport.list).toHaveBeenLastCalledWith('next-cursor', 20)
+    s.transport.list.mockResolvedValueOnce(page([wire()], true))
+    await s.instance.refresh()
+    expect(s.transport.list).toHaveBeenLastCalledWith(null, 20)
+    expect(s.instance.snapshot().items.map(item => item.id)).toEqual(['n-1'])
   })
 
   it('does not page while the first page is still loading', async () => {

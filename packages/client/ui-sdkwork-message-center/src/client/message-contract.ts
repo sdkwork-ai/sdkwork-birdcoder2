@@ -44,6 +44,12 @@ export interface MessagePage {
   readonly items: readonly MessageItem[]
   /** Whether another page exists. */
   readonly hasMore: boolean
+  /**
+   * Opaque server cursor for the next page (`pageInfo.nextCursor`), or null
+   * when the server reported no continuation. Clients pass it back verbatim
+   * as the `cursor` query parameter and never construct one.
+   */
+  readonly nextCursor: string | null
 }
 
 /** One local-calendar-day bucket, newest day first. */
@@ -84,7 +90,14 @@ export function readMessagePage(value: unknown): MessagePage {
     supported.push(item)
   }
   const info = isRecord(pageInfo) ? pageInfo : {}
-  return { items: supported, hasMore: readHasMore(info) }
+  const nextCursor = nonBlankString(info.nextCursor) ?? null
+  return {
+    items: supported,
+    nextCursor,
+    // Cursor mode: a further page exists only when the server flags one and
+    // hands back the opaque cursor that reaches it.
+    hasMore: info.hasMore === true && nextCursor !== null,
+  }
 }
 
 /**
@@ -121,17 +134,6 @@ function readMessageItem(value: unknown): MessageItem | undefined {
     archived: value.archived === true,
     actionUrl: nonBlankString(value.actionUrl) ?? null,
   }
-}
-
-/**
- * @param value - server page info.
- * @returns whether a further page exists.
- */
-function readHasMore(value: Record<string, unknown>): boolean {
-  if (value.hasMore === true) return true
-  const page = numberOr(value.page)
-  const totalPages = numberOr(value.totalPages)
-  return page !== undefined && totalPages !== undefined && page < totalPages
 }
 
 /**
@@ -225,13 +227,6 @@ function nonBlankString(value: unknown): string | undefined {
  */
 function stringOr(value: unknown, fallback: string): string {
   return typeof value === 'string' ? value : fallback
-}
-
-/**
- * @param value - candidate numeric page field.
- */
-function numberOr(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
 }
 
 /**

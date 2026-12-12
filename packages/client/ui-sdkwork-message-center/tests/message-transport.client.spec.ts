@@ -18,7 +18,7 @@ function listEnvelope(hasMore = false): unknown {
   return {
     code: 0,
     traceId: 'trace',
-    data: { items: [{ id: 'n-1' }], pageInfo: { page: 1, hasMore } },
+    data: { items: [{ id: 'n-1' }], pageInfo: { mode: 'cursor', pageSize: 20, hasMore, nextCursor: hasMore ? 'cursor-2' : null } },
   }
 }
 
@@ -51,19 +51,26 @@ describe('createMessageCenterTransport', () => {
     const fetchMock = stubFetch(json(listEnvelope(true)))
     let credentials: MessageCenterCredentials = { accessToken: 'access-1', authToken: 'auth-1' }
     const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => credentials })
-    const payload = await transport.list(2, 5)
+    const payload = await transport.list('cursor-2', 5)
 
     const { url, init } = requestOf(fetchMock)
     const parsed = new URL(url)
     expect(parsed.origin + parsed.pathname).toBe(`${BASE_URL}/app/v3/api/notification/notifications`)
-    expect(Object.fromEntries(parsed.searchParams)).toEqual({ page: '2', page_size: '5' })
+    // Cursor pagination only: the server refuses any `page` parameter.
+    expect(Object.fromEntries(parsed.searchParams)).toEqual({ cursor: 'cursor-2', page_size: '5' })
     expect(init.method).toBe('GET')
     expect(init.headers).toMatchObject({ 'Access-Token': 'access-1', Authorization: 'Bearer auth-1' })
-    expect(payload).toEqual({ items: [{ id: 'n-1' }], pageInfo: { page: 1, hasMore: true } })
+    expect(payload).toEqual({
+      items: [{ id: 'n-1' }],
+      pageInfo: { mode: 'cursor', pageSize: 20, hasMore: true, nextCursor: 'cursor-2' },
+    })
 
     credentials = { accessToken: 'access-2' }
     const rotatedFetch = stubFetch(json(listEnvelope()))
-    await transport.list(1, 20)
+    await transport.list(null, 20)
+    // The first page omits the cursor parameter entirely (and never sends page).
+    expect(Object.fromEntries(new URL(String(rotatedFetch.mock.calls[0]?.[0])).searchParams))
+      .toEqual({ page_size: '20' })
     const next = rotatedFetch.mock.calls.at(-1)
     expect(next?.[1]).toMatchObject({ headers: { 'Access-Token': 'access-2' } })
     expect((next?.[1] as RequestInit).headers).not.toHaveProperty('Authorization')
@@ -75,7 +82,7 @@ describe('createMessageCenterTransport', () => {
       baseUrl: 'https://api.example/app/v3/api',
       credentials: () => ({ accessToken: 'access' }),
     })
-    await transport.list(1, 20)
+    await transport.list(null, 20)
     expect(requestOf(fetchMock).url.startsWith('https://api.example/app/v3/api/notification/notifications')).toBe(true)
   })
 
@@ -98,14 +105,14 @@ describe('createMessageCenterTransport', () => {
   ] as const)('surfaces an HTTP %d as %s', async (status, expected) => {
     stubFetch(json({ code: status === 401 ? 40101 : 5000, traceId: 'trace', detail: 'refused' }, status, 'application/problem+json'))
     const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
-    const error = await transport.list(1, 20).then(() => undefined, (cause: unknown) => cause)
+    const error = await transport.list(null, 20).then(() => undefined, (cause: unknown) => cause)
     expect(classifyMessageFailure(error)).toBe(expected)
   })
 
   it('throws for a refused business envelope', async () => {
     stubFetch(json({ code: 4001, traceId: 'trace', message: 'validation failed' }))
     const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
-    const error = await transport.list(1, 20).then(() => undefined, (cause: unknown) => cause)
+    const error = await transport.list(null, 20).then(() => undefined, (cause: unknown) => cause)
     expect(error).toBeInstanceOf(Error)
     expect(classifyMessageFailure(error)).toBe('unknown')
   })
@@ -113,7 +120,7 @@ describe('createMessageCenterTransport', () => {
   it('does not retry a failed request', async () => {
     const fetchMock = stubFetch(json({ code: 5000, traceId: 'trace' }, 500))
     const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
-    await expect(transport.list(1, 20)).rejects.toBeInstanceOf(Error)
+    await expect(transport.list(null, 20)).rejects.toBeInstanceOf(Error)
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 })

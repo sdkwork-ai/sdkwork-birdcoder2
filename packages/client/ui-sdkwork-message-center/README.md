@@ -40,12 +40,12 @@ The plugin speaks the app notification API served under the active environment's
 
 | Operation | Request |
 |---|---|
-| List | `GET /app/v3/api/notification/notifications?page=<n>&page_size=<n>` |
+| List | `GET /app/v3/api/notification/notifications?cursor=<nextCursor>&page_size=<n>` (cursor omitted for the first page) |
 | Acknowledge | `POST /app/v3/api/notification/notifications/<id>/acknowledge` |
 
 Requests carry the SDKWork dual-token credential headers (`Access-Token` and `Authorization: Bearer`), both optional and both derived from the session. They deliberately send no `app_id`: the platform derives the application context from the credential and rejects a client-supplied context selector. Responses use the shared `{ code, data, traceId }` envelope; `data` is `{ items, pageInfo }`.
 
-Each item carries `id`, `appId`, `title`, `desc`, `content`, `time`, `type` (`info`/`billing`/`warning`/`alert`), `read`, `showAsPopup`, `popupSeen`, `archived`, and an optional `actionUrl`. Content falls back to the summary. An unusable item is skipped with a diagnostic so its valid neighbours still render; `pageInfo.hasMore`, or `page < totalPages`, reports the continuation. The page orders the notifications newest-first by the parsed publish time, keeps undated notifications last, and prefixes an undated notification's group with the date its text starts with. `actionUrl` becomes a link only when it is an absolute HTTP(S) URL or a site-relative path.
+Each item carries `id`, `appId`, `title`, `desc`, `content`, `time`, `type` (`info`/`billing`/`warning`/`alert`), `read`, `showAsPopup`, `popupSeen`, `archived`, and an optional `actionUrl`. Content falls back to the summary. An unusable item is skipped with a diagnostic so its valid neighbours still render; `pageInfo.hasMore` together with the opaque `pageInfo.nextCursor` reports the continuation, which the next request passes back as `cursor` verbatim. The page orders the notifications newest-first by the parsed publish time, keeps undated notifications last, and prefixes an undated notification's group with the date its text starts with. `actionUrl` becomes a link only when it is an absolute HTTP(S) URL or a site-relative path.
 
 <a id="configuration"></a>
 ## Configuration
