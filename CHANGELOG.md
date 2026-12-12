@@ -30,7 +30,7 @@
 
 ### 合并后校正（fork 面复原）
 
-合并提交落地后先跑保真审计：上游独有改动 3447 个文件里 `DROPPED`（HEAD 退回 merge-base）**0**，合并提交内冲突标记 **0**、未解决索引条目 **0**，`HEAD..upstream/master` 为空（上游无未合入提交）。但「双方都改、却整份取了上游」的文件有 24 个，`fork-side-loss-audit` 把其中丢失的 fork 改动逐条列出，逐个回查后分两类收口：
+合并提交落地后先跑保真审计：上游独有改动 3447 个文件里 `DROPPED`（HEAD 退回 merge-base）**0**，合并提交内冲突标记 **0**、未解决索引条目 **0**，`HEAD..upstream/master` 为空（上游无未合入提交）。但「双方都改、却整份取了上游」的文件有 24 个，`fork-side-loss-audit` 把其中丢失的 fork 改动逐条列出；逐个回查后分三类收口：
 
 * **真实 fork 能力丢失，已复原**：
   * `apps/desktop/scripts/prepare-runtime.ts`——以上游版为底，加回 `download:electron` 的有界重试（4 次、20s 递增退避；linux lane 的 `fetch failed` 不再直接打断整轮打包）与 `prepare:openmausbot` 阶段（由 `DSH_DESKTOP_OPENMAUSBOT_APP` 供给已构建 payload，否则按 pin 就地构建，`..._BUILD=0` 才显式跳过）。少了这个阶段，产出的安装包不含任何 Bot 应用，运行时只会报 `openmausbot: this build carries no application`。
