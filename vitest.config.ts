@@ -422,7 +422,7 @@ const generatedRemoteAliases = {
 const testingAliasList = [
   ...claudeCodeTestingAliasList,
   ...Object.entries(generatedRemoteAliases).map(([find, replacement]) => ({ find, replacement })),
-const testingAliases = { ...claudeCodeTestingAliases, ...generatedRemoteAliases }
+]
 const testPlugins = () => [
   pathsPlugin(),
   standardDecoratorPlugin(),
