@@ -2,10 +2,10 @@
   "$comment": "Upstream sync anchor. Written by scripts/sync-upstream.sh anchor; commit it with the merge so the next incremental sync starts here. The two lists below are curated decisions, not generated output: read them before adjudicating any conflict (a path entry ending in / covers its whole subtree).",
   "upstream": "https://github.com/deepseek-ai/deepseek-harness.git",
   "branch": "master",
-  "lastSyncedSha": "841f76d3c51966375ebed9b25512ebce4ac02079",
-  "lastSyncedTag": "dsh-v0.2.3-alpha.3",
-  "lastMergeCommit": "dbc0e79e07b3209d803e9bf52915e7d2fb014e87",
-  "recordedAt": "2026-11-29T06:53:14Z",
+  "lastSyncedSha": "741a7ae1a55f760398cf93ae3fd9dbd97cb07e90",
+  "lastSyncedTag": "dsh-v0.3.0-alpha.1",
+  "lastMergeCommit": "a242be41d774d7d53eeaee68d6a11c4da69d308d",
+  "recordedAt": "2026-12-12T04:31:34Z",
   "keptByFork": [
     {
       "path": "packages/host/apiproxy/",
@@ -290,6 +290,18 @@
     {
       "path": ".agents/notes/implemented/architecture/2026-08-25-electron-desktop-packaging-and-updates.i18n.yaml",
       "reason": "Same pairing-record re-record: upstream's sections are keyed against a Chinese side the fork keeps in its own wording."
+    },
+    {
+      "path": "packages/account/deepseek-chat-import/src/client/ImportSessions.tsx",
+      "reason": "Upstream file adopted wholesale for the 0.3.0-alpha.1 move out of packages/experimental; the fork keeps one documented FORK DIVERGENCE at the `workspace.picker` boundary (shared slot still declares the pre-React-19 `RefObject<HTMLElement>`), so the blob intentionally differs."
+    },
+    {
+      "path": "packages/experimental/exec-host/tsdown.config.ts",
+      "reason": "Upstream's exec-host package (renamed from environment) adopted wholesale; the daemon bundle keeps the fork's `deps.alwaysBundle` spelling because the fork's tsdown build resolves that option, where upstream's text uses `noExternal`."
+    },
+    {
+      "path": "packages/extensions/ui-cordis/README.i18n.yaml",
+      "reason": "Pairing record re-recorded against the fork's own section text: the fork extends the \"How the panel stays current\" paragraph with its failed-read retry, so the section hashes legitimately differ from upstream's."
     }
   ]
 }
