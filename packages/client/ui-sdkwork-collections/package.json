@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-client-ui-sdkwork-collections",
   "description": "SDKWork collections plugin: a WeChat-style favorites surface for prompts, links, files, images, videos and documents, backed by the sdkwork-collections App API, with a left-column page entry, a save action beside the message copy control, and a composer add-menu entry that stays hidden until enabled",
-  "version": "0.2.3-alpha.4",
+  "version": "0.3.0-alpha.1",
   "publishConfig": {
     "access": "public"
   },

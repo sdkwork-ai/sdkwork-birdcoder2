@@ -10,7 +10,7 @@ Windows 构建和原生进程测试通过，并不表示每个受支持文件在
 
 ## 决策
 
-[Windows 工作流](../../../../.github/workflows/ci-windows.yml)将 `windows-coverage` 矩阵和 `windows-coverage-report` 都列为 `windows checks passed` 的直接依赖。两个分片运行测试，报表作业合并结果并检查每个文件的覆盖率是否达到 100%。这项决策仅取代[原生 Windows CI 决策](2026-08-08-native-windows-pull-request-ci.zh.md)中对覆盖率的例外处理。构建作业中的观察性步骤仍在失败时报告警告，不会使该作业失败。
+`ci-windows.yml`（fork 保留单一 `ci.yml`，上游该拆分文件已被移除）将 `windows-coverage` 矩阵和 `windows-coverage-report` 都列为 `windows checks passed` 的直接依赖。两个分片运行测试，报表作业合并结果并检查每个文件的覆盖率是否达到 100%。这项决策仅取代[原生 Windows CI 决策](2026-08-08-native-windows-pull-request-ci.zh.md)中对覆盖率的例外处理。构建作业中的观察性步骤仍在失败时报告警告，不会使该作业失败。
 
 ## 考虑过的替代方案
 

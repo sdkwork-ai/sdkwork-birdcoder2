@@ -963,6 +963,19 @@ declare abstract class LlmAdapter {
    */
   listModels(_provider: string): Promise<readonly LlmModelInfo[]>;
   /**
+   * List the models this adapter's shipped catalog documents for one owned
+   * provider, whether or not a credential currently reaches them. A route with
+   * no resolvable credential has no {@link listModels} answer, because it
+   * cannot serve a request; this query still names what the deployment offers
+   * there, which a product that can obtain the credential by signing in shows
+   * to the user before that sign-in. The base catalog documents nothing, so a
+   * route without this override simply keeps disappearing until it is
+   * configured.
+   * @param _provider - one provider route owned by this adapter.
+   * @returns documented models in adapter-preferred order.
+   */
+  documentedModels(_provider: string): Promise<readonly LlmModelInfo[]>;
+  /**
    * Resolve all metadata available for one exact model. This query is
    * independent of the advisory catalog and does not validate request routing.
    * @param provider - one provider route owned by this adapter.

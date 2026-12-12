@@ -106,7 +106,11 @@ interface SkillInvocationPolicy {
 ```ts type-equiv
 /** Invocation-neutral skill metadata returned by `ctx.skills.list()`. */
 interface SkillSummary {
-  /** Absolute instruction file path when supplied by the provider; absent for virtual skills. */
+  /**
+   * Absolute path to the skill's directory (what a resource pane opens) or, for
+   * a provider with no directory of its own, its instruction file. Absent for
+   * virtual skills.
+   */
   readonly path?: string
   /** Kebab-case identifier used to address the skill. */
   readonly name: string

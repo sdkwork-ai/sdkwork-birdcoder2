@@ -10,7 +10,7 @@ Passing the Windows build and native process tests does not establish that each 
 
 ## Decision
 
-The [Windows workflow](../../../../.github/workflows/ci-windows.yml) makes both the `windows-coverage` matrix and `windows-coverage-report` direct dependencies of `windows checks passed`. The two shards run the tests; the report merges their results and enforces 100% coverage per file. This supersedes only the coverage exception in the [native Windows CI decision](2026-08-08-native-windows-pull-request-ci.md). The observational steps in the build job still report warnings without failing that job.
+The `ci-windows.yml` (the fork keeps a single `ci.yml`; upstream's split file is fork-removed) makes both the `windows-coverage` matrix and `windows-coverage-report` direct dependencies of `windows checks passed`. The two shards run the tests; the report merges their results and enforces 100% coverage per file. This supersedes only the coverage exception in the [native Windows CI decision](2026-08-08-native-windows-pull-request-ci.md). The observational steps in the build job still report warnings without failing that job.
 
 ## Alternatives considered
 

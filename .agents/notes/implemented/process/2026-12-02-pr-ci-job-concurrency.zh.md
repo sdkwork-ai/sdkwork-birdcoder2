@@ -12,7 +12,7 @@ PR 检查把相互独立的作业排在为资源规划而非数据依赖引入�
 
 [ci-workflow.spec.ts](../../../../scripts/ci-workflow.spec.ts) 中的计划峰值从十七个 worker job 提高到二十一个。该上限按现有阶段模型计入两个 publisher smoke、两条 compatibility 腿，以及和 Windows publisher smoke 并行的 Windows build。
 
-从 [ci.yml](../../../../.github/workflows/ci.yml) 与 [ci-windows.yml](../../../../.github/workflows/ci-windows.yml) 中移除仅为并发而设的串行关系：
+从 [ci.yml](../../../../.github/workflows/ci.yml) 与 `ci-windows.yml`（fork 保留单一 `ci.yml`，上游该拆分文件已被移除） 中移除仅为并发而设的串行关系：
 
 - `publisher-isolated` 设置 `max-parallel: 2`，使 Linux 与 macOS smoke 同时启动。
 - `node-compat` 设置 `max-parallel: 2` 且不再依赖 `publisher-isolated`，使两个受支持 Node 版本与其他通道同时启动。

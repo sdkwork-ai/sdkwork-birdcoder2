@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for 2026-12-12-model-selection-display-name.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/persistence-changes/2026-12-12-model-selection-display-name.md
+/:
+  en: 3d5a424ae7d7e46b
+  zh: c22a8e4a62d8cc1a
+/2026-12-12-model-selection-display-name:
+  en: ac4b784c2030024f
+  zh: 236ce27078b498f4
+/2026-12-12-model-selection-display-name/summary:
+  en: 7f4115d778493b6a
+  zh: cf6738d56941e76e
+/2026-12-12-model-selection-display-name/table-of-contents:
+  en: 6cf314a069ceb451
+  zh: 9adff678e9ecab3b
+/2026-12-12-model-selection-display-name/declaration:
+  en: 6907136f28e48c90
+  zh: 02f8298485f3d8e7
+/2026-12-12-model-selection-display-name/compatibility:
+  en: 2bdfdc00807e6dc1
+  zh: 5f6cac41a862a35d
+/2026-12-12-model-selection-display-name/verification:
+  en: f95b05839e3cd1a3
+  zh: 3f4cfd14e55763dc
+/2026-12-12-model-selection-display-name/dev-note:
+  en: b75c8458928b72b9
+  zh: 003ba4e17b4b5269

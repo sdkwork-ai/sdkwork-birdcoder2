@@ -253,6 +253,12 @@ interface ModelSelection {
   model: string
   /** Adapter-owned reasoning effort, or provider/default behavior when absent. */
   reasoningEffort?: ReasoningEffortId
+  /**
+   * The provider's display name for that model when it says something the id
+   * does not, recorded so a conversation can name the model a reply came from
+   * without the catalog. Not a route: routing reads only `provider` and `model`.
+   */
+  name?: string
 }
 ```
 

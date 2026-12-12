@@ -57,6 +57,29 @@
 * **双语配对**：1899 对全量校验一致；`ui-sdkwork-bot/README.i18n.yaml` 在补锚点后按 `--write` 重录该一对，再次全量校验通过。
 * **文档链接门禁**：修掉两处悬空链接——`packages/client/AGENTS.md` 指向根 `AGENTS.md` 一个从不存在的章节，改指真正持有该契约的 `2026-12-07-sdkwork-token-manager-wiring` 记录；`packages/client/ui-sdkwork-bot/README.zh.md` 的目录用英文 slug 但正文是中文标题，按仓库既有写法（`ui-sdkwork-about` 等）给三个标题补 `<a id>` 显式锚点。剩余 6 条 `verify-md-links` 报警是合并前既有且属有意为之：4 条是上游 `.agents/notes` 引用 fork 主动删除的上游 CI workflow（`ci-python.yml`、`ci-windows.yml`、`release-publish.yml`、`release-vendor-publish.yml`，均登记在锚点 `deleted` 清单里），2 条是下面那条 `ctx.sessions` 章节缺失导致的锚点悬空。
 
+### 合并后修复（第二轮：以 CI 静态门禁为探针的缺陷排查）
+
+`pnpm run check:ci:static` 一次跑出 40 项失败。逐项回溯「是不是这次合并带来的」之后，真正属于合并引入、会影响产品与打包的 7 处已全部修掉：
+
+* **90 个 fork 包版本漂移**：上游在发布提交里把 root 升到 `0.3.0-alpha.1`，并要求每个工作区包与其一致（上游 445 个 manifest 全部同版）。fork 自有包（`ui-sdkwork-*`、`host/sdkwork-*`、`client/runtime`、`birdcoder-account` 等）仍停在 `0.2.3-alpha.4`，导致 `check-workspace-constraints` 报 86 条、postinstall 的 peer 校验也连带失败。全部对齐到 root 版本，工作区 0 处不一致。
+* **7 个上游已删除包的构建残留目录**：`packages/experimental/{client-ui-environment,deepseek-chat-import,environment,environment-local,environment-ssh,environment-ssh-config}`、`packages/fs/fs-env` 在 git 里已无文件，但磁盘上仍留着 `lib/`、`node_modules/`（合计 223 个文件），`verify-package-paths` 因此把 `packages/<group>/<pkg>` 判定为空包。整目录移到 `.workbuddy/tmp/orphan-build-residue/`（未删除），与上一轮 `tool-environment` 同一处理方式。
+* **react 双副本**：上游把客户端清单从 `^18.2.0` 提到 `^19.3.1`，而 fork 的 override 只覆盖了 `^18.2.0` / `19.2.4` / `^19.3.1` 三种 specifier，catalog 里的 `^19.2.8` 无人接管，锁文件同时装出 `react@19.2.8` 与 `react@19.3.1`（`react-dom` 还有 peer 快照钉在 19.3.1），正是 fork 注释里警告的 TS2786 混合类型场景。按 fork 注释自己的约定（「上游升到 19 后跟随」）把 override 与 catalog 统一收敛到 **19.3.1**，`react` / `react-dom` 在锁文件里各只剩一个版本；`@types/react` 仍锁 19.2.18 / 19.2.5。
+* **Python SDK 运行时缺 fork 工具**：`python/sdk-runtime` 的 164 个依赖里没有 `dsh-tool-sdkwork-deploy`、`dsh-tool-sdkwork-knowledge`，而 fork 的 cordis preset 把两者都列为插件——打包出的 Python SDK 会静默少两个工具。补入依赖后 `verify-runtime-closure` 报「5 agent presets 与 208 个工作区包构成闭包」。
+* **持久化类型变更未登记**：fork 自己的 `f3cdd81ac7` 给持久化的 `model/selection` 加了可选 `name`（供应商侧显示名），但没写 `docs/persistence-changes` 记录，`verify-persistence-changes` 判为「unacknowledged」。用 `scripts/persistence-changes.ts --record 2026-12-12-model-selection-display-name --decision same-version` 生成了双语登记（含 schema 快照），现在 68 个 root 对 41 条历史记录一致。
+* **三处类型等价漂移**：上游改了源码类型而文档块没跟进——`LlmAdapter.documentedModels()`（`docs/subsystems/llm-streaming.md`）、`SkillSummary.path` 的语义改成「技能目录或其指令文件」（`docs/subsystems/skills.md`）、`ModelSelection.name`（`docs/subsystems/core.md`）。补齐后 `.zh.md` 孪生块的逐字校验也需同步（配对要求代码块字节一致），645 个块与 52+3 篇文档全部对齐。
+* **6 条悬空文档链接**：三篇上游过程记录（`2026-09-09-blacksmith-failover-leg`、`2026-11-27-windows-coverage-verdict`、`2026-12-02-pr-ci-job-concurrency`）各含中英一对，指向 fork 主动删除的 `ci-python.yml` / `ci-windows.yml`。改成等价的行内代码引用并注明「fork 保留单一 `ci.yml`」，链接门禁只剩 `ctx.sessions` 那 2 条。
+
+### 仍属 fork 既有债务（不是这次合并引入，未改）
+
+这些门禁在合并前的 fork 树上同样会红，改动面大、且不属「代码同步」范围，记录在此备查：
+
+* **`verify-plugin-entry-exports` 257 条**、**`verify-export-jsdoc` 1021 条**：fork 自有插件大量从 `src/index.ts` 直出内部符号、且缺导出 JSDoc；上游规则要求插件入口只暴露插件对象。
+* **`verify-doc-budgets`**：`AGENTS.md`（10659 词 / 上限 9800）、`docs/AGENTS.md`、`packages/AGENTS.md` 超字数上限；**`verify-md-wrap`** 命中 `.agents/notes` 里的硬换行段落。
+* **`verify-default-product-isolation` 3 条**：fork 的 Markets 页把实验包 `@deepseek-ai/dsh-client-ui-connectors` 放进了默认产品（`official-bundles/src/bundles.ts`、`bundle/web-app`）。真收口要把该包从 `packages/experimental/` 提升为稳定路径，属结构调整。
+* **`verify-client-route-resolution` 3 条**：`ui-sdkwork-markets` 两处、fork 自有 `ui-sidebar-browser` 一处的路径常量带前导斜杠。
+* **`check-workspace-constraints` 3 条**：`ui-sdkwork-experts` 的 `files` 用 `lib/*.js` 而非显式清单、`apps/desktop-host` 多列一条 `cordis.patch.yml`、`dsh-web-app` 依赖前述实验包。
+* **`verify-plugin-locale-metadata` 近百条**：fork 插件没有 `locale/en.json`；**`verify-application-entrypoints` 3 条**：`birdcoder-app-deploy` 的 3 个 `.mjs` 缺少 application/build/test 分类；**`verify-cli-help`** 本机 `dsh acp --help` 因配置里过期 access token 写了诊断信息（环境问题，非代码问题）。
+
 ### 合并后待收口
 
 * **`docs/subsystems/session.md` 缺 `ctx.sessions` 章节**：fork 为解决 Client/Host 类型遮蔽，把 Host 的 `sessions: SessionStore` 声明从 `packages/core/session/src/index.ts` 移到了 `scripts/types/dsh-session-host-context`（客户端基座用 `types` 覆盖，Host 程序才加载它）。生成器的服务走查只扫 `packages/*/*/src/**`，因此看不到这条声明，`SessionStore` 章节与 `<a id="ctxsessions--sessionstore">` 锚点一并消失，正文里的交叉引用成了悬空链接（上游同页有该章节）。收口需要让生成器认识 `scripts/types/**` 的宿主声明（或为它提供一条可渲染的登记），属生成器改造，不在本次同步范围。

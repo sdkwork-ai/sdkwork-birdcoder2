@@ -308,18 +308,24 @@ overrides:
   # files); rather than churning every upstream manifest on each sync, the
   # override converges every react declaration — upstream's `^18.2.0`, the
   # sdkwork-ui sibling's exact `19.2.4` devDeps, and the catalog below — onto
-  # ONE runtime version (npm latest 19.2.8). Type definitions converge onto
-  # @types/react 19.2.18 / @types/react-dom 19.2.5 for the same reason: the
-  # .pnpm hoist exposes a single @types/react, and mixed 18/19 types made
-  # lucide-react / react-router-dom JSX elements fail TS2786 in federated
-  # sdkwork sources. When upstream itself upgrades to 19, delete the react
-  # rows here and keep only the version alignment.
-  'react@^18.2.0': '19.2.8'
-  'react@19.2.4': '19.2.8'
-  'react@^19.3.1': '19.2.8'
-  'react-dom@^18.2.0': '19.2.8'
-  'react-dom@19.2.4': '19.2.8'
-  'react-dom@^19.3.1': '19.2.8'
+  # ONE runtime version. Since upstream itself moved to the `^19.3.1` line the
+  # converged version follows it (19.3.1); the `^18.2.0` and `19.2.4` rows stay
+  # so older manifests still land on that one copy instead of a second one.
+  # Type definitions converge onto @types/react 19.2.18 / @types/react-dom
+  # 19.2.5 for the same reason: the .pnpm hoist exposes a single @types/react,
+  # and mixed 18/19 types made lucide-react / react-router-dom JSX elements
+  # fail TS2786 in federated sdkwork sources.
+  'react@^18.2.0': '19.3.1'
+  'react@19.2.4': '19.3.1'
+  'react@^19.3.1': '19.3.1'
+  'react@^19.2.8': '19.3.1'
+  'react-dom@^18.2.0': '19.3.1'
+  'react-dom@19.2.4': '19.3.1'
+  'react-dom@^19.3.1': '19.3.1'
+  'react-dom@^19.2.8': '19.3.1'
+  # The SDKWork siblings install their own tree; pinning csstype here keeps one
+  # type identity across federated compiles (3.2.4 is the siblings' resolved copy).
+  'csstype': '3.2.4'
   '@types/react@~18.3.1': '19.2.18'
   '@types/react@19.2.14': '19.2.18'
   '@types/react@^19.3.0': '19.2.18'
@@ -473,8 +479,8 @@ patchedDependencies:
 # resolve to the same single copy; versions mirror npm latest 19 line and the
 # sdkwork-deployments workspace catalog (also react 19).
 catalog:
-  react: ^19.2.8
-  react-dom: ^19.2.8
+  react: ^19.3.1
+  react-dom: ^19.3.1
   '@types/node': ^22.20.0
   '@types/react': 19.2.18
   '@types/react-dom': 19.2.5
