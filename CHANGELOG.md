@@ -37,13 +37,21 @@
   * `packages/client/ui-sidebar-documentpreview/tests/document-preview-license-bundle.client.spec.ts`——加回 fork 的 Windows 兼容：`pack` 输出兼容 pnpm 单对象与 npm 单元素数组两种形状，`tar` 在 Windows 上加 `--force-local`、tarball 路径转正斜杠（GNU tar 会把 `C:` 当远程主机）。
   * `packages/client/ui-plugin-manager/tests/browser-plugin.client.spec.tsx`——`panelInfo` 快照补回 fork `PanelInfo` 必需的 `selectedEntryId: null`（含 `selectPanel` 回调）。
 * **上游重写已覆盖同一能力，取上游并逐条确认等价**：
-  * `client-ui-connectors`（`connectors-store.ts` + 两个 spec）：上游把「正在安装…」收进页面行内的 `useState`，安装与打开改走 `PluginTabProps` 的 `install` / `openPackage` 回调，取代 fork 的 store 侧 `installing` / `install` / `openPackage` / `setPage`；`listBundles({ names })` 与 `locale` 面随上游。
+  * `client-ui-connectors`：store、两个 spec 与 `mount.ts` 的无障碍面随上游（`hooks: { connectors, locale }`、`listBundles({ names })`、「正在安装…」收进页面行内 `useState`、安装与打开走 `PluginTabProps` 回调）。但 `ConnectorsTab` 的 props 保留 fork 的**可选回调 + `showPages`** 形态——上游把它写成 `PropsRuntime<'plugins.tab'>`（回调必填），而 fork 的 Markets 页把同一个组件画进自己的 `connectors.builtin` 座位，那里没有 Plugins 页可提供这些回调；缺省动作现在落到空实现，`showPages: false` 时行打开动作只走 Installed 页、不开 tab 自有页面。`browser-plugin.client.spec.ts` 的一处 `face.connectors` 改回 `face.hooks.connectors`。
   * `ShellBroker.cs`：上游删除该文件，但 fork 的「服务进程工作目录不得落在安装目录」契约由改写的 `SharedRuntime` 承接——`Process.Start(new ProcessStartInfo { WorkingDirectory = SharedDirectory(), … })` 与同一段注释仍在。
   * `QuestionComposer.tsx` 及 `ui-agent-preset` / `ui-user-questions` / `ui-sidebar-documentpreview` 的 spec：fork 侧差异只是去掉 `!` / `as` 断言，而这些区域已被上游整段重写（`submittedAnswer`、`answerBlockText`、追加草稿、面板选中态），按「纯断言 token 差异可取上游」处理；`text-preview.client.spec.tsx` 顶部那行 `WORKSPACE-PATH:allow-fixture` 注记没有回录（仓库内找不到该规则的实现，纯注释）。
   * `JobsSection.tsx` / 旧路径 `deepseek-chat-import` / `client-ui-environment` 等：上游删除或改名，审计确认无 `STILL-UPSTREAM` 残留。
+* **手工合并残留（编译/类型检查抓出，已修）**——另有一类损坏不表现为「整份取上游」，而是两侧内容被拼在一起、各自都不完整：
+  * `apps/desktop/scripts/package-target.ts`：`TARGETS` 里 `linux-x64` 重复出现（TS1117），删去误留的一行；上游把 `localMacOSPackageEnvironment` 改名为 `localUnsignedPackageEnvironment`，调用点与说明同步改名。
+  * `apps/desktop/scripts/native-package-builds.mjs`：合并取了上游的精简版，fork 的 `dsh.native` 整条构建/校验链（`nativePackageBuildAt`、`nativePackageBuilds`、`buildNativePackage`、`buildNativePackages`、`verifyNativePackages`、`nativeDeclaration`）随上游删除一起消失；恢复 fork 版并并入上游新增的 Linux ELF64 架构判定（`matchingArchitecture`）。
+  * `apps/desktop/scripts/dev.ts`：去掉上游带进来的未使用 `prepareDevelopmentState` 导入——fork 开发线的 home/userData 由 `selectDevelopmentHome` + `development-sdkwork-env` 自行派生。
+  * `apps/desktop/scripts/desktop-upload-plan.ts`：按上游重构补回导出的 `validateDesktopUploadFiles`，`createDesktopUploadPlan` 改为调用它；同时接收上游的 Linux 分支（`desktopUpdatePayloadFilename`、AppImage 单文件产物、`delete metadata.packages`、test-nightly 约束）。目标表仍是 fork 的 `DesktopAutoUpdateTarget` 四项目。
+  * `apps/desktop/scripts/retain-desktop-ci.ts`：删掉与本地实现重名的 `desktopReleasesRoot` 导入（`archive-desktop-ci.ts`、`publish-desktop-ci.ts` 与 `tests/retain-desktop-ci.spec.ts` 都按本地函数签名调用），Linux lane 通过 `validateDesktopUploadFiles` 校验并用 `verifyCopies` 复查副本。
+  * `packages/host/apiproxy/src/api-proxy.ts`：上游删掉了投影注册表的 `restore` 折叠面与缓存服务的 `cachedSnapshot`，fork 的列表列与 detached 历史尾两处随之改到 `getProjectionsFromCache`（与 Host 自己的 `history/controller.ts` 一致），语义仍为「零日志加载、失败只降级」。
 
 ### 合并后待收口
 
 * **生成物重生成**：`docs/config-catalog.*`、`docs/persistence-catalog.*`、`docs/module-graph.*`、`docs/event-producer-consumer.*`、`docs/persistence-schema.json`、`docs/tool-catalog.i18n.yaml`、`docs/capability-seams.i18n.yaml`、`packages/extensions/cordis-*/src/**/{api,slot}-catalog.ts`、`THIRD_PARTY_NOTICES.md` 先取上游侧，需按合并后源码重跑 `gen-*` / `verify-*` 生成器补回 fork 面。当前阻塞在 `gen-cordis-catalog`：`ctx.sdkworkTokenManager`（`packages/client/ui-sdkwork-iam/src/client/index.ts`）没有登记到 `SERVICE_WALK_EXEMPTIONS`，报 1 条 partition violation——合并前同样报（fork 与上游两版都没有这条豁免），补登记后可继续。
 * **双语配对重录**：`README.i18n.yaml` 与 `docs/**/*.i18n.yaml` 的 section 摘要按合并后的正文用 `pnpm run verify-translation-pairing --write` 重录。
+* **插件 peer 区间未跟版本**：`plugins/ds-harness-remote/package.json` 与 `plugins/ds-harness-remote/packages/plugin/package.json` 把 `@deepseek-ai/dsh-api-gateway` 等 harness peer 限在 `>=0.2.3-0 <0.2.4-0`；根版本随上游升到 `0.3.0-alpha.1` 后，`scripts/verify-ds-harness-remote.mjs` 在 postinstall 报「pin is not loadable here」并让安装整体退出 1（`pnpm` 之后仍继续跑脚本，所以打包与推送不受阻）。收口方式：peer 区间补 `>=0.3.0-0 <0.3.1-0`，再按 pin 规则重算 lockfile——属发布链，不在本次代码同步范围。
 * **测试基线**：`scripts/verify-npm-install-layout.ts` 的 `MAX_RESOLUTION_WORK_UNITS` 保留 fork 预算（fork 包数更多），上游把测量值降到 `1_762_475`，需在 fork 的包集上重新测量；`apps/desktop/tests/prepare-runtime-patches.spec.ts` 的 `workspaceOnly` 计数随上游新增 `electron-updater` 补丁需复测。

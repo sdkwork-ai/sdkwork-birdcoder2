@@ -56,7 +56,7 @@ it('contributes the Connectors tab, follows Host changes, and withdraws the tab 
   expect(face.version).toBe(process.env.DSH_CLIENT_VERSION)
   expect(face.hooks.locale).toBe(locale)
   face.ensure()
-  await vi.waitFor(() => { expect(face.connectors.getSnapshot().status).toBe('ready') })
+  await vi.waitFor(() => { expect(face.hooks.connectors.getSnapshot().status).toBe('ready') })
   remote.emit('plugin-manager/changed', [{ reason: 'install' }])
   ctx.emit('connection/reset')
   await vi.waitFor(() => { expect(listBundles).toHaveBeenCalledTimes(3) })

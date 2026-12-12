@@ -67,7 +67,6 @@ export interface DesktopPackageTarget {
 }
 
 const TARGETS: Record<DesktopBuildTarget, DesktopPackageTarget> = {
-  'linux-x64': { name: 'linux-x64', platform: 'linux', arch: 'x64', builderPlatform: '--linux', builderArch: '--x64' },
   'mac-arm64': {
     name: 'mac-arm64',
     platform: 'darwin',
@@ -415,7 +414,8 @@ async function resolveRequestedBuildVersion(
  * targets run the packaging lane without the environment preflight. An
  * unsigned macOS run keeps upstream's credential-free local defaults, with the
  * fork's own application identity re-applied (AGENTS.md, "Desktop application
- * identity"): upstream's `localMacOSPackageEnvironment` drops the ambient
+ * identity"): upstream's `localUnsignedPackageEnvironment` (named
+ * `localMacOSPackageEnvironment` before 0.3.0-alpha.1) drops the ambient
  * identifier and injects its own, which would package this shell under the
  * installed upstream application's name. Only that one lane re-applies the
  * ambient identifier — the dotenv lanes own theirs
@@ -438,7 +438,7 @@ export function selectDesktopPackagingEnvironment(
   const configurationFreeMacOS = target.platform === 'darwin' && invocation.unsigned
   return {
     ...(configurationFreeMacOS
-      ? localMacOSPackageEnvironment(environment)
+      ? localUnsignedPackageEnvironment(environment)
       : loadDesktopPackageEnvironment(target.platform, environment, appRoot, {
         unsigned: invocation.unsigned, prepareOnly: invocation.prepareOnly,
       })),

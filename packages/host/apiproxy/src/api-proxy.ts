@@ -69,7 +69,8 @@ import type {} from '@deepseek-ai/dsh-jobs'
 // this file also calls `JobView` is the narrower `./api/index.ts` one, so the
 // registry's shape enters under an alias rather than shadowing it.
 import type { JobView as HostJobView } from '@deepseek-ai/dsh-jobs'
-// Type-only: resolves `ctx.get('sessionProjectionCache')` (the cold listing column).
+// Type-only: the persisted projection-row service the registry's cached read
+// (`getProjectionsFromCache`) sits on, kept as a declared seam of this composition.
 import type {} from '@deepseek-ai/dsh-session-projection-cache'
 // GoalError narrows domain rejections to their stable codes at the wire boundary.
 import { GoalError } from '@deepseek-ai/dsh-goal'
@@ -861,19 +862,20 @@ function projectionsFor(ctx: Context, session: Session): SessionProjectionsBlock
 /**
  * The projection baseline of one session.list row, fail-soft: attached
  * sessions cut the registry's live watermark cache; cold sessions view the
- * persisted projection cache's identity-checked stored rows (zero log loads
- * either way — the listing use case the cache exists for). The block shape
- * (values + asOfSeq) matches the history tail's, so a client seeds its
- * value store under the same higher-seq-wins rule. Any failure — and an
- * empty value set — yields an absent block: a listing without projections
+ * registry's cached read of the persisted rows (`getProjectionsFromCache`,
+ * zero log loads either way — the listing use case that read face exists for).
+ * The block shape (values + asOfSeq) matches the history tail's, so a client
+ * seeds its value store under the same higher-seq-wins rule. Any failure — and
+ * an empty value set — yields an absent block: a listing without projections
  * is degraded, never broken.
  */
 function listProjectionsFor(ctx: Context, meta: SessionHeader, session: Session | undefined): SessionProjectionsBlock | undefined {
   try {
+    const registry = ctx.get('sessionProjections')
     const block = session !== undefined
-      ? ctx.get('sessionProjections')?.snapshot(session)
+      ? registry?.snapshot(session)
       // No key filter: the listing renders every projection the row carries.
-      : ctx.get('sessionProjectionCache')?.cachedSnapshot(meta)
+      : registry?.getProjectionsFromCache(meta)
     return block !== undefined && Object.keys(block.values).length > 0 ? block : undefined
   } catch (error) {
     ctx.logger.warn(`session.list: projection column for "${meta.id}" failed (serving the row without it): ${String(error)}`)
@@ -883,18 +885,20 @@ function listProjectionsFor(ctx: Context, meta: SessionHeader, session: Session 
 
 /**
  * Projection baseline for a detached history tail without Agent activation.
- * The header seeds units whose stored rows are unusable or absent (the full
- * empty-checkpoint fold here), so it must be the real one — a unit's `init`
- * reads creation facts like the recorded agent preset.
+ * FORK ADAPTATION (0.3.0-alpha.1): the registry's `restore` fold is gone; a
+ * detached tail now reads the same cached projection rows the session list
+ * does (`getProjectionsFromCache`), which is how the Host's own history
+ * controller serves a stored session. The header is the read's only identity
+ * witness, so it must be the real one; a session whose rows are unusable
+ * simply serves no baseline, exactly like a listing row without projections.
  */
 function detachedProjectionsFor(
   ctx: Context,
   meta: SessionHeader,
-  events: readonly SessionEvent[],
 ): SessionProjectionsBlock | undefined {
   const registry = ctx.get('sessionProjections')
   if (registry === undefined) return undefined
-  return registry.restore({}, events, SessionLogOffset(0), meta, SessionLogOffset(0)).snapshot
+  return registry.getProjectionsFromCache(meta)
 }
 
 /**
@@ -1584,7 +1588,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
     includeProjections: boolean,
   ): { events: SessionEvent[]; projections?: SessionProjectionsBlock } {
     if (source.kind === 'detached') {
-      const projections = includeProjections ? detachedProjectionsFor(ctx, source.header, source.events) : undefined
+      const projections = includeProjections ? detachedProjectionsFor(ctx, source.header) : undefined
       return { events: source.events, ...projections === undefined ? {} : { projections } }
     }
     const events = [...source.session.snapshotEvents()]
@@ -2728,7 +2732,7 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             header = inspected.meta
             events = inspected.events
             projections = beforeSeq === undefined
-              ? subagentHistoryProjections(ctx, childSessionId, () => detachedProjectionsFor(ctx, inspected.meta, inspected.events))
+              ? subagentHistoryProjections(ctx, childSessionId, () => detachedProjectionsFor(ctx, inspected.meta))
               : undefined
           } catch (error: unknown) {
             if (signal?.aborted) {

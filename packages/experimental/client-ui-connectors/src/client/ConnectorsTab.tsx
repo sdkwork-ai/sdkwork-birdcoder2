@@ -5,7 +5,7 @@
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { InjectFace, PropsLocale, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import { assertNever } from '@deepseek-ai/dsh-util-values'
 import dingtalk from './assets/dingtalk.svg'
@@ -42,6 +42,9 @@ function viewOf(page: string | undefined): CustomServersView {
   return page.startsWith(SERVER_PAGE) ? { kind: 'server', id: page.slice(SERVER_PAGE.length) } : { kind: 'new' }
 }
 
+/** A host that draws the tab as one surface of its own: the Plugins page actions it cannot supply do nothing. */
+const noAction = (): void => {}
+
 /** What the Connectors tab passes to each of its actions: the change of the view it shows. */
 export interface ConnectorsActionOwnerProps {
   readonly setView: (view: CustomServersView) => void
@@ -50,9 +53,29 @@ export interface ConnectorsActionOwnerProps {
 /**
  * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
  * the dictionary, and the injected face.
+ *
+ * FORK DIVERGENCE: the Plugins page's callbacks are optional rather than `PropsRuntime<'plugins.tab'>`, because the
+ * fork's Markets page also draws this same component as one surface of its own (`connectors.builtin`), where no
+ * Plugins page exists to supply them.
  */
-export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
-  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace>
+export type ConnectorsTabProps = PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
+  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace> & {
+    /** The page's install action; absent in a host that draws the tab as one surface of its own. */
+    readonly install?: PluginTabProps['install'] | undefined
+    /** The page's open action; absent in a host that draws the tab as one surface of its own. */
+    readonly openPackage?: PluginTabProps['openPackage'] | undefined
+    /** The tab's own page the Plugins page has open, when its host draws the tab's pages. */
+    readonly page?: string | undefined
+    /** Open one of the tab's own pages, when its host draws them. */
+    readonly openPage?: ((page: string) => void) | undefined
+    /** Return to the tab's lists, when its host draws the tab's pages. */
+    readonly closePage?: (() => void) | undefined
+    /**
+     * Whether the host draws this tab's own pages. The Markets page renders the tab as one surface of its own and
+     * passes false: the tab then keeps its lists, and a row's open action stays on the Installed page.
+     */
+    readonly showPages?: boolean
+  }
 
 /**
  * List every official connector above the custom servers section, with the tab's actions at the end of the first
@@ -65,7 +88,15 @@ export type ConnectorsTabProps = PropsRuntime<'plugins.tab'> & PropsRenderSlots<
  * @returns the tab's content.
  */
 export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
-  const { t, install, openPackage, page, openPage, closePage, ensure, retry, setEnabled, version } = props
+  const { t, ensure, retry, setEnabled, version } = props
+  // FORK DIVERGENCE: a host that draws this tab as one surface of its own passes no Plugins page callbacks and
+  // `showPages: false`; the tab then keeps its lists, opens no tab page, and a row's open action stays on Installed.
+  const pages = props.showPages !== false
+  const install = props.install ?? noAction
+  const openPackage = props.openPackage ?? noAction
+  const page = pages ? props.page : undefined
+  const openPage = pages ? props.openPage ?? noAction : noAction
+  const closePage = pages ? props.closePage ?? noAction : noAction
   const state = props.useConnectors(snapshot => snapshot)
   const language = props.useLocale(snapshot => snapshot.active)
   useEffect(() => { ensure() }, [ensure])
