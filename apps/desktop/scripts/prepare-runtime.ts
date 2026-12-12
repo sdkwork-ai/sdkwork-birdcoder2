@@ -13,18 +13,52 @@ import { packagingStep } from './packaging-step.mjs'
 import { preparePrimaryRuntime } from './prepare-primary-runtime.ts'
 import { prepareDesktopCli } from './prepare-cli.ts'
 import { prepareCommandLink } from './prepare-command-link.ts'
+import { OPENMAUSBOT_APP_ENV, prepareOpenMausBotSidecar } from './prepare-openmausbot-sidecar.ts'
+import { buildOpenMausBotPayload } from './build-openmausbot-payload.ts'
 
 const BUILD_PATHS = resolveDesktopTargetBuildPaths()
 const RUNTIME_ROOT = BUILD_PATHS.runtime
 
 type DesktopTarget = ReturnType<typeof desktopTargetPlatform>
 
-/** Extract the target Electron distribution and return its embedded Node version. */
-async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
+const ELECTRON_DOWNLOAD_ATTEMPTS = 4
+const ELECTRON_DOWNLOAD_BACKOFF_MS = 20_000
+
+/**
+ * Download the target Electron distribution with bounded retries.
+ *
+ * FORK DIVERGENCE (upstream downloads once): `downloadArtifact` surfaces transient
+ * runner network failures as a bare `TypeError: fetch failed` and aborts an otherwise
+ * healthy packaging run (the linux-x64 lane of the 0.2.2-alpha.4 release failed this
+ * way), so the download retries with backoff and reports the last cause before giving up.
+ * @param target - platform and arch whose distribution is downloaded.
+ * @returns the downloaded archive path.
+ */
+async function downloadElectronDistribution(target: DesktopTarget): Promise<string> {
   const require = createRequire(import.meta.url)
   const { version } = require('electron/package.json') as { version: string }
+  let lastError: unknown
+  for (let attempt = 1; attempt <= ELECTRON_DOWNLOAD_ATTEMPTS; attempt += 1) {
+    try {
+      return await downloadArtifact({
+        version, platform: target.platform, arch: target.arch,
+        artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads,
+      })
+    } catch (error) {
+      lastError = error
+      if (attempt < ELECTRON_DOWNLOAD_ATTEMPTS) {
+        console.error(`download:electron attempt ${attempt}/${ELECTRON_DOWNLOAD_ATTEMPTS} failed:`, error)
+        await new Promise(resolve => setTimeout(resolve, ELECTRON_DOWNLOAD_BACKOFF_MS * attempt))
+      }
+    }
+  }
+  throw lastError
+}
+
+/** Extract the target Electron distribution and return its embedded Node version. */
+async function prepareElectron({ platform, arch }: DesktopTarget): Promise<string> {
   const archive = await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'download:electron',
-    () => downloadArtifact({ version, platform, arch, artifactName: 'electron', cacheRoot: BUILD_PATHS.downloads }))
+    () => downloadElectronDistribution({ platform, arch }))
   rmSync(BUILD_PATHS.electron, { recursive: true, force: true })
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'extract:electron', () => extractZip(archive, { dir: BUILD_PATHS.electron }))
   const executable = preparedElectronExecutable(BUILD_PATHS.electron, platform)
@@ -68,6 +102,21 @@ async function main(): Promise<void> {
   const { pnpm } = await readPrimaryRuntime(join(RUNTIME_ROOT, 'primary-runtime'))
   if (pnpm === undefined) throw new Error('desktop runtime: primary-runtime manifest has no pnpm version')
   await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:cli', async () => { prepareCli(target) })
+  // FORK DIVERGENCE (upstream ships no Bot application): the packaged OpenMausBot
+  // application rides inside `resources/runtime` with the rest of the runtime payload and
+  // is launched by the shell as its own process. A job that supplies a packaged
+  // application directory through `DSH_DESKTOP_OPENMAUSBOT_APP` stages that; otherwise the
+  // pinned application checkout is built here, because a package that stages nothing ships
+  // a Bot mode that cannot start (`openmausbot: this build carries no application`).
+  // `DSH_DESKTOP_OPENMAUSBOT_BUILD=0` is the explicit way to ship without Bot mode.
+  await packagingStep(process.env.DSH_DESKTOP_PACKAGING_RUN_DIR, 'prepare:openmausbot', async () => {
+    const supplied = (process.env[OPENMAUSBOT_APP_ENV] ?? '').trim()
+    const built = supplied === '' ? buildOpenMausBotPayload(process.env) : undefined
+    prepareOpenMausBotSidecar({
+      ...process.env,
+      [OPENMAUSBOT_APP_ENV]: supplied === '' ? built?.directory ?? '' : supplied,
+    })
+  })
   writeFileSync(join(RUNTIME_ROOT, 'versions.json'), `${JSON.stringify({
     schemaVersion: 1,
     node: nodeVersion,
