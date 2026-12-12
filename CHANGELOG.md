@@ -80,8 +80,16 @@
 * **`check-workspace-constraints` 3 条**：`ui-sdkwork-experts` 的 `files` 用 `lib/*.js` 而非显式清单、`apps/desktop-host` 多列一条 `cordis.patch.yml`、`dsh-web-app` 依赖前述实验包。
 * **`verify-plugin-locale-metadata` 近百条**：fork 插件没有 `locale/en.json`；**`verify-application-entrypoints` 3 条**：`birdcoder-app-deploy` 的 3 个 `.mjs` 缺少 application/build/test 分类；**`verify-cli-help`** 本机 `dsh acp --help` 因配置里过期 access token 写了诊断信息（环境问题，非代码问题）。
 
+### 发布收口（第三轮：打包链、门禁与 pin）
+
+前三轮只把「能编译、门禁能跑」收干净，真正打 tag 后一轮 6 个桌面 lane 与容器 bundle 全部在 `Install dependencies` 阶段失败，暴露的是发布链本身的缺陷：
+
+* **`vitest.config.ts` 语法损坏**：上游合并把 `testingAliasList` 数组的闭合 `]` 吃掉，后面留了一段 merge 时并进来的死代码 `const testingAliases = {…}`（全仓无引用）。任何 `vitest` 调用都会直接语法错，也就是说合并后的树上单测根本跑不起来，前一轮「测试绿」的结论并未真正成立。补回 `]` 并删掉死常量。
+* **消息中心仍用页码分页**：`PAGINATION_SPEC §3` 已改为游标分页，`ui-sdkwork-message-center` 的通知列表还发 `page=1..n`，服务端拒收 `page` 参数，于是除首次加载外每次都退回空收件箱。改为读取并回传 `pageInfo.nextCursor`：`hasMore` 只在服务端同时给出游标时为真，`loadMore` 只投递上次收到的游标、没有则保持不动，追加失败保留旧游标（不越过没读到的页），登出/未配置时清零；transport 在游标为 null 时整条省略该参数。120 个用例覆盖游标往返、`hasMore` 无游标、追加失败重试与空游标省略。
+* **`ds-harness-remote` 的 peer 区间不认 0.3 线**：该插件是 gitlink，就地改它 `package.json` 只会让父仓 gitlink 变脏、换机即丢，正确落点是在子模块仓库 `sdkwork-ai/sdkwork-dsh-harness-remote` 提交 `2e674801`——10 个 `@deepseek-ai/dsh-*` peer 各补 `|| >=0.3.0-0 <0.4.0-0`（纯元数据，`dist/` 两件产物按原样跟随）。父仓前移 pin 到该提交并同步 `plugins/README.md` 的 Pin 段，`verify-ds-harness-remote` 恢复通过。
+* **SDKWork 兄弟仓 pin 落后于锁文件（本轮打包失败的真因）**：29 个兄弟仓的 manifest pin 停在合并前的提交，而 `pnpm-lock.yaml` 是以本地 checkout（这些 checkout 全部等于各自 `origin/main`）重算的。runner 上 `setup-sdkwork-siblings` 按 pin 克隆后再 `pnpm install --frozen-lockfile`，于是比对出 `ERR_PNPM_OUTDATED_LOCKFILE`（首个报错是 `@sdkwork/mcp-app-sdk` 已从 `sdkwork-agents` 的 `apps` 子模块移除）。把 `scripts/sdkwork-sources.manifest.json` 与 `agent.workflow.json` 的 29 条 ref 双记录一起前移到各仓 `origin/main`：本地相对路径与 release 的 git 仓库依赖两侧看到的是同一批提交，`verify-sdkwork-dependencies`（含 `--online`）与冻结安装均通过。
+
 ### 合并后待收口
 
 * **`docs/subsystems/session.md` 缺 `ctx.sessions` 章节**：fork 为解决 Client/Host 类型遮蔽，把 Host 的 `sessions: SessionStore` 声明从 `packages/core/session/src/index.ts` 移到了 `scripts/types/dsh-session-host-context`（客户端基座用 `types` 覆盖，Host 程序才加载它）。生成器的服务走查只扫 `packages/*/*/src/**`，因此看不到这条声明，`SessionStore` 章节与 `<a id="ctxsessions--sessionstore">` 锚点一并消失，正文里的交叉引用成了悬空链接（上游同页有该章节）。收口需要让生成器认识 `scripts/types/**` 的宿主声明（或为它提供一条可渲染的登记），属生成器改造，不在本次同步范围。
-* **插件 peer 区间未跟版本**：`plugins/ds-harness-remote` 把 `@deepseek-ai/dsh-api-gateway` 等 harness peer 限在 `>=0.2.3-0 <0.2.4-0`；根版本随上游升到 `0.3.0-alpha.1` 后，`scripts/verify-ds-harness-remote.mjs` 在 postinstall 报「pin is not loadable here」并让安装整体退出 1（`pnpm` 之后仍继续跑脚本，所以打包与推送不受阻）。补上 `|| >=0.3.0-0 <0.3.1-0` 后该脚本立刻通过，但它是子模块（`sdkwork-ai/sdkwork-dsh-harness-remote`）的内容：就地改 `package.json` 只会让父仓的 gitlink 变脏、换台机器就丢，因此改动已还原，收口要在该子模块仓库落地后前移这里的 pin——属发布链，不在本次代码同步范围。
 * **测试基线**：`scripts/verify-npm-install-layout.ts` 的 `MAX_RESOLUTION_WORK_UNITS` 保留 fork 预算（fork 包数更多），上游把测量值降到 `1_762_475`，需在 fork 的包集上重新测量；`apps/desktop/tests/prepare-runtime-patches.spec.ts` 的 `workspaceOnly` 计数随上游新增 `electron-updater` 补丁需复测。
