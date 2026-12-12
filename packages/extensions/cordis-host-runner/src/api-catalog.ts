@@ -404,6 +404,24 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'apiProxy',
+    summary: 'Root interface of the unified API.',
+    description: 'Root interface of the unified API. New client-request domain = one new file pair + one field here + one map row.',
+    methods: [
+      {
+        signature: 'downloads: DownloadsApi',
+        description: 'Host-only download surfaces (GET, no wire envelope); absent from IApiClient.',
+        parameters: [],
+      },
+      {
+        signature: 'respond(message: ClientResponse): Promise<RpcReceipt>',
+        description: 'Response entry for server requests; not a domain method.',
+        parameters: [{ name: 'message', description: 'Client response carrying the server request\'s rpcId.' }],
+        returns: 'Transport receipt for the response delivery.',
+      },
+    ],
+  },
+  {
     key: 'approval',
     summary: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session.',
     description: 'Approval service that applies session policy before answerers and logs every ask/outcome pair to the requesting session. It exposes deterministic policy changes to the model through the runtime-context snapshot and switch notices.',
@@ -1570,6 +1588,18 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Create one child directory for a Remote caller\'s in-app browser.',
         parameters: [{ name: 'path', description: 'absolute existing parent directory.' }, { name: 'name', description: 'single non-blank path segment.' }],
         returns: 'the created directory\'s absolute path.',
+      },
+      {
+        signature: '@Remote(\'readTextFile\') async readTextFile(path: string, signal: AbortSignal): Promise<string>',
+        description: 'Read one governed config text file (v3.8: app manifests and similar small documents) for a Remote caller.',
+        parameters: [{ name: 'path', description: 'absolute file path.' }, { name: 'signal', description: 'caller lifetime; abort stops the read.' }],
+        returns: 'the file\'s UTF-8 text.',
+      },
+      {
+        signature: '@Remote(\'writeTextFile\') async writeTextFile(path: string, content: string): Promise<string>',
+        description: 'Replace one governed config text file\'s content (v3.8: replace-only).',
+        parameters: [{ name: 'path', description: 'absolute file path.' }, { name: 'content', description: 'full replacement UTF-8 text.' }],
+        returns: 'the written path.',
       },
     ],
   },
@@ -3281,6 +3311,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'detached model metadata in adapter-preferred order.',
       },
       {
+        signature: 'async documentedModels(provider: string): Promise<LlmModelInfo[]>',
+        description: 'Read the models the adapter\'s shipped catalog documents for one route even when no credential reaches it. A product that can obtain the credential by signing in shows these before that sign-in; the returned models are not routable until the credential resolves, so consumers must not treat this as availability.',
+        parameters: [{ name: 'provider', description: 'registered provider route to inspect.' }],
+        returns: 'detached documented model metadata in adapter-preferred order.',
+      },
+      {
         signature: 'async isModelInCatalog(provider: string, model: string): Promise<boolean>',
         description: 'Report whether a registered provider advertises a model in its current catalog. Catalog-driven entry points use it to accept only listed models.',
         parameters: [{ name: 'provider', description: 'provider route to inspect.' }, { name: 'model', description: 'provider-owned model id.' }],
@@ -3502,6 +3538,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'provider-grouped models, the deployment default, and isolated provider failures.',
       },
     ],
+  },
+  {
+    key: 'oem',
+    summary: 'The resolved OEM profile behind `ctx.oem`.',
+    description: 'The resolved OEM profile behind `ctx.oem`.',
+    methods: [],
   },
   {
     key: 'officeKit',
@@ -3765,7 +3807,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote installBundle(spec: string, options?: InstallBundleOptions): Promise<ChangeResult>',
         description: 'Install a package using the same pnpm implementation as dsh plugin. GitHub repositories get a connection check bounded by githubConnectionTimeoutMs before pnpm starts; only network failures or timeouts stop installation, and a stop streams the check\'s diagnostic as the installation\'s install-log run under its request id, while pnpm owns authentication and transport fallback. An HTTP(S) Git URL on another host is installed over SSH instead when access probes bounded by gitTransportTimeoutMs find that only SSH can read it. A run that fails, is cancelled, or adds a package without a bundle patch restores `package.json` and `pnpm-lock.yaml` as they were; downloaded files can stay.',
-        parameters: [{ name: 'spec', description: 'One package spec, including local paths relative to the invocation directory.' }, { name: 'options', description: 'Whether to activate the installed bundle (defaults to true), the request id a cancellation names, the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.' }],
+        parameters: [{ name: 'spec', description: 'One package spec, including local paths and the archive or Drive forms the manager downloads and unpacks itself.' }, { name: 'options', description: 'Whether to activate the installed bundle (defaults to true), the request id a cancellation names, the pending build scripts to allow, whether to save an exact dependency, and the registry asked first.' }],
         returns: 'Package-manager diagnostics, the registries asked, and the observed activation outcome.',
       },
       {
@@ -4272,6 +4314,225 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
+    key: 'sdkworkAppBuild',
+    summary: 'The build runner service.',
+    description: 'The build runner service. Owns every spawned process and its frame history.',
+    methods: [
+      {
+        signature: 'describe(request: SdkworkAppBuildDescribeRequest): SdkworkAppBuildCatalog',
+        description: 'Probe one workspace root for the client families it can build and package. Read-only: nothing is spawned and no state is recorded.\n\nThe capability verdict is computed against fresh host facts, so a toolchain installed after startup is picked up on the next probe rather than staying greyed out for the process\'s lifetime.',
+        parameters: [{ name: 'request', description: 'the workspace root to probe.' }],
+        returns: 'the family catalog; an unreadable root yields an empty catalog rather than a rejection, so the caller can degrade instead of failing.',
+      },
+      {
+        signature: 'async start(request: SdkworkAppBuildStartRequest): Promise<SdkworkAppBuildStartValue>',
+        description: 'Validate the request against the filesystem, spawn the package-manager build, and record it. Output flows to followers, not to this call.',
+        parameters: [{ name: 'request', description: 'absolute build directory, optional script name, optional script arguments.' }],
+        returns: 'the spawn facts the caller follows by build id.',
+      },
+      {
+        signature: 'async *follow(buildId: string, signal: AbortSignal): AsyncIterable<SdkworkAppBuildFrame>',
+        description: 'Follow one build\'s frames: the buffered history first, then live frames, ending right after the exit frame. Aborting the signal ends the iteration quietly; the build itself is unaffected (cancel is explicit).',
+        parameters: [{ name: 'buildId', description: 'a known build id.' }, { name: 'signal', description: 'follower lifetime.' }],
+        returns: 'the build\'s frames: buffered history first, then live frames.',
+      },
+      {
+        signature: 'cancel(buildId: string): boolean',
+        description: 'Cancel one running build: request a tree kill and let the process\'s own exit path emit the terminal frame.',
+        parameters: [{ name: 'buildId', description: 'target build.' }],
+        returns: 'whether a running build was found and killed.',
+      },
+      {
+        signature: 'status(buildId: string): SdkworkAppBuildStatus | undefined',
+        description: 'Read one build\'s point-in-time status with its retained output lines.',
+        parameters: [{ name: 'buildId', description: 'a known build id.' }],
+        returns: 'the build\'s status, or undefined when no build is recorded under the id.',
+      },
+    ],
+  },
+  {
+    key: 'sdkworkAppBuildController',
+    summary: 'Host service backing the generated `ctx.remote.sdkworkAppBuild` namespace.',
+    description: 'Host service backing the generated `ctx.remote.sdkworkAppBuild` namespace. The composed `sdkworkAppBuild` seam spawns and owns the processes; this controller owns the wire vocabulary and the request validation.',
+    methods: [
+      {
+        signature: '@Remote(\'describe\') async describe(request: SdkworkAppBuildDescribeRequest): Promise<SdkworkAppBuildCatalog>',
+        description: 'Probe one workspace root for the client families it can build and package. Read-only: nothing is spawned and no build record is created.',
+        parameters: [{ name: 'request', description: 'the workspace root to probe.' }],
+        returns: 'the family catalog; an unreadable root answers an empty catalog so the caller degrades instead of handling a rejection.',
+      },
+      {
+        signature: '@Remote(\'start\') async start(request: SdkworkAppBuildStartRequest): Promise<SdkworkAppBuildStartValue>',
+        description: 'Spawn one package-manager build in an absolute directory.',
+        parameters: [{ name: 'request', description: 'build directory, optional script name (default `build`), optional script arguments.' }],
+        returns: 'the spawn facts to follow by build id.',
+      },
+      {
+        signature: '@Remote({ mode: \'stream\' }) follow(buildId: string, signal: AbortSignal): AsyncIterable<SdkworkAppBuildFrame>',
+        description: 'Stream one build\'s frames: buffered history first, then live frames, ending right after the exit frame.',
+        parameters: [{ name: 'buildId', description: 'a build id returned by a previous start.' }, { name: 'signal', description: 'follower lifetime; abort ends the stream without affecting the build.' }],
+        returns: 'the build\'s frames: buffered history first, then live frames.',
+      },
+      {
+        signature: '@Remote(\'cancel\') async cancel(request: SdkworkAppBuildCancelRequest): Promise<SdkworkAppBuildCancelValue>',
+        description: 'Cancel one running build (tree kill). The build\'s exit frame still arrives on any open follow stream.',
+        parameters: [{ name: 'request', description: 'the build to cancel.' }],
+        returns: 'whether a running build was found.',
+      },
+    ],
+  },
+  {
+    key: 'sdkworkGit',
+    summary: 'The git capability service.',
+    description: 'The git capability service. Stateless over per-call SimpleGit instances.',
+    methods: [
+      {
+        signature: 'async status(request: SdkworkGitStatusRequest): Promise<SdkworkGitStatus>',
+        description: 'Read one repository\'s point-in-time working-tree state.',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'branch, HEAD commit, uncommitted file count, ahead/behind counts, and the unstaged diff\'s added/deleted line totals.',
+      },
+      {
+        signature: 'async branches(request: SdkworkGitBranchesRequest): Promise<SdkworkGitBranches>',
+        description: 'List one repository\'s local branches.',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'the current branch plus the local branch rows, current first then name order.',
+      },
+      {
+        signature: 'async checkout(request: SdkworkGitCheckoutRequest): Promise<SdkworkGitCheckoutValue>',
+        description: 'Switch one repository to an existing local branch.',
+        parameters: [{ name: 'request', description: 'the repository directory and the target branch.' }],
+        returns: 'the branch now checked out.',
+      },
+      {
+        signature: 'async createAndCheckout(request: SdkworkGitCreateRequest): Promise<SdkworkGitCreateValue>',
+        description: 'Create one new local branch at HEAD and switch to it.',
+        parameters: [{ name: 'request', description: 'the repository directory and the new branch name.' }],
+        returns: 'the branch now checked out.',
+      },
+      {
+        signature: 'async log(request: SdkworkGitLogRequest): Promise<SdkworkGitLog>',
+        description: 'Read one repository\'s recent commit rows with parent topology and ref decorations (HEAD branch, local branches, remote-tracking refs, tags).',
+        parameters: [{ name: 'request', description: 'the repository directory and an optional row bound.' }],
+        returns: 'the rows in git\'s listing order (newest first).',
+      },
+      {
+        signature: 'async commit(request: SdkworkGitCommitRequest): Promise<SdkworkGitCommitValue>',
+        description: 'Record the working tree into one new commit on HEAD. With `includeUnstaged` every unstaged and untracked path is staged first (git add -A); otherwise whatever the index already holds is committed.',
+        parameters: [{ name: 'request', description: 'the repository directory, the message, and the staging scope.' }],
+        returns: 'the new commit hash and the branch it landed on.',
+      },
+      {
+        signature: 'async push(request: SdkworkGitPushRequest): Promise<SdkworkGitPushValue>',
+        description: 'Push the checked-out branch to its upstream. Pushing without an upstream is rejected at the seam (checked through the branch\'s config keys, which answers instantly instead of parsing `@{upstream}` stderr output).',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'the branch pushed and its upstream name.',
+      },
+    ],
+  },
+  {
+    key: 'sdkworkGitController',
+    summary: 'Host service backing the generated `ctx.remote.sdkworkGit` namespace.',
+    description: 'Host service backing the generated `ctx.remote.sdkworkGit` namespace. The composed `sdkworkGit` seam runs the git CLI through simple-git; this controller owns the wire vocabulary and the request validation.',
+    methods: [
+      {
+        signature: '@Remote(\'status\') async status(request: SdkworkGitStatusRequest): Promise<SdkworkGitStatus>',
+        description: 'Read one repository\'s working-tree state.',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'branch, HEAD commit, uncommitted file count, and ahead/behind counts.',
+      },
+      {
+        signature: '@Remote(\'branches\') async branches(request: SdkworkGitBranchesRequest): Promise<SdkworkGitBranches>',
+        description: 'List one repository\'s local branches.',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'the current branch plus the local branch rows, current first then name order.',
+      },
+      {
+        signature: '@Remote(\'checkout\') async checkout(request: SdkworkGitCheckoutRequest): Promise<SdkworkGitCheckoutValue>',
+        description: 'Switch one repository to an existing local branch.',
+        parameters: [{ name: 'request', description: 'the repository directory and the target branch.' }],
+        returns: 'the branch now checked out.',
+      },
+      {
+        signature: '@Remote(\'createAndCheckout\') async createAndCheckout(request: SdkworkGitCreateRequest): Promise<SdkworkGitCreateValue>',
+        description: 'Create one new local branch at HEAD and switch to it.',
+        parameters: [{ name: 'request', description: 'the repository directory and the new branch name.' }],
+        returns: 'the branch now checked out.',
+      },
+      {
+        signature: '@Remote(\'log\') async log(request: SdkworkGitLogRequest): Promise<SdkworkGitLog>',
+        description: 'Read one repository\'s recent commit rows with parent topology and ref decorations (HEAD, local branches, remote-tracking refs, tags).',
+        parameters: [{ name: 'request', description: 'the repository directory and an optional row bound.' }],
+        returns: 'the rows in git\'s listing order (newest first).',
+      },
+      {
+        signature: '@Remote(\'commit\') async commit(request: SdkworkGitCommitRequest): Promise<SdkworkGitCommitValue>',
+        description: 'Record the working tree into one new commit on HEAD, optionally staging every unstaged and untracked path first.',
+        parameters: [{ name: 'request', description: 'the repository directory, the message, and the staging scope.' }],
+        returns: 'the new commit hash and the branch it landed on.',
+      },
+      {
+        signature: '@Remote(\'push\') async push(request: SdkworkGitPushRequest): Promise<SdkworkGitPushValue>',
+        description: 'Push the checked-out branch to its upstream.',
+        parameters: [{ name: 'request', description: 'the repository directory.' }],
+        returns: 'the branch pushed and its upstream name.',
+      },
+    ],
+  },
+  {
+    key: 'sdkworkScaffoldInstall',
+    summary: 'The scaffold-install service.',
+    description: 'The scaffold-install service. Owns every bounded project-file read and write.',
+    methods: [
+      {
+        signature: 'async writeFile(request: SdkworkScaffoldInstallWriteRequest): Promise<SdkworkScaffoldInstallWriteValue>',
+        description: 'Write one regular file under the target directory, creating parents.',
+        parameters: [{ name: 'request', description: 'target directory, target-relative path, base64 content.' }],
+        returns: 'the absolute path written and the byte count.',
+        throws: ['SdkworkScaffoldInstallError with the closed code for every refusal.'],
+      },
+      {
+        signature: 'async listFiles(request: SdkworkScaffoldListFilesRequest): Promise<SdkworkScaffoldListFilesValue>',
+        description: 'List every packaging-eligible regular file under one app directory.\n\nThe walk is depth-first over sorted names (deterministic archives), never follows symlinks, prunes SKIPPED_SOURCE_DIRECTORIES, and stops at MAX_LISTED_FILES / MAX_LIST_DEPTH, reporting the cut through `truncated`.',
+        parameters: [{ name: 'request', description: 'the absolute app directory.' }],
+        returns: 'the regular files with their sizes.',
+        throws: ['SdkworkScaffoldInstallError `source-unreadable` when the directory is missing, not a directory, or not absolute.'],
+      },
+      {
+        signature: 'async readFiles(request: SdkworkScaffoldReadFilesRequest): Promise<SdkworkScaffoldReadFilesValue>',
+        description: 'Read one bounded batch of regular files under an app directory.',
+        parameters: [{ name: 'request', description: 'the absolute app directory and the relative paths.' }],
+        returns: 'each requested file\'s base64 bytes, in request order.',
+        throws: ['SdkworkScaffoldInstallError for an unreadable directory, an unsafe name, a symlink, or a file/batch over the byte caps.'],
+      },
+    ],
+  },
+  {
+    key: 'sdkworkScaffoldInstallController',
+    summary: 'Host service backing the generated `ctx.remote.sdkworkScaffoldInstall` namespace.',
+    description: 'Host service backing the generated `ctx.remote.sdkworkScaffoldInstall` namespace. The capability owns the file system and the confinement checks; this controller owns the wire vocabulary and the request validation.',
+    methods: [
+      {
+        signature: '@Remote(\'writeFile\') async writeFile(request: SdkworkScaffoldInstallWriteRequest): Promise<SdkworkScaffoldInstallWriteValue>',
+        description: 'Write one regular file under the target directory, creating parents.',
+        parameters: [{ name: 'request', description: 'absolute target directory, target-relative path, base64 content.' }],
+        returns: 'the absolute path written and the byte count.',
+      },
+      {
+        signature: '@Remote(\'listFiles\') async listFiles(request: SdkworkScaffoldListFilesRequest): Promise<SdkworkScaffoldListFilesValue>',
+        description: 'List every packaging-eligible regular file under one app directory.',
+        parameters: [{ name: 'request', description: 'the absolute app directory.' }],
+        returns: 'the files with sizes plus whether a bound truncated the walk.',
+      },
+      {
+        signature: '@Remote(\'readFiles\') async readFiles(request: SdkworkScaffoldReadFilesRequest): Promise<SdkworkScaffoldReadFilesValue>',
+        description: 'Read one bounded batch of regular files under an app directory.',
+        parameters: [{ name: 'request', description: 'the absolute app directory and relative paths.' }],
+        returns: 'each file\'s base64 bytes in request order.',
+      },
+    ],
+  },
+  {
     key: 'sessionAutoResume',
     summary: 'Host service behind the `sessionAutoResume` Remote namespace.',
     description: 'Host service behind the `sessionAutoResume` Remote namespace.',
@@ -4754,74 +5015,16 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
     ],
   },
   {
-    key: 'sessions',
-    summary: 'The session store service (`ctx.sessions`): constructs Sessions from Session data, enters, announces, flushes, and looks up live sessions, and holds the registered message projections.',
-    description: 'The session store service (`ctx.sessions`): constructs Sessions from Session data, enters, announces, flushes, and looks up live sessions, and holds the registered message projections. The Session Store plugin provides the implementing service.',
-    methods: [
-      {
-        signature: 'readonly messageProjections: readonly SessionMessageProjection[]',
-        description: 'Borrowed definitions for detached replay; contributions live until their registering fibers unload.',
-        parameters: [],
-      },
-      {
-        signature: 'registerMessageProjection(projection: SessionMessageProjection): () => Promise<void>',
-        description: 'Register one event interpreter for live creation, restore, and fork. Disposing the contribution makes sessions that used it refuse further derivation.',
-        parameters: [{ name: 'projection', description: 'pure definition owned by the event\'s plugin.' }],
-        returns: 'the fiber-owned disposer.',
-        throws: ['when another definition already owns this event type.'],
-      },
-      {
-        signature: 'enter(session: Session): () => void',
-        description: 'Enter a session into the store: install the module-private append publication hooks and add it to the store. Writes remain disabled until announce completes successfully. Returns the DETACH disposer (hooks + store removal). Does NOT emit `session/created` — the caller yields this disposer inside its effect and THEN calls announce, so a throwing `session/created` listener rolls the attach back instead of leaking it.\n\nRe-checks the id for a duplicate: preparing a session and entering it are separate public steps, and a caller may interleave arbitrary work between them, so a stale prepared session must NOT overwrite a live store entry of the same id — its detach disposer would later delete the REAL session.',
-        parameters: [{ name: 'session', description: 'an unentered session; independent instances become store-owned.' }],
-        returns: 'the detach disposer (publication hooks + store removal). When called from a synchronous `session/created` listener, removal and disposal wait until that creation dispatch unwinds.',
-        throws: ['if a session with this id is already in the store.'],
-      },
-      {
-        signature: 'announce(session: Session): void',
-        description: 'Emit `session/created` exactly once for an entered session (with the carrier enter captured). Separate from enter so the caller can yield the detach disposer first (rollback safety — see enter). The Session remains read-only throughout synchronous dispatch; successful completion enables appends. A failed announcement leaves it read-only and cannot be retried.',
-        parameters: [{ name: 'session', description: 'the entered session to announce to listeners.' }],
-        throws: ['if the session is not live or its announcement already began, including a reentrant call from a creation listener.'],
-      },
-      {
-        signature: 'flush(session: Session): Promise<boolean>',
-        description: 'Dispatch the awaited `session/flush` durability checkpoint for `session`, with the carrier captured at enter. THE flush entry point: the store owns the carrier, so callers (the checkpoint policy\'s per-request barrier, goal-round-driver\'s idle checkpoint, teardown drains, and consumers that flush themselves before reading storage) must come through here rather than dispatch a raw `ctx.parallel(\'session/flush\', …)` — one owner and one spelling.',
-        parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
-        returns: 'whether at least one durability listener participated, after every listener has settled successfully.',
-        throws: ['the first registered listener failure after every listener settles.'],
-      },
-      {
-        signature: 'get(id: SessionId): Session | undefined',
-        description: 'Look up a live session.',
-        parameters: [{ name: 'id', description: 'the session id to look up.' }],
-        returns: 'the session, or undefined when no live session has that id.',
-      },
-      {
-        signature: 'list(): Session[]',
-        description: 'All live sessions, in creation order.',
-        parameters: [],
-        returns: 'a fresh array; mutating it does not affect the store.',
-      },
-      {
-        signature: 'prepare(data: SessionData, options: SessionConstructionOptions): Session',
-        description: 'Construct a store-owned, unentered Session from data that no other Session was constructed from, with the store\'s message interpreters. Does not flush; the caller retains ownership and pairs this with data flush, `enter`, and `announce`.',
-        parameters: [{ name: 'data', description: 'writable data; the caller still owns it when this throws.' }, { name: 'options', description: '.mode - `create` for new data, `restore` for opened stored data.' }],
-        returns: 'the store-owned session, not yet entered and read-only until announced.',
-        throws: ['if a session with the data\'s id already exists or surface replay fails.'],
-      },
-    ],
-  },
-  {
     key: 'sessionSkillCatalog',
     summary: 'Host service backing `ctx.remote.skills` without activating a cold Agent.',
-    description: 'Host service backing `ctx.remote.skills` without activating a cold Agent.',
+    description: 'Host service backing `ctx.remote.skills` without activating a cold Agent.\n\nTwo addressing modes, one value shape: a session-addressed read resolves the project roots that session\'s composition mounts, and a composition-wide read (`scope: \'all\'`) resolves only the roots that do not depend on a workspace. The skill manager needs the second — a reader deciding what a skill is for wants the inventory even before a workspace is picked — while the composer needs the first, because that is the catalog its `/` menu will actually resolve against.',
     methods: [
       {
         signature: '@Remote async list(request: SkillListRequest, signal: AbortSignal): Promise<SkillListValue>',
-        description: 'List the user-invocable skills visible to one Session composition.',
-        parameters: [{ name: 'request', description: 'Session identity whose cwd and preset select the catalog view.' }, { name: 'signal', description: 'caller lifetime carried by the Remote transport; admitted catalog reads retain their existing completion semantics.' }],
-        returns: 'user-invocable skill metadata without loading skill bodies.',
-        throws: ['RemoteError when the Session cannot be inspected or no registry can serve it.'],
+        description: 'List the skills visible to one Session composition, or to the whole Host composition when the request asks for it.',
+        parameters: [{ name: 'request', description: 'Session identity whose cwd and preset select the catalog view, or `scope: \'all\'` for the composition-wide view.' }, { name: 'signal', description: 'caller lifetime carried by the Remote transport; admitted catalog reads retain their existing completion semantics.' }],
+        returns: 'skill metadata for every user-invocable skill, plus the model-only remainder of the same providers, without loading skill bodies.',
+        throws: ['RemoteError when a named Session cannot be inspected, or when no registry can serve the request.'],
       },
     ],
   },
@@ -6930,6 +7133,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [{ name: 'url', description: 'Canonical file URL.' }],
   },
   {
+    name: 'hmr/config-update-failed',
+    mode: 'emit',
+    signature: '\'hmr/config-update-failed\'(filename: string, error: Error): void',
+    summary: 'A user profile patch failed to apply to the running Loader tree.',
+    description: 'A user profile patch failed to apply to the running Loader tree.',
+    parameters: [{ name: 'filename', description: 'the patch file whose reconciliation failed.' }, { name: 'error', description: 'the reconciliation failure, for logging and surfacing.' }],
+  },
+  {
+    name: 'hmr/config-update-failed',
+    mode: 'emit',
+    signature: '\'hmr/config-update-failed\'(filename: string, error: Error): void',
+    summary: 'A watched configuration file failed to reload (also carried by vendor hmr).',
+    description: 'A watched configuration file failed to reload (also carried by vendor hmr).',
+    parameters: [{ name: 'filename', description: 'Watched file path.' }, { name: 'error', description: 'Reload failure.' }],
+  },
+  {
     name: 'hmr/reload',
     mode: 'emit',
     signature: '\'hmr/reload\'(reloads: Map<Plugin, Reload>): void',
@@ -7034,6 +7253,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     parameters: [],
   },
   {
+    name: 'llm/model-exposure-policy',
+    mode: 'emit',
+    signature: '\'llm/model-exposure-policy\'(provider: string, policy: ModelExposurePolicy | null): void',
+    summary: 'A deployment published or withdrew the model exposure policy of one route.',
+    description: 'A deployment published or withdrew the model exposure policy of one route. An adapter that projects a server-owned surface catalog listens here instead of polling configuration; adapters that own their catalog ignore it. The event is advisory: an adapter that cannot honour the policy keeps serving its own catalog.',
+    parameters: [{ name: 'provider', description: 'route whose exposure policy changed.' }, { name: 'policy', description: 'the ordered allow-list, or `null` to withdraw it.' }],
+  },
+  {
     name: 'llm/models-updated',
     mode: 'emit',
     signature: '\'llm/models-updated\'(provider: string): void',
@@ -7136,6 +7363,22 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Restore a reminder\'s Session through its embedding\'s owning controller.',
     description: 'Restore a reminder\'s Session through its embedding\'s owning controller. Call next() to use the Web Session controller.',
     parameters: [{ name: 'sessionId', description: 'Original Session receiving the reminder.' }],
+  },
+  {
+    name: 'sdkwork-deploy/request',
+    mode: 'waterfall',
+    signature: '\'sdkwork-deploy/request\'( this: Scoped<Agent>, request: SdkworkDeployRequestEvent, next: () => Promise<SdkworkDeployResult>, ): Promise<SdkworkDeployResult>',
+    summary: 'Run one SDKWork application lifecycle operation from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    description: 'Run one SDKWork application lifecycle operation from its project directory, through the connected Client that owns the IAM session and the deploy clients.',
+    parameters: [{ name: 'request', description: 'action, project directory, build output, tier and version.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
+  },
+  {
+    name: 'sdkwork-knowledge/request',
+    mode: 'waterfall',
+    signature: '\'sdkwork-knowledge/request\'( this: Scoped<Agent>, request: SdkworkKnowledgeRequestEvent, next: () => Promise<SdkworkKnowledgeResult>, ): Promise<SdkworkKnowledgeResult>',
+    summary: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    description: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    parameters: [{ name: 'request', description: 'operation, payload and calling agent.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
   },
   {
     name: 'session-telemetry/record',
@@ -8094,6 +8337,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ClientIsolation = \'script\' | \'style\' | \'scriptandstyle\';',
   },
   {
+    name: 'ClientResponse',
+    declaration: 'export interface ClientResponse {\n    type: \'client-response\';\n    rpcId: RpcId;\n    result: RpcResult<unknown>;\n}',
+  },
+  {
     name: 'CliOperationControl',
     declaration: 'export interface CliOperationControl<Account, Phase extends string, Command extends string> {\n    stage(phase: Phase | \'checking\'): void;\n    offer(url: string): boolean;\n    run(command: Command, args: readonly string[], signal: AbortSignal, options?: CliRunOptions): Promise<CliCommandResult>;\n    publish(account: Account): void;\n}',
   },
@@ -8248,10 +8495,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ConnectionRpcHandlerResult',
     declaration: 'export type ConnectionRpcHandlerResult = {\n    readonly ok: true;\n    readonly value: unknown;\n    readonly attachments?: readonly ConnectionRpcAttachment[];\n} | {\n    readonly ok: false;\n    readonly error: ConnectionRpcFailure;\n};',
-  },
-  {
-    name: 'ConnectionRpcResult',
-    declaration: 'export type ConnectionRpcResult<T> = {\n    readonly ok: true;\n    readonly value: T;\n} | {\n    readonly ok: false;\n    readonly error: ConnectionRpcFailure;\n};',
   },
   {
     name: 'ConnectionTrustRequest',
@@ -8763,7 +9006,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'DirectoryPickerBrowseCapability',
-    declaration: 'export interface DirectoryPickerBrowseCapability {\n    kind: \'browse\';\n    list(path?: string, signal?: AbortSignal): Promise<DirectoryListing>;\n    createDirectory(path: string, name: string): Promise<string>;\n}',
+    declaration: 'export interface DirectoryPickerBrowseCapability {\n    kind: \'browse\';\n    list(path?: string, signal?: AbortSignal): Promise<DirectoryListing>;\n    createDirectory(path: string, name: string): Promise<string>;\n    readTextFile(path: string, signal?: AbortSignal): Promise<string>;\n    writeTextFile(path: string, content: string): Promise<string>;\n}',
   },
   {
     name: 'DirectoryPickerCapabilities',
@@ -8828,6 +9071,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DomainTableSpec',
     declaration: 'export interface DomainTableSpec<K extends string = string, V = unknown> {\n    readonly valueSchema: ZodType<V>;\n    readonly __key?: K;\n}',
+  },
+  {
+    name: 'DownloadsApi',
+    declaration: 'export interface DownloadsApi {\n    sessionLog(request: {\n        sessionId: SessionId;\n        includeDescendants?: boolean;\n    }, signal: AbortSignal): Promise<Response>;\n}',
   },
   {
     name: 'DraftProblem',
@@ -9039,7 +9286,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'FiberState',
-    declaration: 'export const enum FiberState {\n    PENDING,\n    LOADING,\n    ACTIVE,\n    FAILED,\n    DISPOSED,\n    UNLOADING\n}',
+    declaration: 'export enum FiberState {\n    PENDING,\n    LOADING,\n    ACTIVE,\n    FAILED,\n    DISPOSED,\n    UNLOADING\n}',
   },
   {
     name: 'FileAttachmentRef',
@@ -10087,7 +10334,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'InstallSpecKind',
-    declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\';',
+    declaration: 'export type InstallSpecKind = \'registry\' | \'path\' | \'git\' | \'tarball\' | \'archive\' | \'drive\';',
   },
   {
     name: 'InvocationDescriptor',
@@ -10234,6 +10481,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type JsonValue = null | boolean | number | string | JsonValue[] | {\n    [key: string]: JsonValue;\n};',
   },
   {
+    name: 'KnowledgeArticleVisibility',
+    declaration: 'export type KnowledgeArticleVisibility = typeof KNOWLEDGE_ARTICLE_VISIBILITIES[number];',
+  },
+  {
     name: 'KnownSubagentCatalogFields',
     declaration: 'export type KnownSubagentCatalogFields = {\n    readonly mode: \'one-shot\';\n    readonly label?: string;\n} | {\n    readonly mode: \'external\';\n    readonly label?: string;\n    readonly name?: string;\n} | {\n    readonly mode: \'continuable\';\n    readonly label: string;\n    readonly name?: string;\n};',
   },
@@ -10263,7 +10514,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmAdapter',
-    declaration: 'export abstract class LlmAdapter {\n    providerInfo(provider: string): LlmProviderInfo;\n    providerRetryPolicy(_provider: string): ResolvedRetryPolicy | undefined;\n    imageRequestPricing(_provider: string, _model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(_provider: string, _model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    listModels(_provider: string): Promise<readonly LlmModelInfo[]>;\n    resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall>;\n    abstract stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
+    declaration: 'export abstract class LlmAdapter {\n    providerInfo(provider: string): LlmProviderInfo;\n    providerRetryPolicy(_provider: string): ResolvedRetryPolicy | undefined;\n    imageRequestPricing(_provider: string, _model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(_provider: string, _model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    listModels(_provider: string): Promise<readonly LlmModelInfo[]>;\n    documentedModels(_provider: string): Promise<readonly LlmModelInfo[]>;\n    resolveModel(provider: string, model: string, _signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async prepareCall(provider: string, model: string, signal?: AbortSignal): Promise<PreparedAdapterCall>;\n    abstract stream(options: GenerateOptions): AsyncIterable<StreamChunk>;\n}',
   },
   {
     name: 'LlmAttemptId',
@@ -10351,7 +10602,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'LlmRuntime',
-    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promise<LlmResolvedModelInfo>;\n    async resolveCallConfig(config: LlmCallCo /* …truncated — full shape in source */',
+    declaration: 'export class LlmRuntime extends TypertRemoteService {\n    constructor(ctx: Context);\n    registerAdapter(providers: string[], adapter: LlmAdapter): AdapterRegistrationHandle;\n    @Remote\n    listProviders(): LlmProviderInfo[];\n    registerConfigurableProviders(entries: readonly LlmConfigurableProvider[]): DirectoryRegistrationHandle;\n    @Remote\n    listConfigurableProviders(): LlmConfigurableProvider[];\n    registerModelDiscovery(settingsNs: string, discover: (request: LlmModelDiscoveryRequest, signal?: AbortSignal) => Promise<readonly LlmDiscoveredModel[]>): () => void;\n    async discoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal?: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    @Remote(\'discoverModels\')\n    async remoteDiscoverModels(settingsNs: string, request: LlmModelDiscoveryRequest, signal: AbortSignal): Promise<LlmDiscoveredModel[]>;\n    providerRetryPolicy(provider: string): ResolvedRetryPolicy;\n    imageRequestPricing(provider: string, model: string): LlmImageRequestPricing | undefined;\n    imageRequestTarget(provider: string, model: string, image: ImageAttachmentRef): ImageRequestTarget;\n    fileRequestText(ref: FileAttachmentRef): string;\n    async listModels(provider: string): Promise<LlmModelInfo[]>;\n    async documentedModels(provider: string): Promise<LlmModelInfo[]>;\n    async isModelInCatalog(provider: string, model: string): Promise<boolean>;\n    async resolveModelInfo(provider: string, model: string, signal?: AbortSignal): Promi /* …truncated — full shape in source */',
   },
   {
     name: 'LocalAtInput',
@@ -10586,6 +10837,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type McpServerRegistration = Omit<EntryInput, \'enabled\'>;',
   },
   {
+    name: 'MediaPlatform',
+    declaration: 'export type MediaPlatform = typeof MEDIA_PLATFORMS[number];',
+  },
+  {
     name: 'Mergeability',
     declaration: 'export type Mergeability = \'mergeable\' | \'conflicting\' | \'unknown\';',
   },
@@ -10710,6 +10965,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ModelCatalogSelection {\n    readonly provider: string;\n    readonly model: string;\n    readonly reasoningEffort?: string;\n}',
   },
   {
+    name: 'ModelExposurePolicy',
+    declaration: 'export interface ModelExposurePolicy {\n    readonly catalogKeys: readonly string[];\n    readonly revision: number;\n    readonly updatedAt: string;\n    readonly source: string;\n}',
+  },
+  {
     name: 'ModelMessageSource',
     declaration: 'export interface ModelMessageSource extends AssistantProviderMetadata {\n    kind: \'model\';\n}',
   },
@@ -10723,7 +10982,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ModelProviderGroup',
-    declaration: 'export interface ModelProviderGroup {\n    readonly id: string;\n    readonly name: string;\n    readonly models: readonly ModelCatalogModel[];\n}',
+    declaration: 'export interface ModelProviderGroup {\n    readonly id: string;\n    readonly name: string;\n    readonly models: readonly ModelCatalogModel[];\n    readonly requiresSignIn?: boolean;\n}',
   },
   {
     name: 'ModelReasoning',
@@ -10776,6 +11035,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ObjectJsonSchema',
     declaration: 'export type ObjectJsonSchema = JsonSchemaNode & {\n    type: \'object\';\n};',
+  },
+  {
+    name: 'ObservableSnapshot',
+    declaration: 'export interface ObservableSnapshot<T> {\n    getSnapshot(): T;\n    subscribe(fn: () => void): () => void;\n}',
   },
   {
     name: 'OfficeConversionFormat',
@@ -11650,8 +11913,24 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface RewindResponse {\n    readonly newSessionId: SessionId;\n    readonly sourceArchived: boolean;\n}',
   },
   {
+    name: 'RpcError',
+    declaration: 'export type RpcError = {\n    [C in keyof RpcErrorDetailsMap]: {\n        code: C;\n        message: string;\n        details: RpcErrorDetailsMap[C];\n    };\n}[keyof RpcErrorDetailsMap] | {\n    code: string;\n    message: string;\n    details: Record<string, unknown>;\n};',
+  },
+  {
+    name: 'RpcErrorDetailsMap',
+    declaration: 'export interface RpcErrorDetailsMap {\n    \'bad-request\': {\n        issues: ZodIssue[];\n    };\n    \'cancelled\': {};\n    \'session-not-found\': {\n        sessionId: SessionId;\n    };\n    \'model-unavailable\': {\n        provider: string;\n        model: string;\n    };\n    \'session-conflict\': {\n        sessionId: SessionId;\n        requestedCwd: string;\n        existingCwd?: string;\n    };\n    \'invalid-time-zone\': {\n        value: string;\n    };\n    \'workspace-attach-failed\': {\n        sessionId: SessionId;\n        workspaceId: string;\n    };\n    \'workspace-not-found\': {\n        workspaceId: string;\n    };\n    \'workspace-invalid-path\': {\n        path: string;\n    };\n    \'workspace-name-conflict\': {\n        name: string;\n    };\n    \'workspace-move-invalid\': {\n        workspaceId: string;\n        sessionId: SessionId;\n        beforeSessionId?: SessionId;\n    };\n    \'directory-unreadable\': {\n        path: string;\n    };\n    \'directory-exists\': {\n        path: string;\n    };\n    \'directory-create-failed\': {\n        path: string;\n    };\n    \'directory-picker-unavailable\': {\n        capability: string;\n    };\n    \'agent-preset-locked\': {\n        sessionId: SessionId;\n        agentPreset: string;\n    };\n    \'agent-preset-conflict\': {\n        sessionId: SessionId;\n        requestedPreset: string;\n        existingPreset?: string;\n    };\n    \'agent-preset-not-found\': {\n        agentPreset: string;\n        available: string[];\n    };\n    \'agent-preset-invalid\': {\n        agentPreset: string;\n   /* …truncated — full shape in source */',
+  },
+  {
     name: 'RpcId',
-    declaration: 'export type RpcId = Branded<\'rpc-id\'>;',
+    declaration: 'export type RpcId = Branded<\'session-request-id\'>;',
+  },
+  {
+    name: 'RpcReceipt',
+    declaration: 'export type RpcReceipt = {\n    accepted: true;\n} | {\n    accepted: false;\n    reason: \'not-pending\' | \'bad-response\';\n};',
+  },
+  {
+    name: 'RpcResult',
+    declaration: 'export type RpcResult<T> = {\n    ok: true;\n    value: T;\n} | {\n    ok: false;\n    error: RpcError;\n};',
   },
   {
     name: 'RRuleScheduleRecord',
@@ -11830,6 +12109,110 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type ScopeKey = object;',
   },
   {
+    name: 'SdkworkAppAction',
+    declaration: 'export type SdkworkAppAction = typeof SDKWORK_APP_ACTIONS[number];',
+  },
+  {
+    name: 'SdkworkAppBuildCancelRequest',
+    declaration: 'export interface SdkworkAppBuildCancelRequest {\n    readonly buildId: string;\n}',
+  },
+  {
+    name: 'SdkworkAppBuildCancelValue',
+    declaration: 'export interface SdkworkAppBuildCancelValue {\n    readonly cancelled: boolean;\n}',
+  },
+  {
+    name: 'SdkworkAppBuildState',
+    declaration: 'export type SdkworkAppBuildState = \'running\' | \'exited\';',
+  },
+  {
+    name: 'SdkworkAppBuildStatus',
+    declaration: 'export interface SdkworkAppBuildStatus {\n    buildId: string;\n    command: string;\n    cwd: string;\n    state: SdkworkAppBuildState;\n    outcome: SdkworkAppBuildOutcome | null;\n    exitCode: number | null;\n    signal: string | null;\n    durationMs: number | null;\n    lines: readonly SdkworkAppBuildOutputFrame[];\n}',
+  },
+  {
+    name: 'SdkworkDeployApp',
+    declaration: 'export interface SdkworkDeployApp {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appSlug?: string;\n    readonly appKind?: string;\n    readonly appStatus?: string;\n    readonly environment: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly domainKind?: \'DEFAULT\' | \'CUSTOM\';\n    readonly domainBindingStatus?: string;\n    readonly domainVerificationStatus?: string;\n    readonly domainDnsRecordName?: string;\n    readonly domainDnsRecordValue?: string;\n    readonly domainCnameTarget?: string;\n    readonly coverUrl?: string;\n    readonly description?: string;\n    readonly created: boolean;\n    readonly platformTargetKey?: string;\n    readonly linkageRecorded?: boolean;\n    readonly environmentActive?: boolean;\n    readonly readinessStatus?: string;\n    readonly readinessBlockingStep?: string;\n    readonly createdBy?: string;\n    readonly createdAt?: string;\n    readonly updatedAt?: string;\n}',
+  },
+  {
+    name: 'SdkworkDeployArtifactForm',
+    declaration: 'export type SdkworkDeployArtifactForm = typeof SDKWORK_DEPLOY_ARTIFACT_FORMS[number];',
+  },
+  {
+    name: 'SdkworkDeployEnvironment',
+    declaration: 'export type SdkworkDeployEnvironment = typeof SDKWORK_DEPLOY_ENVIRONMENTS[number];',
+  },
+  {
+    name: 'SdkworkDeployFailureStage',
+    declaration: 'export type SdkworkDeployFailureStage = \'resolveProject\' | \'resolveApp\' | \'createApp\' | \'readApp\' | \'resolveBuildOutput\' | \'pack\' | \'uploadArchive\' | \'registerArtifact\' | \'createRelease\' | \'createDeployment\' | \'readSite\' | \'signedOut\' | \'unavailable\';',
+  },
+  {
+    name: 'SdkworkDeployKind',
+    declaration: 'export type SdkworkDeployKind = typeof SDKWORK_DEPLOY_KINDS[number];',
+  },
+  {
+    name: 'SdkworkDeployRequestEvent',
+    declaration: 'export interface SdkworkDeployRequestEvent {\n    action?: SdkworkAppAction;\n    directory?: string;\n    buildOutput?: string;\n    environment?: SdkworkDeployEnvironment;\n    version?: string;\n    releaseNotes?: string;\n    artifactForm?: SdkworkDeployArtifactForm;\n    packageType?: number;\n    deploymentKind?: SdkworkDeployKind;\n    deploymentTarget?: SdkworkDeployTarget;\n    rolloutStrategy?: SdkworkRolloutStrategy;\n    rolloutPercentage?: number;\n    platformTarget?: string;\n    recordSource?: boolean;\n    agent?: Agent;\n    signal?: AbortSignal;\n}',
+  },
+  {
+    name: 'SdkworkDeployResult',
+    declaration: 'export interface SdkworkDeployResult {\n    readonly ok: boolean;\n    readonly status: \'created\' | \'published\' | \'failed\';\n    readonly app?: SdkworkDeployApp;\n    readonly site?: SdkworkDeploySite;\n    readonly stage?: SdkworkDeployFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkDeploySite',
+    declaration: 'export interface SdkworkDeploySite {\n    readonly appId: string;\n    readonly appName: string;\n    readonly appKind?: string;\n    readonly siteUrl?: string;\n    readonly domain?: string;\n    readonly domainDefault?: boolean;\n    readonly domainKind?: \'DEFAULT\' | \'CUSTOM\';\n    readonly domainBindingStatus?: string;\n    readonly domainVerificationStatus?: string;\n    readonly domainDnsRecordName?: string;\n    readonly domainDnsRecordValue?: string;\n    readonly domainCnameTarget?: string;\n    readonly coverUrl?: string;\n    readonly environment: string;\n    readonly version?: string;\n    readonly releaseId?: string;\n    readonly releaseStatus?: string;\n    readonly deploymentId?: string;\n    readonly deploymentStatus?: string;\n    readonly deploymentStartedAt?: string;\n    readonly deploymentCompletedAt?: string;\n    readonly appStatus?: string;\n    readonly publishedAt?: string;\n    readonly packageType?: number;\n    readonly deploymentKind?: string;\n    readonly deploymentTarget?: string;\n    readonly deploymentStrategy?: string;\n    readonly deploymentPercentage?: number;\n    readonly publishedBy?: string;\n    readonly sourceRecorded?: boolean;\n    readonly previousDeploymentId?: string;\n}',
+  },
+  {
+    name: 'SdkworkDeployTarget',
+    declaration: 'export type SdkworkDeployTarget = typeof SDKWORK_DEPLOY_TARGETS[number];',
+  },
+  {
+    name: 'SdkworkKnowledgeAction',
+    declaration: 'export type SdkworkKnowledgeAction = typeof SDKWORK_KNOWLEDGE_ACTIONS[number];',
+  },
+  {
+    name: 'SdkworkKnowledgeArticle',
+    declaration: 'export interface SdkworkKnowledgeArticle {\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title: string;\n    readonly spaceId: string;\n    readonly state?: string;\n    readonly updatedAt?: string;\n    readonly markdown?: string;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeFailureStage',
+    declaration: 'export type SdkworkKnowledgeFailureStage = \'validate\' | \'readCover\' | \'signedOut\' | \'unavailable\' | \'spaces\' | \'documents\' | \'ingest\' | \'concept\' | \'accounts\' | \'publish\' | \'preview\';',
+  },
+  {
+    name: 'SdkworkKnowledgeRequestEvent',
+    declaration: 'export interface SdkworkKnowledgeRequestEvent {\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaceId?: string;\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title?: string;\n    readonly markdown?: string;\n    readonly publishConcept?: boolean;\n    readonly visibility?: KnowledgeArticleVisibility;\n    readonly platform?: MediaPlatform;\n    readonly accountIds?: string[];\n    readonly wechatIds?: string[];\n    readonly articles?: SdkworkMediaArticle[];\n    readonly mode?: SdkworkPublishMode;\n    readonly agent?: Agent;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeResult',
+    declaration: 'export interface SdkworkKnowledgeResult {\n    readonly ok: boolean;\n    readonly status: \'ok\' | \'failed\';\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaces?: SdkworkKnowledgeSpace[];\n    readonly articles?: SdkworkKnowledgeArticle[];\n    readonly article?: SdkworkKnowledgeArticle;\n    readonly accounts?: SdkworkMediaAccount[];\n    readonly capabilities?: SdkworkMediaCapability[];\n    readonly receipt?: SdkworkMediaReceipt;\n    readonly stage?: SdkworkKnowledgeFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeSpace',
+    declaration: 'export interface SdkworkKnowledgeSpace {\n    readonly id: string;\n    readonly name: string;\n    readonly kind: string;\n    readonly documentCount?: number;\n}',
+  },
+  {
+    name: 'SdkworkMediaAccount',
+    declaration: 'export interface SdkworkMediaAccount {\n    readonly id: string;\n    readonly name: string;\n    readonly platform: MediaPlatform;\n    readonly accountType?: string;\n    readonly description?: string;\n    readonly group?: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaArticle',
+    declaration: 'export interface SdkworkMediaArticle {\n    readonly title: string;\n    readonly author?: string;\n    readonly contentHtml: string;\n    readonly summary?: string;\n    readonly cover?: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaCapability',
+    declaration: 'export interface SdkworkMediaCapability {\n    readonly platform: MediaPlatform;\n    readonly label: string;\n    readonly status: \'ready\' | \'account-required\';\n    readonly contentKinds: string[];\n    readonly requirement: string;\n    readonly limits: string[];\n    readonly notes: string;\n}',
+  },
+  {
+    name: 'SdkworkMediaReceipt',
+    declaration: 'export interface SdkworkMediaReceipt {\n    readonly platform: MediaPlatform;\n    readonly accepted: boolean;\n    readonly status: string;\n    readonly mode: \'publish\' | \'draft\' | \'preview\';\n    readonly accountIds: string[];\n    readonly titles: string[];\n    readonly remoteIds?: string[];\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkPublishMode',
+    declaration: 'export type SdkworkPublishMode = \'publish\' | \'draft\';',
+  },
+  {
+    name: 'SdkworkRolloutStrategy',
+    declaration: 'export type SdkworkRolloutStrategy = typeof SDKWORK_ROLLOUT_STRATEGIES[number];',
+  },
+  {
     name: 'SearchFileMatches',
     declaration: 'export interface SearchFileMatches {\n    path: string;\n    matches: SearchLineMatch[];\n}',
   },
@@ -11864,10 +12247,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'ServerDraft',
     declaration: 'export interface ServerDraft {\n    readonly name: string;\n    readonly transport: Transport;\n    readonly url: string;\n    readonly headers: readonly DraftRow[];\n    readonly command: string;\n    readonly args: readonly string[];\n    readonly env: readonly DraftRow[];\n    readonly cwd: string;\n    readonly auth: AuthKind;\n    readonly token: string;\n    readonly tokenRef?: string | undefined;\n    readonly clientId: string;\n    readonly scope: string;\n}',
-  },
-  {
-    name: 'ServerResponse',
-    declaration: 'export interface ServerResponse {\n    readonly type: \'server-response\';\n    readonly rpcId: RpcId;\n    readonly result: ConnectionRpcResult<unknown>;\n}',
   },
   {
     name: 'Session',
@@ -11972,10 +12351,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionChangeRequestsListener',
     declaration: 'export type SessionChangeRequestsListener = (changeRequests: readonly SessionChangeRequest[]) => void;',
-  },
-  {
-    name: 'SessionConstructionOptions',
-    declaration: 'export interface SessionConstructionOptions {\n    readonly mode: \'create\' | \'restore\';\n}',
   },
   {
     name: 'SessionControlBaseline',
@@ -12240,14 +12615,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'SessionMessage',
     declaration: 'export interface SessionMessage {\n    role: \'user\' | \'assistant\';\n    text: string;\n    toolUses: ToolUseSummary[];\n}',
-  },
-  {
-    name: 'SessionMessageProjection',
-    declaration: 'export interface SessionMessageProjection<T extends SessionEventType = SessionEventType> {\n    type: T;\n    project(event: SessionEvent<T>, context: SessionMessageProjectionContext): ReadonlyMap<SessionSeq, Message>;\n}',
-  },
-  {
-    name: 'SessionMessageProjectionContext',
-    declaration: 'export interface SessionMessageProjectionContext {\n    nodes: readonly SessionSeq[];\n    events: readonly SessionEvent[];\n    baseSeq: SessionLogOffset;\n    messages: ReadonlyMap<SessionSeq, Message>;\n}',
   },
   {
     name: 'SessionObservation',
@@ -12807,7 +13174,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillEntry',
-    declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n}',
+    declaration: 'export interface SkillEntry {\n    readonly path?: string;\n    readonly name: string;\n    readonly description: string;\n    readonly whenToUse?: string;\n    readonly modelInvocable: boolean;\n    readonly userInvocable: boolean;\n    readonly source: SkillEntrySource;\n    readonly provider: string;\n}',
+  },
+  {
+    name: 'SkillEntrySource',
+    declaration: 'export type SkillEntrySource = \'project\' | \'custom\' | \'user\' | \'bundled\' | \'runtime\' | \'unknown\';',
   },
   {
     name: 'SkillInvocationPolicy',
@@ -12815,7 +13186,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'SkillListRequest',
-    declaration: 'export interface SkillListRequest {\n    readonly sessionId: SessionId;\n}',
+    declaration: 'export interface SkillListRequest {\n    readonly sessionId?: SessionId;\n    readonly scope?: \'all\';\n}',
   },
   {
     name: 'SkillListValue',
