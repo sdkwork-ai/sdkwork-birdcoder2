@@ -15,8 +15,11 @@ try
     var serve = new Option<bool>("--serve") { Arity = ArgumentArity.Zero };
     var sharedServer = new Option<bool>("--shared-server") { Arity = ArgumentArity.Zero };
     var bridge = new Option<bool>("--bridge") { Arity = ArgumentArity.Zero };
+    // Quitting the Desktop application stops the service it leaves behind, so no helper keeps the
+    // application directory open for the installer that replaces it by renaming the tree.
+    var stopSharedServer = new Option<bool>("--stop-shared-server") { Arity = ArgumentArity.Zero };
     var instanceId = new Option<Guid>("--instance-id");
-    var runtimeKey = new Option<string>("--runtime-key") { Required = true };
+    var runtimeKey = new Option<string>("--runtime-key");
     var connectTimeoutMs = new Option<int>("--connect-timeout-ms") { Required = true };
     var graceMs = new Option<int>("--grace-ms") ;
 
@@ -27,6 +30,7 @@ try
             serve,
             sharedServer,
             bridge,
+            stopSharedServer,
             instanceId,
             runtimeKey,
             connectTimeoutMs,
@@ -39,7 +43,15 @@ try
         throw new NativeFailure("INVALID_ARGUMENT", "The helper must be launched by the dsh Windows provider");
 
     var runtime = Applications.Digest(Environment.ProcessPath!);
-    if (runtime != parseResult.GetValue(runtimeKey)) throw new NativeFailure("NATIVE_STARTUP", "The helper executable changed before startup");
+    var requested = parseResult.GetValue(runtimeKey);
+    // The stop mode identifies the service through this process's own bytes, so it needs no key.
+    if (requested is not null && runtime != requested) throw new NativeFailure("NATIVE_STARTUP", "The helper executable changed before startup");
+    if (parseResult.GetValue(stopSharedServer))
+    {
+        SharedRuntime.StopSharedServer(runtime, parseResult.GetRequiredValue(connectTimeoutMs));
+        return 0;
+    }
+    if (requested is null) throw new NativeFailure("INVALID_ARGUMENT", "A runtime key is required to serve Computer Use");
 
     if (parseResult.GetValue(sharedServer))
         SharedRuntime.Serve(runtime, parseResult.GetRequiredValue(connectTimeoutMs), parseResult.GetRequiredValue(graceMs));

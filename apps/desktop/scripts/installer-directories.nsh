@@ -11,6 +11,7 @@ Var dshDirectoryDestination
 Var dshRestoreError
 Var dshDirectoryLogDirectory
 Var dshRecoveryStopped
+Var dshKeepExecutable
 
 ; MoveFileEx preserves the destination and exposes the Windows error before rollback changes it.
 ; Open files inside a directory can make its rename return access denied (5).
@@ -98,6 +99,13 @@ Var dshRecoveryStopped
     StrCpy $dshDirectoryLogDirectory "${DSH_INSTALLER_LOG_DIR}"
   !endif
   StrCpy $dshFinalDirectory $INSTDIR
+  !ifdef APP_EXECUTABLE_FILENAME
+    ; The application executable is the one process a replacement must never stop: the running
+    ; check already refuses to install over it.
+    StrCpy $dshKeepExecutable "$dshFinalDirectory\${APP_EXECUTABLE_FILENAME}"
+  !else
+    StrCpy $dshKeepExecutable ""
+  !endif
   System::Call 'ole32::CoCreateGuid(g .r0) i .r1'
   ${If} $1 != 0
     SetErrorLevel 2
@@ -183,6 +191,26 @@ Function dshPromoteDirectories
   !endif
   ; SetOutPath opens a directory handle; release it before either rename.
   SetOutPath $PLUGINSDIR
+  ; Processes this application owns can still run from the tree after the application quit — its
+  ; Computer Use service outlives its Host by design — and keep files open there. Windows refuses to
+  ; rename a directory that holds an open file, so stop them before the replacement. The application
+  ; executable is excluded, and setup stops instead of replacing a running application.
+  ${If} ${FileExists} "$PLUGINSDIR\window-frame.dll"
+    ${If} $dshKeepExecutable != ""
+      System::Call '$PLUGINSDIR\window-frame.dll::InstallerFindProcess(w "$dshKeepExecutable") i.R0 ?c'
+      ${If} $R0 == 0
+        MessageBox MB_OK|MB_ICONINFORMATION "$(INSTALLER_RUNNING)" /SD IDOK
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+    ClearErrors
+    System::Call '$PLUGINSDIR\window-frame.dll::InstallerStopDirectoryProcesses(w "$dshFinalDirectory", w "$dshKeepExecutable", w "$PLUGINSDIR\directory-operations.log") i.R0 ?c'
+    ${If} $R0 > 0
+      DetailPrint "Stopped $R0 helper process(es) holding $dshFinalDirectory"
+    ${EndIf}
+    ClearErrors
+  ${EndIf}
   ClearErrors
   ${If} ${FileExists} "$dshFinalDirectory\*.*"
     StrCpy $dshDirectorySource $dshFinalDirectory

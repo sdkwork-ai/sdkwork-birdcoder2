@@ -122,6 +122,23 @@ internal static class SharedRuntime
         finally { mutex.ReleaseMutex(); }
     }
 
+    // The service outlives its Host by design, so quitting the Desktop application would otherwise leave a
+    // helper running from the application directory. Its assemblies stay open from that directory for its
+    // whole lifetime, and Windows refuses to rename a directory that holds an open file, so the installer
+    // cannot replace the tree while the service idles. The pipe's server is matched to this build's bytes
+    // before it is stopped; a build that is already gone is not an error.
+    internal static void StopSharedServer(string runtime, int timeoutMs)
+    {
+        using var pipe = new NamedPipeClientStream(".", PipeName(runtime), PipeDirection.InOut, PipeOptions.Asynchronous);
+        try { pipe.Connect(0); }
+        catch (TimeoutException) { return; }
+        var pid = checked((int)VerifyServer(pipe, runtime));
+        using var server = Process.GetProcessById(pid);
+        server.Kill();
+        if (!server.WaitForExit(Math.Max(1, timeoutMs)))
+            throw new NativeFailure("NATIVE_CLEANUP", "The shared desktop service did not exit after a stop request");
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint serverProcessId);

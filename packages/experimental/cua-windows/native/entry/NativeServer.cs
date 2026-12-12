@@ -14,8 +14,13 @@ internal static class NativeServer
     {
         if (!Guid.TryParseExact(instance, "N", out _)) throw new NativeFailure("INVALID_ARGUMENT", "A Host instance identifier is required");
         var executable = Environment.ProcessPath ?? throw new NativeFailure("NATIVE_STARTUP", "The executable identity is unavailable");
-        using var source = File.OpenRead(executable);
-        var runtime = Convert.ToHexStringLower(SHA256.HashData(source));
+        // The service outlives its Host and the Windows installer replaces the application directory by
+        // renaming it, which Windows refuses while a file inside that tree is open. Hash the identity and
+        // close the image again before serving; a reader of our own executable would otherwise occupy the
+        // application directory for the service's whole lifetime.
+        string runtime;
+        using (var source = File.OpenRead(executable))
+            runtime = Convert.ToHexStringLower(SHA256.HashData(source));
         if (runtime != expectedRuntime) throw new NativeFailure("NATIVE_STARTUP", "The helper executable changed before startup");
         var pipeName = SharedRuntime.PipeName(runtime);
         using var lifetime = new CancellationTokenSource();

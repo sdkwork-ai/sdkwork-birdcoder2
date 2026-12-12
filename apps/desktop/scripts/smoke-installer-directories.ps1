@@ -29,7 +29,10 @@ try {
   $brokenArchive = Join-Path $scratch 'broken.7z'
   [System.IO.File]::WriteAllText($brokenArchive, 'invalid archive')
 
-  foreach ($mode in @('first', 'upgrade', 'transient-lock', 'locked', 'locked-stage', 'missing-stage', 'restore-conflict', 'broken', 'cancelled')) {
+  # The tree-holder case needs the native helper that stops the application's own processes.
+  $modes = @('first', 'upgrade', 'transient-lock', 'locked', 'locked-stage', 'missing-stage', 'restore-conflict', 'broken', 'cancelled')
+  if ($FrameLibrary) { $modes += 'tree-holder' }
+  foreach ($mode in $modes) {
     $caseRoot = Join-Path $scratch $mode
     $target = Join-Path $caseRoot 'Application'
     New-Item -ItemType Directory -Path $caseRoot | Out-Null
@@ -54,9 +57,19 @@ try {
     if ($null -ne $SignExecutable) { & $SignExecutable $probe }
     $handle = $null
     $process = $null
+    $holder = $null
     try {
       if ($mode -in @('locked', 'transient-lock')) {
         $handle = [System.IO.File]::Open((Join-Path $target 'asset.txt'), 'Open', 'Read', 'Read')
+      }
+      if ($mode -eq 'tree-holder') {
+        # An application-owned helper runs from the tree and holds its working directory there; setup
+        # must stop it, because Windows refuses to rename the directory it runs from.
+        Copy-Item -LiteralPath "$env:SystemRoot\System32\cmd.exe" -Destination (Join-Path $target 'tree-holder.exe')
+        $holder = Start-Process -FilePath (Join-Path $target 'tree-holder.exe') -ArgumentList '/c', 'pause >nul' `
+          -WorkingDirectory $target -WindowStyle Hidden -PassThru
+        Start-Sleep -Milliseconds 1200
+        if ($holder.HasExited) { throw 'The tree-holder process exited before setup started' }
       }
       $process = Start-Process -FilePath $probe -ArgumentList '/S' -WindowStyle Hidden -PassThru
       if ($mode -eq 'transient-lock') {
@@ -87,12 +100,17 @@ try {
         $process.WaitForExit()
         throw "Directory smoke $mode did not exit within 60 seconds"
       }
-      $expectedExit = if ($mode -in @('first', 'upgrade', 'transient-lock')) { 0 } else { 2 }
+      $expectedExit = if ($mode -in @('first', 'upgrade', 'transient-lock', 'tree-holder')) { 0 } else { 2 }
       if ($process.ExitCode -ne $expectedExit) {
         throw "Directory smoke $mode exited with $($process.ExitCode), expected $expectedExit"
       }
+      if ($mode -eq 'tree-holder') {
+        $holder.Refresh()
+        if (-not $holder.HasExited) { throw 'Setup left the application-owned helper running from the replaced directory' }
+      }
     } finally {
       if ($null -ne $handle) { $handle.Dispose() }
+      if ($null -ne $holder -and -not $holder.HasExited) { $holder.Kill($true); $holder.WaitForExit() }
       if ($null -ne $process) {
         if (-not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
         $process.Dispose()
@@ -121,11 +139,11 @@ try {
       Write-Output "Directory replacement smoke passed: $mode"
       continue
     }
-    $expectedAsset = if ($mode -in @('first', 'upgrade', 'transient-lock')) { 'new asset' } else { 'old asset' }
+    $expectedAsset = if ($mode -in @('first', 'upgrade', 'transient-lock', 'tree-holder')) { 'new asset' } else { 'old asset' }
     if ([System.IO.File]::ReadAllText((Join-Path $target 'asset.txt')) -ne $expectedAsset) {
       throw "Directory smoke $mode changed the wrong version"
     }
-    $expectObsolete = $mode -notin @('first', 'upgrade', 'transient-lock')
+    $expectObsolete = $mode -notin @('first', 'upgrade', 'transient-lock', 'tree-holder')
     if ((Test-Path -LiteralPath (Join-Path $target 'obsolete.txt')) -ne $expectObsolete) {
       throw "Directory smoke $mode did not preserve the expected old-only file state"
     }

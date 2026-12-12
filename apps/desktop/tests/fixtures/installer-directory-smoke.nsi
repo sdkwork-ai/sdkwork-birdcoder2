@@ -6,6 +6,7 @@ Name "Desktop directory replacement smoke"
 OutFile "${OUTPUT_FILE}"
 LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
 LangString decompressionFailed ${LANG_ENGLISH} "Payload extraction failed"
+LangString INSTALLER_RUNNING ${LANG_ENGLISH} "Application is running"
 
 !macro installApplicationFiles
   !insertmacro dshExtractPayload "${PAYLOAD_FILE}"

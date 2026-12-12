@@ -126,6 +126,82 @@ extern "C" __declspec(dllexport) int __cdecl InstallerFindProcess(LPCWSTR execut
     return result;
 }
 
+// Append one UTF-8 line to the directory-operation log the failure report already carries.
+static void AppendStopLine(LPCWSTR log, LPCWSTR image) {
+    if (!log || !*log) return;
+    const std::wstring line = std::wstring(L"stopped: ") + image + L"\r\n";
+    const int length = static_cast<int>(line.size());
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, line.data(), length, nullptr, 0, nullptr, nullptr);
+    if (bytes <= 0) return;
+    std::string encoded(static_cast<size_t>(bytes), '\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, line.data(), length, &encoded[0], bytes, nullptr, nullptr) != bytes) return;
+    HANDLE file = CreateFileW(log, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return;
+    DWORD written = 0;
+    WriteFile(file, encoded.data(), static_cast<DWORD>(encoded.size()), &written, nullptr);
+    CloseHandle(file);
+}
+
+// Stop the application's own processes that still run from the installation directory.
+// The directory is replaced by renaming it, and Windows refuses that rename while a file inside the
+// tree is open: a helper the application left behind (its Computer Use service outlives the Host by
+// design) would otherwise block every upgrade. Only processes whose executable lives inside the
+// directory are stopped, and `keep` — the application executable, whose running instance setup
+// already refuses to install over — is left alone. Every stopped process is appended to `log`.
+// Returns the number of processes stopped, and -1 when the directory or the process list is unreadable.
+extern "C" __declspec(dllexport) int __cdecl InstallerStopDirectoryProcesses(LPCWSTR directory, LPCWSTR keep, LPCWSTR log) {
+    WCHAR root[32768];
+    DWORD length = GetLongPathNameW(directory, root, ARRAYSIZE(root));
+    if (length == 0 || length >= ARRAYSIZE(root)) return -1;
+    // Prefix matching ends on the separator: "C:\Programs\Application2" is not inside "C:\Programs\Application".
+    if (root[length - 1] != L'\\') {
+        if (length + 2 > ARRAYSIZE(root)) return -1;
+        root[length] = L'\\';
+        root[length + 1] = L'\0';
+        ++length;
+    }
+    WCHAR kept[32768];
+    LPCWSTR keptPath = nullptr;
+    if (keep && *keep) {
+        const DWORD keptLength = GetLongPathNameW(keep, kept, ARRAYSIZE(kept));
+        keptPath = keptLength > 0 && keptLength < ARRAYSIZE(kept) ? kept : keep;
+    }
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return -1;
+    int stopped = 0;
+    PROCESSENTRY32W entry = {};
+    entry.dwSize = sizeof(entry);
+    BOOL present = Process32FirstW(snapshot, &entry);
+    while (present) {
+        if (entry.th32ProcessID != GetCurrentProcessId()) {
+            HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE,
+                                         FALSE, entry.th32ProcessID);
+            if (process) {
+                WCHAR path[32768];
+                DWORD count = ARRAYSIZE(path);
+                if (QueryFullProcessImageNameW(process, 0, path, &count)) {
+                    WCHAR full[32768];
+                    const DWORD fullLength = GetLongPathNameW(path, full, ARRAYSIZE(full));
+                    LPCWSTR image = fullLength > 0 && fullLength < ARRAYSIZE(full) ? full : path;
+                    const bool inside = _wcsnicmp(image, root, length) == 0;
+                    const bool application = keptPath != nullptr && _wcsicmp(image, keptPath) == 0;
+                    if (inside && !application && TerminateProcess(process, ERROR_CANCELLED)) {
+                        WaitForSingleObject(process, 5000);
+                        ++stopped;
+                        AppendStopLine(log, image);
+                    }
+                }
+                CloseHandle(process);
+            }
+        }
+        present = Process32NextW(snapshot, &entry);
+    }
+    const bool failed = !present && GetLastError() != ERROR_NO_MORE_FILES && stopped == 0;
+    CloseHandle(snapshot);
+    return failed ? -1 : stopped;
+}
+
 struct ProgressPage {
     InstallProgress progress{GetTickCount64()};
     bool dark;

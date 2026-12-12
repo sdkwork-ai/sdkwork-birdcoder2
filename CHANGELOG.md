@@ -89,6 +89,16 @@
 * **`ds-harness-remote` 的 peer 区间不认 0.3 线**：该插件是 gitlink，就地改它 `package.json` 只会让父仓 gitlink 变脏、换机即丢，正确落点是在子模块仓库 `sdkwork-ai/sdkwork-dsh-harness-remote` 提交 `2e674801`——10 个 `@deepseek-ai/dsh-*` peer 各补 `|| >=0.3.0-0 <0.4.0-0`（纯元数据，`dist/` 两件产物按原样跟随）。父仓前移 pin 到该提交并同步 `plugins/README.md` 的 Pin 段，`verify-ds-harness-remote` 恢复通过。
 * **SDKWork 兄弟仓 pin 落后于锁文件（本轮打包失败的真因）**：29 个兄弟仓的 manifest pin 停在合并前的提交，而 `pnpm-lock.yaml` 是以本地 checkout（这些 checkout 全部等于各自 `origin/main`）重算的。runner 上 `setup-sdkwork-siblings` 按 pin 克隆后再 `pnpm install --frozen-lockfile`，于是比对出 `ERR_PNPM_OUTDATED_LOCKFILE`（首个报错是 `@sdkwork/mcp-app-sdk` 已从 `sdkwork-agents` 的 `apps` 子模块移除）。把 `scripts/sdkwork-sources.manifest.json` 与 `agent.workflow.json` 的 29 条 ref 双记录一起前移到各仓 `origin/main`：本地相对路径与 release 的 git 仓库依赖两侧看到的是同一批提交，`verify-sdkwork-dependencies`（含 `--online`）与冻结安装均通过。
 
+### 安装目录占用修复（fork）
+
+Windows 安装器以「整目录换名」替换应用（`$INSTDIR` → `$INSTDIR.old-{GUID}` → 新目录改回 `$INSTDIR`），所以升级要求安装目录里没有进程持有工作目录或打开的文件。12-09 的修复只把共享 Computer Use 服务的启动目录移出了安装树，而没有处理它自身持有的句柄：
+
+* **共享服务的托管程序集一直占着安装目录**：`dsh-cua-windows.exe --shared-server` 按设计跨 Host 存活（最后一次连接后按连接超时闲置，最长十分钟），而 .NET Framework 加载器在整个服务生命周期内保持它从载荷目录加载的每个托管程序集（`CuaProtocol.dll`、`System.CommandLine.dll`、`System.Memory.dll`、附属资源等）的打开句柄；目录树内任一打开的文件都会让上级目录重命名以 Windows 错误 5 失败，所以「工作目录已在 `%LOCALAPPDATA%`」并不足以让升级通过。`NativeServer.Run` 还为了计算身份摘要而整段持有自身可执行文件的读取句柄。
+* **退出与更新交接先停服务**：辅助程序新增 `--stop-shared-server`（连接管道、校验服务端运行的是本构建字节、结束进程并等待退出；无可停止对象时成功），桌面外壳在普通退出和安装交接两条路径上、宿主停止之后运行它并等待，安装器随后即可完成重命名。`NativeServer.Run` 计算摘要后立即关闭映像。
+* **安装器不再被旧版遗留进程挡住**：替换目录之前，安装器调用 `window-frame.dll` 的新入口 `InstallerStopDirectoryProcesses`，结束可执行文件位于 `$INSTDIR` 内的应用自有进程（应用可执行文件除外，运行中的应用仍让安装停止），并把每个进程写入失败报告携带的操作日志。这样即使占用来自**没有**退出停止逻辑的旧构建，升级也能完成。
+* **验证**：重新构建的辅助程序在自身副本中启动后，服务期间上级目录 `MoveFileExW` 返回 5，`--stop-shared-server` 约 0.24 秒退出 0，同一重命名成功；没有服务时再次执行退出 0。`apps/desktop/tests/computer-use-service.spec.ts` 覆盖退出时的调用与超时兜底。
+* **A/B 实测**：同一占用者（从目标目录启动的 `cmd.exe` 副本）下，旧版安装脚本十次 `backup: Windows error: 32` 后退出 2；新版退出 0、结束占用者并记录 `stopped: …\holder.exe`。目录冒烟新增 `tree-holder` 用例，`first/upgrade/transient-lock/locked/locked-stage/missing-stage/restore-conflict/broken/cancelled` 全部通过。
+
 ### 合并后待收口
 
 * **`docs/subsystems/session.md` 缺 `ctx.sessions` 章节**：fork 为解决 Client/Host 类型遮蔽，把 Host 的 `sessions: SessionStore` 声明从 `packages/core/session/src/index.ts` 移到了 `scripts/types/dsh-session-host-context`（客户端基座用 `types` 覆盖，Host 程序才加载它）。生成器的服务走查只扫 `packages/*/*/src/**`，因此看不到这条声明，`SessionStore` 章节与 `<a id="ctxsessions--sessionstore">` 锚点一并消失，正文里的交叉引用成了悬空链接（上游同页有该章节）。收口需要让生成器认识 `scripts/types/**` 的宿主声明（或为它提供一条可渲染的登记），属生成器改造，不在本次同步范围。
