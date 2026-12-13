@@ -48,6 +48,11 @@ function buildWindows() {
   const output = resolve(bin, 'dsh-app-cast-helper.exe')
   run('cl', [
     '/nologo', '/std:c++17', '/EHsc', '/MD', '/O2', '/utf-8', '/D_WIN32_WINNT=0x0A00',
+    // Recent MSVC (VS 2026 / 14.44+) turns the deprecated <experimental/coroutine>
+    // headers pulled in by WinRT into a hard static assertion (STL1011). The
+    // helper still targets C++17, so silence the deprecation rather than
+    // rewriting the SDK headers we do not own.
+    '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS',
     '/I' + dirname(resolve(sdkRoot, sdk.header)), resolve(root, 'windows/Main.cpp'),
     '/Fo' + resolve(scratch, 'Main.obj'), '/Fe' + output, library,
     '/link', 'windowsapp.lib', 'd3d11.lib', 'd3dcompiler.lib', 'dxgi.lib', 'user32.lib', 'advapi32.lib', 'bcrypt.lib',

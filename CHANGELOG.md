@@ -105,6 +105,7 @@ tag 重发前，`release.yml` 的 `Dependency layout` 与 `Pack npm tarballs` �
 
 * **`dsh-client-ui-connectors` 进了默认产品第二层**：入口 `@deepseek-ai/dsh`（`apps/cli`）已把该实验包作为可选 bundle 直接依赖，第一层由 `OPTIONAL_BUNDLES` 白名单豁免；f3cdd81 又给 `bundle/web-app` 加了同一依赖，使安装后的依赖图从 `dsh → dsh-web-app → dsh-client-ui-connectors` 第二层重新发现它，触发 `verifyInstalledProductIsolation`。`web-app` 源码只通过 `cordis.patch.yml` 按名注入该插件、无静态 import，移除 `web-app/package.json` 的冗余依赖即可，入口仍按名提供插件，功能不变。同步移除 `pnpm-lock.yaml` 对应 importer 条目。
 * **`ui-sdkwork-model-price-group` / `ui-sdkwork-search` 缺 devDependencies 声明**：两处 `src/client` 分别 `import type` 了 `@deepseek-ai/dsh-client-runtime/client` 与 `@sdkwork/sdk-common`，`verify-package-dependencies` 要求这类仅类型依赖以 `workspace:*` / `workspace:^` 显式声明在 devDependencies。按同类包约定补齐三者（`dsh-client-runtime` 用 `workspace:*`，`sdk-common` 用 `workspace:^`）并同步锁文件 importer，`verify-package-dependencies` 从 3 violation 降到 0（188 个包匹配发布策略）。
+* **app-cast helper 在新 MSVC 下的硬错误**：tag 打包的 Windows lane 在编译窗口采集 helper 时，VS 2026（MSVC 14.52）把 WinRT 头文件间接引入的 `<experimental/coroutine>` 弃用升级成 `error C2338: STL1011`，`cl` 直接失败（12 个 build gate 已全绿，卡在 native helper）。helper 仍以 C++17 为目标，按微软给出的解法在 `app-cast/native/build.mjs` 的 `cl` 参数加 `/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`，不改上游/SDK 头文件。
 
 ### 合并后待收口
 
