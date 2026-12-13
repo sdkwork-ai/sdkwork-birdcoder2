@@ -734,3 +734,45 @@ node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --root . --c
 The first fails when a protected contract declares a current-tenant selector; the second fails
 when this block is out of date.
 <!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v1 -->
+
+<!-- SDKWORK-INT64-WIRE-STANDARD: v1 -->
+## Int64/LONG Values Cross the JSON Boundary as Decimal Strings (API_SPEC §13.6)
+
+Every 64-bit integer value — Rust `i64`/`u64`, Java `long`, Go `int64`/`uint64`, C# `long`/`ulong` —
+MUST cross the HTTP JSON boundary as a decimal string. Native numeric types stay numeric
+inside the server, the database, and domain code; only the wire representation is a string.
+The rule is decided by the type's range, never by today's sample values: ids currently below
+`Number.MAX_SAFE_INTEGER` (2^53) are still strings, because the next allocated id may pass 2^53
+and silently round in every JavaScript client, replaying wrong ids into lookups. No frontend
+change can recover digits already lost to JSON number parsing, so the backend owns this rule.
+
+- OpenAPI `int64` properties and parameters MUST be `type: string`, `format: int64`, a decimal
+  `pattern`, and `x-sdkwork-int64-string: true`. `type: integer, format: int64` is a contract
+  violation: generated TypeScript SDKs then emit `number` and browsers round past 2^53.
+- Generated TypeScript SDKs MUST keep `int64` as `string` (request bodies, responses, path and
+  query parameters, arrays, maps). Frontend code MUST NOT convert ids, snowflake ids, versions,
+  sequence numbers, byte counters, or monetary minor units to `number` for storage, comparison,
+  formatting, or submission — round-tripping a string through `Number` is a violation even when
+  the current sample survives it.
+- Rust response DTOs MUST serialize 64-bit wire fields with
+  `#[serde(with = "sdkwork_utils_rust::serde_int64")]` (`i64`) or
+  `#[serde(with = "sdkwork_utils_rust::serde_uint64")]` (`u64`), or the `::option` variant; other
+  languages' HTTP adapters MUST write the same decimal strings. Request boundaries MUST parse
+  inbound int64 strings (accepting the legacy numeric form only where a lenient reader is
+  documented) and pass native numerics into domain and database code.
+- The only exemption is a document declared `x-sdkwork-int64-openai-compat: true` mirroring a
+  third-party wire protocol whose values stay below 2^53 (API_SPEC §13.6); the marker MUST be
+  present on the authority and every derived mirror.
+
+Authority: `../sdkwork-specs/API_SPEC.md` section 13.6, `../sdkwork-specs/SDK_SPEC.md` (generated SDK int64 mapping).
+
+Verification (from the repository root):
+
+```bash
+node ../sdkwork-specs/tools/check-api-operation-patterns.mjs --workspace .
+node ../sdkwork-specs/tools/sync-agent-int64-wire-standard.mjs --root . --check
+```
+
+The first fails when a contract declares `type: integer, format: int64` or omits the int64-string
+marker; the second fails when this block is out of date.
+<!-- /SDKWORK-INT64-WIRE-STANDARD: v1 -->
