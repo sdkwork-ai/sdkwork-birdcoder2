@@ -111,3 +111,13 @@ tag 重发前，`release.yml` 的 `Dependency layout` 与 `Pack npm tarballs` �
 
 * **`docs/subsystems/session.md` 缺 `ctx.sessions` 章节**：fork 为解决 Client/Host 类型遮蔽，把 Host 的 `sessions: SessionStore` 声明从 `packages/core/session/src/index.ts` 移到了 `scripts/types/dsh-session-host-context`（客户端基座用 `types` 覆盖，Host 程序才加载它）。生成器的服务走查只扫 `packages/*/*/src/**`，因此看不到这条声明，`SessionStore` 章节与 `<a id="ctxsessions--sessionstore">` 锚点一并消失，正文里的交叉引用成了悬空链接（上游同页有该章节）。收口需要让生成器认识 `scripts/types/**` 的宿主声明（或为它提供一条可渲染的登记），属生成器改造，不在本次同步范围。
 * **测试基线**：`scripts/verify-npm-install-layout.ts` 的 `MAX_RESOLUTION_WORK_UNITS` 保留 fork 预算（fork 包数更多），上游把测量值降到 `1_762_475`，需在 fork 的包集上重新测量；`apps/desktop/tests/prepare-runtime-patches.spec.ts` 的 `workspaceOnly` 计数随上游新增 `electron-updater` 补丁需复测。
+
+### 重发校正（2026-12-13：镜像同步、专家身份与 int64 线格式）
+
+首个 tag 运行（`ec1498a0`，run `49079625341`）的 6 个桌面 lane、2 个容器镜像与 Release 发布全部通过，31 个资产已上线；唯一红项是随后派发的 ModelScope 镜像同步。此后 main 追加 5 个提交，本次重发把它们一并纳入：
+
+* **ModelScope 镜像同步 `ERR_PNPM_OUTDATED_LOCKFILE`**：`modelscope-sync.yml` 以 `submodules: false` 检出，`plugins/ds-harness-remote` 目录是空的，而锁文件登记了该 importer，`--frozen-lockfile` 因此判定「The lockfile records importers["plugins/ds-harness-remote"], but that project's directory has no package.json」。改为 `submodules: recursive` 并复用 `setup-sdkwork-siblings`，runner 与本地看到同一批 workspace 成员。
+* **召唤专家以专家身份作答**：summon pin 现在同时接管 prompt 段与 runtime-context 快照的会话身份，「你是谁」类问题由被固定的专家回答，不再回落到根 agent lead。
+* **int64/LONG 跨 JSON 边界一律十进制字符串（`API_SPEC §13.6`，v1）**：`AGENTS.md` 新增 `SDKWORK-INT64-WIRE-STANDARD` 块——OpenAPI 的 `int64` 必须是 `type: string` + `format: int64` + 十进制 `pattern` + `x-sdkwork-int64-string: true`，`type: integer, format: int64` 视为契约违规（生成的 TypeScript SDK 会产出 `number`，前端在 2^53 之后静默丢位，后端无法补救）。app SDK 的 `after` 游标参数已按此重生成。
+* **`dsh-mcp-client` 范围放宽到 `^0.4`**：`plugins/sdkwork-mcp-connector` 的依赖声明与锁文件同步更新。
+* **子模块 pin**：`ds-harness-remote` → `b70eb91e`、`sdkwork-OpenMausBot` → `5de107f4`，两者本轮都只含 int64 标准文档提交（前者 `AGENTS.md` 42 行、后者同类注记），不改变任何打包产物。`dsh-better-sidebar` 保持在 `v0.34.0-alpha.4`——上游 `0.35.1` 的 `engines.dsh` 与全部 peer 都要求 `>=0.3.0-rc.1`，与本次 `0.3.0-alpha.1` 线不兼容，升级须随 rc 线单独验证。
