@@ -75,9 +75,9 @@
 
 * **`verify-plugin-entry-exports` 257 条**、**`verify-export-jsdoc` 1021 条**：fork 自有插件大量从 `src/index.ts` 直出内部符号、且缺导出 JSDoc；上游规则要求插件入口只暴露插件对象。
 * **`verify-doc-budgets`**：`AGENTS.md`（10659 词 / 上限 9800）、`docs/AGENTS.md`、`packages/AGENTS.md` 超字数上限；**`verify-md-wrap`** 命中 `.agents/notes` 里的硬换行段落。
-* **`verify-default-product-isolation` 3 条**：fork 的 Markets 页把实验包 `@deepseek-ai/dsh-client-ui-connectors` 放进了默认产品（`official-bundles/src/bundles.ts`、`bundle/web-app`）。真收口要把该包从 `packages/experimental/` 提升为稳定路径，属结构调整。
+* **`verify-default-product-isolation` 剩余条目**：`bundle/web-app` 把实验包 `@deepseek-ai/dsh-client-ui-connectors` 引进默认产品第二层的问题已在第五轮修复（见下）；其余条目要把该包从 `packages/experimental/` 提升为稳定路径，属结构调整。
 * **`verify-client-route-resolution` 3 条**：`ui-sdkwork-markets` 两处、fork 自有 `ui-sidebar-browser` 一处的路径常量带前导斜杠。
-* **`check-workspace-constraints` 3 条**：`ui-sdkwork-experts` 的 `files` 用 `lib/*.js` 而非显式清单、`apps/desktop-host` 多列一条 `cordis.patch.yml`、`dsh-web-app` 依赖前述实验包。
+* **`check-workspace-constraints` 剩余条目**：`ui-sdkwork-experts` 的 `files` 用 `lib/*.js` 而非显式清单、`apps/desktop-host` 多列一条 `cordis.patch.yml`；`dsh-web-app` 依赖实验包的问题已在第五轮修复（见下）。
 * **`verify-plugin-locale-metadata` 近百条**：fork 插件没有 `locale/en.json`；**`verify-application-entrypoints` 3 条**：`birdcoder-app-deploy` 的 3 个 `.mjs` 缺少 application/build/test 分类；**`verify-cli-help`** 本机 `dsh acp --help` 因配置里过期 access token 写了诊断信息（环境问题，非代码问题）。
 
 ### 发布收口（第三轮：打包链、门禁与 pin）
@@ -98,6 +98,13 @@ Windows 安装器以「整目录换名」替换应用（`$INSTDIR` → `$INSTDIR
 * **安装器不再被旧版遗留进程挡住**：替换目录之前，安装器调用 `window-frame.dll` 的新入口 `InstallerStopDirectoryProcesses`，结束可执行文件位于 `$INSTDIR` 内的应用自有进程（应用可执行文件除外，运行中的应用仍让安装停止），并把每个进程写入失败报告携带的操作日志。这样即使占用来自**没有**退出停止逻辑的旧构建，升级也能完成。
 * **验证**：重新构建的辅助程序在自身副本中启动后，服务期间上级目录 `MoveFileExW` 返回 5，`--stop-shared-server` 约 0.24 秒退出 0，同一重命名成功；没有服务时再次执行退出 0。`apps/desktop/tests/computer-use-service.spec.ts` 覆盖退出时的调用与超时兜底。
 * **A/B 实测**：同一占用者（从目标目录启动的 `cmd.exe` 副本）下，旧版安装脚本十次 `backup: Windows error: 32` 后退出 2；新版退出 0、结束占用者并记录 `stopped: …\holder.exe`。目录冒烟新增 `tree-holder` 用例，`first/upgrade/transient-lock/locked/locked-stage/missing-stage/restore-conflict/broken/cancelled` 全部通过。
+
+### 发布门禁修复（第五轮：npm pack 与 dependency layout）
+
+tag 重发前，`release.yml` 的 `Dependency layout` 与 `Pack npm tarballs` 两个 job 仍红，定位到三类可安全收口的依赖声明缺陷：
+
+* **`dsh-client-ui-connectors` 进了默认产品第二层**：入口 `@deepseek-ai/dsh`（`apps/cli`）已把该实验包作为可选 bundle 直接依赖，第一层由 `OPTIONAL_BUNDLES` 白名单豁免；f3cdd81 又给 `bundle/web-app` 加了同一依赖，使安装后的依赖图从 `dsh → dsh-web-app → dsh-client-ui-connectors` 第二层重新发现它，触发 `verifyInstalledProductIsolation`。`web-app` 源码只通过 `cordis.patch.yml` 按名注入该插件、无静态 import，移除 `web-app/package.json` 的冗余依赖即可，入口仍按名提供插件，功能不变。同步移除 `pnpm-lock.yaml` 对应 importer 条目。
+* **`ui-sdkwork-model-price-group` / `ui-sdkwork-search` 缺 devDependencies 声明**：两处 `src/client` 分别 `import type` 了 `@deepseek-ai/dsh-client-runtime/client` 与 `@sdkwork/sdk-common`，`verify-package-dependencies` 要求这类仅类型依赖以 `workspace:*` / `workspace:^` 显式声明在 devDependencies。按同类包约定补齐三者（`dsh-client-runtime` 用 `workspace:*`，`sdk-common` 用 `workspace:^`）并同步锁文件 importer，`verify-package-dependencies` 从 3 violation 降到 0（188 个包匹配发布策略）。
 
 ### 合并后待收口
 

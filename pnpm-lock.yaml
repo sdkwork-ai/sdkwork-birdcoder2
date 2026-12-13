@@ -8688,9 +8688,6 @@ importers:
       '@deepseek-ai/dsh-client-ui-connector-account':
         specifier: workspace:*
         version: link:../../client/ui-connector-account
-      '@deepseek-ai/dsh-client-ui-connectors':
-        specifier: workspace:*
-        version: link:../../experimental/client-ui-connectors
       '@deepseek-ai/dsh-client-ui-context-menu':
         specifier: workspace:*
         version: link:../../client/ui-context-menu
@@ -14696,6 +14693,9 @@ importers:
       '@deepseek-ai/dsh-client-locale':
         specifier: workspace:*
         version: link:../locale
+      '@deepseek-ai/dsh-client-runtime':
+        specifier: workspace:*
+        version: link:../runtime
       '@deepseek-ai/dsh-client-store':
         specifier: workspace:*
         version: link:../store
@@ -14726,6 +14726,9 @@ importers:
       '@sdkwork/cloudrouter-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-cloudrouter/sdks/cloudrouter-app-sdk/cloudrouter-app-sdk-typescript
+      '@sdkwork/sdk-common':
+        specifier: workspace:^
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
       '@sdkwork/cloudrouter-open-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-cloudrouter/sdks/cloudrouter-open-sdk/cloudrouter-open-sdk-typescript
@@ -15124,6 +15127,9 @@ importers:
       '@deepseek-ai/dsh-client-ui-slots':
         specifier: workspace:*
         version: link:../ui-slots
+      '@sdkwork/sdk-common':
+        specifier: workspace:^
+        version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
       '@sdkwork/search-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-search/sdks/sdkwork-search-app-sdk/sdkwork-search-app-sdk-typescript
