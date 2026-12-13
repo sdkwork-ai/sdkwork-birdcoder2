@@ -304,9 +304,6 @@ describe('static Client dependency delivery', () => {
     expect(Object.keys(stylesheets!).sort()).toEqual([
       'src/Panel.module.css', 'src/global.css',
     ])
-    expect(stylesheets!['src/Panel.module.css'].text(require))
-      .toContain(`.${exports.classes.panel}{display:flex}`)
-    expect(stylesheets!['src/global.css'].text(require))
     expect(stylesheets!['src/Panel.module.css']!.text(require))
       .toContain(`.${cssIdentifier(exports.classes.panel)}{display:flex}`)
     expect(stylesheets!['src/global.css']!.text(require))
