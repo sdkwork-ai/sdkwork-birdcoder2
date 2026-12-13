@@ -776,3 +776,5 @@ node ../sdkwork-specs/tools/sync-agent-int64-wire-standard.mjs --root . --check
 The first fails when a contract declares `type: integer, format: int64` or omits the int64-string
 marker; the second fails when this block is out of date.
 <!-- /SDKWORK-INT64-WIRE-STANDARD: v1 -->
+
+- Certificate/TLS/HTTPS changes: `../sdkwork-specs/CERTIFICATE_SPEC.md`, `../sdkwork-specs/NGINX_SPEC.md`, and `../sdkwork-specs/SDKWORK_WEBSERVER_SPEC.md`; generate and verify with `../sdkwork-specs/bin/cert-generate.sh` and `../sdkwork-specs/bin/cert-verify.sh`.
