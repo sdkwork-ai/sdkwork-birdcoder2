@@ -38,6 +38,9 @@ on:
       MODELSCOPE_API_TOKEN:
         description: ModelScope token with write access to the dataset.
         required: false
+      SDKWORK_GITHUB_TOKEN:
+        description: GitHub token with read access to the sdkwork-* siblings.
+        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -90,8 +93,17 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          submodules: recursive
           persist-credentials: false
           clean: true
+
+      # --frozen-lockfile resolves the sdkwork-* workspace members from the
+      # committed manifest; without the siblings and plugin submodules the
+      # lockfile records importers whose package.json is missing on the runner.
+      - name: Clone SDKWork ecosystem siblings
+        uses: ./.github/actions/setup-sdkwork-siblings
+        with:
+          token: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
 
       - uses: pnpm/action-setup@v5.0.0
 
