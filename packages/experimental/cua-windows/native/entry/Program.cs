@@ -19,6 +19,9 @@ try
     // application directory open for the installer that replaces it by renaming the tree.
     var stopSharedServer = new Option<bool>("--stop-shared-server") { Arity = ArgumentArity.Zero };
     var instanceId = new Option<Guid>("--instance-id");
+    // A Windows Host names its own process; a WSL Host omits this, leaving zero.
+    var hostPid = new Option<int>("--host-pid");
+    // Not `Required`: the stop mode above identifies the service through this process's own bytes.
     var runtimeKey = new Option<string>("--runtime-key");
     var connectTimeoutMs = new Option<int>("--connect-timeout-ms") { Required = true };
     var graceMs = new Option<int>("--grace-ms") ;
@@ -32,6 +35,7 @@ try
             bridge,
             stopSharedServer,
             instanceId,
+            hostPid,
             runtimeKey,
             connectTimeoutMs,
             graceMs,
@@ -58,7 +62,7 @@ try
     else if (parseResult.GetValue(bridge))
         await SharedRuntime.Bridge(runtime, parseResult.GetRequiredValue(connectTimeoutMs));
     else if (parseResult.GetValue(serve))
-        await SharedRuntime.Connect(parseResult.GetRequiredValue(instanceId).ToString("N"), runtime, parseResult.GetRequiredValue(connectTimeoutMs), parseResult.GetRequiredValue(graceMs));
+        await SharedRuntime.Connect(parseResult.GetRequiredValue(instanceId).ToString("N"), runtime, parseResult.GetRequiredValue(connectTimeoutMs), parseResult.GetRequiredValue(graceMs), parseResult.GetValue(hostPid));
     else
         throw new NativeFailure("INVALID_ARGUMENT", "The helper must be launched by the dsh Windows provider");
 
