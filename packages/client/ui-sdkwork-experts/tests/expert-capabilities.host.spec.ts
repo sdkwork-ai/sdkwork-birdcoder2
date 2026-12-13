@@ -45,6 +45,7 @@ function fakeHost(options: FakeHostOptions = {}) {
   }
   const tools = new Map<string, RegisteredTool>()
   const sections = new Map<string, { name: string; order: number; text: string | ((context: unknown) => string) }>()
+  const contexts = new Map<string, { name: string; order: number; text: string | ((context: unknown) => string) }>()
   const provided = new Map<string, unknown>()
   const services = new Map<string, unknown>()
   const activations: ActivationSpec[] = []
@@ -88,7 +89,9 @@ function fakeHost(options: FakeHostOptions = {}) {
     },
     systemPrompt: {
       section: (section: { name: string }) => { sections.set(section.name, section as never) },
+      context: (context: { name: string }) => { contexts.set(context.name, context as never) },
       getSectionOrder: () => 0,
+      getContextOrder: () => 0,
     },
     settings,
     reflect: { provide: (name: string, value: unknown) => { provided.set(name, value) } },
@@ -96,7 +99,7 @@ function fakeHost(options: FakeHostOptions = {}) {
     on: () => {},
     get: (name: string) => services.get(name) ?? provided.get(name),
   }
-  return { ctx, tools, sections, provided, startActivation, activations }
+  return { ctx, tools, sections, contexts, provided, startActivation, activations }
 }
 
 /** The Live<> wrapper the loader hands config fields as. */

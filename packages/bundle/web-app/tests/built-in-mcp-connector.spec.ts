@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
 import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+import { evaluatePluginCompatibility } from '@deepseek-ai/dsh-app-boot'
 
 /** Loader row id and npm name of the built-in MCP connector plugin. */
 const ROW_ID = 'sdkwork-mcp-connector'
@@ -500,5 +501,18 @@ describe('built-in MCP connector', () => {
       // lose the connector without saying "disabled".
       if (addressed !== undefined) expect(addressed.name).toBe(PACKAGE_NAME)
     }
+  })
+
+  it('declares dsh requirements this running version satisfies', () => {
+    // A second, silent way to lose the row: the launcher denies every row whose
+    // manifest the running dsh version rejects, before the Loader imports it.
+    // The surface then reports only that the connector plugin is not mounted, so
+    // a package whose dsh peer ranges went stale when the runtime took its next
+    // minor version disappears with nothing to read. The check is the launcher's
+    // own, so a range that passes here is one the shipped row actually mounts
+    // with.
+    const { manifest } = inspect()
+    if (manifest === undefined) throw new Error('the integration is already incomplete')
+    expect(evaluatePluginCompatibility(manifest)).toBeUndefined()
   })
 })

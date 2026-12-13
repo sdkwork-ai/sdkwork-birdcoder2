@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-12-13-summoned-expert-speaks-for-conversation.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/bug-fix/2026-12-13-summoned-expert-speaks-for-conversation.md
+/agent-note-the-summoned-expert-speaks-for-the-conversation:
+  en: d4be17e40839fb1d
+  zh: 7d88c549b412b86c
+/agent-note-the-summoned-expert-speaks-for-the-conversation/problem:
+  en: c84678a1060db979
+  zh: 605a62a35668c297
+/agent-note-the-summoned-expert-speaks-for-the-conversation/decision:
+  en: 2d214dafe20b3adc
+  zh: 921dffcafea612d0
+/agent-note-the-summoned-expert-speaks-for-the-conversation/alternatives-considered:
+  en: 40f17c4d306c40fd
+  zh: 30de6f807cc17311
+/agent-note-the-summoned-expert-speaks-for-the-conversation/consequences:
+  en: 0367c89d41cd0fc1
+  zh: 8ef6a3faedbd1008
+/agent-note-the-summoned-expert-speaks-for-the-conversation/related:
+  en: d373958460d5f212
+  zh: 0ff6fa7e7f2a6afc

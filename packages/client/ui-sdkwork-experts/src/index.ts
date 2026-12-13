@@ -75,7 +75,7 @@ import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencyS
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
 import { SUMMON_MEMBER_TASK_SUFFIX, summonTaskBrief } from './locales/tool-copy.js'
 import { createSdkworkCatalogSync, SDKWORK_CATALOG_SYNC_SERVICE } from './sdkwork-catalog-sync.js'
-import { AGENCY_SUMMON_SERVICE, createSummonBinding, summonBindingText } from './summon-binding.js'
+import { AGENCY_SUMMON_SERVICE, createSummonBinding, summonBindingContextText, summonBindingText } from './summon-binding.js'
 
 export const name = 'sdkwork-experts'
 export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webServer']
@@ -1659,15 +1659,33 @@ export function apply(ctx: Context, config: Config): void {
   })
 
   // The market's summon action pins one expert to a conversation. The pin is
-  // browser-reported state, so this section is the only place the model can
-  // learn it; an empty pin withdraws the text entirely.
+  // browser-reported state, so this section and the context entry below are the
+  // only places the model can learn it; an empty pin withdraws both texts
+  // entirely, leaving an unpinned conversation's prompt and context unchanged.
   ctx.systemPrompt.section({
     name: 'sdkwork-experts:summon',
     order: 119,
+    // Expert display names are user and catalog data; a brace group in one must
+    // not be read as a prompt-variable reference.
+    interpolate: false,
     text: (context) => {
       const sessionId = (context as { session?: { id?: unknown } }).session?.id
       const pinned = summonBinding.of(typeof sessionId === 'string' ? sessionId : undefined)
       return summonBindingText(pinned)
+    },
+  })
+  // The root-agent identity line lands in the same runtime-context snapshot, and
+  // the reader who summoned an expert is talking to that expert: this entry
+  // states the speaking identity so identity questions are answered from it.
+  // An empty pin renders to no contribution at all.
+  ctx.systemPrompt.context({
+    name: 'sdkwork:summoned-expert',
+    order: ctx.systemPrompt.getContextOrder('SUBAGENT_DELEGATION') + 1,
+    interpolate: false,
+    text: (context) => {
+      const sessionId = (context as { session?: { id?: unknown } }).session?.id
+      const pinned = summonBinding.of(typeof sessionId === 'string' ? sessionId : undefined)
+      return summonBindingContextText(pinned)
     },
   })
 }

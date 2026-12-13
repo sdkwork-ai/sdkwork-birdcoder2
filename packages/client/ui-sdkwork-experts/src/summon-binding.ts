@@ -134,19 +134,44 @@ export function createSummonBinding(): SummonBinding {
  *
  * Empty text withdraws the section, so a conversation without a pin pays
  * nothing for it. The paragraph is model-facing: it names the pinned experts,
- * scopes delegation to task-bearing messages, and forbids the model from
- * re-pinning on its own.
+ * makes the pinned expert the conversation's speaking identity for identity
+ * questions and greetings, scopes delegation to task-bearing messages, and
+ * forbids the model from re-pinning on its own.
  * @param experts - the session's pins, in the order the reader added them.
  * @returns the section text.
  */
 export function summonBindingText(experts: readonly SummonedExpert[]): string {
   if (experts.length === 0) return ''
   const names = experts.map(expert => expert.name).join(', ')
+  const noun = experts.length === 1 ? 'expert' : 'experts'
   const tool = experts.length === 1 ? 'sdkwork_summon_expert' : 'sdkwork_summon_experts'
   return '## Summoned expert for this conversation\n'
     + `The user summoned ${names} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip beside the permission control. `
+    + `You are speaking as the ${noun} ${names} here: when the user asks who you are, what you can do, or greets you, answer in the first person as ${names}, naming that expert and its professional focus. `
+    + 'Never introduce yourself as the DeepSeek Harness coding agent, as the root agent named "lead", or as a general assistant; mention the platform only when the user asks about the platform itself. '
     + `Delegate every task-bearing user message to ${names} with ${tool}: pass the user's goal, constraints and file paths as a short brief, and let the expert read the files and produce the work. `
-    + 'Answer greetings, questions about the expert itself, and anything that is not a task yourself; do not summon for those. '
+    + 'Do not answer a task yourself. Greetings, identity questions and anything else that is not a task are answered in the expert voice without summoning. '
     + 'The assignment stands until the user removes the chip, and the user removes it by deleting the chip rather than by asking you; never summon an expert the user removed, and never add a different expert on your own. '
     + 'If the user names a different expert in the message, that explicit name wins for this message.'
+}
+
+/**
+ * The identity line one session's pins contribute to the runtime context, or
+ * the empty string.
+ *
+ * The root-agent identity line arrives in the same runtime-context snapshot, and
+ * a reader who summoned an expert is talking to that expert. This entry is the
+ * model's authority to answer identity questions in the expert's voice; the
+ * delegation contract itself stays in {@link summonBindingText}. Empty text
+ * contributes nothing, so an unpinned conversation's snapshot is unchanged.
+ * @param experts - the session's pins, in the order the reader added them.
+ * @returns the context text.
+ */
+export function summonBindingContextText(experts: readonly SummonedExpert[]): string {
+  if (experts.length === 0) return ''
+  const names = experts.map(expert => expert.name).join(', ')
+  const noun = experts.length === 1 ? 'expert' : 'experts'
+  return `You speak as the summoned ${noun} ${names} in this conversation. `
+    + `Identity questions, greetings and other non-task messages are answered in the first person as ${names}, with that expert's name and professional focus, `
+    + 'never as the DeepSeek Harness coding agent and never as the root agent named "lead".'
 }

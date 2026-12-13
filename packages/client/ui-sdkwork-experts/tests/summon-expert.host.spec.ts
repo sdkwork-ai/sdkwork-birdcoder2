@@ -50,6 +50,7 @@ function fakeHost(options: FakeHostOptions = {}) {
   }
   const tools = new Map<string, RegisteredTool>()
   const sections = new Map<string, { name: string; order: number; text: string | ((context: unknown) => string) }>()
+  const contexts = new Map<string, { name: string; order: number; text: string | ((context: unknown) => string) }>()
   const provided = new Map<string, unknown>()
   const services = new Map<string, unknown>()
   if (options.allowRoutes !== undefined) {
@@ -94,7 +95,9 @@ function fakeHost(options: FakeHostOptions = {}) {
     },
     systemPrompt: {
       section: (section: { name: string }) => { sections.set(section.name, section as never) },
+      context: (context: { name: string }) => { contexts.set(context.name, context as never) },
       getSectionOrder: () => 0,
+      getContextOrder: () => 0,
     },
     settings,
     reflect: { provide: (name: string, value: unknown) => { provided.set(name, value) } },
@@ -102,7 +105,7 @@ function fakeHost(options: FakeHostOptions = {}) {
     on: () => {},
     get: (name: string) => services.get(name) ?? provided.get(name),
   }
-  return { ctx, tools, sections, provided, startActivation, activations }
+  return { ctx, tools, sections, contexts, provided, startActivation, activations }
 }
 
 /** The config the bundle's cordis patch passes. */
@@ -139,6 +142,7 @@ describe('sdkwork_summon_expert at the plugin boundary', () => {
       'sdkwork_summon_expert', 'sdkwork_summon_expert_team', 'sdkwork_summon_experts',
     ])
     expect([...host.sections.keys()].sort()).toEqual(['sdkwork-experts:experts', 'sdkwork-experts:summon', 'sdkwork-experts:teams'])
+    expect([...host.contexts.keys()]).toEqual(['sdkwork:summoned-expert'])
   })
 
   it('starts a child run carrying the expert persona and returns its answer', async () => {
@@ -293,5 +297,28 @@ describe('the prompt tells the model when to delegate', () => {
     binding.bind('session-1', [{ slug: EXPERT_SLUG, name: EXPERT_NAME }])
     expect(text({ session: { id: 'session-1' } })).toContain(EXPERT_NAME)
     expect(text({ session: { id: 'other-session' } })).toBe('')
+  })
+
+  it('answers identity questions as the pinned expert instead of the lead agent', () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const identity = host.contexts.get('sdkwork:summoned-expert')!.text as (context: unknown) => string
+    const section = host.sections.get('sdkwork-experts:summon')!.text as (context: unknown) => string
+    // No pin: both channels stay silent, so an ordinary conversation is unchanged.
+    expect(identity({ session: { id: 'session-1' } })).toBe('')
+    expect(section({ session: { id: 'session-1' } })).toBe('')
+    // A context without a Session (diagnostics) cannot be pinned either.
+    expect(identity({})).toBe('')
+    expect(section({})).toBe('')
+
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, experts: { slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ slug: EXPERT_SLUG, name: EXPERT_NAME }])
+
+    expect(identity({ session: { id: 'session-1' } })).toContain(`You speak as the summoned expert ${EXPERT_NAME}`)
+    expect(identity({ session: { id: 'session-1' } })).toContain('never as the root agent named "lead"')
+    expect(section({ session: { id: 'session-1' } })).toContain(`You are speaking as the expert ${EXPERT_NAME}`)
+    expect(identity({ session: { id: 'other-session' } })).toBe('')
   })
 })

@@ -44,8 +44,8 @@ kind: "package-reference"
 
 ## Understand the implementation
 
-- `src/index.ts` —— Host 半边：解析目录根、遍历 `assets/agency-agents{,-zh}` 下的人设 markdown、在 `sdkwork-experts` 设置命名空间上构建专家库、创建专家团库、召唤绑定注册表与草稿注册表、注册六个召唤/专家团工具与四个 AI 创建工具，并贡献 `## SDKWork expert mode` 与 `sdkwork-experts:summon` 两个提示词分节。召唤通过 `ctx.subagents` 启动子代理；子代理在 `agent/created` 时收到限定作用域的 `deployment:persona-prefix` 分节与工具黑名单，父会话人设不受影响。
-- `src/summon-binding.ts` —— 会话级专家召唤绑定：有上限、有校验，并产出 `sdkwork-experts:summon` 段落，要求模型把该会话中携带任务的消息委派给被召唤的专家。
+- `src/index.ts` —— Host 半边：解析目录根、遍历 `assets/agency-agents{,-zh}` 下的人设 markdown、在 `sdkwork-experts` 设置命名空间上构建专家库、创建专家团库、召唤绑定注册表与草稿注册表、注册六个召唤/专家团工具与四个 AI 创建工具，并贡献 `## SDKWork expert mode` 与 `sdkwork-experts:summon` 两个提示词分节及 `sdkwork:summoned-expert` 运行时上下文条目。召唤通过 `ctx.subagents` 启动子代理；子代理在 `agent/created` 时收到限定作用域的 `deployment:persona-prefix` 分节与工具黑名单，父会话人设不受影响。
+- `src/summon-binding.ts` —— 会话级专家召唤绑定：有上限、有校验，产出 `sdkwork-experts:summon` 段落，要求模型把该会话中携带任务的消息委派给被召唤的专家；并产出 `sdkwork:summoned-expert` 身份行，使被召唤专家成为该会话在问候与身份提问上的说话身份。
 - `src/expert-library.ts` —— 名册合并：只读的包内专家加设置中保存的自定义专家、已启用列表、重名检测与带修订号校验的写入。
 - `src/team-library.ts`、`src/team-contract.ts`、`src/team-engine.ts`、`src/team-runtime.ts` —— 专家团聚合、协调者提示词装配，以及 `subagent` 与 `native` 两种执行引擎，含原生队友注册路径。
 - `src/creation-tools.ts`、`src/creation-contract.ts` —— 暂存的 AI 创建草稿（`sdkwork_propose_custom_expert`、`sdkwork_propose_expert_team`）与「先校验后落库」流程；本包不自带确认卡，编辑器工具打开宿主卡片与市场面板里的编辑器。
@@ -64,17 +64,17 @@ kind: "package-reference"
 
 #### What the model sees
 
-本包注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team`，以及 AI 创建草稿工具 `sdkwork_propose_custom_expert`、`sdkwork_propose_expert_team`、`sdkwork_open_custom_expert_editor`、`sdkwork_open_expert_team_editor`。它还贡献 `## SDKWork expert mode` 提示词分节，说明专家名册概念、启用规则、召唤契约与两步创建流程。当用户从市场卡片召唤某位专家后，第二个分节 `sdkwork-experts:summon` 会点名该专家，并规定该会话中携带任务的消息都用 `sdkwork_summon_expert`（绑定多位时用 `sdkwork_summon_experts`）委派给它，而问候与非任务消息仍由主控回答。被召唤到该会话的专家不受已启用名册门禁限制，因此市场启用写入仍在途中或被拒时召唤依然可用。`sdkwork_list_experts` 只返回按分类分组的名册与简介，不返回人设正文；只有在真正召唤某位专家时才读取其正文（最长 20,000 字符）。
+本包注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team`，以及 AI 创建草稿工具 `sdkwork_propose_custom_expert`、`sdkwork_propose_expert_team`、`sdkwork_open_custom_expert_editor`、`sdkwork_open_expert_team_editor`。它还贡献 `## SDKWork expert mode` 提示词分节，说明专家名册概念、启用规则、召唤契约与两步创建流程。当用户从市场卡片召唤某位专家后，第二个分节 `sdkwork-experts:summon` 会点名该专家，并规定该会话中携带任务的消息都用 `sdkwork_summon_expert`（绑定多位时用 `sdkwork_summon_experts`）委派给它。同一段落还确定该会话的说话身份：问候、“你是谁”与其他非任务消息都以被召唤专家的第一人称回答，给出该专家名称与专业方向，不得回答为 DeepSeek Harness 编码智能体或 root agent `lead`，这些消息也不触发召唤。该身份规则同时以 `sdkwork:summoned-expert` 运行时上下文条目与 root agent 身份行并列出现，使「谁在说话」的两处说明落在同一份快照里。被召唤到该会话的专家不受已启用名册门禁限制，因此市场启用写入仍在途中或被拒时召唤依然可用。`sdkwork_list_experts` 只返回按分类分组的名册与简介，不返回人设正文；只有在真正召唤某位专家时才读取其正文（最长 20,000 字符）。
 
 本包的三个召唤工具还接受按任务指定模型：`sdkwork_summon_expert` 接受 `provider`、`model` 与 `reasoning_effort`；`sdkwork_summon_experts` 可把它们作为整批默认值并支持逐项覆盖；`sdkwork_summon_expert_team` 接受团队默认值以及 `member_models` 列表。省略这些参数时子代理沿用当前会话模型，这也是提示词分节给出的默认。显式路线只在宿主授权时被接受：provider 必须支持 `agentOptions`，`provider`/`model` 必须成对提供，`reasoning_effort` 需同时提供两者，且该路线必须出现在宿主的子智能体模型选择策略中（策略未开启时只能等于父会话路线）。失败会说明具体原因，不会静默回退。宿主提供 `list_subagent_models` 时，提示词分节会要求模型先查询已授权路线；否则不输出该指引，避免要求没有该工具的宿主去调用它。
 
 #### Token effect
 
-`## SDKWork expert mode` 分节按语言确定、每个会话装配一次，因此保留该行的预设会在每一轮增加固定 token 块。`sdkwork-experts:summon` 在没有召唤绑定时贡献空文本（不占 token），有绑定时只增加一段点名该专家的短说明。十个工具声明每轮都会带上各自的 JSON schema（含可选的模型字段）。一次召唤会启动子代理会话，其首个请求以限定作用域的提示词分节携带专家人设，因此人设成本落在子代理上下文，而不是父上下文。
+`## SDKWork expert mode` 分节按语言确定、每个会话装配一次，因此保留该行的预设会在每一轮增加固定 token 块。`sdkwork-experts:summon` 在没有召唤绑定时贡献空文本（不占 token），有绑定时只增加一段点名该专家的短说明；`sdkwork:summoned-expert` 同样在没有绑定时不贡献运行时上下文文本，有绑定时只增加一句话。十个工具声明每轮都会带上各自的 JSON schema（含可选的模型字段）。一次召唤会启动子代理会话，其首个请求以限定作用域的提示词分节携带专家人设，因此人设成本落在子代理上下文，而不是父上下文。
 
 #### KV Cache effect
 
-提示词分节与工具 schema 在给定语言、已启用名册与召唤绑定下保持稳定，因此位于缓存前缀中。改变已启用列表或新增自定义专家的设置写入会改变分节文本与 `sdkwork_list_experts` 结果词汇，从该点起使前缀失效；召唤或移除专家只改写 `sdkwork-experts:summon` 段落，前缀从该分节起失效。模型指引只在 `list_subagent_models` 对该代理可见时追加，因此宿主获得或失去该工具时分节只移动一次。除此之外，本包不会在会话中途改写 provider 请求。
+提示词分节与工具 schema 在给定语言、已启用名册与召唤绑定下保持稳定，因此位于缓存前缀中。改变已启用列表或新增自定义专家的设置写入会改变分节文本与 `sdkwork_list_experts` 结果词汇，从该点起使前缀失效；召唤或移除专家只改写 `sdkwork-experts:summon` 段落，前缀从该分节起失效。召唤绑定变化还会一次性改写运行时上下文快照，追加一条取代旧值的上下文消息，而所有未召唤会话的快照保持不变。模型指引只在 `list_subagent_models` 对该代理可见时追加，因此宿主获得或失去该工具时分节只移动一次。除此之外，本包不会在会话中途改写 provider 请求。
 
 ## Known Limitations and Deferred Work
 

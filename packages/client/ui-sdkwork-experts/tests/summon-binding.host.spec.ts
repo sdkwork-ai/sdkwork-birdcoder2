@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   createSummonBinding,
   MAX_SUMMONED_EXPERTS,
+  summonBindingContextText,
   summonBindingText,
   type SummonedExpert,
 } from '../src/summon-binding.ts'
@@ -101,8 +102,8 @@ describe('summon binding prompt text', () => {
     expect(text).toContain('代码审查专家')
     expect(text).toContain('sdkwork_summon_expert')
     expect(text).not.toContain('sdkwork_summon_experts')
-    // The other half of the contract: non-task messages stay with the lead.
-    expect(text).toContain('do not summon for those')
+    // The other half of the contract: non-task messages answer as the expert.
+    expect(text).toContain('answered in the expert voice without summoning')
   })
 
   it('names every pinned expert and the plural tool', () => {
@@ -111,5 +112,29 @@ describe('summon binding prompt text', () => {
     expect(text).toContain('架构师')
     expect(text).toContain('sdkwork_summon_experts')
     expect(text).toContain('never add a different expert on your own')
+  })
+
+  it('makes the pinned expert the speaking identity instead of the lead agent', () => {
+    const text = summonBindingText([expert('reviewer', '代码审查专家')])
+    expect(text).toContain('You are speaking as the expert 代码审查专家')
+    expect(text).toContain('root agent named "lead"')
+    expect(text).toContain('Never introduce yourself as the DeepSeek Harness coding agent')
+  })
+})
+
+describe('summon binding identity context', () => {
+  it('contributes nothing while the conversation has no pin', () => {
+    expect(summonBindingContextText([])).toBe('')
+  })
+
+  it('states the pinned expert as the speaking identity', () => {
+    const text = summonBindingContextText([expert('reviewer', '代码审查专家')])
+    expect(text).toContain('You speak as the summoned expert 代码审查专家')
+    expect(text).toContain('never as the root agent named "lead"')
+  })
+
+  it('names every pinned expert as the plural speaking identity', () => {
+    const text = summonBindingContextText([expert('reviewer', '审阅者'), expert('architect', '架构师')])
+    expect(text).toContain('the summoned experts 审阅者, 架构师')
   })
 })

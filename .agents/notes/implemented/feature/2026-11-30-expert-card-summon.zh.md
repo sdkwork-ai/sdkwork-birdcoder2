@@ -15,7 +15,7 @@ Status: implemented
 专家卡片的主操作改为**召唤专家**：启用该专家、开一个新会话，并把它绑定到该会话。这条绑定——而不是一条已发出的消息——才是召唤：
 
 - **绑定留在 Host。** `src/summon-binding.ts` 持有一张有上限、有校验的表：会话 id → 至多 8 位专家，每位带稳定 slug、告诉模型使用的显示名，以及 composer chip 绘制的卡片头像字形。浏览器经 `agencyAgents` Remote（`setSummoned`、`getSummoned`）写入，因此绑定存在提示词装配能读到的地方；头像只是展示，不进入提示词。
-- **新增提示词分节负责委派。** `agency:summon`（order 119）在会话没有绑定时贡献空文本，有绑定时点名被绑定的专家，并规定该会话中携带任务的消息都用 `summon_expert`（绑定多位时用 `summon_experts`）委派。它还写明哪些消息留给主控（问候、关于专家本身的问题、非任务内容），写明用户加的绑定不归模型自己添加，以及消息里显式点名的专家优先。
+- **新增提示词分节负责委派。** `agency:summon`（order 119）在会话没有绑定时贡献空文本，有绑定时点名被绑定的专家，并规定该会话中携带任务的消息都用 `summon_expert`（绑定多位时用 `summon_experts`）委派。它还写明问候、关于专家本身的问题与其他非任务内容是被回答而不是被委派的——这些消息使用的说话身份由[召唤专家身份注记](../bug-fix/2026-12-13-summoned-expert-speaks-for-conversation.zh.md)拥有——写明用户加的绑定不归模型自己添加，以及消息里显式点名的专家优先。
 - **composer 默认不挂常驻专家入口。** 插件不再把选择器注册到工具行：在召唤之前 composer 保持干净，召唤入口是专家 tab，`@` 选择器仍是会话内点名专家的方式。`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用，但本产品不挂载它。
 - **chip 就是可见状态。** `src/client/summon-store.ts` 只保留 Host 的答复，`src/client/summon-chip.tsx` 在工具行（`conversation.input.left`）把它渲染在权限控件旁：静止时显示专家卡片头像与姓名，hover 或键盘聚焦时在末尾展开叉号；触屏与粗指针设备常显叉号，因为手机没有 hover。没有头像的旧绑定回退为姓名的首字。叉号把该专家从会话中移除，绑定与委派随之消失。chip 挂载时从 Host 水合，因此刷新后的 composer 描述的是会话本身而不是这个标签页的记忆；写入被拒时 chip 保持原样。浏览器半边在读取专家目录之前就注册了 chip，因此一次缓慢或不可用的设置 Remote 不会让已绑定的会话失去它的 chip。
 - **绑定优先于启用门禁。** 召唤工具仍拒绝部署未启用的专家，但本会话已绑定的那位除外。市场会先启用再绑定，但那次设置写入可能输掉 revision 竞争或被拒；绑定是用户明确表达的意图，chip 也把该专家展示为已生效，因此 Host 在该会话内兑现绑定，而不是让 chip 承诺的委派失败。
@@ -57,3 +57,4 @@ Status: implemented
 
 - [One cloud expert catalog for the Experts tab](2026-11-28-expert-market-one-cloud-catalog.zh.md) — 归属本记录扩展的目录与卡片动作。
 - [Ship the expert market as a first-party package](../architecture/2026-11-25-expert-market-first-party.zh.md) — 归属卡片召唤所经的那个包。
+- [The summoned expert speaks for the conversation](../bug-fix/2026-12-13-summoned-expert-speaks-for-conversation.zh.md) — 取代本记录对被绑定会话非任务消息由谁说话的回答。
