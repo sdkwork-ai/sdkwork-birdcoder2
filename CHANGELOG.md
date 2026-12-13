@@ -14,7 +14,8 @@
 * **桌面自动更新后终止 CUA helper（`75dacaaed4`）**：`cua-windows` 引入 Windows Job 对象（新增 `native/entry/SharedJob.cs` 与 `native/tests/SharedJobChecks.cs`），辅助程序新增 `--host-pid`——Windows Host 用它在 Job 上登记自身进程，WSL Host 留 0 由连接器持句柄；`win32-process` 的 ABI 与进程实现同步补字段。更新换代后旧 helper 不再滞留占用安装目录。
 * **app-cast 预览窗口按会话记忆关闭（`64d71e4d83` + `de88f43e78` / `0e1a18acf7` / `2e9570062f`）**：Host 侧在内存里记住被关闭的预览窗口（会话作用域），wire 上去掉 `visit` 字段、重试 RPC 简化；JSDoc、README、floating-layer 注记与测试对齐。
 * **会话面板活动项动作槽（`0d2c7cba36`）**：`ui-subagent` 新增 `SubagentRowActions.tsx` 与 `subagent.activity-item.actions` 槽位，恢复「在侧栏打开 subagent」；`slot-catalog`、e2e 期望与 README 同步。
-* **插件排序（`876cd78c6d`）**：Experimental 插件列表把 Computer use 排在最前，`official-bundles/plugin-manager.ts`、组件快照与 e2e 期望随之更新。
+* **插件排序（`876cd78c6d`）**：Experimental 插件列表把 Computer use 排在最前，`official-bundles/plugin-manager.ts`、组件快照与 e2e 期望随之更新；`bbe35c3c63` 删掉冗余的排序测试并修正 Linux web 快照。
+* **CUA 系统输入提示（`44006be365`）**：设置文案与文档明确「系统级输入被用户自己关闭后，需要在设置里重新开启」，`cua-permissions` e2e 期望同步。
 * **vendor 版本族（`07e65ec072`）**：cordis 4.2.0、cosmokit 1.10.0、element 0.3.1、fetch-file 1.0.4、group 1.2.0、hmr 1.2.0、http 1.6.1、im/adapter-lark·adapter-qq·adapter-telegram 4.0.1、im/core 5.0.1、im/element·im/markdown 4.0.1、include 1.2.0、loader 1.2.0、logger-console 1.2.0、schemastery 3.20.0、timer 1.3.0。
 * **发布（`b0b57bb6ac`）**：全族版本推进到 `0.3.0-rc.1`。
 
