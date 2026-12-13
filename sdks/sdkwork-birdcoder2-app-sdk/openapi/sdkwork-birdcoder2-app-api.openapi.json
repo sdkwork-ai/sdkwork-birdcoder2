@@ -933,9 +933,10 @@
             "required": false,
             "description": "Exclusive watermark: return events with a strictly greater sequence.",
             "schema": {
-              "type": "integer",
+              "type": "string",
               "format": "int64",
-              "minimum": 0
+              "pattern": "^[0-9]+$",
+              "x-sdkwork-int64-string": true
             }
           },
           {
