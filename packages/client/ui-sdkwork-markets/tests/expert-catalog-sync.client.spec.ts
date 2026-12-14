@@ -231,7 +231,7 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     } as unknown as ExpertCatalogSdkClient
     const { remote, calls } = fakeRemote()
     // The live App API clamps pageSize to 20 and reports hasMore, so a short
-    // batch must not end the read: that would ingest 20 of 358 experts.
+    // batch must not end the read: that would ingest 20 of 390 experts.
     const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 200 })
     expect(list).toHaveBeenCalledTimes(2)
     expect(summary.experts).toBe(2)

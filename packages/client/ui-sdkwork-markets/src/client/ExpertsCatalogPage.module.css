@@ -109,7 +109,55 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Seventeen covers from the theme's state tints: a decorative wash, never a signal. */
+/* Twenty-nine covers from the theme's state tints: a decorative wash, never a signal. */
+.collectionCard[data-cover='k12-growth'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='k12-competition'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='k12-language-science'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='k12-learning-support'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-science'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-humanities'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-research'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-business'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-error-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='career-exams'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='career-workplace'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='career-industry'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='career-diverse'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-error-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
 .collectionCard[data-cover='k12-foundation'] .collectionCover {
   background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
 }
