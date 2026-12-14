@@ -105,7 +105,7 @@ pip install \
 
 公开发布从私有自动化仓库运行。包元数据指向独立的只读公开源码镜像，该镜像不运行发布 Actions。私有仓库把仓库变量 `PYPI_PUBLISHER_REPOSITORY` 定义为自身的 `owner/name`，并且只在有意发布期间把 `PUBLIC_PYPI_RELEASE_ENABLED` 从 `false` 改为 `true`。
 
-从 `dsh-v<repository-version>` 标签运行 [Release publish (dsh)](../.github/workflows/release-publish.yml) 发布 npm。参数 `publish-python` 和 `deploy-docs` 均默认为 false。可勾选一项或两项，从同一标签启动对应的独立运行。派发作业会在摘要中链接到各自启动的运行。如需补发，从同一标签直接运行 [Release (Python)](../.github/workflows/python-release.yml) 并设置 `publish=true`，或运行 [Deploy documentation](../.github/workflows/docs-pages.yml)。
+从 `dsh-v<repository-version>` 标签运行 **Release publish (dsh)**（上游专有工作流；本 fork 不发布 npm 包）发布 npm。参数 `publish-python` 和 `deploy-docs` 均默认为 false。可勾选一项或两项，从同一标签启动对应的独立运行。派发作业会在摘要中链接到各自启动的运行。如需补发，从同一标签直接运行 [Release (Python)](../.github/workflows/python-release.yml) 并设置 `publish=true`，或运行 [Deploy documentation](../.github/workflows/docs-pages.yml)。
 
 独立的运行时与 SDK 作业使 SDK 上传失败后可以继续执行，而无需重新发送不可变的运行时文件。公开 PyPI 发布要求匹配已配置的发布仓库，使用与根目录版本一致的 `dsh-v*` 标签，并分别获得 `pypi-runtime` 和 `pypi` 环境批准。两个环境都必须允许 `dsh-v*` 标签。PyPI Trusted Publishing 提供短期 OIDC 凭据。公开 attestation 会披露私有发布仓库身份，因此工作流将其禁用。
 

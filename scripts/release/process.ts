@@ -5,14 +5,33 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { execaSync } from 'execa'
 
 /** Where and with what environment a release step runs a command. */
 export interface RunOptions {
   readonly cwd?: string
   readonly env?: NodeJS.ProcessEnv
+}
+
+/** The synchronous execa entry, resolved on first use. */
+type ExecaSync = (typeof import('execa'))['execaSync']
+
+let execaSync: ExecaSync | undefined
+
+/**
+ * Resolve `execa` the first time a command actually runs. `attempt` needs it
+ * because the release steps invoke `npm` and `pnpm`, whose Windows shims are
+ * `.cmd` batch files that `spawnSync` cannot start without a shell. The module
+ * stays out of the import graph so `scripts/cua-helper`'s helpers — which
+ * import `isEntry` from here — keep loading under plain Node in a directory
+ * with no `node_modules` (`build-inputs.spec.ts`).
+ * @returns The synchronous execa entry.
+ */
+function loadExecaSync(): ExecaSync {
+  execaSync ??= (createRequire(import.meta.url)('execa') as typeof import('execa')).execaSync
+  return execaSync
 }
 
 /** What a command produced, for a caller that decides what a failure means. */
@@ -31,7 +50,7 @@ export interface CommandResult {
  * @returns The exit status and captured streams.
  */
 export function attempt(command: string, args: readonly string[], options: RunOptions = {}): CommandResult {
-  const result = execaSync(command, [...args], {
+  const result = loadExecaSync()(command, [...args], {
     reject: false,
     ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
     ...(options.env === undefined ? {} : { env: options.env }),

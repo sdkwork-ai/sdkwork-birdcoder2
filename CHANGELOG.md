@@ -29,6 +29,16 @@
 * **生成物按合并后源码重算**：`gen-tsconfig-paths`、`gen-client-catalog`、`gen-config-catalog`、`gen-persistence-catalog` 全部重跑（`slot-catalog.ts`、`docs/config-catalog.*`、`docs/persistence-catalog.*`、`docs/persistence-schema.json`、`tsconfig.base.json`）。
 * **归档清单重封**：`.agents/notes/archived/manifest.json` 按两侧并集重建，3981 条冻结产物按工作树内容重算 sha256，11 个归档双语记录按双方 blob 重算。
 
+### 合并回归审计
+
+推送上后按「fork 能力必须保留、上游本批能力必须对齐」双向逐个比对：以 `bb6cdc3826`（base）/ `646189bbfe`（fork 父）/ `5cbf6b8d61`（上游 tip）三方分类 444 个路径——`MERGED 259`、`LOST-UPSTREAM 5`（逐条裁决为文档/生成物镜像与注释链接，无代码遗漏）、`LOST-FORK 53`、`FORK-EDIT-DRIFT 126`，`merge-omission-audit` 报出的 29 个待裁决路径全部落在生成物与注释，确认无能力缺失；随后逐项收敛合并后暴露的失败与失效引用：
+
+* **上游 weighted-approval 工作流用例补齐**：`scripts/ci-workflow.spec.ts` 移植上游的 `readTokenExpression` / `workflowTokenViolations` / `removeWorkflowStep` / `expectApprovalReadSetup` / `expectImplicitDefaultDetected` 五个 helper 与 245 行 `Weighted approval machine` 块（含 `team-token` 断言），替换 fork 的旧块；其中 `keeps required PR verdicts` 与 `retains aggregate diagnostics` 两条回滚为 fork 版并保留 `node-24-web-snapshot`、`typecheck` 的 fork 脚本口径；whitespace 钩子改为「前缀 + helper 之外找最近 checkout」，Python builder 表达式按 `runner.os` 双选择器求值；删除上游已不存在的 `publish-status` 用例。全量 83 条通过。
+* **单一 `ci.yml` 事实落到用例**：`ci-python.yml` / `ci-windows.yml` 等上游本批改动的独立工作流 fork 早已删除（发布与 CI 全走 `.github/workflows/ci.yml`），`ci-compatible-selfhosted.spec.ts` 的 `python-sdk` 作业改按合并后的 `ci.yml` 取 `runs-on` 与首个 checkout 参数，`ci-release-selfhosted.spec.ts` 换用上游的「原始 helper 产物与 build-key」断言（校验 `job.outputs` 与 `steps.build-inputs.outputs.build-key`），合计 178 条通过。
+* **CUA helper 复用契约对齐 fork 现状**：`scripts/cua-helper/payload.spec.ts` 断言 `release-publish.yml` 与 `release-vendor-publish.yml` 在该 fork 中不存在，且 `release.yml` 不再引用 `cua-helper-package-macos.yml`。
+* **发布脚本的 Windows 能力与纯 Node 抓取同时成立**：`scripts/release/process.ts` 的 `attempt` 继续用 `execaSync`（`spawnSync` 在 Windows 无法启动 `npm` / `pnpm` 的 `.cmd` shim，实测 `ENOENT`），但改为首次调用时经 `createRequire` 解析，使只导入 `isEntry` 的 `scripts/cua-helper` 助手仍能在**无 `node_modules` 的纯 Node 目录**里加载（`build-inputs.spec.ts` 的 plain-Node 用例由失败转为通过）。
+* **失效引用收尾**：`packages/computer-use/cua-macos/native/README(.zh).md` 把 `Release publish` 链接改指 fork 实际调用方 `dsh-internal-release.yml`；`python/development(.zh).md` 中标为上游专有工作流（本 fork 不发布 npm 包），去掉指向已删除文件的相对链接；两份 `.i18n.yaml` 按新正文重录配对哈希（`verify-translation-pairing`：1502 对全部一致）。
+
 ### 依赖与打包口径
 
 * **退役依赖移除**：根 `package.json` 删掉随上游退役的 `@deepseek-ai/dsh-cua-bundle`；`pnpm-lock.yaml` 由合并后的 796 个 workspace 清单重算（不手工并集），fork 的 `../sdkwork-*` 相对路径成员与 `link:` 语义保持不变。

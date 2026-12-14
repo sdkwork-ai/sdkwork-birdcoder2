@@ -31,9 +31,10 @@ interface CompatibilityJob {
 const workflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/workflows/ci.yml'), 'utf8')) as {
   jobs: { 'node-compat': CompatibilityJob }
 }
-// Python keeps its own required verdict in ci-python.yml.
-const pythonWorkflow = yaml.load(readFileSync(resolve(import.meta.dirname, '../.github/workflows/ci-python.yml'), 'utf8')) as {
-  jobs: { 'python-sdk': { 'runs-on': string } }
+// Python keeps its own required verdict. Upstream splits it into ci-python.yml; the fork
+// keeps a single ci.yml, so the lane is read from the same workflow.
+const pythonWorkflow = workflow as unknown as {
+  jobs: { 'python-sdk'?: { 'runs-on': string } }
 }
 const job = workflow.jobs['node-compat']
 const labels = ['self-hosted', 'linux', 'x64', 'vm-backup']
@@ -97,7 +98,7 @@ describe('Node compatibility self-hosted routing', () => {
     expect(job.env.DSH_GATE_CONCURRENCY).toBe('${{ matrix.gate_concurrency }}')
     expect(job.steps.map(step => step.run)).toContain('pnpm run check:node-compat')
     expect(job.steps.map(step => step.run)).toContain('pnpm exec vitest run packages/boot/app-boot/tests/loader-shape.compat.spec.ts')
-    expect(pythonWorkflow.jobs['python-sdk']['runs-on']).toBe('ubuntu-latest')
+    expect(pythonWorkflow.jobs['python-sdk']?.['runs-on']).toBe('ubuntu-latest')
   })
 
   it('isolates version installs and enables hosted package caching only on hosted runners', () => {
@@ -114,7 +115,8 @@ describe('Node compatibility self-hosted routing', () => {
         environment === 'self-hosted' ? '--import=./scripts/ci-compatible-toolcache.mjs' : '',
       )
     }
-    expect(job.steps[0]?.with).toEqual({ 'persist-credentials': false })
+    // The checkout also fetches the fork's `plugins/*` submodules, which the SDK suites build.
+    expect(job.steps[0]?.with).toEqual({ submodules: 'recursive', 'persist-credentials': false })
     // The verified bubblewrap archive is the one remote cache this job restores
     // and saves; it must stay excluded from the persistent self-hosted pool.
     const remoteCaches = job.steps.filter(step => step.uses?.startsWith('actions/cache/'))

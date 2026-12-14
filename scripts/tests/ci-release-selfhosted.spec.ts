@@ -222,11 +222,16 @@ it('skips installation and signing on a helper match and exports the original pr
   })
 })
 
-it.each(['macos', 'windows'])('uploads an artifact named for the %s helper and its exact build', (platform) => {
-  const steps = workflow(`cua-helper-package-${platform}.yml`).jobs['package']!.steps
-  const upload = steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))
-  const build = platform === 'macos' ? '${{ steps.build-inputs.outputs.build-key }}' : '${{ steps.metadata.outputs.build-key }}'
-  expect(upload?.with?.name).toBe([`cua-helper-${platform}`, '${{ github.run_id }}', '${{ github.run_attempt }}', build].join('-'))
+it.each(['macos', 'windows'])('identifies the original %s helper artifact and build', (platform) => {
+  const job = workflow(`cua-helper-package-${platform}.yml`).jobs['package']!
+  expect(job.outputs).toEqual({
+    'artifact-id': '${{ steps.retained.outputs.artifact-id || steps.upload.outputs.artifact-id }}',
+    'run-id': '${{ steps.retained.outputs.run-id || github.run_id }}',
+    'build-key': '${{ steps.build-inputs.outputs.build-key }}',
+  })
+  const upload = job.steps.find(step => step.uses?.startsWith('actions/upload-artifact@'))
+  const name = [`cua-helper-${platform}`, '${{ github.run_id }}', '${{ github.run_attempt }}', '${{ steps.build-inputs.outputs.build-key }}'].join('-')
+  expect(upload?.with?.name).toBe(name)
 })
 
 
