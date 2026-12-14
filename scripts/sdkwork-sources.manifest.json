@@ -14,12 +14,12 @@
     {
       "name": "sdkwork-app-topology",
       "url": "https://github.com/sdkwork-ai/sdkwork-app-topology.git",
-      "commit": "4c95b6d03e3041de9eb68799cdfd25306da864a2"
+      "commit": "a788708680e0433fbcc51082b9cc04d8d77af27f"
     },
     {
       "name": "sdkwork-appbase",
       "url": "https://github.com/sdkwork-ai/sdkwork-appbase.git",
-      "commit": "bd33a8be203dc28dbafc2a06a6392ba8bad0c83e"
+      "commit": "527a4f2dcbcddf67100df44257f884d343e0b6d7"
     },
     {
       "name": "sdkwork-ui",
@@ -29,122 +29,122 @@
     {
       "name": "sdkwork-core",
       "url": "https://github.com/sdkwork-ai/sdkwork-core.git",
-      "commit": "8de47be84c96fb87f5d47efc6ee98d377871973b"
+      "commit": "2df2f604891be010ff5d4111b62213bb98449ac8"
     },
     {
       "name": "sdkwork-iam",
       "url": "https://github.com/sdkwork-ai/sdkwork-iam.git",
-      "commit": "7bbd3bdf24452185f8479b475c93654ca4efe4df"
+      "commit": "aac96c7b370b3a3d8d6c7afee6d08d711c3c3793"
     },
     {
       "name": "sdkwork-appstore",
       "url": "https://github.com/sdkwork-ai/sdkwork-appstore.git",
-      "commit": "d9ef47b4c03dba32c2b611ff38d213f6b1405709"
+      "commit": "1e8d0f3b25e09a6e31c1e515245783bdf87783a2"
     },
     {
       "name": "sdkwork-membership",
       "url": "https://github.com/sdkwork-ai/sdkwork-membership.git",
-      "commit": "ba267875e939ddadc76f83dbddd1296e44fb4ce2"
+      "commit": "b10850ab2a95bb7df4a4290d25cd669724bd4d04"
     },
     {
       "name": "sdkwork-cloudrouter",
       "url": "https://github.com/sdkwork-ai/sdkwork-cloudrouter.git",
-      "commit": "91911a43949bcedf8e97b43b08fa040f40b6662e"
+      "commit": "4a81606a2aff610a68ce1e8c6ba59809e4c5f932"
     },
     {
       "name": "sdkwork-models",
       "url": "https://github.com/sdkwork-ai/sdkwork-models.git",
-      "commit": "43811bf95a37b85639efaa108547b984079fc946"
+      "commit": "6e0a17f963d2a0a599c0880079d32eca696d61c1"
     },
     {
       "name": "sdkwork-order",
       "url": "https://github.com/sdkwork-ai/sdkwork-order.git",
-      "commit": "b3f3eb68af9a6d5a2534cc026f43a358ea8f6e93"
+      "commit": "cd271c0c620c621b710c360eebef21e00d134e80"
     },
     {
       "name": "sdkwork-promotion",
       "url": "https://github.com/sdkwork-ai/sdkwork-promotion.git",
-      "commit": "478bb1c71f26d1d6d5eabe11eb05d041713cfe07"
+      "commit": "872fa979ea044b01367e8dfa357e4912d656b24f"
     },
     {
       "name": "sdkwork-knowledgebase",
       "url": "https://github.com/sdkwork-ai/sdkwork-knowledgebase.git",
-      "commit": "0b43cde13e6fcb6efb045fc7bc1fef717d5f594a"
+      "commit": "151d844c640251ae671dd7543ede9e83a7cb28b9"
     },
     {
       "name": "sdkwork-drive",
       "url": "https://github.com/sdkwork-ai/sdkwork-drive.git",
-      "commit": "ce35509ca8ad44b3819f7e4e9b32902c435f56ab"
+      "commit": "072a826980dca0a2f778392f9a27e3ebd0fe4b0c"
     },
     {
       "name": "sdkwork-course",
       "url": "https://github.com/sdkwork-ai/sdkwork-course.git",
-      "commit": "cedf45da9316c0cbce319f01e7f10b236d612d88"
+      "commit": "caa256d50364c8ea41990b5bf77ea63d84ca800e"
     },
     {
       "name": "sdkwork-comments",
       "url": "https://github.com/sdkwork-ai/sdkwork-comments.git",
-      "commit": "7a6ef49655a91c098e0f1ed52bd3626f29e1c52b"
+      "commit": "14928aae1b68809e6ab0a8865c67c79001eeec9f"
     },
     {
       "name": "sdkwork-mcp",
       "url": "https://github.com/sdkwork-ai/sdkwork-mcp.git",
-      "commit": "fc09a97b6fe484139bded025e0a30548118cf6e0"
+      "commit": "9f7fa0dbc209a23bc5bd37d4a6072fafa72d2a40"
     },
     {
       "name": "sdkwork-plugins",
       "url": "https://github.com/sdkwork-ai/sdkwork-plugins.git",
-      "commit": "a6b15681ab7b2eb7634168a1514d5c28adc8c910"
+      "commit": "1edb57aea8b57779e50c8991bae12ef68a41a797"
     },
     {
       "name": "sdkwork-skills",
       "url": "https://github.com/sdkwork-ai/sdkwork-skills.git",
-      "commit": "970568c4fa8713c83d00cec9d9ac85a54e626996"
+      "commit": "0818039ffb94aca060394835a6a7b096d6b0fae4"
     },
     {
       "name": "sdkwork-generations",
       "url": "https://github.com/sdkwork-ai/sdkwork-generations.git",
-      "commit": "e713369218a31d4026a3b2e1b16ff9d1345c086a"
+      "commit": "b847a87cab823f90232b915d8cc783b75605cab9"
     },
     {
       "name": "sdkwork-community",
       "url": "https://github.com/sdkwork-ai/sdkwork-community.git",
-      "commit": "17d43defbeeb8bbb7f30282c9897b92c88be8072"
+      "commit": "7148769dd33b6557f6ca15e4c2173713de5e10dd"
     },
     {
       "name": "sdkwork-company",
       "url": "https://github.com/sdkwork-ai/sdkwork-company.git",
-      "commit": "0f899b72bfb2c166c6a7695617fa5085a919fad4"
+      "commit": "be2d4f0f98256eb50a00e6e460dd942fe53a4da7"
     },
     {
       "name": "sdkwork-memory",
       "url": "https://github.com/sdkwork-ai/sdkwork-memory.git",
-      "commit": "40613969100b16d7f2fe0de024d7c33b131de3a0"
+      "commit": "207e2f4975dd4eeb8c65785fe36b6a582389f511"
     },
     {
       "name": "sdkwork-prompts",
       "url": "https://github.com/sdkwork-ai/sdkwork-prompts.git",
-      "commit": "1b0367e9f459b2cd874cc623c57dc1a1cf3177cc"
+      "commit": "2bb74e45d42d006da63501c5501d321407289eb6"
     },
     {
       "name": "sdkwork-voice",
       "url": "https://github.com/sdkwork-ai/sdkwork-voice.git",
-      "commit": "a1ad45be71d4eb9d3525ee46f484fe37aeae43d8"
+      "commit": "39439462e788997c7bd2e006f8b2968832288112"
     },
     {
       "name": "sdkwork-feeds",
       "url": "https://github.com/sdkwork-ai/sdkwork-feeds.git",
-      "commit": "ff94087ce49fa55d3550ea67bc51a66048548efc"
+      "commit": "2f820f973fa649a515424f4c7df63c23bc13eb5c"
     },
     {
       "name": "sdkwork-assets",
       "url": "https://github.com/sdkwork-ai/sdkwork-assets.git",
-      "commit": "8e76ac609afc4e3a4488304687dcf02768f22803"
+      "commit": "95573f4f64f5de88ebee52a986043538791e42eb"
     },
     {
       "name": "sdkwork-agents",
       "url": "https://github.com/sdkwork-ai/sdkwork-agents.git",
-      "commit": "c0fed417cc5c8f6a3fbbbe8293ad14174e55e7d0",
+      "commit": "d5ffbf00fe427880b2fefee4641bc689e627b87e",
       "submodules": [
         "apps"
       ]
@@ -152,37 +152,37 @@
     {
       "name": "sdkwork-deployments",
       "url": "https://github.com/sdkwork-ai/sdkwork-deployments.git",
-      "commit": "6a0380e08009beb954cd10ddb6d9292221d1ed94"
+      "commit": "db8d59a7f701842404e8de6362edece90dafb8c2"
     },
     {
       "name": "sdkwork-shop",
       "url": "https://github.com/sdkwork-ai/sdkwork-shop.git",
-      "commit": "c3816a1a21e16bb45ae09165fda6a742bcb449d6"
+      "commit": "69de6d5a9109d17f756f70977628416dcaa5c811"
     },
     {
       "name": "sdkwork-inventory",
       "url": "https://github.com/sdkwork-ai/sdkwork-inventory.git",
-      "commit": "b10d9ca8328fb62e25d41b6b19a4e22755ebdf53"
+      "commit": "6067206e2097256f1c09baa38347da440e49f943"
     },
     {
       "name": "sdkwork-account",
       "url": "https://github.com/sdkwork-ai/sdkwork-account.git",
-      "commit": "6a62b6064bf50c8407b42919cd232db811099922"
+      "commit": "0b921ec697b3458488d0405519dbb384f05822d1"
     },
     {
       "name": "sdkwork-messaging",
       "url": "https://github.com/sdkwork-ai/sdkwork-messaging.git",
-      "commit": "691e93b27f66edf8b240c511a675268a9e99aca5"
+      "commit": "9bee5badb9c19f812ecf1402111282e92ea7dac0"
     },
     {
       "name": "sdkwork-partner",
       "url": "https://github.com/sdkwork-ai/sdkwork-partner.git",
-      "commit": "45091b4ec1d97fdfb01bc4e47f4a229187ab51b9"
+      "commit": "d88184c437433d5e425e96b307c02d2097537d91"
     },
     {
       "name": "sdkwork-payment",
       "url": "https://github.com/sdkwork-ai/sdkwork-payment.git",
-      "commit": "f9dc802743b2b1b59f52e2df5bbe1c4c0e563eca"
+      "commit": "fcbc615698ffdae005d48134891e576818257fd0"
     },
     {
       "name": "sdkwork-catalog",
@@ -192,22 +192,22 @@
     {
       "name": "sdkwork-documents",
       "url": "https://github.com/sdkwork-ai/sdkwork-documents.git",
-      "commit": "915afd903499faf0d83af1da56fcbbb53ee18dd4"
+      "commit": "c9c06097a973bfcf81e335fea9b78b23bd0b3f9f"
     },
     {
       "name": "sdkwork-aiot",
       "url": "https://github.com/sdkwork-ai/sdkwork-aiot.git",
-      "commit": "45ab9001f1c63b68b1b27adc64b6a450e83be668"
+      "commit": "c06a13b94aa7c020d4d1a5e7a1edcd60c59d8b29"
     },
     {
       "name": "sdkwork-search",
       "url": "https://github.com/sdkwork-ai/sdkwork-search.git",
-      "commit": "5bec9122f8bbba1acb3c649616e9be1fb99eb479"
+      "commit": "3dbae4a8846057edf684c26b966bd9265cfe77c8"
     },
     {
       "name": "sdkwork-collections",
       "url": "https://github.com/sdkwork-ai/sdkwork-collections.git",
-      "commit": "e2b07ece7329d9d97fac93d3f3fb5467d37fa6d4"
+      "commit": "bd1c1120d9a066abd7943ebdfddb32ede630768d"
     }
   ],
   "rustRepositories": [
@@ -219,7 +219,7 @@
     {
       "name": "sdkwork-web-framework",
       "url": "https://github.com/sdkwork-ai/sdkwork-web-framework.git",
-      "commit": "444e65114966733c90ae74e39cf288be73ae6a41"
+      "commit": "d1ccee41d0cd89697e5babccbb327af1b1e26026"
     },
     {
       "name": "sdkwork-id",

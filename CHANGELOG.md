@@ -43,10 +43,10 @@
 
 * **退役依赖移除**：根 `package.json` 删掉随上游退役的 `@deepseek-ai/dsh-cua-bundle`；`pnpm-lock.yaml` 由合并后的 796 个 workspace 清单重算（不手工并集），fork 的 `../sdkwork-*` 相对路径成员与 `link:` 语义保持不变。
 * **目录迁移残渣清理**：`packages/experimental/{app-cast,cua-animations,cua-windows}` 只剩迁移前的 `lib/`、`native/bin`、`node_modules` 构建产物，已移出工作区，避免 pnpm workspace 与 tsc 继续扫到旧路径。
-* **发布口径不变**：本地相对路径 / 发布 git 依赖双记录（`scripts/sdkwork-sources.manifest.json` + `agent.workflow.json`）继续按已推送的兄弟仓 `origin/main` 钉住；`plugins/*` 子模块 pin 与本轮上游迁移无关，按各自发布节奏前移。
+* **发布口径落地**：本地相对路径 / 发布 git 依赖双记录（`scripts/sdkwork-sources.manifest.json` + `agent.workflow.json`）的 38 个 pin 一并前移到各兄弟仓已推送的 `origin/main`（2026-12-14），CI 按 pin 克隆到的清单与锁文件 specifier 重新一致（此前 `sdkwork-core-pc-react` 等在 pin 态仍是 `catalog:`/旧约束，`--frozen-lockfile` 直接失败）；`plugins/*` 子模块按各自分支前移——`ds-harness-remote → 7858621a`、`dsh-better-sidebar → 4306b053`（v0.35.1）、`sdkwork-OpenMausBot → 5ff7e16a`、`dsh-ui-usage-billing → b4aab13`（fork 自有仓，补提交 react 19.3.1 统一后前移），两个子模块里未提交的 react 去重散改由 stash 保存、以 pin 内已推送的同源提交取代。
 
 ### 已知遗留（不影响本版发布）
 
 * 暂存 lint 仅余 16 条 unused `oxlint-disable` 警告（0 error）；`verify-md-links`、`verify-doc-budgets`、`verify-npm-install-layout` 等属 fork 既有债务，需单独一轮收敛。
-* `pnpm-lock.yaml` 与清单的一致性只做了 `--lockfile-only` 重算，`--frozen-lockfile` 安装与完整 `pnpm run typecheck` 留待打包前复验。
+* `pnpm-lock.yaml` 与清单的一致性已按发布布局复验：pin 态 git 依赖树下 `pnpm install --frozen-lockfile` 通过；Windows 安装包由 `release:gitdependencylocal --platform win` 产出后随本版 tag 一同发布。
 * 工作区仍有并发会话的 OEM 凭据域改动（`packages/boot/sdkwork-env-bootstrap`、`scripts/bootstrap/bootstrap-app.mjs`）未纳入本次合并。
