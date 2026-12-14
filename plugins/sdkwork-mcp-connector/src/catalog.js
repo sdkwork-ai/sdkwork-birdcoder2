@@ -244,3 +244,21 @@ export function listCatalog(merged, { category, keyword, publishedOnly = true } 
   // 精选位优先；同级保留目录声明顺序，便于维护明确的市场陈列顺序。
   return [...list].sort((a, b) => (b.featured === true) - (a.featured === true));
 }
+
+/**
+ * 目录分页：未传 page/pageSize 的旧调用方保持全量返回；传了任意一个才分页
+ * （缺省页码 1、缺省页长 50、上限 200）。`total` 始终是过滤后的总数，
+ * 与返回的页切片无关，前端据此判断是否还有下一页。
+ */
+export function paginateCatalog(descriptors, { page, pageSize } = {}) {
+  const total = descriptors.length;
+  const paged = Number.isInteger(page) || Number.isInteger(pageSize);
+  const currentPage = Number.isInteger(page) && page > 0 ? page : 1;
+  const currentPageSize = Number.isInteger(pageSize) && pageSize > 0 ? Math.min(pageSize, 200) : 50;
+  return {
+    items: paged ? descriptors.slice((currentPage - 1) * currentPageSize, currentPage * currentPageSize) : descriptors,
+    total,
+    page: currentPage,
+    pageSize: paged ? currentPageSize : total,
+  };
+}

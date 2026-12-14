@@ -137,14 +137,9 @@
   .category-chips::-webkit-scrollbar { display: none; }
   .category-chip { flex: 0 0 auto; padding-inline: 9px; }
 
-  /* Grouped marketplace */
-  .market-section { margin-bottom: 26px; }
-  .market-section:last-child { margin-bottom: 0; }
-  .market-section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
-  .market-section-title { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 500; }
-  .market-section-count { color: var(--muted); font-size: 11px; font-weight: 400; }
-  .market-section-toggle { border: 0; background: transparent; color: var(--text-2); cursor: pointer; font: inherit; font-size: 12px; padding: 4px 0; }
-  .market-section-toggle:hover { color: var(--accent); }
+  .market-more { display: flex; justify-content: center; margin-top: 18px; }
+  .market-more-loading { color: var(--muted); font-size: 12px; }
+  #market-sentinel { height: 1px; }
 
   /* Grid - 产品 800px 面板为两列；更宽容器可自适应增加列数 */
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
@@ -972,6 +967,9 @@
       "没有匹配当前搜索条件的连接器": "No connectors match your search",
       "暂无已上架的连接器": "No connectors published yet",
       "没有匹配当前筛选条件的连接器": "No connectors match the current filters",
+      "加载更多": "Load more",
+      "正在加载更多连接器": "Loading more connectors",
+      "加载失败，点击重试": "Loading failed — tap to retry",
       "全部": "All",
       "推荐": "Recommended",
       "企业数据": "Company data",
@@ -1453,6 +1451,17 @@
   let searchTimer = null;
   const explorerBusy = new Set();
   let marketCategory = '';
+  // 市场触底翻页：后端 catalog 按页返回（featured 优先排序），面板累积已加载页再做
+  // 分类/搜索过滤；过滤结果不足一页时自动续拉下一页，直到满一页或后端没有更多。
+  const MARKET_PAGE_SIZE = 24;
+  let marketAccumulated = [];
+  let marketLoadedPage = 0;
+  let marketTotalCount = 0;
+  let marketPageLoading = false;
+  let marketPageError = false;
+  let marketPageSequence = 0;
+  let marketStatusDetail = null;
+  let marketSentinelObserver = null;
   const PROMPT_PAGE_SIZE = 4;
   let detailPrompts = [];
   let promptPage = 0;
@@ -1466,8 +1475,6 @@
   let detailReconnectKey = '';
   let toolRenderLimit = 50;
   let detailLoadId = 0;
-  const MARKET_SECTION_PREVIEW_LIMIT = 4;
-  const expandedMarketSections = new Set();
   let lastModalFocus = null;
   let pendingPrompt = null;
   let legacyGuidePluginIds = [];
@@ -1514,7 +1521,6 @@
       view: ['market', 'installed', 'tools'].includes(value?.view) ? value.view : 'market',
       search: text(value?.search),
       category: category(value?.category),
-      expanded: Array.isArray(value?.expanded) ? [...new Set(value.expanded.map(category).filter(Boolean))] : [],
       filter: { connectionKey: text(value?.filter?.connectionKey), serverName: text(value?.filter?.serverName),
         status: ['', 'pending', 'unknown', 'success', 'failed'].includes(value?.filter?.status) ? value.filter.status : '' },
       offset: Number.isSafeInteger(value?.offset) && value.offset >= 0 ? Math.min(value.offset, 100000) : 0,
@@ -1529,7 +1535,7 @@
     const key = viewStateKey();
     viewStateMemory.delete(key);
     viewStateMemory.set(key, normalizeViewState({ view, search: searchQuery, category: marketCategory,
-      expanded: [...expandedMarketSections], filter: explorerFilter, offset: explorerOffset, scroll: main.scrollTop }));
+      filter: explorerFilter, offset: explorerOffset, scroll: main.scrollTop }));
     while (viewStateMemory.size > 32) viewStateMemory.delete(viewStateMemory.keys().next().value);
   }
 
@@ -1537,7 +1543,6 @@
     const state = normalizeViewState(viewStateMemory.get(viewStateKey()));
     view = state.view; searchQuery = state.search; searchInput.value = searchQuery;
     marketCategory = state.category;
-    expandedMarketSections.clear(); state.expanded.forEach((value) => expandedMarketSections.add(value));
     explorerFilter = state.filter; explorerOffset = state.offset;
     pendingViewScroll = state.scroll;
     syncTabs();
@@ -2677,7 +2682,6 @@
     explorerSequence++; explorerOffset = 0;
     clearTimeout(searchTimer);
     if (view === 'tools') { searchTimer = setTimeout(() => { if (view === 'tools') void loadToolExplorer(); }, 200); return; }
-    expandedMarketSections.clear();
     refresh();
   }
 
@@ -2698,7 +2702,6 @@
     if (marketCategory === code) { postHostState(); return; }
     marketCategory = code;
     pendingViewScroll = null; main.scrollTop = 0;
-    expandedMarketSections.clear();
     if (view !== 'market') { applyHostView('market'); postHostState(); return; }
     refresh();
     postHostState();
@@ -2727,62 +2730,119 @@
     return `<section class="empty-action-card"><strong>${t('还没有连接任何 MCP')}</strong><p>${t('先选择一个推荐连接器，完成授权后即可在会话中发现并使用工具。')}</p><div class="actions"><button class="btn" type="button" data-first-use-action="recommended">${t('浏览推荐连接器')}</button><button class="btn ghost" type="button" data-first-use-action="guide">${t('查看首次使用步骤')}</button></div></section>`;
   }
 
-  function marketSectionHtml(value, label, items) {
-    if (!items.length) return '';
-    const expanded = value === 'recommended' || expandedMarketSections.has(value);
-    const visible = expanded ? items : items.slice(0, MARKET_SECTION_PREVIEW_LIMIT);
-    const toggle = value !== 'recommended' && items.length > MARKET_SECTION_PREVIEW_LIMIT
-      ? `<button class="market-section-toggle" type="button" data-section-toggle="${esc(value)}" aria-expanded="${expanded ? 'true' : 'false'}">${esc(expanded ? t('收起') : t('查看全部 {count} 个', { count: items.length }))}</button>`
-      : '';
-    return `<section class="market-section" data-market-section="${esc(value)}"><div class="market-section-head"><h2 class="market-section-title">${esc(t(label))}<span class="market-section-count">${t('{count} 个', { count: items.length })}</span></h2>${toggle}</div><div class="grid">${visible.map(cardHtml).join('')}</div></section>`;
+  function marketHasMore() { return marketTotalCount > marketAccumulated.length; }
+
+  function filteredMarketItems() {
+    return marketCategory === 'recommended'
+      ? recommendedConnectors(marketAccumulated).filter(matchesMarketFilters)
+      : marketAccumulated.filter(matchesMarketFilters);
   }
 
-  function groupedMarketHtml(items) {
-    const searchable = items.filter(matchesSearch);
-    const sections = [
-      { value: 'recommended', label: '推荐', items: recommendedConnectors(searchable) },
-      ...CATEGORIES.filter((category) => category.value && category.value !== 'recommended').map((category) => ({
-        ...category,
-        items: searchable.filter((item) => categoryCode(item.category) === category.value),
-      })),
-    ];
-    return sections.map((section) => marketSectionHtml(section.value, section.label, section.items)).join('')
-      || `<div class="empty">${t('没有匹配当前搜索条件的连接器')}</div>`;
+  function marketMoreHtml() {
+    if (!marketHasMore() && !marketPageError) return '';
+    if (marketPageLoading) return `<div class="market-more"><span class="market-more-loading" role="status">${t('正在加载更多连接器')}</span></div><div id="market-sentinel" aria-hidden="true"></div>`;
+    return `<div class="market-more"><button class="btn ghost" type="button" data-market-load-more>${t(marketPageError ? '加载失败，点击重试' : '加载更多')}</button></div><div id="market-sentinel" aria-hidden="true"></div>`;
+  }
+
+  function observeMarketSentinel() {
+    marketSentinelObserver?.disconnect();
+    marketSentinelObserver = null;
+    const sentinel = $('#market-sentinel');
+    if (!sentinel || !marketHasMore() || typeof IntersectionObserver === 'undefined') return;
+    marketSentinelObserver = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) void loadNextMarketPage();
+    }, { root: main, rootMargin: '480px' });
+    marketSentinelObserver.observe(sentinel);
+  }
+
+  function maybeFillMarketPage(visibleCount) {
+    if (view !== 'market' || marketPageLoading || marketPageError) return;
+    if (marketHasMore() && visibleCount < MARKET_PAGE_SIZE) void loadNextMarketPage();
+  }
+
+  function renderMarketView() {
+    const previousScrollTop = main.scrollTop;
+    if (marketTotalCount === 0 && marketAccumulated.length === 0) {
+      main.innerHTML = `<div class="empty">${t('暂无已上架的连接器')}</div>`;
+      return;
+    }
+    const filtered = filteredMarketItems();
+    // 全部（marketCategory 为空）显示所有分类的完整平铺网格，与选中单个分类时同形：
+    // 分类只由分类导轨表达，不再在内容区按分类重复分组。
+    const resultHtml = filtered.length > 0
+      ? `<div class="grid">${filtered.map(cardHtml).join('')}</div>`
+      : `<div class="empty">${t('没有匹配当前筛选条件的连接器')}</div>`;
+    const firstUseBanner = marketStatusDetail?.ok && (marketStatusDetail.detail?.items ?? []).length === 0 && !marketCategory && !searchQuery ? firstUseBannerHtml() : '';
+    main.innerHTML = `${firstUseBanner}${resultHtml}${marketMoreHtml()}`;
+    main.scrollTop = previousScrollTop;
+    observeMarketSentinel();
+    maybeFillMarketPage(filtered.length);
+  }
+
+  async function loadNextMarketPage(force = false) {
+    if (view !== 'market' || marketPageLoading || !marketHasMore()) return;
+    if (marketPageError && !force) return;
+    const sequence = marketPageSequence;
+    const nextPage = marketLoadedPage + 1;
+    marketPageLoading = true;
+    marketPageError = false;
+    try {
+      const r = await call('catalog', { ...workspaceParams(), page: nextPage, pageSize: MARKET_PAGE_SIZE });
+      if (sequence !== marketPageSequence || view !== 'market') return;
+      if (!r.ok) {
+        marketPageError = true;
+        renderMarketView();
+        return;
+      }
+      const seen = new Set(marketAccumulated.map((d) => d.id));
+      for (const d of r.detail?.items ?? []) {
+        if (!seen.has(d.id)) {
+          marketAccumulated.push(d);
+          seen.add(d.id);
+          marketItems[d.id] = d;
+        }
+      }
+      marketLoadedPage = nextPage;
+      marketTotalCount = r.detail?.total ?? marketAccumulated.length;
+      renderMarketView();
+    } catch {
+      if (sequence === marketPageSequence && view === 'market') {
+        marketPageError = true;
+        renderMarketView();
+      }
+    } finally {
+      marketPageLoading = false;
+    }
   }
 
   async function loadMarket({ checkHealth = true, preserveScroll = false } = {}) {
     const render = beginViewRender();
+    marketPageSequence += 1;
     try {
     const previousScrollTop = preserveScroll ? main.scrollTop : 0;
     syncMarketNav();
     main.innerHTML = `<div class="empty">${t('加载中…')}</div>`;
-    const [r, status] = await Promise.all([call('catalog', workspaceParams()), call('status', workspaceParams())]);
+    const [r, status] = await Promise.all([call('catalog', { ...workspaceParams(), page: 1, pageSize: MARKET_PAGE_SIZE }), call('status', workspaceParams())]);
     if (!isViewRenderCurrent(render)) return;
     if (status.ok) {
       updateAvailableWorkspaces(status.detail?.scope?.workspaces);
       setTabCount('installed', (status.detail?.items ?? []).length);
     }
-    const items = r.detail?.items ?? [];
+    marketStatusDetail = status;
     relocalizeView = () => {
     if (!r.ok) { main.innerHTML = `<div class="empty">${esc(r.message)}</div>`; return; }
-    setTabCount('market', items.length);
-    if (!items.length) { main.innerHTML = `<div class="empty">${t('暂无已上架的连接器')}</div>`; return; }
+    marketAccumulated = r.detail?.items ?? [];
+    marketLoadedPage = 1;
+    marketTotalCount = r.detail?.total ?? marketAccumulated.length;
+    marketPageError = false;
+    setTabCount('market', marketTotalCount);
     marketItems = {};
-    items.forEach((d) => { marketItems[d.id] = d; });
-    const filtered = marketCategory === 'recommended'
-      ? recommendedConnectors(items).filter(matchesMarketFilters)
-      : items.filter(matchesMarketFilters);
-    const resultHtml = !marketCategory
-      ? groupedMarketHtml(items)
-      : filtered.length > 0
-        ? `<div class="grid">${filtered.map(cardHtml).join('')}</div>`
-        : `<div class="empty">${t('没有匹配当前筛选条件的连接器')}</div>`;
-    const firstUseBanner = status.ok && (status.detail?.items ?? []).length === 0 && !marketCategory && !searchQuery ? firstUseBannerHtml() : '';
-    main.innerHTML = `${firstUseBanner}${resultHtml}`;
+    marketAccumulated.forEach((d) => { marketItems[d.id] = d; });
+    renderMarketView();
     };
     relocalizeView();
     if (preserveScroll) main.scrollTop = previousScrollTop;
-    if (r.ok && checkHealth && !initialHealthCheckStarted && items.some((item) => item.connected?.length > 0)) {
+    if (r.ok && checkHealth && !initialHealthCheckStarted && marketAccumulated.some((item) => item.connected?.length > 0)) {
       initialHealthCheckStarted = true;
       call('healthCheck', {}).then(() => {
         if (view === 'market') loadMarket({ checkHealth: false, preserveScroll: true });
@@ -4115,6 +4175,11 @@
   }
 
   main.addEventListener('click', (event) => {
+    const loadMoreAction = event.target.closest('[data-market-load-more]');
+    if (loadMoreAction) {
+      void loadNextMarketPage(true);
+      return;
+    }
     const firstUseAction = event.target.closest('[data-first-use-action]');
     if (firstUseAction?.dataset.firstUseAction === 'recommended') {
       showRecommendedMarket();
@@ -4124,13 +4189,6 @@
       recordLocalConversion('quickStartOpened');
       openFirstUse();
       return;
-    }
-    const sectionToggle = event.target.closest('[data-section-toggle]');
-    if (sectionToggle) {
-      const section = sectionToggle.dataset.sectionToggle;
-      if (expandedMarketSections.has(section)) expandedMarketSections.delete(section);
-      else expandedMarketSections.add(section);
-      loadMarket({ checkHealth: false, preserveScroll: true });
     }
   });
   /** Reload the shelf from the cloud catalog (or the tool cache in the tools view). */
@@ -4162,7 +4220,6 @@
     explorerSequence++; explorerOffset = 0;
     clearTimeout(searchTimer);
     if (view === 'tools') { searchTimer = setTimeout(() => { if (view === 'tools') void loadToolExplorer(); }, 200); return; }
-    expandedMarketSections.clear();
     refresh();
   });
 

@@ -27,7 +27,7 @@ import {
 } from './constants.js';
 import { defineConnectorDomain, ConnectionStore, GrantStore, CatalogStore, SnapshotStore, GovernanceStore, ConnectionScopeStore, ToolCatalogStore } from './stores.js';
 import { normalizeConnectorDescriptor, normalizeConnectionRecord } from './schema.js';
-import { publishedCatalogTemplateReferences, setPublishedCatalogSnapshot, visibleDynamicDescriptors, mergeCatalog, listCatalog, auditDescriptor, auditRawDescriptor, readLimitedJson } from './catalog.js';
+import { publishedCatalogTemplateReferences, setPublishedCatalogSnapshot, visibleDynamicDescriptors, mergeCatalog, listCatalog, paginateCatalog, auditDescriptor, auditRawDescriptor, readLimitedJson } from './catalog.js';
 import { catalogEntryToDescriptor, fetchSdkworkCatalogEntries, readSdkworkCatalogSource } from './sdkwork-catalog.js';
 import { describeOAuthAuthorizationError, oauthAuthorize } from './connectors/oauth-connector.js';
 import { buildManualRecord } from './connectors/manual-connector.js';
@@ -2313,8 +2313,12 @@ export async function apply(ctx, config) {
       }
     },
 
-    async catalog({ category, keyword, workspaceId } = {}) {
-      const items = listCatalog(state.merged, { category, keyword, publishedOnly: true }).map((d) => {
+    async catalog({ category, keyword, workspaceId, page, pageSize } = {}) {
+      const descriptors = listCatalog(state.merged, { category, keyword, publishedOnly: true });
+      // 分页参数可选（paginateCatalog）：不传的旧调用方全量返回，面板传 page/pageSize
+      // 时后端先分页再逐项计算连接健康状态，total 始终为过滤后总数。
+      const { items: pageDescriptors, total, page: currentPage, pageSize: currentPageSize } = paginateCatalog(descriptors, { page, pageSize });
+      const items = pageDescriptors.map((d) => {
         const health = connectorHealth(d.id);
         const connectorRecords = [...state.connections.values()].filter((record) => record.connectorId === d.id);
         const visibleRecords = workspaceId
@@ -2379,8 +2383,8 @@ export async function apply(ctx, config) {
       });
       return {
         ok: true,
-        message: t(`共 {count} 个已上架连接器`, { count: items.length }),
-        detail: { items },
+        message: t(`共 {count} 个已上架连接器`, { count: total }),
+        detail: { items, total, page: currentPage, pageSize: currentPageSize },
       };
     },
 

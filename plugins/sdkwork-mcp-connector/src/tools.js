@@ -317,6 +317,8 @@ export function registerTools(ctx, api, { compact = false, t = createTranslator(
         category: { type: 'string', description: t('按分类过滤（企业数据/办公协作/地图出行/金融行情/开发工具/数据库/AI 模型/其他）') },
         keyword: { type: 'string', description: t('按名称/厂商/简介/标签关键词过滤') },
         workspaceId: { type: 'string', description: t('可选；按指定 Workspace 计算已连接状态') },
+        page: { type: 'integer', minimum: 1, description: t('可选页码（从 1 起）；与 pageSize 一起传时只返回该页，total 始终为过滤后总数') },
+        pageSize: { type: 'integer', minimum: 1, maximum: 200, description: t('可选每页条数（最大 200）；不传分页参数时返回全量') },
       },
       additionalProperties: false,
     },
