@@ -109,7 +109,27 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Six covers from the theme's state tints: a decorative wash, never a signal. */
+/* Eleven covers from the theme's state tints: a decorative wash, never a signal. */
+.collectionCard[data-cover='admissions'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='employment'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='learning'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='interview'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='practice'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
 .collectionCard[data-cover='ecommerce'] .collectionCover {
   background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
 }

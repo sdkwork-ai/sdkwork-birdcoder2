@@ -1,5 +1,7 @@
 /** 分区目录名 → 中文分区名。 */
 export const ZH_DIVISION: Readonly<Record<string, string>> = {
+  education: '教育升学',
+  career: '就业职业',
   academic: '学术',
   company: '公司经营',
   design: '设计',
@@ -26,6 +28,8 @@ export const ZH_DIVISION: Readonly<Record<string, string>> = {
 
 /** 分区目录名 → 英文分区名。 */
 export const EN_DIVISION: Readonly<Record<string, string>> = {
+  education: 'Education & Admissions',
+  career: 'Career & Employment',
   academic: 'Academic',
   company: 'Company Leadership',
   design: 'Design',
@@ -308,7 +312,7 @@ export const ZH_NAME: Readonly<Record<string, string>> = {
   'specialized-salesforce-architect': 'Salesforce 架构师',
   'specialized-strategy-duel-agent': '竞争战略分析师',
   'specialized-workflow-architect': '工作流架构师',
-  'study-abroad-advisor': '留学顾问',
+  'study-abroad-advisor': '出国留学规划顾问',
   'supply-chain-strategist': '供应链规划师',
   'zk-steward': '零知识证明工程师',
   'support-analytics-reporter': '分析报表专员',
@@ -363,7 +367,7 @@ export const ZH_NAME: Readonly<Record<string, string>> = {
   'marketing-wechat-operator': '微信公众号运营',
   'marketing-weixin-channels-strategist': '微信视频号运营策略师',
   'marketing-xiaohongshu-operator': '小红书增长运营专家',
-  'gaokao-college-advisor': '高考志愿填报顾问',
+  'gaokao-college-advisor': '高考志愿填报专家',
   'prompt-engineer': '通用提示词工程师',
   'specialized-ai-policy-writer': 'AI 治理政策专家',
   'specialized-meeting-assistant': '会议效率专家',
@@ -383,4 +387,15 @@ export const ZH_NAME: Readonly<Record<string, string>> = {
   'marketing-search-growth-orchestrator': '搜索增长编排器',
   'product-dx-engineer': '开发者体验工程师',
   'specialized-focus-music-architect': '专注音乐架构师',
+  'campus-recruiting-advisor': '校招求职顾问',
+  'career-guidance-expert': '就业指导专家',
+  'internship-mentor': '实习规划导师',
+  'learning-diagnosis-assessor': '学情诊断测评师',
+  'learning-workbench-coach': '学习工作台教练',
+  'mock-interview-coach': '模拟面试教练',
+  'personalized-learning-planner': '个性化学习规划师',
+  'postgraduate-admissions-mentor': '考研和保研辅导专家',
+  'school-and-job-choice-analyst': '选岗择校规划师',
+  'study-companion-tutor': '学伴答疑导师',
+  'virtual-simulation-trainer': '虚拟仿真实训导师',
 }

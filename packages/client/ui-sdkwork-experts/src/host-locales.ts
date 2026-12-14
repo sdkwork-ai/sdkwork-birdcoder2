@@ -91,6 +91,8 @@ export const esHost = {
 } satisfies Record<HostKey, string>
 
 export const PT_DIVISION: Readonly<Record<string, string>> = {
+  education: 'Educação e admissões',
+  career: 'Carreira e emprego',
   academic: 'Área acadêmica',
   company: 'Gestão empresarial',
   design: 'Design',
@@ -116,6 +118,8 @@ export const PT_DIVISION: Readonly<Record<string, string>> = {
 }
 
 export const ES_DIVISION: Readonly<Record<string, string>> = {
+  education: 'Educación y admisiones',
+  career: 'Carrera y empleo',
   academic: 'Área académica',
   company: 'Dirección empresarial',
   design: 'Diseño',

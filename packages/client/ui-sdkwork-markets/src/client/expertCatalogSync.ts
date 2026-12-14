@@ -158,7 +158,7 @@ async function readAllPages<T>(
     items.push(...batch)
     // The App API clamps `pageSize` to its own maximum and answers the real
     // paging state. Reading until a short batch would stop after page 1 (20 of
-    // 331 experts), so follow `hasMore` whenever the response reports it and
+    // 342 experts), so follow `hasMore` whenever the response reports it and
     // keep the short-batch rule only as the unwrapped-response fallback.
     const hasMore = response.pageInfo?.hasMore
     if (hasMore !== undefined) {
