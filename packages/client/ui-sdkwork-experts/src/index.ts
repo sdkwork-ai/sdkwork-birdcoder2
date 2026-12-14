@@ -89,6 +89,8 @@ export const inject = ['tools', 'subagents', 'systemPrompt', 'settings', 'webSer
 const DEPLOYMENT_PERSONA_PREFIX = 'deployment:persona-prefix'
 
 export const DEFAULT_DIVISIONS = [
+  'education',
+  'career',
   'academic',
   'company',
   'design',

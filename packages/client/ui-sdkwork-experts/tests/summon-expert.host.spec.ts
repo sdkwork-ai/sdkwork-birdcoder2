@@ -201,6 +201,24 @@ describe('sdkwork_summon_expert at the plugin boundary', () => {
     expect(host.activations[0]!.label).toBe(DISABLED_NAME)
   })
 
+  it('summons pinned primary and junior-high math experts from the bundled catalog', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, experts: { slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [
+      { slug: 'primary-math-teacher', name: '小学数学老师' },
+      { slug: 'junior-high-math-teacher', name: '初中数学老师' },
+    ])
+    const tool = host.tools.get('sdkwork_summon_expert')!
+    const primary = await tool.execute({ expert: '小学数学老师', task: '讲解两位数乘法的算理' }, exec())
+    const junior = await tool.execute({ expert: '初中数学老师', task: '梳理二次函数的概念教学顺序' }, exec())
+    expect(primary).toEqual({ expert: '小学数学老师', answer: '专家给出的结论' })
+    expect(junior).toEqual({ expert: '初中数学老师', answer: '专家给出的结论' })
+    expect(host.activations.map(spec => spec.label)).toEqual(['小学数学老师', '初中数学老师'])
+  })
+
   it('reports a failed child instead of inventing an answer', async () => {
     const host = fakeHost({ activationError: new Error('spawn unavailable') })
     apply(host.ctx as never, config())

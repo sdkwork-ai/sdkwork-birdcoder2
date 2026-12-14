@@ -307,7 +307,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => { expertsAdapter.dispose() }, 'ui-sdkwork-markets: SDKWork experts create host adapter')
 
   // Expert catalog data plane: once the gateway and IAM session are ready, read
-  // the 390-expert catalog from the SDKWork Agents App API and push it into the
+  // the 410-expert catalog from the SDKWork Agents App API and push it into the
   // built-in expert market's Host overlay. The plugin's bundled roster remains
   // the offline fallback when this never succeeds.
   const expertCatalogSync = startExpertCatalogSync({

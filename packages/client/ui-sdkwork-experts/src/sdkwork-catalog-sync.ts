@@ -1,7 +1,7 @@
 /**
  * Host-side SDKWork catalog overlay.
  *
- * The expert data plane (390 experts, 24 divisions, 5 teams, per-locale
+ * The expert data plane (410 experts, 24 divisions, 5 teams, per-locale
  * personas) is authored in `sdkwork-specs` and served by `sdkwork-agents`. The
  * DSH host cannot authenticate to that App API on its own, so the browser half
  * (through the market page's SDKWork gateway binding) fetches the catalog and

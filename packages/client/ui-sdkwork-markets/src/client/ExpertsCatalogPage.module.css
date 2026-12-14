@@ -109,7 +109,39 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Twenty-nine covers from the theme's state tints: a decorative wash, never a signal. */
+/* Thirty-seven covers from the theme's state tints: a decorative wash, never a signal. */
+.collectionCard[data-cover='primary-core'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='primary-science'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='primary-reading'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='primary-to-middle'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='junior-core'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='junior-science'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='junior-humanities'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-error-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='junior-tech-health'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-error-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
 .collectionCard[data-cover='k12-growth'] .collectionCover {
   background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
 }

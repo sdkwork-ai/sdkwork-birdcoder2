@@ -1,5 +1,5 @@
 ---
-description: "SDKWork expert market: the built-in 390-expert roster and five expert teams. Host half: bundled persona library, sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts and the expert-team tools, the create-with-AI proposal tools, the subagent provider and the sdkwork-experts settings namespace. Browser half: the keyed market panel (expert gallery, expert teams, enable/disable management), the 设置 → 专家 page, the composer @ picker and the task-recommendation bar."
+description: "SDKWork expert market: the built-in 410-expert roster and five expert teams. Host half: bundled persona library, sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts and the expert-team tools, the create-with-AI proposal tools, the subagent provider and the sdkwork-experts settings namespace. Browser half: the keyed market panel (expert gallery, expert teams, enable/disable management), the 设置 → 专家 page, the composer @ picker and the task-recommendation bar."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package is the SDKWork implementation of the expert capability. It ships the 390 domain experts and the five built-in expert teams of The Agency roster, exposes them to the model as summonable specialists, and draws the library surface a person enables and manages them in (the market tab's cloud catalog is drawn by `ui-sdkwork-markets` over the same `sdkwork-agents` catalog):
+This package is the SDKWork implementation of the expert capability. It ships the 410 domain experts and the five built-in expert teams of The Agency roster, exposes them to the model as summonable specialists, and draws the library surface a person enables and manages them in (the market tab's cloud catalog is drawn by `ui-sdkwork-markets` over the same `sdkwork-agents` catalog):
 
 - **Host half** — reads the bundled persona assets (`assets/agency-agents`, `assets/agency-agents-zh`), publishes the expert and team libraries, registers the `sdkwork_list_experts`, `sdkwork_summon_expert`, `sdkwork_summon_experts`, `sdkwork_list_expert_teams`, `sdkwork_get_expert_team` and `sdkwork_summon_expert_team` tools, the `sdkwork_propose_custom_expert` / `sdkwork_propose_expert_team` drafting tools and their editor-opening tools, the `## SDKWork expert mode` prompt section, the per-session expert pin with its `sdkwork-experts:summon` section, and the `sdkwork-experts` settings namespace that stores the enabled roster, custom experts and custom teams.
 - **Browser half** — registers the keyed `sdkwork-experts` `main` panel (the expert gallery with its divisions, the expert teams, the create-with-AI entries and the enable/disable management), the sidebar row, the 设置 → 专家 page, the composer `@` picker, the task-recommendation bar, and the summoned-expert chip that sits in the composer tool row beside the permission control with the expert's card avatar and name. The composer mounts no standing expert entry: an expert becomes visible there only after it is summoned, and `AgentsButton` stays exported for a composition that wants the picker inline.
@@ -17,7 +17,7 @@ This package is the SDKWork implementation of the expert capability. It ships th
 
 The package is first-party. It was previously pinned as the `plugins/sdkwork-dsh-agents` submodule (the `@michengai/dsh-agency-agents` mirror); this package is that implementation built by this repository, so its `lib/` is this build's output instead of a committed upstream artifact.
 
-The bundled roster and Host capability set track upstream `@michengai/dsh-agency-agents` `v1.4.5` (2026-12-08). This is a functional and data alignment — the expert tools, prompt sections, per-task model selection, native Agent Team path and creation workflow follow that release, and the English/Chinese persona assets are byte-identical to it. The market page, composer chip and `@` picker are this product's own interface and are not a port of the upstream panel.
+The Host capability set and the upstream-derived roster track upstream `@michengai/dsh-agency-agents` `v1.4.5` (2026-12-08): the expert tools, prompt sections, per-task model selection, native Agent Team path and creation workflow follow that release. SDKWork-authored education experts are maintained in `sdkwork-specs` and mirrored into both English and Chinese persona trees here, so they use the same frontmatter, division registration and local catalog loader as every upstream expert. The market page, composer chip and `@` picker are this product's own interface and are not a port of the upstream panel.
 
 ## Table of Contents
 

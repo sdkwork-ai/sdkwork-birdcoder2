@@ -1,5 +1,5 @@
 ---
-description: "SDKWork 专家市场：内置 390 位专家与 5 个专家团。Host 半边：包内人设库、sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts 与专家团工具、AI 创建草稿工具、子代理 provider 与 sdkwork-experts 设置命名空间。Browser 半边：带 key 的市场面板（专家画廊、专家团、启停管理）、设置 → 专家页、composer @ 选择器与任务推荐条。"
+description: "SDKWork 专家市场：内置 410 位专家与 5 个专家团。Host 半边：包内人设库、sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts 与专家团工具、AI 创建草稿工具、子代理 provider 与 sdkwork-experts 设置命名空间。Browser 半边：带 key 的市场面板（专家画廊、专家团、启停管理）、设置 → 专家页、composer @ 选择器与任务推荐条。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## Summary
 
-本包就是 SDKWork 专家能力的实现。它随包提供 The Agency 名册的 390 位领域专家与 5 个内置专家团，把专家作为可召唤的专家子代理暴露给模型，并绘制这些专家与专家团的库表面（市场 tab 的云端目录由 `ui-sdkwork-markets` 绘制，读的是同一份 `sdkwork-agents` 目录）：
+本包就是 SDKWork 专家能力的实现。它随包提供 The Agency 名册的 410 位领域专家与 5 个内置专家团，把专家作为可召唤的专家子代理暴露给模型，并绘制这些专家与专家团的库表面（市场 tab 的云端目录由 `ui-sdkwork-markets` 绘制，读的是同一份 `sdkwork-agents` 目录）：
 
 - **Host 半边** —— 读取包内人设资产（`assets/agency-agents`、`assets/agency-agents-zh`），发布专家库与专家团库，注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team` 六个工具，`sdkwork_propose_custom_expert` / `sdkwork_propose_expert_team` 起草工具及其打开编辑器的工具，`## SDKWork expert mode` 提示词分节，会话级的专家召唤绑定及其 `sdkwork-experts:summon` 分节，以及保存已启用名册、自定义专家与自定义专家团的 `sdkwork-experts` 设置命名空间。
 - **Browser 半边** —— 注册带 key 的 `sdkwork-experts` `main` 面板（含分类分组的专家画廊、专家团、AI 创建入口与启停管理）、侧边栏行、设置 → 专家页、composer `@` 选择器、任务推荐条，以及位于工具行内、权限控件右侧、带专家卡片头像与姓名的召唤专家 chip。composer 默认不挂任何专家入口：只有召唤之后专家才会显示在那里；`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用。
@@ -17,7 +17,7 @@ kind: "package-reference"
 
 本包是一方包。它此前以 `plugins/sdkwork-dsh-agents` 子模块（`@michengai/dsh-agency-agents` 镜像）固定；本包就是该实现交由本仓库构建的版本，其 `lib/` 是本仓构建产物，而不是上游提交的构建产物。
 
-内置名册与 Host 能力面对齐上游 `@michengai/dsh-agency-agents` `v1.4.5`（2026-12-08）。这是功能与数据对齐——专家工具、提示词分节、按任务选择模型、原生 Agent Team 路径与创建流程都跟随该版本，英文/中文人设资产与其逐字节一致。市场页、composer chip 与 `@` 选择器是本产品自己的界面，不是上游面板的移植。
+Host 能力面与上游衍生的名册对齐 `@michengai/dsh-agency-agents` `v1.4.5`（2026-12-08）：专家工具、提示词分节、按任务选择模型、原生 Agent Team 路径与创建流程都跟随该版本。SDKWork 编写的教育专家维护在 `sdkwork-specs`，并同步镜像到这里的英文与中文人设目录，因此它们与其余上游专家使用相同的 frontmatter、分区注册与本地目录加载逻辑。市场页、composer chip 与 `@` 选择器是本产品自己的界面，不是上游面板的移植。
 
 ## Table of Contents
 

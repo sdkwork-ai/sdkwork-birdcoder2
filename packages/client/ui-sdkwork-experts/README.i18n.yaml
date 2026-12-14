@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-experts/README.md
 /:
-  en: 4263426b063f1759
-  zh: 2fc80cfdbf5363db
+  en: c4171208e139adb0
+  zh: b4fff7f08fbea01d
 /deepseek-ai-dsh-client-ui-sdkwork-experts:
   en: e1eba9358866e1bb
   zh: 21b43de02cc3e0e9
 /deepseek-ai-dsh-client-ui-sdkwork-experts/summary:
-  en: 08663403ff8b784a
-  zh: baa645b09af0cd46
+  en: 11f6296fa6e1e91f
+  zh: 57a3a4a2caae5799
 /deepseek-ai-dsh-client-ui-sdkwork-experts/table-of-contents:
   en: 3460b3e585e0c020
   zh: 3460b3e585e0c020
