@@ -53,5 +53,5 @@ One lifetime detail is unchanged: the service still idles for the connect timeou
 
 ## Related
 
-- [Shared native CUA process with Agent-scoped state](../architecture/2026-10-09-cua-shared-native-helper.md) — owns the service lifetime and the launch-through-the-shell rule this note keeps.
-- [Electron Desktop packaging and updates](../architecture/2026-08-25-electron-desktop-packaging-and-updates.md) — owns the replace-by-rename installation this note protects.
+- [Shared native CUA process with Agent-scoped state](../../archived/architecture/2026-10-09-cua-shared-native-helper.md) — owns the service lifetime and the launch-through-the-shell rule this note keeps.
+- [Electron Desktop packaging and updates](../../archived/architecture/2026-08-25-electron-desktop-packaging-and-updates.md) — owns the replace-by-rename installation this note protects.

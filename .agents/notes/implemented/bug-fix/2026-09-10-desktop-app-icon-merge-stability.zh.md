@@ -38,4 +38,4 @@ fork 拥有一个窗口图标文件 `apps/desktop/src/app-icon.ts`。它在 `app
 
 图标生成现在与规范位图绑定：更换产品标志意味着替换 `apps/web/public/favicon.png`、重新运行 `generate-icons`，并提交重新生成的 `build/icon.{png,ico,icns}`。ICO 与 ICNS 容器在仓库内拼装，因此其正确性由用例的格式断言覆盖，而不依赖平台工具。
 
-同样使用该位图的桌面托盘未在此恢复；对齐合并把该 fork 特性作为采纳上游架构的一部分有意删除（[桌面托盘后台模式](../feature/2026-08-15-desktop-tray-background-mode.zh.md) 记录了它的设计，以备回归）。打包与更新行为仍如 [Electron 桌面打包说明](../architecture/2026-08-25-electron-desktop-packaging-and-updates.zh.md) 所述，合并时的复核归属 [上游同步流程](../process/2026-08-21-upstream-sync-procedure.zh.md)。
+同样使用该位图的桌面托盘未在此恢复；对齐合并把该 fork 特性作为采纳上游架构的一部分有意删除（[桌面托盘后台模式](../feature/2026-08-15-desktop-tray-background-mode.zh.md) 记录了它的设计，以备回归）。打包与更新行为仍如 [Electron 桌面打包说明](../../archived/architecture/2026-08-25-electron-desktop-packaging-and-updates.md) 所述，合并时的复核归属 [上游同步流程](../process/2026-08-21-upstream-sync-procedure.zh.md)。

@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/archived/process/2026-09-09-blacksmith-failover-leg.md
+2026-09-09-blacksmith-failover-leg.md: 0308c1a5400da8bd0d998e96a5cf8a8247c9a1c4
+2026-09-09-blacksmith-failover-leg.zh.md: e054937c6e7c440c63cf4b2028367cea5a9d747f

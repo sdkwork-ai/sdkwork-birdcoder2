@@ -1,0 +1,6 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob hash of each
+# side as of the last confirmed-consistent state. Both languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/archived/process/2026-07-21-serial-cross-platform-ci-reference.md
+2026-07-21-serial-cross-platform-ci-reference.md: 73d6ede13b88d019e12039507f95d943a8a15ef5
+2026-07-21-serial-cross-platform-ci-reference.zh.md: f96fd06485d43c4feb44bbabd938ccd6e3d6dd7e

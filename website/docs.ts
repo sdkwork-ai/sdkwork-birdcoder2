@@ -211,12 +211,20 @@ const homeAndGuide = pairedPages([
     order: 3,
   },
   {
+    source: 'docs/user/guide/computer-use.md',
+    route: 'guide/computer-use.md',
+    label: { root: '自动电脑操作', en: 'Computer use' },
+    sidebar: { root: 'zh-guide', en: 'en-guide' },
+    section: { root: '自动化', en: 'Automation' },
+    order: 4,
+  },
+  {
     source: 'docs/user/guide/plugin-market.md',
     route: 'guide/plugin-market.md',
     label: { root: '插件索引', en: 'Plugin indexes' },
     sidebar: { root: 'zh-guide', en: 'en-guide' },
     section: { root: '集成', en: 'Integrations' },
-    order: 2,
+    order: 3,
   },
   {
     source: 'docs/user/guide/mcp-memory.md',
@@ -225,6 +233,14 @@ const homeAndGuide = pairedPages([
     sidebar: { root: 'zh-guide', en: 'en-guide' },
     section: { root: '集成', en: 'Integrations' },
     order: 1,
+  },
+  {
+    source: 'docs/user/guide/computer-use-mcp.md',
+    route: 'guide/computer-use-mcp.md',
+    label: { root: '自动电脑操作 MCP', en: 'Computer use MCP' },
+    sidebar: { root: 'zh-guide', en: 'en-guide' },
+    section: { root: '集成', en: 'Integrations' },
+    order: 2,
   },
 ])
 
@@ -383,6 +399,7 @@ const subsystemGroups = [
     ['lsp.md', 'LSP 导航', 'LSP navigation'],
     ['ptc-runtime.md', 'PTC 运行时', 'PTC runtime'],
     ['web.md', 'Web 访问', 'Web access'],
+    ['computer-use.md', '自动电脑操作', 'Computer use'],
     ['skills.md', '技能', 'Skills'],
     ['workflow.md', '工作流', 'Workflows'],
     ['subagent.md', '子智能体', 'Subagents'],

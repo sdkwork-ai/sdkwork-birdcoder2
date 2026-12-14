@@ -26,6 +26,7 @@ The agent can read and edit workspace files, run commands, delegate work, and ma
 
 - [Configure models](./providers.md)
 - [Import DeepSeek chats](./deepseek-chat-import.md)
+- [Use computer use](./computer-use.md)
 - [Send messages between Sessions](../session-control.md)
 - [Install the desktop application](./desktop.md)
 - [Deploy with Docker or Kubernetes](./deployment.md)

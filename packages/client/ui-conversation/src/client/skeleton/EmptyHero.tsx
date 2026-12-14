@@ -64,10 +64,15 @@ export function WorkspaceChip({ buttonRef, label, menuOpen = false, onClick, t }
 export interface HeroShellProps {
   /** The owner's locale seat, passed down as a plain prop. */
   t: HeroTranslate
-  /** Authorized renderer for the hero brand-mark slot. */
+  /** Authorized renderer for the hero brand-mark and headline slots. */
   renderSlot: ConversationContentProps['renderSlot']
   /** Text shown instead of the default headline and preview badge. */
   headline?: string | undefined
+  /**
+   * True for the standalone, non-embedded home, whose default headline text passes through the headline slot while
+   * the preview badge stays outside it; omitted, the text renders directly.
+   */
+  standalone?: boolean
   /** Overlay content after the stack (modals). */
   children?: ReactNode
 }
@@ -88,7 +93,15 @@ function HeroBrandMark() {
  * @param props - see {@link HeroShellProps}.
  * @returns the centered hero element tree.
  */
-export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps) {
+export function HeroShell({ t, renderSlot, headline, standalone = false, children }: HeroShellProps) {
+  let title: ReactNode
+  if (headline !== undefined) {
+    title = <span>{headline}</span>
+  } else {
+    // Own element: keeps the headline text addressable apart from the badge.
+    const defaultHeadline = <span>{t('hero.headline')}</span>
+    title = standalone ? renderSlot('conversation.hero.headline', {}, { children: defaultHeadline }) : defaultHeadline
+  }
   return (
     <div className={css.root}>
       <div className={css.stack}>
@@ -100,8 +113,7 @@ export function HeroShell({ t, renderSlot, headline, children }: HeroShellProps)
             })}
           </span>
           <span className={css.titleGroup}>
-            {/* Own element: keeps the headline text addressable apart from the badge. */}
-            <span>{headline ?? t('hero.headline')}</span>
+            {title}
             {headline === undefined && <span className={css.previewBadge}>{t('hero.preview')}</span>}
           </span>
         </div>

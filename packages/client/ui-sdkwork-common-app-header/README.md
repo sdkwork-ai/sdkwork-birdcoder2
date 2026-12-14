@@ -24,7 +24,7 @@ No runtime invariant companion is published; it is a pure presentation plugin â€
 
 The frame declares the `shell.window-title` seat in [ui-layout](../ui-layout/README.md) and renders it above the keyed `mode.page` dispatch whenever the active mode is not `code`; the seat receives the active mode and the product title. This package occupies that seat with a projection that renders no elements and writes `document.title` as `{module} â€” {product}`, releasing the bare product title on unmount.
 
-Slot conventions: [slot system standard](../../../.agents/notes/implemented/architecture/2026-07-22-slot-type-chain-implementation.md).
+Slot conventions: [slot system standard](../../../.agents/notes/archived/architecture/2026-07-22-slot-type-chain-implementation.md).
 
 ## Model Experience
 

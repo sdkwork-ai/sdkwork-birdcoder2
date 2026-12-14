@@ -34,6 +34,12 @@ export const en = {
   quotaTitle: 'No balance available',
   quotaDescription: 'BirdCoder cannot start a new task with this account when no balance is available. Would you like to top up? You can also top up later in Settings → Account.',
   quotaTopUp: 'Top up',
+  greetingMorning: 'Good morning, let curiosity lead the way',
+  greetingCreateToday: 'What do you want to create today?',
+  greetingDeepDive: 'Time for a deep dive',
+  greetingWelcomeBack: 'Welcome back, got a new idea?',
+  greetingEvening: "Let's explore the edges of intelligence",
+  greetingLateNight: "What's on your mind tonight?",
 } as const
 /** Account locale keys. */
 export type AccountKey = keyof typeof en
@@ -70,6 +76,12 @@ export const zh: Record<AccountKey, string> = {
   quotaTitle: '当前无可用余额',
   quotaDescription: '没有可用额度时，BirdCoder 无法开始新的任务，是否前往充值？或者可以稍后前往 设置 → 账号与余额 进行充值。',
   quotaTopUp: '去充值',
+  greetingMorning: '早上好，带着好奇心出发吧',
+  greetingCreateToday: '今天想创造什么？',
+  greetingDeepDive: '开始深度求索吧',
+  greetingWelcomeBack: '欢迎回来，有新想法了吗？',
+  greetingEvening: '一起探索智能的边界',
+  greetingLateNight: '夜深了，在想什么？',
 }
 
 /** Japanese copy, checked against the English keys. */
@@ -130,6 +142,12 @@ export const ja = {
   'quotaTitle': '残高がありません',
   'quotaDescription': '残高がない場合、BirdCoder はこのアカウントで新しいタスクを開始できません。チャージしますか？後から設定 → アカウントでチャージすることもできます。',
   'quotaTopUp': 'チャージ',
+  'greetingMorning': 'おはようございます、好奇心の向くままに',
+  'greetingCreateToday': '今日は何を作りますか？',
+  'greetingDeepDive': 'じっくり掘り下げましょう',
+  'greetingWelcomeBack': 'おかえりなさい、何か新しいアイデアは？',
+  'greetingEvening': '知能の境界を一緒に探りましょう',
+  'greetingLateNight': '今夜は何を考えていますか？',
 } satisfies Record<keyof typeof en, string>
 
 /** Spanish dictionary, checked against the English keys. */
@@ -164,6 +182,12 @@ export const es = {
   quotaTitle: 'No hay saldo disponible',
   quotaDescription: 'BirdCoder no puede iniciar una nueva tarea con esta cuenta cuando no hay saldo disponible. ¿Quieres recargar? También puedes recargar más tarde en Configuración → Cuenta.',
   quotaTopUp: 'Recargar',
+  greetingMorning: 'Buenos días, que la curiosidad te guíe',
+  greetingCreateToday: '¿Qué quieres crear hoy?',
+  greetingDeepDive: 'Hora de profundizar',
+  greetingWelcomeBack: 'Hola de nuevo, ¿alguna idea nueva?',
+  greetingEvening: 'Exploremos los límites de la inteligencia',
+  greetingLateNight: '¿Qué tienes en mente esta noche?',
 } satisfies Record<keyof typeof en, string>
 
 /** French dictionary, checked against the English keys. */
@@ -198,6 +222,12 @@ export const fr = {
   quotaTitle: 'Aucun solde disponible',
   quotaDescription: "BirdCoder ne peut pas démarrer une nouvelle tâche avec ce compte lorsqu'aucun solde n'est disponible. Souhaitez-vous recharger ? Vous pouvez également recharger plus tard dans Paramètres → Compte.",
   quotaTopUp: 'Recharger',
+  greetingMorning: 'Bonjour, laissez la curiosité vous guider',
+  greetingCreateToday: "Que voulez-vous créer aujourd'hui\u00A0?",
+  greetingDeepDive: "Il est temps d'approfondir",
+  greetingWelcomeBack: 'Bon retour, une nouvelle idée\u00A0?',
+  greetingEvening: "Explorons les frontières de l'intelligence",
+  greetingLateNight: 'À quoi pensez-vous cette nuit\u00A0?',
 } satisfies Record<keyof typeof en, string>
 
 /** German dictionary, checked against the English keys. */
@@ -232,6 +262,12 @@ export const de = {
   quotaTitle: 'Kein Guthaben verfügbar',
   quotaDescription: 'BirdCoder kann mit diesem Konto keine neue Aufgabe starten, wenn kein Guthaben verfügbar ist. Möchten Sie aufladen? Sie können das Guthaben auch später unter Einstellungen → Konto aufladen.',
   quotaTopUp: 'Auffüllen',
+  greetingMorning: 'Guten Morgen, folgen Sie Ihrer Neugier',
+  greetingCreateToday: 'Was möchten Sie heute erstellen?',
+  greetingDeepDive: 'Zeit, tiefer einzutauchen',
+  greetingWelcomeBack: 'Willkommen zurück, eine neue Idee?',
+  greetingEvening: 'Erkunden wir die Grenzen der Intelligenz',
+  greetingLateNight: 'Was beschäftigt Sie heute Nacht?',
 } satisfies Record<keyof typeof en, string>
 
 /** Russian dictionary, checked against the English keys. */
@@ -266,6 +302,12 @@ export const ru = {
   quotaTitle: 'Нет доступного баланса',
   quotaDescription: 'BirdCoder не может запустить новую задачу с этой учетной записью, если на ней нет баланса. Хотите пополнить счет? Вы также можете пополнить счет позже в «Настройки» → «Аккаунт».',
   quotaTopUp: 'Пополнить',
+  greetingMorning: 'Доброе утро, пусть вас ведёт любопытство',
+  greetingCreateToday: 'Что вы хотите создать сегодня?',
+  greetingDeepDive: 'Время погрузиться глубже',
+  greetingWelcomeBack: 'С возвращением, есть новая идея?',
+  greetingEvening: 'Давайте исследуем границы интеллекта',
+  greetingLateNight: 'О чём вы думаете этой ночью?',
 } satisfies Record<keyof typeof en, string>
 
 /** Portuguese dictionary, checked against the English keys. */
@@ -300,4 +342,10 @@ export const pt = {
   quotaTitle: 'Nenhum saldo disponível',
   quotaDescription: 'BirdCoder não pode iniciar uma nova tarefa com esta conta quando não houver saldo disponível. Você gostaria de recarregar? Você também pode recarregar mais tarde em Configurações → Conta.',
   quotaTopUp: 'Recarregar',
+  greetingMorning: 'Bom dia, deixe a curiosidade guiar você',
+  greetingCreateToday: 'O que você quer criar hoje?',
+  greetingDeepDive: 'Hora de mergulhar fundo',
+  greetingWelcomeBack: 'Olá de novo, alguma ideia nova?',
+  greetingEvening: 'Vamos explorar os limites da inteligência',
+  greetingLateNight: 'O que você tem em mente esta noite?',
 } satisfies Record<keyof typeof en, string>

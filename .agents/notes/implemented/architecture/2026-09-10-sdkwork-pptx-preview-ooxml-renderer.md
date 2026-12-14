@@ -6,7 +6,7 @@ English | [中文](2026-09-10-sdkwork-pptx-preview-ooxml-renderer.zh.md)
 
 ## Problem
 
-A `.pptx` file opened in the right Sidebar showed "非文本文件，暂时无法预览". No document renderer claimed the suffix, so [Document preview](2026-09-08-document-preview-operations.md) fell back to the plain-text reader, whose `text-pages` mode asks the Host for a line-oriented read of a ZIP container; the Host refuses that with `workspace-file/not-text`. The file was presentable and the message said it was not.
+A `.pptx` file opened in the right Sidebar showed "非文本文件，暂时无法预览". No document renderer claimed the suffix, so [Document preview](../../archived/architecture/2026-09-08-document-preview-operations.md) fell back to the plain-text reader, whose `text-pages` mode asks the Host for a line-oriented read of a ZIP container; the Host refuses that with `workspace-file/not-text`. The file was presentable and the message said it was not.
 
 The seam for this already existed — a `DocumentPreviewDefinition` plus a keyed body — but no permissively licensed, offline, client-side renderer was available to put behind it. Every candidate either needs a server (OnlyOffice, Collabora), needs a commercial licence and tens of megabytes of WASM (LibreOffice/ZetaOffice), needs the file on a public URL (Microsoft's viewer), or is a partial DOM renderer with no React component and an unverifiable licence.
 

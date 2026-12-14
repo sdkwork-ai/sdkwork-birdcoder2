@@ -10,7 +10,7 @@ The fork's account lifecycle had two gaps. Sign-out was a single unguarded click
 
 The settings nav also opened on `套餐与积分` because General sat at `order: 0`, below the Token Plan section's `-5`; deployment-wide preferences were not the first page a user landed on.
 
-Cancelling account-bound work when the session ends stays owned by [the account-provider sign-out decision](../architecture/2026-09-17-account-provider-signout.md); this note covers the SDKWork IAM account session only.
+Cancelling account-bound work when the session ends stays owned by [the account-provider sign-out decision](../../archived/architecture/2026-09-17-account-provider-signout.md); this note covers the SDKWork IAM account session only.
 
 ## Decision
 

@@ -25,7 +25,7 @@ kind: "package-reference"
 
 框架在 [ui-layout](../ui-layout/README.zh.md) 中声明 `shell.window-title` 席位，并在活动模式不是 `code` 时将其渲染在 keyed `mode.page` 分发之上；该席位接收当前模式与产品标题。本包装配该席位，用一个不渲染任何元素的投影把 `document.title` 写成 `{模块} — {产品}`，并在卸载时还原为裸产品标题。
 
-约定：[slot 系统标准](../../../.agents/notes/implemented/architecture/2026-07-22-slot-type-chain-implementation.zh.md)。
+约定：[slot 系统标准](../../../.agents/notes/archived/architecture/2026-07-22-slot-type-chain-implementation.md)。
 
 <a id="model-experience"></a>
 ## 模型体验

@@ -26,6 +26,8 @@ import type { AccountPlatformHostInjected } from '../src/client/AccountPlatformH
 import { AccountQuotaNotice } from '../src/client/AccountQuotaNotice.tsx'
 import type { AccountQuotaNoticeInjected } from '../src/client/AccountQuotaNotice.tsx'
 import type { QuotaTopUpActionInjected } from '../src/client/QuotaTopUpAction.tsx'
+import { HeroGreeting } from '../src/client/HeroGreeting.tsx'
+import type { HeroGreetingInjected } from '../src/client/HeroGreeting.tsx'
 
 // FORK DIVERGENCE: the fork's web composition disables ui-settings-general
 // (ui-sdkwork-settings-menu re-declares every settings seat) and account
@@ -69,6 +71,10 @@ function operations(c: TestClient): AccountSectionInjected {
 function quotaNoticeEntry(c: TestClient) {
   return c.ctx.slots.entries('shell.quota-notice').find(entry => entry.component === AccountQuotaNotice)
 }
+/** The account greeting layer registered into the Conversation-owned blank-home headline. */
+function greetingEntry(c: TestClient) {
+  return c.ctx.slots.entries('conversation.hero.headline').find(entry => entry.component === HeroGreeting)
+}
 /** The account feature's one shared native Platform page host. */
 function platformHostEntry(c: TestClient) {
   return c.ctx.slots.entries('shell.overlay').find(entry => entry.component === AccountPlatformHost)
@@ -94,6 +100,7 @@ it('registers account sign-in in a plain browser without the Desktop-only surfac
     expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(1)
     expect(quotaNoticeEntry(c)).toBeDefined()
     expect(c.ctx.slots.entries('conversation.chat.turn-error.top-up')).toHaveLength(1)
+    expect(greetingEntry(c)).toBeDefined()
     expect(platformHostEntry(c)).toBeUndefined()
     expect(c.ctx.slots.entries('shell.overlay').some(entry => entry.options.id === 'desktop-onboarding')).toBe(false)
     expect(operations(c).hooks.account.getSnapshot().desktopOnboardingVisible).toBe(false)
@@ -106,12 +113,23 @@ withoutAccountAccess('opens no account stream and registers no account surface w
   expect(c.ctx.slots.entries('settings.launcher')).toHaveLength(0)
   expect(quotaNoticeEntry(c)).toBeUndefined()
   expect(c.ctx.slots.entries('conversation.chat.turn-error.top-up')).toHaveLength(0)
+  expect(greetingEntry(c)).toBeUndefined()
   expect(c.ctx.slots.entries('settings.models.sign-in')).toHaveLength(0)
   expect(c.ctx.slots.entries('settings.section').some(entry => entry.options.id === 'account')).toBe(false)
   // FORK DIVERGENCE: this case boots the plain web roster on its own (the other
   // cases reuse the remounted plan), so it pays that roster's cold boot alone;
   // ~70s on this checkout against the upstream 60s budget.
 }, 180_000)
+
+it('gives the home greeting the shared account state, and withdraws the layer on unload', async ({ start }) => {
+  const c = await start()
+  const entry = greetingEntry(c)
+  expect(entry?.options.id).toBe('account-greeting')
+  const injected = injectedOf(entry!) as HeroGreetingInjected
+  expect(injected.hooks.account).toBe(operations(c).hooks.account)
+  await c.unload(SELF)
+  expect(greetingEntry(c)).toBeUndefined()
+}, 60_000)
 
 it('claims account balance notices from the frame-wide quota chain and declines generic quota', async ({ start }) => {
   vi.stubGlobal('dshDesktop', {})

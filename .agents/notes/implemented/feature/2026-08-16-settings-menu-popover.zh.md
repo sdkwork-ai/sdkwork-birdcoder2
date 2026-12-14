@@ -38,7 +38,7 @@ Status: implemented
 <a id="update-2026-09-23-upstream-made-the-settings-namespace-the-row-id"></a>
 ## 更新（2026-09-23）：上游把设置命名空间改成了行 id
 
-上游的 [profile 拥有实时配置](../architecture/2026-09-19-profile-owned-live-configuration.zh.md) 改动（PR #4587，2026-09-21）把「profile 承载的设置命名空间」从显式注册的名字改成了 **Cordis loader entry 自己的 `id`**：只有当某个该 id 的生效行用 `.volatile()` 声明了字段时命名空间才存在，Host 用 `configEditor.entries().find(row => row.options.id === ns)` 解析 `settings.mutate(ns, …)`，其余命名空间一律以 `No configurable plugin entry "<ns>"` 拒绝。
+上游的 [profile 拥有实时配置](../../archived/architecture/2026-09-19-profile-owned-live-configuration.md) 改动（PR #4587，2026-09-21）把「profile 承载的设置命名空间」从显式注册的名字改成了 **Cordis loader entry 自己的 `id`**：只有当某个该 id 的生效行用 `.volatile()` 声明了字段时命名空间才存在，Host 用 `configEditor.entries().find(row => row.options.id === ns)` 解析 `settings.mutate(ns, …)`，其余命名空间一律以 `No configurable plugin entry "<ns>"` 拒绝。
 
 上面的策略在这套契约下不成立。把 `ui-settings-general` 行禁用、让本包挂在自己的 `ui-sdkwork-settings-menu` id 上，会让本包重新声明的每个命名空间都没有同 id 的生效行，而第一个受害者是内测声明：它唯一的退出路径就是**成功**把 `welcomeNoticeVersion` 写进 `ui-settings-general`（Escape 与点击遮罩按设计就是空操作），于是被拒绝的写入把用户永远卡在弹窗里，只剩「暂时无法保存确认状态，请重试。」。
 

@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-在右侧 Sidebar 打开一个 `.pptx` 文件时，界面显示「非文本文件，暂时无法预览」。没有任何文档渲染器认领该后缀，于是 [Document preview](2026-09-08-document-preview-operations.zh.md) 回退到纯文本读取器；后者的 `text-pages` 模式会向 Host 请求对 ZIP 容器做按行文本读取，Host 以 `workspace-file/not-text` 拒绝。文件本可展示，提示却说它不行。
+在右侧 Sidebar 打开一个 `.pptx` 文件时，界面显示「非文本文件，暂时无法预览」。没有任何文档渲染器认领该后缀，于是 [Document preview](../../archived/architecture/2026-09-08-document-preview-operations.md) 回退到纯文本读取器；后者的 `text-pages` 模式会向 Host 请求对 ZIP 容器做按行文本读取，Host 以 `workspace-file/not-text` 拒绝。文件本可展示，提示却说它不行。
 
 这条缝早已存在——一个 `DocumentPreviewDefinition` 加一个 keyed 主体——但当时没有许可宽松、离线、纯客户端的渲染器可以挂在后面。可选项要么需要服务端（OnlyOffice、Collabora），要么需要商业许可与数十兆 WASM（LibreOffice/ZetaOffice），要么需要文件位于公网 URL（微软的查看器），要么只是局部 DOM 渲染器——没有 React 组件，且许可证在本环境无法核实。
 

@@ -10,7 +10,7 @@ Status: implemented
 
 设置导航还以 `套餐与积分` 开头：通用位于 `order: 0`，排在 Token Plan 分区的 `-5` 之后；部署级偏好并不是用户应落到的第一页。
 
-会话结束时取消账号相关任务仍由[账号提供方退出登录决策](../architecture/2026-09-17-account-provider-signout.zh.md)负责；本记录只覆盖 SDKWork IAM 账号会话。
+会话结束时取消账号相关任务仍由[账号提供方退出登录决策](../../archived/architecture/2026-09-17-account-provider-signout.md)负责；本记录只覆盖 SDKWork IAM 账号会话。
 
 ## Decision
 

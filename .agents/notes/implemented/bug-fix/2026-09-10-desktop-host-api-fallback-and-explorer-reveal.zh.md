@@ -44,4 +44,4 @@ fork 有意不恢复被上游壳取代的那些本地行。`app://` 载体位于
 
 桌面端的 `/api` 名册恢复应答，而产生本报告的那个失败模式——fork 行被上游拥有的 overlay 静默丢弃、其依赖却留在原地——现在会先让用例失败，而不再抵达用户。overlay 的 insert 列表已被固定，因此重新加入被取代的 fork 行同样会失败，而不会让壳重复渲染。
 
-`POST /api/host.openPath` 现在在任何 Host 平台都能抵达操作系统打开器，定位手势交给 Explorer 的是它文档化要求的单个 token。合并时的复核仍归属 [上游同步流程](../process/2026-08-21-upstream-sync-procedure.zh.md)，其 2026-09-10 的记录（[2026-09-10 同步](../process/2026-09-10-upstream-sync-rightbar-frame-convergence.zh.md)）即本 note 修复的那次对齐；打包与更新行为仍如 [Electron 桌面打包说明](../architecture/2026-08-25-electron-desktop-packaging-and-updates.zh.md) 所述，图标与托盘决策见 [桌面应用图标 note](2026-09-10-desktop-app-icon-merge-stability.zh.md)。
+`POST /api/host.openPath` 现在在任何 Host 平台都能抵达操作系统打开器，定位手势交给 Explorer 的是它文档化要求的单个 token。合并时的复核仍归属 [上游同步流程](../process/2026-08-21-upstream-sync-procedure.zh.md)，其 2026-09-10 的记录（[2026-09-10 同步](../process/2026-09-10-upstream-sync-rightbar-frame-convergence.zh.md)）即本 note 修复的那次对齐；打包与更新行为仍如 [Electron 桌面打包说明](../../archived/architecture/2026-08-25-electron-desktop-packaging-and-updates.md) 所述，图标与托盘决策见 [桌面应用图标 note](2026-09-10-desktop-app-icon-merge-stability.zh.md)。

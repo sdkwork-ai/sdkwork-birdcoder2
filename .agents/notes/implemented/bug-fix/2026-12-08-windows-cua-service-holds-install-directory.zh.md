@@ -53,5 +53,5 @@ Windows 拒绝重命名包含活动进程工作目录的目录。在 Windows 11�
 
 ## Related
 
-- [带 Agent 作用域状态的共享原生 CUA 进程](../architecture/2026-10-09-cua-shared-native-helper.zh.md) —— 拥有本记录所保留的服务生命周期与经由 shell 启动的规则。
-- [Electron Desktop 打包与更新](../architecture/2026-08-25-electron-desktop-packaging-and-updates.zh.md) —— 拥有本记录所保护的重命名替换式安装。
+- [带 Agent 作用域状态的共享原生 CUA 进程](../../archived/architecture/2026-10-09-cua-shared-native-helper.md) —— 拥有本记录所保留的服务生命周期与经由 shell 启动的规则。
+- [Electron Desktop 打包与更新](../../archived/architecture/2026-08-25-electron-desktop-packaging-and-updates.md) —— 拥有本记录所保护的重命名替换式安装。

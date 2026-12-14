@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-`@deepseek-ai/node-addon-system` 掌管 POSIX 会话锁（`./flock`）与 Linux Landlock 启动器，并通过入口包声明为可选依赖的平台包解析各自的二进制：`@deepseek-ai/node-addon-system-<platform>-<arch>`（[平台包](../architecture/2026-09-07-prebuilt-system-primitives.zh.md)）。桌面端打包只把入口包放进 `packed/landlock`，运行时的 `pnpm install --prod` 因而向仓库索取平台包。仓库里只有 0.1.2，而本检出固定 0.1.5-alpha.2，`~0.1.5-alpha.2` 范围解析不到任何版本，pnpm 把无法解析的可选依赖当作不存在。物化出的运行时因此缺少 addon 与启动器，随后每个申请会话写租约的进程都以 `Cannot find module '@deepseek-ai/node-addon-system-linux-x64/package.json'` 终止：既包括在 POSIX 上真正加锁的准备阶段运行时冒烟，也包括安装在 `/opt/BirdCoder/resources/app.asar/dsh` 下的应用。Windows 从未出现该缺陷，因为它没有平台包，`./flock` 在那里继续使用 koffi 信号量，而 Landlock 只存在于 Linux。
+`@deepseek-ai/node-addon-system` 掌管 POSIX 会话锁（`./flock`）与 Linux Landlock 启动器，并通过入口包声明为可选依赖的平台包解析各自的二进制：`@deepseek-ai/node-addon-system-<platform>-<arch>`（[平台包](../../archived/architecture/2026-09-07-prebuilt-system-primitives.md)）。桌面端打包只把入口包放进 `packed/landlock`，运行时的 `pnpm install --prod` 因而向仓库索取平台包。仓库里只有 0.1.2，而本检出固定 0.1.5-alpha.2，`~0.1.5-alpha.2` 范围解析不到任何版本，pnpm 把无法解析的可选依赖当作不存在。物化出的运行时因此缺少 addon 与启动器，随后每个申请会话写租约的进程都以 `Cannot find module '@deepseek-ai/node-addon-system-linux-x64/package.json'` 终止：既包括在 POSIX 上真正加锁的准备阶段运行时冒烟，也包括安装在 `/opt/BirdCoder/resources/app.asar/dsh` 下的应用。Windows 从未出现该缺陷，因为它没有平台包，`./flock` 在那里继续使用 koffi 信号量，而 Landlock 只存在于 Linux。
 
 ## 决定
 

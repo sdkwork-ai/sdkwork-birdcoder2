@@ -15,8 +15,8 @@
   en: 127ea90553cb6af7
   zh: 7b1c5aec8558c684
 /birdcoder-desktop/application-overview:
-  en: a44250c3a5fe3ab1
-  zh: 8fbaec2c2b48fd7a
+  en: ded812a49e08880b
+  zh: abe23cd20ad971da
 /birdcoder-desktop/terminal-command:
   en: 7d7f32a89ddd4716
   zh: 10ca086536c5fc01
@@ -24,11 +24,11 @@
   en: 20880239d5fcaedf
   zh: 2de0b120cb2b2436
 /birdcoder-desktop/key-technical-decisions:
-  en: 4038c083dd440f1f
-  zh: 5a3d5ae6d26e2bc8
+  en: ca81d29405d21899
+  zh: debe366521dbd2e4
 /birdcoder-desktop/key-technical-decisions/bundled-workspace-dependencies:
-  en: 41019796e7f14f74
-  zh: 6747290ef0996a97
+  en: d3c720fe9d76dd00
+  zh: 8327c55d98f2b08c
 /birdcoder-desktop/bundled-command-runtime:
   en: f36022d587c86234
   zh: a904bae53006b8b3
@@ -36,8 +36,8 @@
   en: 542ed81ff188aa99
   zh: a0fd49e926872cbf
 /birdcoder-desktop/installation-ownership/runtime-and-plugin-activation:
-  en: 4951cd3ee659eb33
-  zh: 96bdd6358dad587a
+  en: dbf798f33f42d263
+  zh: 97d728554b256f5c
 /birdcoder-desktop/installation-ownership/host-environment:
   en: 98cf848762482d48
   zh: 74f9100a39ec8c2f
@@ -48,8 +48,8 @@
   en: cfa75f3a238ad6d6
   zh: 2571517e77daac34
 /birdcoder-desktop/develop/welcome-window-appearance:
-  en: c2254969c1e96e93
-  zh: 17feb772dabe5d2b
+  en: e8d42ac72bba06d5
+  zh: e704276b5dbbdb17
 /birdcoder-desktop/package:
   en: d6171ea916834d3f
   zh: df220450e461b69e
@@ -69,8 +69,8 @@
   en: 9591f34171c17aff
   zh: b62c5af7bacbb156
 /birdcoder-desktop/updates/local-updater-qualification:
-  en: c4ecddb419581358
-  zh: a7db9fa4f1343e0f
+  en: b577fbf5819f94b2
+  zh: 62c42fb057258bad
 /birdcoder-desktop/low-level-development-overrides:
   en: 808b9e86ef380c03
   zh: c0b01eb236e7056a

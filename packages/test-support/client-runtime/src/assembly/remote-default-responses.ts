@@ -71,6 +71,8 @@ export const remoteDefaultResponses: RemoteTable = {
     // The same plugin reads the expert catalog alongside the team roster; the
     // default composition ships no expert either.
     'sdkworkExperts/getCatalog': ok({ experts: [], enabled: [], revision: 0 }),
+    // cua reads which native Computer Use providers the Host enabled, on every Host and connection.
+    'pluginInventory/list': ok({ entries: [] }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [
