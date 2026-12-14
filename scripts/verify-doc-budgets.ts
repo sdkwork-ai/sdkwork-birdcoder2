@@ -8,8 +8,19 @@
 
 import { existsSync, globSync, lstatSync, readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
+import { isSubmodulePath, parseGitmodulePaths } from './translation-pairing.ts'
 
 const root = resolve(import.meta.dirname, '..')
+
+/**
+ * Submodule working trees are other repositories' content, so their `AGENTS.md`
+ * files are budgeted where they live. SDKWork keeps its plugins as submodules,
+ * which upstream has no equivalent of, so the discovery scan must skip them.
+ */
+const SUBMODULES = (() => {
+  const gitmodules = resolve(root, '.gitmodules')
+  return existsSync(gitmodules) ? parseGitmodulePaths(readFileSync(gitmodules, 'utf8')) : []
+})()
 
 /** One document's word-count target and hard ceiling in `scripts/doc-budgets.manifest.json`. */
 export interface DocBudgetEntry {
@@ -76,6 +87,7 @@ export function discoverAgentsDocs(scanRoot: string = root): string[] {
   })) {
     const normalized = match.split(sep).join('/')
     if (normalized.startsWith('snapshots/') && normalized !== 'snapshots/AGENTS.md') continue
+    if (isSubmodulePath(normalized, SUBMODULES)) continue
     const stat = lstatSync(resolve(scanRoot, normalized), { throwIfNoEntry: false })
     if (stat === undefined || stat.isSymbolicLink() || !stat.isFile()) continue
     discovered.add(normalized)
