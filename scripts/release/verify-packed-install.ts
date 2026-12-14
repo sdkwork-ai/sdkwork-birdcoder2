@@ -23,7 +23,8 @@ import { pathToFileURL } from 'node:url'
 import { parseArgs } from 'node:util'
 import { selectPacks } from './platform-packs.ts'
 import { releaseFamily } from './families.ts'
-import { capture, isEntry } from './process.ts'
+import { capture } from './command.ts'
+import { isEntry } from './process.ts'
 import { verifyInstalledProductIsolation } from './installed-product-isolation.ts'
 
 /**

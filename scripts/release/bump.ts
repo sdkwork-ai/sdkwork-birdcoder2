@@ -18,7 +18,8 @@ import { globSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { releaseFamily, type ReleaseFamily, type ReleaseMember } from './families.ts'
-import { capture, isEntry, pnpmCommand } from './process.ts'
+import { capture } from './command.ts'
+import { isEntry, pnpmCommand } from './process.ts'
 
 /** Release types the dsh family accepts besides an explicit version. */
 const RELEASE_TYPES = ['major', 'minor', 'patch'] as const

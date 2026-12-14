@@ -3,7 +3,8 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { attempt, capture, pnpmCommand } from './process.ts'
+import { attempt, capture } from './command.ts'
+import { pnpmCommand } from './process.ts'
 import { packedIdentity, tarballFiles } from './tarball.ts'
 
 const directories: string[] = []

@@ -11,6 +11,8 @@ export function nativePackageBuilds(runtimeRoot: string): NativePackageBuild[]
 export function vcvarsallTarget(host: string, arch: string): string
 /** Read the environment `set` printed after the build environment marker; throws when the marker is missing. */
 export function parseDeveloperEnvironment(output: string): Record<string, string>
+/** The Visual Studio installation root native builds compile with; empty when the machine has none. */
+export function locateVisualStudioInstallation(component: string, environment: NodeJS.ProcessEnv): string
 /** The build environment for a target: on Windows the MSVC developer environment; always with `DSH_NODE_API_HEADERS`. */
 export function nativeBuildEnvironment(arch: string, environment?: NodeJS.ProcessEnv): NodeJS.ProcessEnv
 /** Run one package's declared build for a target architecture; throws when it fails. */

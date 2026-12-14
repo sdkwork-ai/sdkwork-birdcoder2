@@ -5,7 +5,6 @@
 
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, realpathSync } from 'node:fs'
-import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -15,47 +14,12 @@ export interface RunOptions {
   readonly env?: NodeJS.ProcessEnv
 }
 
-/** The synchronous execa entry, resolved on first use. */
-type ExecaSync = (typeof import('execa'))['execaSync']
-
-let execaSync: ExecaSync | undefined
-
-/**
- * Resolve `execa` the first time a command actually runs. `attempt` needs it
- * because the release steps invoke `npm` and `pnpm`, whose Windows shims are
- * `.cmd` batch files that `spawnSync` cannot start without a shell. The module
- * stays out of the import graph so `scripts/cua-helper`'s helpers — which
- * import `isEntry` from here — keep loading under plain Node in a directory
- * with no `node_modules` (`build-inputs.spec.ts`).
- * @returns The synchronous execa entry.
- */
-function loadExecaSync(): ExecaSync {
-  execaSync ??= (createRequire(import.meta.url)('execa') as typeof import('execa')).execaSync
-  return execaSync
-}
-
 /** What a command produced, for a caller that decides what a failure means. */
 export interface CommandResult {
   /** Exit status, or null when a signal ended the process. */
   readonly status: number | null
   readonly stdout: string
   readonly stderr: string
-}
-
-/**
- * Run a command and capture its output without judging the exit status.
- * @param command - executable name.
- * @param args - command arguments.
- * @param options - working directory and environment.
- * @returns The exit status and captured streams.
- */
-export function attempt(command: string, args: readonly string[], options: RunOptions = {}): CommandResult {
-  const result = loadExecaSync()(command, [...args], {
-    reject: false,
-    ...(options.cwd === undefined ? {} : { cwd: options.cwd }),
-    ...(options.env === undefined ? {} : { env: options.env }),
-  })
-  return { status: result.exitCode ?? null, stdout: result.stdout, stderr: result.stderr }
 }
 
 /**
@@ -77,21 +41,6 @@ export function attemptEchoed(command: string, args: readonly string[], options:
   if (result.stdout !== '') process.stdout.write(result.stdout)
   if (result.stderr !== '') process.stderr.write(result.stderr)
   return { status: result.status, stdout: result.stdout, stderr: result.stderr }
-}
-
-/**
- * Run a command, capture its standard output, and fail on a non-zero exit.
- * @param command - executable name.
- * @param args - command arguments.
- * @param options - working directory and environment.
- * @returns The trimmed standard output.
- */
-export function capture(command: string, args: readonly string[], options: RunOptions = {}): string {
-  const result = attempt(command, args, options)
-  if (result.status !== 0) {
-    throw new Error(`${command} ${args.join(' ')} exited with ${String(result.status)}:\n${result.stdout}\n${result.stderr}`)
-  }
-  return result.stdout.trim()
 }
 
 /**

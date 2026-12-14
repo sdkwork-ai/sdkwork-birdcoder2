@@ -6,16 +6,21 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { attempt, attemptEchoed, capture, type CommandResult } from './process.ts'
+import { attempt, capture } from './command.ts'
+import { attemptEchoed, type CommandResult } from './process.ts'
 import { publishRelease } from './publish.ts'
 import { cuaHelperSourceDigest } from '../cua-helper/build-inputs.ts'
 import { verifyCuaHelperTarball } from '../cua-helper/verify-tarball.ts'
 import { verifyWindowsHelperTarball } from '../cua-helper/verify-windows.ts'
 import { packedIdentity, readPublishOrder } from './tarball.ts'
 
+vi.mock('./command.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('./command.ts')>(),
+  attempt: vi.fn(),
+}))
+
 vi.mock('./process.ts', async importOriginal => ({
   ...await importOriginal<typeof import('./process.ts')>(),
-  attempt: vi.fn(),
   attemptEchoed: vi.fn(),
   isEntry: () => false,
 }))

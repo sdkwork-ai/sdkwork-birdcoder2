@@ -22,7 +22,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs } from 'node:util'
 import { valid, validRange } from 'semver'
 import { releaseFamily } from './families.ts'
-import { attempt, attemptEchoed, capture, isEntry } from './process.ts'
+import { attempt, capture } from './command.ts'
+import { attemptEchoed, isEntry } from './process.ts'
 import { packedIdentity, readPublishOrder, type PackedIdentity } from './tarball.ts'
 
 /**

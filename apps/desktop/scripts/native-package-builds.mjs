@@ -21,6 +21,77 @@ const NATIVE_PACKAGE_PREFIX = '@deepseek-ai/dsh-'
 const ENVIRONMENT_MARKER = '--- dsh native build environment ---'
 
 /**
+ * FORK DIVERGENCE: environment variable that names an explicit Visual Studio
+ * installation root. `vswhere.exe` answers from the Visual Studio Installer's
+ * registered instances, so a Build Tools layout that was copied into place, or
+ * whose registration the Installer no longer carries, leaves the probe empty
+ * while `vcvarsall.bat` and `cl.exe` sit in the standard installation directory.
+ * The desktop preflight and the Windows installer preparation script honor the
+ * same name, so all three steps compile with one toolchain.
+ */
+const VS_INSTALLATION_PATH_ENV = 'DSH_DESKTOP_VS_INSTALLATION_PATH'
+
+/**
+ * Release directories searched under `<Program Files>\Microsoft Visual Studio`
+ * when `vswhere.exe` reports no installation, newest first.
+ */
+const VISUAL_STUDIO_RELEASES = ['2026', '2022', '2019', '2017']
+
+/** Edition directories searched under one release, the edition a packaging host most likely installed first. */
+const VISUAL_STUDIO_EDITIONS = ['Enterprise', 'Professional', 'Community', 'BuildTools', 'Preview']
+
+/**
+ * Read one environment variable without relying on the platform's case folding.
+ * @param {NodeJS.ProcessEnv} environment - Environment to read.
+ * @param {string} name - Variable name, matched case-insensitively.
+ * @returns {string | undefined} The value, or undefined when unset or whitespace-only.
+ */
+function environmentValue(environment, name) {
+  const wanted = name.toLowerCase()
+  for (const [key, value] of Object.entries(environment)) {
+    if (key.toLowerCase() === wanted && typeof value === 'string' && value.trim() !== '') return value
+  }
+  return undefined
+}
+
+/**
+ * Resolve the Visual Studio installation native builds compile with.
+ *
+ * The `vswhere.exe` answer is authoritative while it has one. When it reports no
+ * installation, the standard roots are searched for a usable `vcvarsall.bat`
+ * instead: a machine can carry the C++ tools without an Installer registration
+ * `vswhere.exe` can read, and reporting "no build tools" there hides a toolchain
+ * that compiles. Callers that named {@link VS_INSTALLATION_PATH_ENV} skip this
+ * search entirely; see {@link toolchainEnvironment}.
+ * @param {string} component - Visual Studio component the tools belong to, as `vswhere.exe` names it.
+ * @param {NodeJS.ProcessEnv} environment - Environment that names the program-files roots.
+ * @returns {string} Installation root of a usable toolchain, or an empty string when the machine has none.
+ */
+export function locateVisualStudioInstallation(component, environment) {
+  const programFilesX86 = environmentValue(environment, 'ProgramFiles(x86)')
+  const vswhere = programFilesX86 === undefined
+    ? undefined
+    : join(programFilesX86, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe')
+  const located = vswhere === undefined
+    ? undefined
+    : spawnSync(vswhere, ['-latest', '-products', '*', '-requires', component, '-property', 'installationPath'],
+      { encoding: 'utf8', env: environment, windowsHide: true })
+  const registered = located?.status === 0 ? located.stdout.trim() : ''
+  if (registered !== '') return registered
+  // Windows names these roots by architecture; either one can hold an installation.
+  for (const root of [programFilesX86, environmentValue(environment, 'ProgramFiles')]) {
+    if (root === undefined) continue
+    for (const release of VISUAL_STUDIO_RELEASES) {
+      for (const edition of VISUAL_STUDIO_EDITIONS) {
+        const installation = join(root, 'Microsoft Visual Studio', release, edition)
+        if (existsSync(join(installation, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat'))) return installation
+      }
+    }
+  }
+  return ''
+}
+
+/**
  * Whether an addon's object header matches the packaged operating system and CPU.
  * @param {Buffer} bytes - Addon file contents.
  * @param {{ platform: string, arch: string }} target - Electron execution target.
@@ -158,17 +229,17 @@ function toolchainEnvironment(arch, environment) {
   // registration leaves `vswhere` empty, so the desktop preflight and the
   // installer preparation script already accept an explicitly named
   // installation root (`DSH_DESKTOP_VS_INSTALLATION_PATH`). The native build
-  // resolves the same variable, so the dev lane compiles with the toolchain the
-  // packaging lane would use instead of failing on the empty probe.
-  const configured = environment.DSH_DESKTOP_VS_INSTALLATION_PATH?.trim()
-  // Windows names are case-insensitive, but a copied environment object no longer is.
-  const programFiles = Object.entries(environment).find(([name]) => name.toLowerCase() === 'programfiles(x86)')?.[1]
-  const located = programFiles === undefined ? undefined : spawnSync(join(programFiles, 'Microsoft Visual Studio', 'Installer', 'vswhere.exe'),
-    ['-latest', '-products', '*', '-requires', component, '-property', 'installationPath'], { encoding: 'utf8', env: environment, windowsHide: true })
+  // honors that variable, then searches the same standard roots for a
+  // toolchain the probe cannot see, so the dev lane compiles with the toolchain
+  // the machine has instead of failing on the empty probe.
+  const configured = environment[VS_INSTALLATION_PATH_ENV]?.trim()
   const installation = configured !== undefined && configured !== ''
     ? configured
-    : located?.status === 0 ? located.stdout.trim() : ''
-  if (installation === '') throw new Error(`desktop native build: win32-${arch} needs Visual Studio C++ build tools (${component})`)
+    : locateVisualStudioInstallation(component, environment)
+  if (installation === '') {
+    throw new Error(`desktop native build: win32-${arch} needs Visual Studio C++ build tools (${component}); `
+      + `install them, or name an installation root ${VS_INSTALLATION_PATH_ENV} that vswhere.exe does not report`)
+  }
   const vcvarsall = join(installation, 'VC', 'Auxiliary', 'Build', 'vcvarsall.bat')
   const target = vcvarsallTarget(process.arch, arch)
   const result = spawnSync('cmd.exe', ['/d', '/s', '/c', `"call "${vcvarsall}" ${target} && echo ${ENVIRONMENT_MARKER} && set"`], {

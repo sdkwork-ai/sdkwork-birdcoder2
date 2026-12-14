@@ -6,13 +6,19 @@ import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { Header } from 'tar'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { attempt, attemptEchoed, capture } from '../release/process.ts'
+import { attempt, capture } from '../release/command.ts'
+import { attemptEchoed } from '../release/process.ts'
 import { publishRelease } from '../release/publish.ts'
 import { verifyWindowsHelperTarball } from './verify-windows.ts'
 
+vi.mock('../release/command.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../release/command.ts')>(),
+  attempt: vi.fn(),
+}))
+
 vi.mock('../release/process.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../release/process.ts')>(),
-  attempt: vi.fn(), attemptEchoed: vi.fn(),
+  attemptEchoed: vi.fn(),
 }))
 
 const commit = capture('git', ['rev-parse', 'HEAD'], { cwd: import.meta.dirname })

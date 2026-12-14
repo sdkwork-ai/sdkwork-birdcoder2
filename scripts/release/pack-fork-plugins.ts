@@ -22,7 +22,8 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
-import { capture, pnpmCommand } from './process.ts'
+import { capture } from './command.ts'
+import { pnpmCommand } from './process.ts'
 
 /**
  * Plugin packages whose pinned versions no registry serves.
