@@ -9,8 +9,8 @@
   en: 1387c4505dde2faf
   zh: 48570fa1c13d6910
 /session-persistence-event-catalog/persistence-type-fingerprints:
-  en: d422aab5a0acaa60
-  zh: 071f52e1c775ddf1
+  en: 12920da471459d3f
+  zh: 9f3488a9ed2bd2f2
 /session-persistence-event-catalog/event-envelope:
   en: dca22aee6198fb9f
   zh: af68e3e4c44ee5c7
@@ -1224,11 +1224,11 @@
   en: c15478bca4946a1a
   zh: abe293fb30eeb0ed
 /session-persistence-event-catalog/resolved-persistence-types/modelmessagesource:
-  en: 44d4e84079208db1
-  zh: 76ffdeb94b73d3dd
+  en: 39196419cc75c309
+  zh: 18c67fec4f972887
 /session-persistence-event-catalog/resolved-persistence-types/modelselection:
-  en: 4f6f3e0a1cd99781
-  zh: 0b0466d9bb2ca9ec
+  en: 2b5879e042d4bb57
+  zh: 1a7b3d2c3f8e91fb
 /session-persistence-event-catalog/resolved-persistence-types/oneshotscheduledispatchchange:
   en: a9b72a31dac47a3d
   zh: 735d5dcfd6388f5c
@@ -2250,11 +2250,11 @@
   en: 6d026baeac30a0f1
   zh: 55131683e3d5ed27
 /session-persistence-event-catalog/resolved-persistence-types/type-llm-retry-started:
-  en: c0ad371b1f636530
-  zh: 6b79634088e8d9da
+  en: 3b3c1c6c4711bd48
+  zh: 1fcb516600361b9c
 /session-persistence-event-catalog/resolved-persistence-types/type-model-selection:
-  en: 0c6a1ef6a38ac10b
-  zh: 0522b4477e992088
+  en: 38a1b13d4a1cf562
+  zh: c8b392f12a4c6f11
 /session-persistence-event-catalog/resolved-persistence-types/type-permission-preset:
   en: 965e836b012404b3
   zh: 0ab923cc8a41e7f2

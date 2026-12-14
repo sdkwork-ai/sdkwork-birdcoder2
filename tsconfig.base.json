@@ -1068,7 +1068,6 @@
       "@deepseek-ai/dsh-sdkwork-git": ["./packages/host/sdkwork-git/src"],
       "@deepseek-ai/dsh-sdkwork-oem": ["./packages/host/sdkwork-oem/src"],
       "@deepseek-ai/dsh-sdkwork-scaffold-install": ["./packages/host/sdkwork-scaffold-install/src"],
-
       "@deepseek-ai/dsh-session": ["./packages/core/session/src"],
       "@deepseek-ai/dsh-session-auto-resume": ["./packages/experimental/session-auto-resume/src"],
       "@deepseek-ai/dsh-session-checkpoint-policy": ["./packages/session/session-checkpoint-policy/src"],
