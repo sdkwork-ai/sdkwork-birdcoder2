@@ -50,6 +50,7 @@ import {
   resolveBootstrapEnvironmentFromEnv,
   resolveBootstrapAuthProfileCandidates,
   resolveBootstrapAuthProfileDir,
+  resolveBootstrapAuthProfilePaths,
 } from '@sdkwork/iam-application-bootstrap'
 
 const NAME = 'admin:bootstrap:app'
@@ -125,8 +126,14 @@ async function main() {
       profileId: envRecord.SDKWORK_PROFILE_ID ?? envRecord.SDKWORK_BIRDCODER_PROFILE_ID,
     })
     const profileDir = resolveBootstrapAuthProfileDir(envRecord)
+    const expectedPaths = resolveBootstrapAuthProfilePaths({
+      env: envRecord,
+      profileName: flags['bootstrap-profile'] ?? flags['operator-profile'] ?? flags['super-admin-profile'],
+      lifecycleEnvironment: mapLifecycleForProfile(envRecord, flags.profile),
+      profileId: envRecord.SDKWORK_PROFILE_ID ?? envRecord.SDKWORK_BIRDCODER_PROFILE_ID,
+    })
     throw new Error(
-      `${NAME}: no IAM bootstrap auth credentials — write ${profileDir}/${candidates[0] ?? 'development'}.json `
+      `${NAME}: no IAM bootstrap auth credentials — write ${expectedPaths[0] ?? `${profileDir}/${candidates[0] ?? 'development'}.json`} `
       + `(candidates: ${candidates.join(', ')}) or export SDKWORK_IAM_BOOTSTRAP_OPERATOR_USERNAME/SDKWORK_IAM_BOOTSTRAP_OPERATOR_PASSWORD`,
     )
   }

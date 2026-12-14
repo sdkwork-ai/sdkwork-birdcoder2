@@ -83,9 +83,24 @@ export function credentialBundlePath(options: {
   applicationCode: string
   profileId: string
   homeDir?: string
+  oemDomain?: string
 }): string {
+  const oemDomain = options.oemDomain?.trim().toLowerCase() ?? ''
+  if (
+    oemDomain
+    && (
+      oemDomain.length > 253
+      || oemDomain.startsWith('.')
+      || oemDomain.endsWith('.')
+      || oemDomain.includes('..')
+      || !/^[a-z0-9.-]+$/u.test(oemDomain)
+    )
+  ) {
+    throw new Error(`OEM credential bundle domain ${JSON.stringify(options.oemDomain)} is not a valid domain directory`)
+  }
   return resolve(
     credentialStoreRoot(options.homeDir),
+    ...(oemDomain ? ['oem', oemDomain] : []),
     normalizeApplicationCode(options.applicationCode),
     CREDENTIAL_BUNDLE_DIRECTORY,
     `${options.profileId}.json`,

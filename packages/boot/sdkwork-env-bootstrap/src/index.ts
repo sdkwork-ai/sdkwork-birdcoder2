@@ -322,11 +322,16 @@ export function bootstrapCredentialBundlePath(options: {
   profile: SdkworkBootstrapProfile
   homeDir?: string
   applicationCode?: string
+  oemDomain?: string
 }): string {
+  const oemDomain = options.oemDomain?.trim()
+    || (typeof process !== 'undefined' ? process.env.SDKWORK_OEM_DOMAIN?.trim() : '')
+    || undefined
   return credentialBundlePath({
     applicationCode: options.applicationCode ?? resolveApplicationCode(options.cwd),
     profileId: options.profile.profileId,
     ...options.homeDir === undefined ? {} : { homeDir: options.homeDir },
+    ...(oemDomain ? { oemDomain } : {}),
   })
 }
 

@@ -18,12 +18,21 @@
     "offer86.com",
     "offer86.cn",
     "86offer.com",
-    "86offer.cn"
+    "86offer.cn",
+    "aidaxuesheng.com"
   ],
   "environments": {
-    "development": { "primary": "sdkwork.com" },
-    "test": { "primary": "sdkwork.com" },
-    "staging": { "primary": "sdkwork.com" },
-    "demo": { "primary": "sdkwork.com" }
+    "development": {
+      "primary": "sdkwork.com"
+    },
+    "test": {
+      "primary": "sdkwork.com"
+    },
+    "staging": {
+      "primary": "sdkwork.com"
+    },
+    "demo": {
+      "primary": "sdkwork.com"
+    }
   }
 }
