@@ -8,7 +8,7 @@
 // hidden and are enabled in the customize dialog, where the plus button opens it.
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
-import { installAssembledBootEnv, mountAssembledApp } from './assembled-boot.ts'
+import { installAssembledBootEnv, mountAssembledApp } from './assembled-boot.client.ts'
 
 installAssembledBootEnv()
 

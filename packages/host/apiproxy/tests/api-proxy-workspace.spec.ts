@@ -9,7 +9,7 @@ import AgentRegistry, { Inbox } from '@deepseek-ai/dsh-agent'
 import type { Agent, AgentFactory } from '@deepseek-ai/dsh-agent'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
-import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session } from '@deepseek-ai/dsh-session'
 import Storage from '@deepseek-ai/dsh-storage'
@@ -107,7 +107,7 @@ async function harness(
         ...options.meta === undefined ? {} : { meta: options.meta },
       })
       const agent = stubAgent(session)
-      const unregister = await ctx.agents.register(agent)
+      const unregister = await registerTestAgent(ctx, agent)
       return {
         agent,
         dispose: async () => { await unregister() },

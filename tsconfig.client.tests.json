@@ -156,7 +156,7 @@
   // builds the references first (up-to-date after the build solution ran);
   // scripts/client-tsconfig.spec.ts guards the two lists from drifting.
   "references": [
-    { "path": "./packages/experimental/app-cast/tsconfig.client.json" },
+    { "path": "./packages/computer-use/app-cast/tsconfig.client.json" },
     { "path": "./packages/client/ui-action-cards" },
     { "path": "./packages/client/ui-creation-recommendations" },
     { "path": "./packages/experimental/client-ui-connectors/tsconfig.client.json" },
@@ -173,7 +173,7 @@
     // are listed in tsconfig.desktop-keyboard-tests.json.
     { "path": "./tsconfig.desktop-keyboard-tests.json" },
     { "path": "./packages/shared-texture/shared-texture/tsconfig.client.json" },
-    { "path": "./packages/experimental/frame-forwarding/tsconfig.client.json" },
+    { "path": "./packages/shared-texture/frame-forwarding/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-office-frame-forwarding/tsconfig.client.json" },
     { "path": "./apps/desktop/tsconfig.client.json" },
     { "path": "./packages/util/atomic-write" },
@@ -334,7 +334,7 @@
     { "path": "./packages/client/ui-plan" },
     { "path": "./packages/client/ui-settings-shell" },
     { "path": "./packages/client/ui-settings-agent-loop" },
-    { "path": "./packages/experimental/cua/tsconfig.client.json" },
+    { "path": "./packages/computer-use/cua/tsconfig.client.json" },
     { "path": "./packages/experimental/timeline/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-session-log" },
     { "path": "./packages/client/ui-settings-subagent" },

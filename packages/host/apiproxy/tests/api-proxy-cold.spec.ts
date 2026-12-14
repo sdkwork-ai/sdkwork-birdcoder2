@@ -8,7 +8,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import { SESSION_FORMAT_VERSION, SessionLogOffset, SessionSeq } from '@deepseek-ai/dsh-session'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
-import { createLiveSession, MemorySessionDataService, replaySessionFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, registerTestAgent, replaySessionFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
 import { RemoteError } from '@deepseek-ai/dsh-typert-protocol'
@@ -217,7 +217,7 @@ describe('sessions.list cold merge', () => {
         createdAt: meta.createdAt,
       },
     })
-    await ctx.agents.register({ id: session.id, session, status: 'running', ctx } as Agent)
+    await registerTestAgent(ctx, { id: session.id, session, status: 'running', ctx } as Agent)
     release.resolve(undefined)
 
     const response = await listing
@@ -321,7 +321,7 @@ describe('attached updatedAt tracks human prompts', () => {
       ],
       meta: { cwd: '/proj', createdAt: 500 },
     })
-    await ctx.agents.register({ id: resumed.id, session: resumed, status: 'idle', ctx } as Agent)
+    await registerTestAgent(ctx, { id: resumed.id, session: resumed, status: 'idle', ctx } as Agent)
     const boundary = resumed.snapshotEvents().at(-1)
     expect(boundary?.type).toBe('session/end-seed')
     expect(boundary?.time).toBeGreaterThan(worked)
@@ -453,7 +453,7 @@ describe('Remote Agent and Session lookup policy', () => {
       meta: { cwd: '/proj', parentSession: sid('session-parent'), origin: 'subagent' },
     })
     const liveAgent = { id: liveSession.id, session: liveSession, status: 'idle', ctx } as Agent
-    await ctx.agents.register(liveAgent)
+    await registerTestAgent(ctx, liveAgent)
     const resume = vi.spyOn(ctx.agents, 'resume')
     const defaultAgentLookup = ctx.typert.lookups.get('agent')
     const defaultSessionLookup = ctx.typert.lookups.get('session')
@@ -597,7 +597,7 @@ describe('subagent ownership fence', () => {
     await ctx.plugin(UserQuestionService)
     const parentSession = await createLiveSession(ctx, { id: sid('session-parent'), meta: { cwd: '/proj' } })
     const parent = { id: parentSession.id, session: parentSession, status: 'idle', ctx } as Agent
-    await ctx.agents.register(parent)
+    await registerTestAgent(ctx, parent)
 
     const originSession = await createLiveSession(ctx, {
       id: sid('session-origin-child'),
@@ -615,7 +615,7 @@ describe('subagent ownership fence', () => {
     } as unknown as Agent
     // `AgentRegistry.register` is an awaitable effect: the store entry the
     // ownership fence looks up by id only exists once that effect has run.
-    await ctx.agents.register(originChild)
+    await registerTestAgent(ctx, originChild)
 
     const startingSession = await createLiveSession(ctx, {
       id: sid('session-starting-child'),
@@ -679,7 +679,7 @@ describe('subagent ownership fence', () => {
       // Session model selection lives in its own Agent seam upstream.
       model: { current: () => undefined },
     } as unknown as Agent
-    await ctx.agents.register(agent)
+    await registerTestAgent(ctx, agent)
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
 
     const response = await api.sessions.prompt(request({
@@ -705,7 +705,7 @@ describe('subagent ownership fence', () => {
       // Session model selection lives in its own Agent seam upstream.
       model: { current: () => undefined },
     } as unknown as Agent
-    await ctx.agents.register(agent)
+    await registerTestAgent(ctx, agent)
     const api = createApiProxy(ctx, {
       defaultModelSelection: () => ({ provider: 'p', model: 'm' }),
       cwd: '/tmp',
@@ -827,7 +827,7 @@ describe('sessions.prompt synchronous rejection', () => {
     const session = await createLiveSession(ctx, { id: sid('session-throwing') })
     // A live structural stub whose delivery verbs throw synchronously, the
     // shape a disposed loop presents at this gateway boundary.
-    await ctx.agents.register({
+    await registerTestAgent(ctx, {
       id: session.id,
       session,
       status: 'idle',
@@ -871,7 +871,7 @@ describe('sessions.prompt synchronous rejection', () => {
     // while the generic cold resume is in flight, so the resume collides.
     const parentSession = await createLiveSession(ctx, { id: sid('race-parent'), meta: { cwd: '/proj' } })
     const parent = { id: parentSession.id, session: parentSession, status: 'idle', ctx } as Agent
-    await ctx.agents.register(parent)
+    await registerTestAgent(ctx, parent)
     const childSession = await createLiveSession(ctx, {
       id: sessionId,
       meta: { cwd: '/proj', parentSession: parent.id, origin: 'subagent' },
@@ -880,7 +880,7 @@ describe('sessions.prompt synchronous rejection', () => {
     vi.spyOn(ctx.agents, 'resume').mockImplementationOnce(async () => {
       // The parent's `enter()` wins the identity between the pre-resume
       // re-check and publication; the generic resume then collides.
-      await ctx.agents.register(child)
+      await registerTestAgent(ctx, child)
       throw new Error('session id already published')
     })
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })

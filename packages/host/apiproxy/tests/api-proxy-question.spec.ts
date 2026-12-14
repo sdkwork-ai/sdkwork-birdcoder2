@@ -3,7 +3,7 @@ import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
 import type { SessionId } from '@deepseek-ai/dsh-session'
-import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import UserQuestionService from '@deepseek-ai/dsh-user-questions'
 import type { ApiProxy, MuxFrame, RpcRequest } from '@deepseek-ai/dsh-host-apiproxy/api'
@@ -36,7 +36,7 @@ async function harness(): Promise<{ ctx: Context; api: ApiProxy }> {
 async function agent(ctx: Context): Promise<Agent> {
   const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   const value = { id: session.id, session, status: 'idle', ctx } as Agent
-  await ctx.agents.register(value)
+  await registerTestAgent(ctx, value)
   return value
 }
 

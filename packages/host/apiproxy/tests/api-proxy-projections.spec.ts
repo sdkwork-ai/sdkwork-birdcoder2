@@ -17,7 +17,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import { SessionId } from '@deepseek-ai/dsh-session'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
-import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import type { Session } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { ProjectionDefinition } from '@deepseek-ai/dsh-session-projection'
@@ -87,7 +87,7 @@ async function harness(withRegistry: boolean): Promise<{ ctx: Context; session: 
   }
   const session = await createLiveSession(ctx, { id: 'anon-1' as SessionId })
   // The gateway reads both the session and durable inbox baseline.
-  await ctx.agents.register({
+  await registerTestAgent(ctx, {
     id: session.id,
     session,
     inbox: {

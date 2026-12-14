@@ -13,7 +13,7 @@ import AgentRegistry from '@deepseek-ai/dsh-agent'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import { SessionSeq } from '@deepseek-ai/dsh-session'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
-import { createLiveSession, MemorySessionDataService } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -194,7 +194,7 @@ describe('mux live view computation', () => {
     const session = await createLiveSession(ctx, { id: 'anon-2' as SessionId })
     // history resolves the agent first; a live structural stub is enough (only
     // .session is read on this path).
-    await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+    await registerTestAgent(ctx, { id: session.id, session, status: 'idle', ctx } as Agent)
     session.append('turn/start', { turn: 1 })
     session.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('h-term'), name: 'term', arguments: '{"cmd":"ls"}' })
     // meta rides through to presentResult's ToolResult (the spread arm).
@@ -260,7 +260,7 @@ describe('mux live view computation', () => {
     const { ctx } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
     const session = await createLiveSession(ctx, { id: 'anon-3' as SessionId })
-    await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+    await registerTestAgent(ctx, { id: session.id, session, status: 'idle', ctx } as Agent)
     session.append('turn/start', { turn: 1 })
     const first = appendUserText(session, 'first prompt')
     appendAssistantText(session, 'first reply', 1)
@@ -309,7 +309,7 @@ describe('mux live view computation', () => {
     const { ctx } = await harness()
     const api = createApiProxy(ctx, { defaultModelSelection: () => ({ provider: 'p', model: 'm' }), cwd: '/tmp' })
     const session = await createLiveSession(ctx, { id: 'anon-4' as SessionId })
-    await ctx.agents.register({ id: session.id, session, status: 'idle', ctx } as Agent)
+    await registerTestAgent(ctx, { id: session.id, session, status: 'idle', ctx } as Agent)
     session.append('turn/start', { turn: 1 })
     const texts = Array.from({ length: 128 }, () => 'x')
     const message = session.append('assistant/message', {

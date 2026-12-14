@@ -37,7 +37,9 @@ describe('web e2e: sidebar quick entries own the center column', () => {
 
   beforeAll(async () => {
     scaffold = await launchWebScaffold({})
-    browser = await chromium.launch({ executablePath: process.env.CHROME_EXE })
+    browser = await chromium.launch({
+      ...(process.env.CHROME_EXE === undefined ? {} : { executablePath: process.env.CHROME_EXE }),
+    })
     page = await browser.newPage({ viewport: { width: 1440, height: 960 }, locale: ZH_BROWSER_LOCALE })
     tripwire = watchConsole(page)
     await page.goto(scaffold.authenticatedUrl, { waitUntil: 'load' })
@@ -60,7 +62,7 @@ describe('web e2e: sidebar quick entries own the center column', () => {
       modulePage: column?.querySelector('[data-slot="shell.window-title"]') !== undefined
         && column.querySelector('[data-slot="shell.window-title"]') !== null,
       conversationSelected: document.querySelector('[data-panel-conversation]') !== null,
-      centerText: (column?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 400),
+      centerText: (column?.textContent ?? '').replace(/\s+/g, ' ').slice(0, 400),
     }
   })
 
