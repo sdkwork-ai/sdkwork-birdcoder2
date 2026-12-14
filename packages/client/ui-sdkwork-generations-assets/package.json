@@ -69,8 +69,8 @@
     "@tailwindcss/oxide": "catalog:",
     "clsx": "^2.0.0",
     "lucide-react": "catalog:",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "tailwindcss": "catalog:"
   },
   "files": [

@@ -52,8 +52,8 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "clsx": "catalog:",
     "lucide-react": "catalog:",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "@deepseek-ai/dsh-session": "workspace:*"
   },
   "files": [

@@ -73,8 +73,8 @@
     "i18next": "catalog:",
     "lucide-react": "catalog:",
     "motion": "catalog:",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-i18next": "catalog:",
     "react-router-dom": "catalog:",
     "tailwindcss": "catalog:"

@@ -61,7 +61,7 @@
     "@sdkwork/ui-pc-react": "workspace:^",
     "@tailwindcss/node": "catalog:",
     "@tailwindcss/oxide": "catalog:",
-    "react": "^18.2.0",
+    "react": "^19.3.1",
     "tailwindcss": "catalog:"
   },
   "files": [
