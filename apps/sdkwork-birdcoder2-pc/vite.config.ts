@@ -109,6 +109,8 @@ export default defineConfig(({ command, mode }) => {
   ).trim();
 
   return {
+    // React must resolve to one instance: a second copy makes every hook in it read a null dispatcher.
+    resolve: { dedupe: ['react', 'react-dom'] },
     plugins: [
       react(),
       tailwindcss(),
