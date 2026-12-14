@@ -36,9 +36,9 @@ chainFile = "/etc/sdkwork/certs/letsencrypt/sdkwork.com/chain.pem"
 ocspStapling = true
 
 [http.certificates."birdcoder.com"]
-certFile = "/etc/sdkwork/certs/letsencrypt/birdcoder.com/fullchain.pem"
-certKeyFile = "/etc/sdkwork/certs/letsencrypt/birdcoder.com/privkey.pem"
-chainFile = "/etc/sdkwork/certs/letsencrypt/birdcoder.com/chain.pem"
+certFile = "/etc/sdkwork/certs/birdcoder.com/fullchain.pem"
+certKeyFile = "/etc/sdkwork/certs/birdcoder.com/privkey.pem"
+chainFile = "/etc/sdkwork/certs/birdcoder.com/chain.pem"
 ocspStapling = true
 
 [http.certificates."dtupay.com"]
