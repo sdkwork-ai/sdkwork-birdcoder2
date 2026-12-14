@@ -88,9 +88,9 @@ describe('the bundled expert data plane', () => {
   it('covers every roster entry in both asset trees and carries the v1.4.5 entries verbatim', () => {
     const english = assetIndex('agency-agents')
     const chinese = assetIndex('agency-agents-zh')
-    expect(english.size).toBe(342)
-    expect(chinese.size).toBe(342)
-    expect(ROSTER).toHaveLength(342)
+    expect(english.size).toBe(358)
+    expect(chinese.size).toBe(358)
+    expect(ROSTER).toHaveLength(358)
 
     const missing = ROSTER
       .filter(entry => !english.has(entry.slug) || !chinese.has(entry.slug))

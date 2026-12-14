@@ -109,7 +109,31 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
-/* Eleven covers from the theme's state tints: a decorative wash, never a signal. */
+/* Seventeen covers from the theme's state tints: a decorative wash, never a signal. */
+.collectionCard[data-cover='k12-foundation'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='k12-science'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='k12-humanities'] .collectionCover {
+  background: linear-gradient(120deg, var(--dsw-alias-state-warn-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-stem'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='university-professional'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-error-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
+.collectionCard[data-cover='engineering-practice'] .collectionCover {
+  background: linear-gradient(210deg, var(--dsw-alias-state-success-tertiary), var(--dsw-alias-bg-layer-2));
+}
+
 .collectionCard[data-cover='admissions'] .collectionCover {
   background: linear-gradient(120deg, var(--dsw-alias-state-business-tertiary), var(--dsw-alias-bg-layer-2));
 }

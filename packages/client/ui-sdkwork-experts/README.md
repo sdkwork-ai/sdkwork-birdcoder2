@@ -1,5 +1,5 @@
 ---
-description: "SDKWork expert market: the built-in 342-expert roster and five expert teams. Host half: bundled persona library, sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts and the expert-team tools, the create-with-AI proposal tools, the subagent provider and the sdkwork-experts settings namespace. Browser half: the keyed market panel (expert gallery, expert teams, enable/disable management), the 设置 → 专家 page, the composer @ picker and the task-recommendation bar."
+description: "SDKWork expert market: the built-in 358-expert roster and five expert teams. Host half: bundled persona library, sdkwork_list_experts/sdkwork_summon_expert/sdkwork_summon_experts and the expert-team tools, the create-with-AI proposal tools, the subagent provider and the sdkwork-experts settings namespace. Browser half: the keyed market panel (expert gallery, expert teams, enable/disable management), the 设置 → 专家 page, the composer @ picker and the task-recommendation bar."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-This package is the SDKWork implementation of the expert capability. It ships the 342 domain experts and the five built-in expert teams of The Agency roster, exposes them to the model as summonable specialists, and draws the library surface a person enables and manages them in (the market tab's cloud catalog is drawn by `ui-sdkwork-markets` over the same `sdkwork-agents` catalog):
+This package is the SDKWork implementation of the expert capability. It ships the 358 domain experts and the five built-in expert teams of The Agency roster, exposes them to the model as summonable specialists, and draws the library surface a person enables and manages them in (the market tab's cloud catalog is drawn by `ui-sdkwork-markets` over the same `sdkwork-agents` catalog):
 
 - **Host half** — reads the bundled persona assets (`assets/agency-agents`, `assets/agency-agents-zh`), publishes the expert and team libraries, registers the `sdkwork_list_experts`, `sdkwork_summon_expert`, `sdkwork_summon_experts`, `sdkwork_list_expert_teams`, `sdkwork_get_expert_team` and `sdkwork_summon_expert_team` tools, the `sdkwork_propose_custom_expert` / `sdkwork_propose_expert_team` drafting tools and their editor-opening tools, the `## SDKWork expert mode` prompt section, the per-session expert pin with its `sdkwork-experts:summon` section, and the `sdkwork-experts` settings namespace that stores the enabled roster, custom experts and custom teams.
 - **Browser half** — registers the keyed `sdkwork-experts` `main` panel (the expert gallery with its divisions, the expert teams, the create-with-AI entries and the enable/disable management), the sidebar row, the 设置 → 专家 page, the composer `@` picker, the task-recommendation bar, and the summoned-expert chip that sits in the composer tool row beside the permission control with the expert's card avatar and name. The composer mounts no standing expert entry: an expert becomes visible there only after it is summoned, and `AgentsButton` stays exported for a composition that wants the picker inline.
