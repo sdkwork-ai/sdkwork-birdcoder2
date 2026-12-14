@@ -164,6 +164,12 @@ jobs:
       - name: Verify release version
         run: pnpm run release:verify --family dsh
 
+      # OEM_DEPLOYMENT_SPEC.md section 9: a release pipeline runs the OEM gate
+      # once per release-enabled binding and requires a materialized resolved
+      # profile, so a shippable white-label build cannot be silently skipped.
+      - name: Verify OEM release bindings
+        run: pnpm run check:oem-binding
+
       # Both lanes stage the @deepseek-ai/dsh documentation tree the tarball publishes;
       # release:pack refuses to run without it.
       - name: Build
