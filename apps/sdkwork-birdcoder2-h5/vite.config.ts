@@ -226,6 +226,8 @@ export default defineConfig(({ command, mode }) => {
         }
       : {},
     resolve: {
+      // React must resolve to one instance: a second copy makes every hook in it read a null dispatcher.
+      dedupe: ['react', 'react-dom'],
       /**
        * A regex, not the string `'lucide-react'`: the string form also rewrites
        * `lucide-react/dynamic`, whose per-icon entry points must keep resolving

@@ -15,6 +15,8 @@ import { defineConfig } from 'vite';
  * matching `.env.<mode>` file supplies the public VITE_SDKWORK_* identity.
  */
 export default defineConfig(() => ({
+  // React must resolve to one instance: a second copy makes every hook in it read a null dispatcher.
+  resolve: { dedupe: ['react', 'react-dom'] },
   plugins: [react(), tailwindcss()],
   envPrefix: ['VITE_', 'TAURI_ENV_'],
   clearScreen: false,
