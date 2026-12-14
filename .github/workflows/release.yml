@@ -127,6 +127,30 @@ jobs:
         with:
           token: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
 
+      # `check:oem-binding` (and the other gate scripts in package.json) run
+      # against `../sdkwork-specs`. That repository is a tool sibling, not a
+      # pnpm workspace member or a Cargo path dependency, so the source
+      # manifest may not pin it; clone it explicitly at the pinned commit the
+      # local layout resolves.
+      - name: Clone the sdkwork-specs tool sibling
+        env:
+          SDKWORK_TOKEN: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          target_dir="$(pwd)/.."
+          auth_value="$(printf 'x-access-token:%s' "$SDKWORK_TOKEN" | base64 | tr -d '\r\n')"
+          printf '::add-mask::%s\n' "$auth_value"
+          checkout="$(mktemp -d "$target_dir/.sdkwork-specs.XXXXXX")"
+          if ! git init -q "$checkout" \
+            || ! git -C "$checkout" remote add origin https://github.com/sdkwork-ai/sdkwork-specs.git \
+            || ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_value" -C "$checkout" fetch -q --depth 1 origin f694d9d5b13ab97b4f416689891a7d5c64111a3e \
+            || ! git -C "$checkout" checkout -q --detach FETCH_HEAD; then
+            rm -rf "$checkout"
+            exit 1
+          fi
+          mv "$checkout" "$target_dir/sdkwork-specs"
+          echo "sdkwork sibling sdkwork-specs @ f694d9d5b13a"
+
       - name: Configure runner-private caches
         run: |
           echo "NODE_COMPILE_CACHE=${{ runner.temp }}/node-compile-cache" >> "$GITHUB_ENV"
