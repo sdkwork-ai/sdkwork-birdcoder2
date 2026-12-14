@@ -1,61 +1,38 @@
 {
-  // Client-side typecheck aggregate: packages/client tests and top-level Client benchmarks.
-  // Split from the host aggregate because both sides merge cordis Context
-  // under the same keys (sessions, loader) with different services; shared
-  // leaves (session/llm/tools/...) build once and are referenced by
-  // both programs through each client package's own references.
+  // Client-face build solution: `tsc -b tsconfig.client.json` builds every
+  // referenced package project and emits its lib/types for the tsdown Client
+  // pass (this file is the entry both `build:lib:client` and scripts/dev-web.ts
+  // invoke). The solution root stays program-less on purpose: the Client
+  // typecheck aggregate — every packages/client test plus the *.client.*
+  // sources, merged because both sides augment cordis Context under the same
+  // keys — lives in tsconfig.client.tests.json, so a build never re-checks
+  // that flat program (1-2 minutes of single-threaded work after any input
+  // edit). tsconfig.client.tests.json runs through `pnpm typecheck` and the CI
+  // typecheck gate instead; keep this file free of include/files so the
+  // aggregate cannot regress into the build path.
+  //
+  // FORK DIVERGENCE: upstream folded this aggregate into the solution root and
+  // deleted tsconfig.client.tests.json during the rc.2 sync. That program lists
+  // no SDKWork sibling sources, but this fork resolves `@sdkwork/*-app-sdk`
+  // through relative paths into those siblings' `src/index.ts`, so folding the
+  // aggregate here pulled every generated sibling `.ts` into a composite
+  // program and failed with 4,707 TS6307 diagnostics. Keeping the solution
+  // program-less and the aggregate in tsconfig.client.tests.json preserves both
+  // upstream's reference graph and the fork's source-path dependency policy.
   "extends": "./tsconfig.base.client.json",
+  // An absent include/files would default the root program to every file under
+  // the repository; an explicit empty list keeps the solution program-less, as
+  // tsconfig.json does for its own root.
+  "files": [],
   "compilerOptions": {
     "noEmit": true,
+    // The aggregate is a typecheck-only program (no project references into
+    // it); composite would force emit past noEmit and leak .js into package
+    // src trees.
+    "composite": false,
     "rewriteRelativeImportExtensions": false,
-    // Tests execute under vitest on node (e2e files spawn processes); browser
-    // purity of package src is each package's own tsconfig plus
-    // scripts/client-bundle-purity.spec.ts.
     "types": ["node"]
   },
-  "include": [
-    // The native/renderer keyboard fixture imports only these Cordis-free Desktop modules.
-    "apps/desktop/tests/keyboard.spec.ts",
-    "apps/desktop/src/keyboard.ts",
-    "apps/desktop/src/keybindings.ts",
-    "apps/desktop/src/browser-guests.ts",
-    "apps/desktop/src/ipc.ts",
-    "apps/desktop/src/update-overlay.ts",
-    "apps/desktop/src/windows-layout.ts",
-    "apps/desktop/tests/**/*.client.spec.tsx",
-    // Source-subpath test imports can arrive through workspace links whose
-    // realpath semantics vary by host. Load package CSS declarations directly.
-    "packages/client/*/src/css-modules.d.ts",
-    "packages/computer-use/*/src/css-modules.d.ts",
-    "packages/experimental/*/src/css-modules.d.ts",
-    "packages/client/*/tests/**/*.ts",
-    "packages/client/*/tests/**/*.tsx",
-    "benchmarks/**/*.client.ts",
-    "benchmarks/**/*.client.tsx",
-    "benchmarks/support/**/*.ts",
-    "packages/*/*/tests/**/*.client.spec.ts",
-    "packages/*/*/tests/**/*.client.spec.tsx",
-    "packages/*/*/tests/**/*.client.tsx",
-    "packages/*/*/tests/**/*.client.ts",
-    "packages/extensions/ui-cordis/src/css-modules.d.ts",
-    "packages/client/tsdown.client.ts",
-    "scripts/client-build-environment.ts",
-    "scripts/shipped-locales.ts",
-    "scripts/bundle-input-isolation.ts",
-    "scripts/experimental-package-policy.ts",
-    "scripts/test-css-identifier.ts",
-    "scripts/*.client.spec.ts",
-    "scripts/client-bundle-css.spec.ts",
-    "scripts/client-bundle-purity.spec.ts"
-  ],
-  // Host unit tests (`*.host.spec.ts`), e2e tests (`*.host.e2e.ts`), and fixtures
-  // (`*.host.ts`) belong to the host aggregate, which excludes `*.client.*`
-  // in turn. `exclude` wins over `include`, so the test glob above stays broad.
-  "exclude": [
-    "packages/client/*/tests/**/*.host.spec.ts",
-    "packages/client/*/tests/**/*.host.e2e.ts",
-    "packages/client/*/tests/**/*.host.ts"
-  ],
   "references": [
     { "path": "./packages/computer-use/app-cast/tsconfig.client.json" },
     { "path": "./packages/client/ui-action-cards" },
