@@ -327,6 +327,13 @@ overrides:
   'zod@^4.2.0': '4.6.6'
   '@deepseek-ai/cosmokit': 'link:vendor/cosmokit'
   '@deepseek-ai/schemastery': 'link:vendor/schemastery'
+  # plugins/dsh-better-sidebar is a submodule member of this workspace and
+  # pins its dev dependencies on cordis and the include plugin to the exact
+  # 4.2.0 / 1.2.0 it was built against; upstream moved the vendored packages
+  # to 4.2.1 / 1.2.1 in 0.3.0-rc.3. Keep those edges on the vendored
+  # workspace copies instead of resolving a second copy from the registry.
+  '@deepseek-ai/cordis@4.2.0': '4.2.1'
+  '@deepseek-ai/cordis-plugin-include@1.2.0': '1.2.1'
   # FORK DIVERGENCE (upstream stays on the react 18 line): the fork upgrades
   # the harness to react 19. Upstream client manifests pin `^18.2.0` (65+
   # files); rather than churning every upstream manifest on each sync, the

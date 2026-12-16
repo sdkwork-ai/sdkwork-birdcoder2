@@ -34,8 +34,11 @@ function sha256(bytes: Uint8Array): string {
 }
 
 /** Build a zip archive from text files, the way a person's skill package looks. */
-function zipOf(files: Record<string, string>): Uint8Array {
-  return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])))
+function zipOf(files: Record<string, string>): Uint8Array<ArrayBuffer> {
+  const zipped = zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])))
+  const archive = new Uint8Array(zipped.byteLength)
+  archive.set(zipped)
+  return archive
 }
 
 /** Encode one folder file the way the browser's local installer route receives it. */
@@ -334,7 +337,7 @@ describe('sdkwork-skillhub plugin', () => {
       'SKILL.md': '---\nname: drive-skill\ndescription: Drive archive\n---\n',
       'notes.md': 'notes\n',
     })
-    const download = vi.fn(async () => new Response(archive, {
+    const download = vi.fn(async (_input: string | URL | Request) => new Response(archive, {
       headers: {
         'content-type': 'application/zip',
         'content-length': String(archive.byteLength),

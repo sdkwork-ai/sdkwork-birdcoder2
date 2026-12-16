@@ -125,6 +125,8 @@ overrides:
   zod@^4.2.0: 4.6.6
   '@deepseek-ai/cosmokit': link:vendor/cosmokit
   '@deepseek-ai/schemastery': link:vendor/schemastery
+  '@deepseek-ai/cordis@4.2.0': 4.2.1
+  '@deepseek-ai/cordis-plugin-include@1.2.0': 1.2.1
   react@^18.2.0: 19.3.1
   react@19.2.4: 19.3.1
   react@^19.3.1: 19.3.1
@@ -17919,12 +17921,12 @@ importers:
         version: link:../../subprocess/subprocess
       '@testing-library/react':
         specifier: ^16.3.3
-        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.3.0(@types/react@19.3.2))(@types/react@19.3.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 16.3.3(@testing-library/dom@10.4.2)(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react:
-        specifier: ^19.3.1
+        specifier: 19.3.1
         version: 19.3.1
       react-dom:
-        specifier: ^19.3.1
+        specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
 
   packages/computer-use/cua-macos:
@@ -33719,13 +33721,13 @@ importers:
         specifier: ^1.0.0-rc.5
         version: 1.0.0-rc.9(cordis@4.0.0-rc.15)(node-addon-require-builtin@0.1.10)
       '@deepseek-ai/cordis':
-        specifier: 4.2.0
+        specifier: 4.2.1
         version: link:../../vendor/cordis
       '@deepseek-ai/cordis-plugin-group':
         specifier: ~1.2.0
         version: link:../../vendor/group
       '@deepseek-ai/cordis-plugin-include':
-        specifier: 1.2.0
+        specifier: 1.2.1
         version: link:../../vendor/include
       '@deepseek-ai/dsh-agent':
         specifier: 0.3.0-rc.1
@@ -34272,7 +34274,7 @@ importers:
   plugins/sdkwork-mcp-connector:
     dependencies:
       '@deepseek-ai/cordis':
-        specifier: ^4.0.1
+        specifier: 4.2.1
         version: link:../../vendor/cordis
       '@deepseek-ai/dsh-client-ui-conversation':
         specifier: '*'
@@ -36008,7 +36010,7 @@ packages:
   '@deepseek-ai/cordis-plugin-loader@1.2.0':
     resolution: {integrity: sha512-XiaU9pEP9T0wXTfa4UKGg0y7jkbIIPfAH5B4uEc8LwybWrkc8KSIiJZj2pNBkupuR1v3YNoRZ8i1bPMFsNIaPQ==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
       node-addon-require-builtin: ^0.1.10
     peerDependenciesMeta:
       node-addon-require-builtin:
@@ -36178,9 +36180,9 @@ packages:
   '@deepseek-ai/dsh-app-boot@0.2.3-alpha.3':
     resolution: {integrity: sha512-IQVwnBcNdAA7ngnT51sPyBj5/pkHAV+2WnDCukd++LsEwDF5UzG44STmqnaltFImxLK5WS/ggqa/lYSXp2/Tug==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
       '@deepseek-ai/cordis-plugin-group': ~1.2.0-alpha.2
-      '@deepseek-ai/cordis-plugin-include': ~1.2.0-alpha.2
+      '@deepseek-ai/cordis-plugin-include': 1.2.1
       '@deepseek-ai/cordis-plugin-loader': ~1.2.0-alpha.2
       '@deepseek-ai/dsh-home-paths': 0.2.3-alpha.3
       '@deepseek-ai/dsh-launch-environment': 0.2.3-alpha.3
@@ -36188,9 +36190,9 @@ packages:
   '@deepseek-ai/dsh-app-boot@0.3.0-rc.1':
     resolution: {integrity: sha512-y+wbt2YAphNgJH4HlGTLz/FhYqeogjSgLBJwN9rHlO2ololUIecpLf9CAv/4ZDKrK29XIH82LjjhBKqVFXUn4g==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
       '@deepseek-ai/cordis-plugin-group': ~1.2.0
-      '@deepseek-ai/cordis-plugin-include': ~1.2.0
+      '@deepseek-ai/cordis-plugin-include': 1.2.1
       '@deepseek-ai/cordis-plugin-loader': ~1.2.0
       '@deepseek-ai/dsh-home-paths': 0.3.0-rc.1
       '@deepseek-ai/dsh-launch-environment': 0.3.0-rc.1
@@ -36487,7 +36489,7 @@ packages:
   '@deepseek-ai/dsh-error@0.2.3-alpha.3':
     resolution: {integrity: sha512-knbuysKMhFandPwe2O9BKd4EtGeGCfDAsQKbUkV9ax0ViCp24eBpv9S+1WC7AWYMI0/ywl7l/gR+u1VCLfdb1g==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-error@0.3.0-rc.1':
     resolution: {integrity: sha512-Ttqt/Z1W7L8iAtYowXzhOEUpWFWqYjb1fhsUfPlbMD/Dad9vIe9wvvapxoLFUNmhOqPTWSNRJLaCEPymZqhQPg==}
@@ -36508,7 +36510,7 @@ packages:
   '@deepseek-ai/dsh-fs-patch@0.3.0-rc.1':
     resolution: {integrity: sha512-AH+KxOityCg9NqzNt30fYx77sgRwALIftsTz2eE8DogxXqbIvHdQB6hs2NQyzgeBDOdOyLD+FwzXZuClHJVmIA==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-fs@0.2.2-rc.3':
     resolution: {integrity: sha512-h8ReyBEZqDOUzpdqNVCDSirSR9s3Pykf90Nbg1Py5sFVd/LvGRF0yJlhCQFKr1KCdPonsedpNbMiMB6lYXNa1w==}
@@ -36521,7 +36523,7 @@ packages:
   '@deepseek-ai/dsh-fs@0.3.0-rc.1':
     resolution: {integrity: sha512-gJ5YK9077LtsVl+MjbBh/DDPtDrE4I1JlSzDwOCjrVD7jlzR53LeDb693+RB/sioUp+Zd/mysKJcwirV4Wr+pw==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
       '@deepseek-ai/dsh-error': 0.3.0-rc.1
       '@deepseek-ai/dsh-sandbox': 0.3.0-rc.1
 
@@ -36533,12 +36535,12 @@ packages:
   '@deepseek-ai/dsh-home-paths@0.2.3-alpha.3':
     resolution: {integrity: sha512-Cbpnj70SCqtmyvTmVkgCjTT+uFWyl/oNTNR7hRlWMwVa3P7+Skzr8I3Me6utfB7Ru7TbsP7JncQDnz5Q7R7lYA==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-home-paths@0.3.0-rc.1':
     resolution: {integrity: sha512-B+DF7Aw2EbieozrLXdG+h73Rrdp3K2QKf5vO9ComaJ7Ri1tk/lbERdWZlZNHOhA+flBPqJ0ls8AQfHc7KIg/Qg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-host-webserver@0.2.2-rc.3':
     resolution: {integrity: sha512-vx1x4HtVMIAJNJ9kqpMj62vj1CVS+hPsrs/JD0/vN4uR+r+eywjj8HEzy7fb4ywuI/V2cZjgpqNpfIC1MTJIwQ==}
@@ -36568,12 +36570,12 @@ packages:
   '@deepseek-ai/dsh-launch-environment@0.2.3-alpha.3':
     resolution: {integrity: sha512-wUoKDFZF+INCvq0Czsr2JEZJsWZwu92MH6ikfTUhLlnWtIhXEv908c1n3q3QZin1xpIEEYrNOGaB48TbifJRkg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-launch-environment@0.3.0-rc.1':
     resolution: {integrity: sha512-k8iQJTjmf6ZWDQi5sLtkTVJ2sbFyQRIxUv67UrrJnjyJLPXMXblglCPg/xL866XiwjGyHh37gOBhJYRcaUbiVA==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-llm@0.2.0-rc.2':
     resolution: {integrity: sha512-6QFrQn/h0iNqCfPpgQidnHtLSpA99A7ZND/uYKaGSd/4BGP8KBhuRd0w63e9s4u+hfW8jc3j29WKcNLIOeUfcA==}
@@ -36624,12 +36626,12 @@ packages:
   '@deepseek-ai/dsh-native-command@0.2.3-alpha.3':
     resolution: {integrity: sha512-WkGI4Gv2Yxv2dxvXRxli4g799riI0sSY/QfdXia7iXuQz9NbGo6vYzPEI2Xdioc/YnQubdCj7IcY4sZN+DVn7g==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-native-command@0.3.0-rc.1':
     resolution: {integrity: sha512-qbv0TUU2n0js96yLZ5Wa1LHzHkwyp4K/PG7cUERngEHXS1IXX3qeFMF/cDQZBSa7r2JULFXXERIB0IEYX5RBVg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-official-bundles@0.2.2-rc.3':
     resolution: {integrity: sha512-XCrI+QuRPaUado8qgmuAX4xfdcwxUJQLMr3V0NEIXMe6/I/qHjdcNE6hakhIXUlv3I9+DoQw+qi0l8fNjG2ykg==}
@@ -36639,12 +36641,12 @@ packages:
   '@deepseek-ai/dsh-official-bundles@0.2.3-alpha.3':
     resolution: {integrity: sha512-EF0MV/JafOQM+uG30QReYWZ2Wc8sQvbymolJBy+xWOUAQN6xjTm7YyYxMFWOgaNiD5MAeVm7JF9fjJ74Dydozg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-official-bundles@0.3.0-rc.1':
     resolution: {integrity: sha512-bgSXQ3iReMggIPpUGTu+49nr1XoO6DlDrhcprd0dngaGVgCdi/NHjqwiXXt/5GpovAo2KLdo95lTZIZSRUGFpw==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-package-manifest@0.2.2-rc.3':
     resolution: {integrity: sha512-5HhXGTnI0CDmFfJ08OYte3iIp+dr406qjKZGhfaxqdCtgZoHUFBrE+KerEZ3TK/fZbzVQ+qouTS5jIax+UcL3w==}
@@ -36654,12 +36656,12 @@ packages:
   '@deepseek-ai/dsh-package-manifest@0.2.3-alpha.3':
     resolution: {integrity: sha512-q/hSfne7HpyHFtqz3TXH7oYWQ/gDhVtASssoLKO0/4ypH8idJF74MsaRBVDH2J4K+kDDbaGXUF8VVgASofXBAg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0-alpha.2
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-package-manifest@0.3.0-rc.1':
     resolution: {integrity: sha512-N9ihBGH0c2URfLKIOLBY4hYGyiygFTbKKOqvNqZlvxyF5JX+kr9WK5hI2qi4LZpaEtZ7MnJ9UHXjE1btH4exGg==}
     peerDependencies:
-      '@deepseek-ai/cordis': ~4.2.0
+      '@deepseek-ai/cordis': 4.2.1
 
   '@deepseek-ai/dsh-ptc-runtime@0.2.0-rc.2':
     resolution: {integrity: sha512-HR/3h1VFRcNlAAjCtCAxZ4V3F5pViYicXcLBuYLGjzXWpOhr4zKzeFKh9+UMLjsc9XWIarJMoSvxl662nDV/xQ==}

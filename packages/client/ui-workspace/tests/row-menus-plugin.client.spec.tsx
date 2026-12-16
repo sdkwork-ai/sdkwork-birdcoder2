@@ -143,6 +143,9 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
     // active context-menu target; both are root-provided hooks in production.
     useWorkspaceActionRequest: hook(null as WorkspaceActionRequest | null),
     useContextMenuTarget: hook(null as ContextMenuTarget | null),
+    // The sidebar header action count is the upstream header slot's read model;
+    // this fixture exercises plugin row menus only, so the count is zero.
+    useHeaderActionCount: hook(0),
     settleWorkspaceAction: vi.fn(),
     requestWorkspaceAction: vi.fn(),
     // The plugin renderer replaces the shared `contextMenu.button` factory, so

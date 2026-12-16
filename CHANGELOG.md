@@ -32,3 +32,11 @@
 * **fork 侧丢失**：`fork-side-loss-audit` 报 4 个文件整取上游——`preload-menu.ts`、`preload-windows.ts`、`preload-windows.client.spec.ts`（fork 侧仅注释/命名与 Windows+Linux 测试适配，行为已由 fork 的 `preload-caption.ts` + `caption-platform.ts` 承接）、`chat-stats.client.spec.tsx`（fork 仅去掉非空断言，上游整文件重写且更严格）——均确认无功能丢失；`merge-removed-export-audit` 报上游移除导出 5 个、陈旧 import 0。
 * **遗漏与美化差异**：`merge-omission-audit` 25 个待裁决路径全部落在品牌文案、槽位注释、合并后的槽位文档与 fork 自有 CI 工作流测试（`ci-release-selfhosted.spec.ts` 的 Windows/cua-helper 断言属 fork 已删除工作流口径）；`cosmetic-diff-audit` 仅 3 个文件为纯修饰差异，无 `as`/`!` 语义回退。
 * **已知遗留**：本轮以合并完整性与品牌保真为先，暂未运行全量 `typecheck` / 单测 / 桌面六平台打包；合并后出现的类型或快照差异按既有「迭代修复—仅重跑失败 job」流程在后续提交收敛。
+
+### 0.3.0-rc.3 发布修复
+
+* **lockfile 与依赖收敛**：补写 `cua-animations` 的 react/react-dom override 后 specifier（`^19.3.1` → `19.3.1`）；为 `plugins/dsh-better-sidebar` 的精确 `@deepseek-ai/cordis@4.2.0` / `@deepseek-ai/cordis-plugin-include@1.2.0` 声明增加 workspace override（→ 4.2.1 / 1.2.1）并同步 lockfile；`pnpm install --frozen-lockfile` 恢复通过。
+* **桌面 locale 完整恢复**：按 8 种语言（en/zh/ja/es/fr/de/ru/pt）重新合并 210 个键，恢复类型定义、`DESKTOP_DEFAULT_BRAND`、`brandMessages` 与 `dictionaries`，并采用上游 `cliCommandShadowed` 新文案与 fork 的 `birdcoder` 品牌替换。
+* **typecheck 修复**：`main-startup.spec.ts` 合并 `commandLine` mock（`appendSwitch` + `getSwitchValue`）、恢复 `darwin`/`linux` 参数化菜单用例；`row-menus-plugin.client.spec.tsx` 补齐 `useHeaderActionCount`；`sdkwork-skillhub/routes.spec.ts` 的 zip 返回类型改为 `Uint8Array<ArrayBuffer>` 并标注 fetch mock 参数。
+* **OEM 绑定回到 `birdcoder`**：按 `etc/oem/README.md` 重新 materialize `etc/topology/*.env`（10 个）与客户端 env（80 个），`check:oem-binding` 通过；`etc/oem/aidaxuesheng` 作为第二绑定保留。
+* **子模块到最新**：`plugins/ds-harness-remote` → `8a3cbce`、`plugins/sdkwork-OpenMausBot` → `5f4e34181`（均为各自 origin 最新）。
