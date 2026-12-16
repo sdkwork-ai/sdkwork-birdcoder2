@@ -143,13 +143,13 @@ jobs:
           checkout="$(mktemp -d "$target_dir/.sdkwork-specs.XXXXXX")"
           if ! git init -q "$checkout" \
             || ! git -C "$checkout" remote add origin https://github.com/sdkwork-ai/sdkwork-specs.git \
-            || ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_value" -C "$checkout" fetch -q --depth 1 origin f694d9d5b13ab97b4f416689891a7d5c64111a3e \
+            || ! git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $auth_value" -C "$checkout" fetch -q --depth 1 origin e0a7869c7c4ace39ecd3806a50d215dc781d3250 \
             || ! git -C "$checkout" checkout -q --detach FETCH_HEAD; then
             rm -rf "$checkout"
             exit 1
           fi
           mv "$checkout" "$target_dir/sdkwork-specs"
-          echo "sdkwork sibling sdkwork-specs @ f694d9d5b13a"
+          echo "sdkwork sibling sdkwork-specs @ e0a7869c7c4a"
 
       - name: Configure runner-private caches
         run: |
