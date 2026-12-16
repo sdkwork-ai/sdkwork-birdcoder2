@@ -87,7 +87,10 @@ export type LayoutInfo = {
   rightbarTrack: boolean
   /** Reported fullscreen presentation; hides the outer resize handle. */
   rightbarFullscreen: boolean
-  /** Suppress transitions for a fullscreen exit until another geometry action. */
+  /**
+   * Suppress transitions until another geometry action, after a fullscreen exit
+   * or a report its occupant marked instant.
+   */
   rightbarInstant: boolean
 }
 
@@ -102,8 +105,8 @@ type LayoutActions = {
   toggleSidebar: (draft: LayoutState) => void
   setViewportWidth: (draft: LayoutState, width: number) => void
   setRightbar: (draft: LayoutState, px: number) => void
-  openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean) => void
-  closeRightbar: (draft: LayoutState) => void
+  openRightbar: (draft: LayoutState, track: boolean, fullscreen: boolean, instant?: boolean) => void
+  closeRightbar: (draft: LayoutState, instant?: boolean) => void
   setMode: (draft: LayoutState, mode: AppModeId) => void
   setPanelMode: (draft: LayoutState, source: PanelSource | undefined) => void
   selectPanelSource: (draft: LayoutState, source: PanelSource | null) => void
@@ -208,8 +211,9 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
         d.layoutInfo.rightbarInstant = false
         d.layoutInfo.rightbar = clampWidth(px, RIGHTBAR_MIN, Math.max(RIGHTBAR_MIN, d.layoutInfo.viewportWidth * RIGHTBAR_MAX_RATIO))
       },
-      openRightbar: (d, track: boolean, fullscreen: boolean) => {
-        if (!d.layoutInfo.rightbarShown || d.layoutInfo.rightbarTrack !== track || d.layoutInfo.rightbarFullscreen !== fullscreen) {
+      openRightbar: (d, track: boolean, fullscreen: boolean, instant?: boolean) => {
+        if (instant === true) d.layoutInfo.rightbarInstant = true
+        else if (!d.layoutInfo.rightbarShown || d.layoutInfo.rightbarTrack !== track || d.layoutInfo.rightbarFullscreen !== fullscreen) {
           d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen && !fullscreen
         }
         if (!d.layoutInfo.rightbarShown && d.layoutInfo.viewportWidth < SIDEBAR_AUTO_COLLAPSE) d.layoutInfo.narrowExpanded = false
@@ -218,8 +222,9 @@ export function createLayoutStore(saved?: unknown): EngineStoreHandle<LayoutStat
         d.layoutInfo.rightbarTrack = track
         d.layoutInfo.rightbarFullscreen = fullscreen
       },
-      closeRightbar: (d) => {
-        if (d.layoutInfo.rightbarShown) d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen
+      closeRightbar: (d, instant?: boolean) => {
+        if (instant === true) d.layoutInfo.rightbarInstant = true
+        else if (d.layoutInfo.rightbarShown) d.layoutInfo.rightbarInstant = d.layoutInfo.rightbarFullscreen
         d.layoutInfo.rightbarShown = false
         d.layoutInfo.rightbarTrack = false
         d.layoutInfo.rightbarFullscreen = false

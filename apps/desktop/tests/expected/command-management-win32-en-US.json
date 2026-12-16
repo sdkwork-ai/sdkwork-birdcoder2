@@ -3,8 +3,8 @@
     {
       "type": "info",
       "title": "Manage birdcoder Command",
-      "message": "Add the Desktop command to your terminal.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
+      "message": "Add the birdcoder command to your terminal.",
+      "detail": "Install location: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
       "buttons": [
         "Install",
         "Cancel"
@@ -15,8 +15,8 @@
     {
       "type": "info",
       "title": "Manage birdcoder Command",
-      "message": "The Desktop command is installed.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nCurrent birdcoder command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
+      "message": "The birdcoder command is installed.",
+      "detail": "Install location: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nCurrent birdcoder command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
       "buttons": [
         "Close",
         "Repair",
@@ -28,8 +28,8 @@
     {
       "type": "info",
       "title": "Manage birdcoder Command",
-      "message": "The Desktop command needs repair.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
+      "message": "The birdcoder command needs repair.",
+      "detail": "Install location: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd",
       "buttons": [
         "Close",
         "Repair",
@@ -41,8 +41,8 @@
     {
       "type": "warning",
       "title": "Manage birdcoder Command",
-      "message": "The Desktop command is installed.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nCurrent birdcoder command: C:\\Program Files\\nodejs\\birdcoder.cmd\n\nAnother birdcoder takes precedence. Remove or reorder that installation to use the Desktop command by default. You can also run the Desktop command by its full path.",
+      "message": "The birdcoder command is installed.",
+      "detail": "Install location: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nCurrent birdcoder command: C:\\Program Files\\nodejs\\birdcoder.cmd\n\nAnother birdcoder takes precedence. Remove or reorder that installation to use the Desktop command by default. You can also run the Desktop command by its full path.",
       "buttons": [
         "Close",
         "Repair",
@@ -54,8 +54,8 @@
     {
       "type": "info",
       "title": "Manage birdcoder Command",
-      "message": "Add the Desktop command to your terminal.",
-      "detail": "Desktop command: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nYour shell command could not be verified. An alias or another birdcoder installation may take precedence.",
+      "message": "Add the birdcoder command to your terminal.",
+      "detail": "Install location: C:\\Users\\user\\AppData\\Local\\Programs\\BirdCoder\\resources\\runtime\\cli\\bin\\birdcoder.cmd\n\nYour shell command could not be verified. An alias or another birdcoder installation may take precedence.",
       "buttons": [
         "Install",
         "Cancel"

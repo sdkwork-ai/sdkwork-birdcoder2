@@ -108,7 +108,7 @@ No model request prefix changes.
 
 - Web sign-in needs a loopback HTTP page origin (`localhost`, `127.0.0.1`, or `[::1]`), because the Host accepts only those callback origins. A Web UI reached through `--trusted-host` or an HTTPS reverse proxy still shows the entry, but starting sign-in fails with the generic retry state; such deployments add an API key instead.
 
-- The Platform view’s dialog marks every other document child inert, including the Desktop-owned caption menu host, so the Application and Edit menu stays visible but cannot be operated until the view closes. Exempting that host needs an inertness contract owned by the Desktop.
+- The Platform view makes the background and caption menu inert. Application and Edit stay visible but unavailable. The window controls in the `data-window-controls` host remain interactive.
 
 - The quota notice's and the quota failure row's top-up gestures open `ctx.membershipPurchase`; a composition without a provider for it (the Token Plan plugin provides it in this product) still renders the gesture but leaves the app where it is.
 - The quota failure row’s top-up link answers both quota codes, because the durable failure record carries no provider route: a failure of the user’s own provider key therefore also opens this product’s membership purchase page. The link still names no provider and opens the product’s own surface, and a route-aware classification would have to be decided where the route is known.

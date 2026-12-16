@@ -583,7 +583,7 @@ export function createElectronBuilderConfig(
     // The static AppImage runtime avoids libfuse2. Recheck first launch as a regular user after upgrades.
     ...(resolvedPlatform === 'linux' ? { toolsets: { appimage: '1.0.3' } } : {}),
     linux: {
-
+      syncDesktopName: true,
       icon: icons.linux,
       category: 'Development',
       synopsis: 'Desktop agent harness',

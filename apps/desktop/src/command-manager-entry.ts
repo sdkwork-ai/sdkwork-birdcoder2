@@ -2,9 +2,11 @@
 
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readBrandManifest, shippedBrand } from '#brand-manifest'
+import { linuxCommandOptions } from './linux-command.ts'
 import { CommandInstallationError, inspectFileCommand, installFileCommand, removeFileCommand } from './command-installation.ts'
 
 const [operation, expected] = process.argv.slice(2)
@@ -20,24 +22,31 @@ function installationBrand() {
 }
 
 try {
-  if (!['inspect', 'install', 'remove'].includes(operation ?? '')) throw new CommandInstallationError('EINVAL', 'Invalid command-management operation.')
+  if (operation !== 'inspect' && operation !== 'install' && operation !== 'remove') throw new CommandInstallationError('EINVAL', 'Invalid command-management operation.')
   if (operation !== 'inspect' && !/^[a-f0-9]{64}$/u.test(fingerprint)) throw new CommandInstallationError('EINVAL', 'Missing command confirmation.')
   const brand = installationBrand()
   const commandName = brand.desktop.commandName
-  if (process.platform === 'darwin') {
+  if (process.platform === 'linux' && process.getuid?.() === 0) {
+    throw new CommandInstallationError('EPERM', 'Manage the command as a regular desktop user.')
+  }
+  if (process.platform === 'darwin' || process.platform === 'linux') {
     // FORK DIVERGENCE (AGENTS.md, "Desktop application identity"): upstream links
     // `/usr/local/bin/dsh`, the destination its own desktop application owns, so
     // the two installations replace and then remove each other's command. A brand
     // owns its own command name for the same reason.
-    const options = {
-      destination: join('/usr/local/bin', commandName),
-      launcher: join(resources, 'runtime', 'cli', 'bin', commandName),
-      linkHelper: join(resources, 'runtime', 'cli', 'link-entry'),
-      commandName,
-    }
+    const options = process.platform === 'linux'
+      ? await linuxCommandOptions(homedir(), process.env.APPIMAGE, process.env.XDG_DATA_HOME, operation, brand.desktop)
+      : {
+          destination: join('/usr/local/bin', commandName),
+          launcher: join(resources, 'runtime', 'cli', 'bin', commandName),
+          linkHelper: join(resources, 'runtime', 'cli', 'link-entry'),
+          commandName,
+        }
     const state = operation === 'inspect' ? await inspectFileCommand(options)
       : operation === 'install' ? await installFileCommand(options, fingerprint) : await removeFileCommand(options, fingerprint)
-    process.stdout.write(JSON.stringify({ ok: true, state }) + '\n')
+    process.stdout.write(JSON.stringify({ ok: true, state: {
+      ...state, ...'registrationError' in options ? { registrationError: options.registrationError } : {},
+    } }) + '\n')
   } else if (process.platform === 'win32') {
     const systemRoot = process.env.SystemRoot ?? process.env.WINDIR
     if (systemRoot === undefined) throw new CommandInstallationError('ENOENT', 'Windows system directory is unavailable.')
@@ -55,7 +64,7 @@ try {
     }))
     process.exitCode = await exited ?? 1
   } else {
-    throw new CommandInstallationError('EUNSUPPORTED', 'Command installation is supported on macOS and Windows.')
+    throw new CommandInstallationError('EUNSUPPORTED', 'Command installation is unavailable on this platform.')
   }
 } catch (error) {
   // osascript preserves stdout only when the command exits successfully; the response owns operation failures.

@@ -2,7 +2,6 @@
 import { WebContentsView, type BrowserWindow, type WebContents, type View } from 'electron'
 import type { EventEmitter } from 'node:events'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
-import { usesProductCaption } from './caption-platform.ts'
 
 /** Main-owned document with no independent native window or activation state. */
 export interface DesktopUpdateOverlay {
@@ -17,7 +16,7 @@ export interface DesktopUpdateOverlay {
   loadURL(url: string): Promise<void>
 }
 
-type UpdateOwner = Pick<BrowserWindow, 'getContentBounds' | 'isDestroyed' | 'isFocused'>
+type UpdateOwner = Pick<BrowserWindow, 'getContentBounds' | 'isFullScreen' | 'isDestroyed' | 'isFocused'>
   & Pick<EventEmitter, 'on' | 'once' | 'off'> & {
     readonly webContents: Pick<EventEmitter, 'prependListener' | 'off'> & Pick<WebContents, 'focus'>
     readonly contentView: Pick<View, 'addChildView' | 'removeChildView'>
@@ -49,8 +48,10 @@ export class DesktopUpdateOverlays {
     input.active++; input.revision++
     const resize = (): void => {
       const { width, height } = parent.getContentBounds()
-      // The caption stays operable above every embedded document it owns.
-      const top = usesProductCaption(process.platform) ? WINDOWS_TITLEBAR_HEIGHT : 0
+      // The caption stays operable above every embedded document it owns;
+      // fullscreen hides it and drops its clearance on Linux.
+      const caption = process.platform === 'win32' || (process.platform === 'linux' && !parent.isFullScreen())
+      const top = caption ? WINDOWS_TITLEBAR_HEIGHT : 0
       view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) })
     }
     const focus = (): void => {
@@ -60,6 +61,10 @@ export class DesktopUpdateOverlays {
     const destroy = (): void => { if (!contents.isDestroyed()) contents.close({ waitForBeforeUnload: false }) }
     const release = (): void => {
       parent.off('resize', resize)
+      if (process.platform === 'linux') {
+        parent.off('enter-full-screen', resize)
+        parent.off('leave-full-screen', resize)
+      }
       parent.off('focus', focus)
       parent.off('closed', destroy)
       ownerContents.off('before-input-event', block)
@@ -73,6 +78,10 @@ export class DesktopUpdateOverlays {
     parent.contentView.addChildView(view)
     resize()
     parent.on('resize', resize)
+    if (process.platform === 'linux') {
+      parent.on('enter-full-screen', resize)
+      parent.on('leave-full-screen', resize)
+    }
     parent.on('focus', focus)
     parent.once('closed', destroy)
     ownerContents.prependListener('before-input-event', block)

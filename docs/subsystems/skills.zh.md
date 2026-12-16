@@ -379,18 +379,16 @@ Source: [`packages/connector/upstream-skills/src/index.ts`](../../packages/conne
 
 #### `skills/change` — emit
 
-A skill provider, runtime contribution, or provider-backed catalog may have changed. This is an unfiltered invalidation notification; consumers refetch the catalog for their own lookup options. Listener failures are contained and cannot veto the registry mutation.
+A skill provider, runtime contribution, or provider-backed catalog may have changed. Consumers refetch the catalog for their own lookup options.
 
 ```ts cordis-catalog
 /**
  * A skill provider, runtime contribution, or provider-backed catalog may
- * have changed. This is an unfiltered invalidation notification; consumers
- * refetch the catalog for their own lookup options. Listener failures are
- * contained and cannot veto the registry mutation.
+ * have changed. Consumers refetch the catalog for their own lookup options.
  * @mode emit
  */
 'skills/change'(): void
 ```
 
-Source: [`packages/skill/skill/src/index.ts`](../../packages/skill/skill/src/index.ts)
+Source: [`packages/skill/skill/src/types.ts`](../../packages/skill/skill/src/types.ts)
 <!-- END GENERATED cordis-surface -->

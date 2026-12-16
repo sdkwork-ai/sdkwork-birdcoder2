@@ -1,0 +1,67 @@
+{
+  "dialogs": [
+    {
+      "type": "info",
+      "title": "Manage birdcoder Command",
+      "message": "Add the birdcoder command to your terminal.",
+      "detail": "Install location: /home/user/.local/bin/birdcoder\n\nAppImage: /home/测试/Downloads/$& beta.AppImage\n\nIf you move or rename the AppImage, launch it once from its new location.",
+      "buttons": [
+        "Install",
+        "Cancel"
+      ],
+      "defaultId": 0,
+      "cancelId": 1
+    },
+    {
+      "type": "info",
+      "title": "Manage birdcoder Command",
+      "message": "The birdcoder command is installed.",
+      "detail": "Install location: /home/user/.local/bin/birdcoder\n\nAppImage: /home/测试/Downloads/$& beta.AppImage\n\nIf you move or rename the AppImage, launch it once from its new location.\n\nCurrent birdcoder command: /home/user/.local/bin/birdcoder",
+      "buttons": [
+        "Close",
+        "Repair",
+        "Remove"
+      ],
+      "defaultId": 0,
+      "cancelId": 0
+    },
+    {
+      "type": "info",
+      "title": "Manage birdcoder Command",
+      "message": "The birdcoder command needs repair.",
+      "detail": "Install location: /home/user/.local/bin/birdcoder\n\nAppImage: /home/测试/Downloads/$& beta.AppImage\n\nIf you move or rename the AppImage, launch it once from its new location.",
+      "buttons": [
+        "Close",
+        "Repair",
+        "Remove"
+      ],
+      "defaultId": 0,
+      "cancelId": 0
+    },
+    {
+      "type": "warning",
+      "title": "Manage birdcoder Command",
+      "message": "The birdcoder command is installed.",
+      "detail": "Install location: /home/user/.local/bin/birdcoder\n\nAppImage: /home/测试/Downloads/$& beta.AppImage\n\nIf you move or rename the AppImage, launch it once from its new location.\n\nCurrent birdcoder command: /opt/homebrew/bin/birdcoder\n\nAnother birdcoder takes precedence. Remove or reorder that installation to use the Desktop command by default. You can also run the Desktop command by its full path.",
+      "buttons": [
+        "Close",
+        "Repair",
+        "Remove"
+      ],
+      "defaultId": 0,
+      "cancelId": 0
+    },
+    {
+      "type": "info",
+      "title": "Manage birdcoder Command",
+      "message": "Add the birdcoder command to your terminal.",
+      "detail": "Install location: /home/user/.local/bin/birdcoder\n\nAppImage: /home/测试/Downloads/$& beta.AppImage\n\nIf you move or rename the AppImage, launch it once from its new location.\n\nYour shell command could not be verified. An alias or another birdcoder installation may take precedence.",
+      "buttons": [
+        "Install",
+        "Cancel"
+      ],
+      "defaultId": 0,
+      "cancelId": 1
+    }
+  ]
+}

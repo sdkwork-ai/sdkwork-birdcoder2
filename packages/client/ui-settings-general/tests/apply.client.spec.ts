@@ -159,8 +159,7 @@ describe.skip('ui-settings-general apply', () => {
 
   it('reports a Coding Tools toggle only when a known value changes to the requested one', async ({ mock, start }) => {
     const { c } = await client(mock, start)
-    const track = vi.fn()
-    c.ctx.provide('productAnalytics', { enabled: true, track } as never)
+    const track = vi.spyOn(c.ctx.productAnalytics, 'track')
     const form = c.ctx.configForms.get<{ enabled: boolean }>('ui-settings')
     const snapshot = form.getSnapshot()
     let value: { enabled: boolean } | undefined = { enabled: false }
