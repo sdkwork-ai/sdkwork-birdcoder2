@@ -214,13 +214,17 @@ describe('CI workflow', () => {
     const scripts = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')) as { scripts: Record<string, string> }
     const hostSteps = scripts.scripts['build:lib:host']!.split(' && ')
     expect(hostSteps[0]).toBe('tsx scripts/compile-referenced-projects.ts host-libraries')
-    expect(hostSteps).toContain('node --max-old-space-size=8192 ./node_modules/typescript/bin/tsc -p tsconfig.host.json')
+    expect(hostSteps).toContain('tsc-compat -p tsconfig.host.json')
     expect(hostSteps.at(-1)).toBe('pnpm --filter @deepseek-ai/dsh-desktop run bundle')
-    expect(scripts.scripts['build:lib:client']).toContain('tsc -b tsconfig.client.json')
+    expect(scripts.scripts['build:lib:client']).toContain('tsc-compat -b tsconfig.client.json')
     // FORK DIVERGENCE (SDKWork BirdCoder): the fork's typecheck builds the host
     // face first — the dsh-*/remote declarations resolve tsdown output, so a bare
     // `tsc -b` reports phantom errors — and then runs the contracts-ready pass.
     expect(scripts.scripts.typecheck).toBe('npm run build:lib:host && npm run typecheck:contracts-ready && npm run typecheck:sdkwork-contracts && npm run verify-sdkwork-token-manager-wiring')
+    // Compiler launchers resolve through the compiler entry (scripts/typescript-compiler.ts):
+    // a bare `tsc` in the root scripts picks the typescript7 alias and reports 615
+    // TS2883 diagnostics over sibling SDKWork sources the aggregate only reads.
+    expect(scripts.scripts['typecheck:contracts-ready']).toBe('tsc-compat -b tsconfig.client.tests.json')
   })
 
   it('node-24-web-snapshot installs browsers over HTTPS archives while the build output downloads', () => {
