@@ -41,7 +41,11 @@ export interface TokenPlanPageInjected {
   /** Answer the pending points purchase request the purchase entry queued. */
   clearPointsPurchase: () => void
   /** Whether the purchase entry is still waiting for the points dialog. */
-  hooks: { pointsPurchase: HostObservable<boolean> }
+  hooks: {
+    pointsPurchase: HostObservable<boolean>
+    /** Deployment-level membership/token-plan switch from the app runtime document. */
+    membershipEnabled: HostObservable<boolean>
+  }
 }
 
 export type TokenPlanPageProps =
@@ -77,7 +81,17 @@ const TOKEN_PLAN_THEME_COLOR = 'orange' as const
  * @param props - mode id, environment, IAM, theme, the purchase-request lifecycle, and locale seat.
  * @returns the Token Plan page.
  */
-export function TokenPlanPage({
+export function TokenPlanPage(props: TokenPlanPageProps) {
+  const membershipEnabled = props.useMembershipEnabled(enabled => enabled)
+  const { clearPointsPurchase, mode, t } = props
+  useEffect(() => {
+    if (!membershipEnabled) clearPointsPurchase()
+  }, [clearPointsPurchase, membershipEnabled])
+  if (!membershipEnabled) return <TokenPlanUnavailable mode={mode} t={t} />
+  return <TokenPlanEnabledPage {...props} />
+}
+
+function TokenPlanEnabledPage({
   mode,
   env,
   iam,
@@ -293,6 +307,22 @@ export function TokenPlanPage({
         )}
       </div>
     </I18nextProvider>
+  )
+}
+
+function TokenPlanUnavailable({
+  mode,
+  t,
+}: {
+  mode: 'token-plan'
+  t: TokenPlanPageProps['t']
+}) {
+  return (
+    <div className={css.page} data-mode={mode} data-mode-page={mode} data-token-plan-disabled>
+      <div className="flex h-full items-center justify-center px-6 py-12 text-center text-sm text-zinc-500 dark:text-zinc-400">
+        <p>{t('page.disabled')}</p>
+      </div>
+    </div>
   )
 }
 

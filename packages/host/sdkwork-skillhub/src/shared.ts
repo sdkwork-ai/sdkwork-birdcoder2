@@ -43,16 +43,29 @@ export const SKILLHUB_DETAIL_ROUTE = SKILLHUB_DETAIL_PATH.slice(1)
 /**
  * POST: import a local skill package into the enabled skill root.
  *
- * The body is a JSON object whose `archive` is the package as base64 — a `.zip`
- * bundle, or a single `SKILL.md`/``.md`` file when the package is one loose
- * instruction file. JSON keeps the route inside the same bounded body reader
- * every other route uses; a multipart parser would be a second, unbounded code
- * path for the same trust decision.
+ * The body is a JSON object carrying either `archive` — a `.zip` bundle or a
+ * single loose `SKILL.md`/`.md` file as base64 — or `files`, the files of one
+ * picked folder with their base64 bytes and folder-relative paths. JSON keeps
+ * the route inside the same bounded body reader every other route uses; a
+ * multipart parser would be a second, unbounded code path for the same trust
+ * decision.
  */
 export const SKILLHUB_IMPORT_PATH = `${SKILLHUB_API_PREFIX}/import`
 
 /** Browser-relative form of {@link SKILLHUB_IMPORT_PATH}. */
 export const SKILLHUB_IMPORT_ROUTE = SKILLHUB_IMPORT_PATH.slice(1)
+
+/**
+ * POST: import one published skill artifact from a Git repository path.
+ *
+ * The browser cannot clone with the Host's filesystem or subprocess access, so
+ * the repository descriptor travels here and the Host materializes it into the
+ * skill root. The request is owner-gated like the local import route.
+ */
+export const SKILLHUB_IMPORT_GIT_PATH = `${SKILLHUB_API_PREFIX}/import-git`
+
+/** Browser-relative form of {@link SKILLHUB_IMPORT_GIT_PATH}. */
+export const SKILLHUB_IMPORT_GIT_ROUTE = SKILLHUB_IMPORT_GIT_PATH.slice(1)
 
 /**
  * GET/POST: the local favourites list of catalog records.
@@ -136,6 +149,11 @@ export interface SkillhubInstalledSkill {
   readonly slug: string
   /** Package key the catalog page sent, when the install ran through a route. */
   readonly packageKey: string
+  /**
+   * Stable catalogue identity of a market skill installed from an SDKWork
+   * Skills artifact. SkillHub installs carry `packageKey` instead.
+   */
+  readonly catalogKey?: string
   readonly version: string
   /** Whether the directory currently sits in the enabled skill root. */
   readonly enabled: boolean
@@ -241,12 +259,48 @@ export interface SkillhubLocalImport {
   readonly description: string
 }
 
+/** One file of a picked folder, ready for the Host to validate and install. */
+export interface SkillhubImportFile {
+  /** File path relative to the picked folder, `/`-separated. */
+  readonly path: string
+  /** The file bytes, base64-encoded. */
+  readonly content: string
+}
+
 /** Import request body. */
 export interface SkillhubImportPayload {
   /** The package bytes, base64-encoded. */
-  readonly archive: string
+  readonly archive?: string
+  /**
+   * A short-lived HTTPS URL serving the package archive. The Host downloads it
+   * under the same size and checksum bounds as a local archive.
+   */
+  readonly archiveUrl?: string
   /** The picked file's name, used to choose zip or single-file handling. */
   readonly fileName?: string
+  /** SHA-256 of the archive bytes, hex, when the source publishes one. */
+  readonly checksumSha256?: string
+  /** Catalogue identity recorded on the install for a market artifact install. */
+  readonly catalogKey?: string
+  /** Installed artifact label recorded on the ledger row. */
+  readonly version?: string
+  /** The picked folder's files; mutually exclusive with `archive`. */
+  readonly files?: readonly SkillhubImportFile[]
+}
+
+/** One Git repository path to clone and materialize as a skill package. */
+export interface SkillhubGitSource {
+  readonly repositoryUrl: string
+  readonly repositoryPath: string
+  readonly gitRef?: string | null
+}
+
+/** Import request body for one Git artifact source. */
+export interface SkillhubGitImportPayload extends SkillhubGitSource {
+  /** Catalogue identity recorded on the install, when the source is a market artifact. */
+  readonly catalogKey?: string
+  /** Installed artifact label recorded on the ledger row. */
+  readonly version?: string
 }
 
 /** Import response body. */

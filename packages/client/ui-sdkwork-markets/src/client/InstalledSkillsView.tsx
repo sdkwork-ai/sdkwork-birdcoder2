@@ -34,7 +34,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import clsx from 'clsx'
 import {
-  IconCloseOutlineRegular, IconSearchOutlineRegular, IconSkillOutlineRegular, Switch,
+  IconCloseOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular,
+  IconFolderOpenOutlineRegular, IconNewChatOutlineRegular, IconPinFillRegular,
+  IconPinOutlineRegular, IconSearchOutlineRegular, IconShareOutlineRegular,
+  IconSkillOutlineRegular, IconTrashOutlineRegular, Menu, Switch, type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import { CheckPlateIcon, UploadIcon } from './icons.tsx'
@@ -72,6 +75,12 @@ export interface InstalledSkillsViewProps {
   onSetEnabled: (entries: readonly SkillhubInstalledSkill[], enabled: boolean) => void
   /** Remove one or more rows. */
   onUninstall: (entries: readonly SkillhubInstalledSkill[]) => void
+  /** Open a fresh conversation with this installed skill drafted. */
+  onTrySkill?: (item: InstalledSkillItem) => void
+  /** Send an edit request for this installed skill into a fresh conversation. */
+  onEditSkill?: (item: InstalledSkillItem) => void
+  /** Open this installed skill's directory in the file manager. */
+  onOpenFolder?: (item: InstalledSkillItem) => void
   /** Leave the view and return to the catalog. */
   onBack: () => void
   /** Open the market's publish/import flow. */
@@ -82,20 +91,78 @@ export interface InstalledSkillsViewProps {
   pendingIds: readonly string[]
 }
 
+/** Browser-local durable order for pinned installed skills, by install id. */
+const PIN_STORAGE_KEY = 'dsh.markets.installed-skills.pinned'
+
+/** Read the pinned install ids; unavailable or malformed storage reads empty. */
+function readPinnedIds(): ReadonlySet<string> {
+  try {
+    const raw = window.localStorage.getItem(PIN_STORAGE_KEY)
+    if (raw === null) return new Set()
+    const parsed: unknown = JSON.parse(raw)
+    return new Set(Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [])
+  } catch {
+    return new Set()
+  }
+}
+
+/** Persist the pinned install ids; storage failure leaves the in-memory order intact. */
+function writePinnedIds(ids: ReadonlySet<string>): void {
+  try {
+    window.localStorage.setItem(PIN_STORAGE_KEY, JSON.stringify([...ids]))
+  } catch {
+    // A browser without storage still keeps the pin for this mounted view.
+  }
+}
+
+/**
+ * Copy one share reference, preferring the async clipboard.
+ * @param text - the reference text.
+ * @returns whether the copy succeeded.
+ */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The stable reference a row's share action copies: the market coordinate when
+ * the install has one, otherwise its local ledger id.
+ * @param item - the installed row.
+ * @returns the reference text.
+ */
+function shareRef(item: InstalledSkillItem): string {
+  const key = item.entry.packageKey.trim() === '' ? item.entry.id : item.entry.packageKey
+  return `${item.name} (${key})`
+}
+
 /**
  * Render the installed-skills list with its batch tools.
  * @param props - see {@link InstalledSkillsViewProps}.
  * @returns the view's element tree.
  */
 export function InstalledSkillsView({
-  items, t, onSetEnabled, onUninstall, onBack, onPublish, busy, pendingIds,
+  items, t, onSetEnabled, onUninstall, onTrySkill, onEditSkill, onOpenFolder,
+  onBack, onPublish, busy, pendingIds,
 }: InstalledSkillsViewProps): ReactNode {
   const [query, setQuery] = useState('')
   const [batchMode, setBatchMode] = useState(false)
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set())
+  const [pinnedIds, setPinnedIds] = useState<ReadonlySet<string>>(readPinnedIds)
+  const [notice, setNotice] = useState<string | null>(null)
   // Uninstall is destructive, so it arms first and runs on the second press;
   // leaving batch mode or changing the selection disarms it.
   const [confirmUninstall, setConfirmUninstall] = useState(false)
+
+  useEffect(() => {
+    if (notice === null) return
+    const timer = window.setTimeout(() => { setNotice(null) }, 2000)
+    return () => { window.clearTimeout(timer) }
+  }, [notice])
 
   // A row that left the list (uninstalled here or in another surface) must not
   // stay selected, or the next batch would address an install that is gone.
@@ -130,19 +197,28 @@ export function InstalledSkillsView({
       || (item.summary ?? '').toLowerCase().includes(needle))
   }, [items, query])
 
+  // A pin only changes the reading order inside its origin group; it never
+  // hides a row or moves it across the local/market boundary.
+  const orderedVisible = useMemo(() => {
+    if (pinnedIds.size === 0) return visible
+    const pinned = visible.filter(item => pinnedIds.has(item.entry.id))
+    if (pinned.length === 0) return visible
+    return [...pinned, ...visible.filter(item => !pinnedIds.has(item.entry.id))]
+  }, [pinnedIds, visible])
+
   const groups = useMemo<readonly InstalledGroup[]>(() => {
-    const market = visible.filter(item => item.fromMarket)
-    const local = visible.filter(item => !item.fromMarket)
+    const local = orderedVisible.filter(item => !item.fromMarket)
+    const market = orderedVisible.filter(item => item.fromMarket)
     const result: InstalledGroup[] = []
-    if (market.length > 0) result.push({ labelKey: 'skills.installed.group.market', items: market })
     if (local.length > 0) result.push({ labelKey: 'skills.installed.group.local', items: local })
+    if (market.length > 0) result.push({ labelKey: 'skills.installed.group.market', items: market })
     return result
-  }, [visible])
+  }, [orderedVisible])
 
   // "Select all" speaks about the rows on screen: a search narrows both the
   // list and what the batch would touch, which is the only reading that cannot
   // delete something the reader cannot see.
-  const visibleIds = useMemo(() => visible.map(item => item.entry.id), [visible])
+  const visibleIds = useMemo(() => orderedVisible.map(item => item.entry.id), [orderedVisible])
   const allSelected = visibleIds.length > 0 && visibleIds.every(id => selected.has(id))
 
   const toggleOne = (id: string): void => {
@@ -183,6 +259,22 @@ export function InstalledSkillsView({
   }
 
   const installedCount = items.length
+
+  const togglePinned = (id: string): void => {
+    setPinnedIds((current) => {
+      const next = new Set(current)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      writePinnedIds(next)
+      return next
+    })
+  }
+
+  const shareItem = (item: InstalledSkillItem): void => {
+    void copyText(shareRef(item)).then((copied) => {
+      if (copied) setNotice(t('skills.catalog.sheet.shared'))
+    })
+  }
 
   return (
     <div className={css.view} data-installed-skills="">
@@ -236,6 +328,10 @@ export function InstalledSkillsView({
           </button>
         </div>
       </div>
+
+      {notice !== null && (
+        <p className={css.notice} role="status" data-installed-notice="">{notice}</p>
+      )}
 
       {batchMode && (
         <div className={css.batchBar} data-installed-batch-bar="">
@@ -308,11 +404,24 @@ export function InstalledSkillsView({
                     t={t}
                     batchMode={batchMode}
                     selected={selected.has(item.entry.id)}
+                    pinned={pinnedIds.has(item.entry.id)}
                     enabledSwitchDisabled={pending.has(item.entry.id) || busy}
                     // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                     onToggleSelected={() => { toggleOne(item.entry.id) }}
                     // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                     onToggleEnabled={(next) => { onSetEnabled([item.entry], next) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onTrySkill={onTrySkill === undefined ? undefined : () => { onTrySkill(item) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onEditSkill={onEditSkill === undefined ? undefined : () => { onEditSkill(item) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onOpenFolder={onOpenFolder === undefined ? undefined : () => { onOpenFolder(item) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onTogglePin={() => { togglePinned(item.entry.id) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onShare={() => { shareItem(item) }}
+                    // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
+                    onUninstall={() => { onUninstall([item.entry]) }}
                   />
                 ))}
               </div>
@@ -336,22 +445,88 @@ export function InstalledSkillsView({
  * @returns the card element.
  */
 function InstalledSkillCard({
-  item, t, batchMode, selected, enabledSwitchDisabled, onToggleSelected, onToggleEnabled,
+  item, t, batchMode, selected, pinned, enabledSwitchDisabled,
+  onToggleSelected, onToggleEnabled, onTrySkill, onEditSkill, onOpenFolder,
+  onTogglePin, onShare, onUninstall,
 }: {
   item: InstalledSkillItem
   t: InstalledTranslate
   batchMode: boolean
   selected: boolean
+  pinned: boolean
   enabledSwitchDisabled: boolean
   onToggleSelected: () => void
   onToggleEnabled: (enabled: boolean) => void
+  onTrySkill?: () => void
+  onEditSkill?: () => void
+  onOpenFolder?: () => void
+  onTogglePin: () => void
+  onShare: () => void
+  onUninstall: () => void
 }): ReactNode {
   const { entry, name, summary } = item
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const menuItems: readonly MenuEntry[] = [
+    {
+      id: 'chat',
+      label: t('skills.installed.action.chat'),
+      icon: <IconNewChatOutlineRegular size={16} />,
+      disabled: !entry.enabled || onTrySkill === undefined,
+    },
+    {
+      id: 'edit',
+      label: t('skills.installed.action.edit'),
+      icon: <IconEditOutlineRegular size={16} />,
+      disabled: onEditSkill === undefined,
+    },
+    {
+      id: 'pin',
+      label: t(pinned ? 'skills.installed.action.unpin' : 'skills.installed.action.pin'),
+      icon: pinned ? <IconPinFillRegular size={16} /> : <IconPinOutlineRegular size={16} />,
+    },
+    { type: 'separator', id: 'separator-folder' },
+    {
+      id: 'folder',
+      label: t('skills.installed.action.folder'),
+      icon: <IconFolderOpenOutlineRegular size={16} />,
+      disabled: onOpenFolder === undefined,
+    },
+    {
+      id: 'share',
+      label: t('skills.installed.action.share'),
+      icon: <IconShareOutlineRegular size={16} />,
+    },
+    { type: 'separator', id: 'separator-uninstall' },
+    {
+      id: 'uninstall',
+      label: t('skills.installed.action.uninstall'),
+      icon: <IconTrashOutlineRegular size={16} />,
+      danger: true,
+    },
+  ]
+
+  const selectMenu = (id: string): void => {
+    setMenuOpen(false)
+    if (id === 'chat') onTrySkill?.()
+    else if (id === 'edit') onEditSkill?.()
+    else if (id === 'pin') onTogglePin()
+    else if (id === 'folder') onOpenFolder?.()
+    else if (id === 'share') onShare()
+    else if (id === 'uninstall') onUninstall()
+  }
+
   return (
     <article
-      className={clsx(css.card, !entry.enabled && css.cardOff, selected && css.cardSelected)}
+      className={clsx(
+        css.card,
+        !entry.enabled && css.cardOff,
+        selected && css.cardSelected,
+        menuOpen && css.cardMenuOpen,
+      )}
       data-installed-skill={entry.id}
       data-enabled={entry.enabled ? 'on' : 'off'}
+      data-pinned={pinned ? 'on' : 'off'}
     >
       {batchMode && (
         <input
@@ -374,12 +549,38 @@ function InstalledSkillCard({
           <span className={css.cardSummary} title={summary}>{summary}</span>
         )}
       </div>
-      <Switch
-        checked={entry.enabled}
-        disabled={batchMode || enabledSwitchDisabled}
-        label={name}
-        onChange={onToggleEnabled}
-      />
+      <div className={css.cardActions}>
+        {!batchMode && (
+          <Menu
+            open={menuOpen}
+            onClose={() => { setMenuOpen(false) }}
+            items={menuItems}
+            onSelect={selectMenu}
+            align="end"
+            portal
+            autoFocus
+            listClassName={css.cardMenuList}
+            anchor={(
+              <button
+                type="button"
+                className={css.cardMenuButton}
+                aria-label={t('skills.installed.more', { name })}
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => { setMenuOpen(current => !current) }}
+              >
+                <IconEllipsisOutlineRegular size={16} />
+              </button>
+            )}
+          />
+        )}
+        <Switch
+          checked={entry.enabled}
+          disabled={batchMode || enabledSwitchDisabled}
+          label={name}
+          onChange={onToggleEnabled}
+        />
+      </div>
     </article>
   )
 }

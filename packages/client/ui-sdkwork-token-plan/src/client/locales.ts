@@ -4,6 +4,7 @@ export const zh = {
   'mode.tokenPlan.label': '会员套餐',
   'page.loading': '正在加载会员套餐...',
   'page.unconfigured': '请先在设置中配置 API 环境。',
+  'page.disabled': '当前应用未开启会员套餐功能，请联系管理员。',
   'page.failed': '会员套餐加载失败，请稍后重试。',
   'page.retry': '重新加载',
   'page.back': '会员套餐、算力账户与兑换',
@@ -271,6 +272,7 @@ export type TokenPlanKey = keyof typeof zh
 export const en: Record<TokenPlanKey, string> = {
   'mode.tokenPlan': 'Membership plan', 'mode.tokenPlan.label': 'Membership plan',
   'page.loading': 'Loading membership plans...', 'page.unconfigured': 'Configure the API environment in Settings first.',
+  'page.disabled': 'Membership plans are not enabled for this application. Contact your administrator.',
   'page.failed': 'Membership plans failed to load. Try again later.', 'page.retry': 'Retry',
   'page.back': 'Membership plans, compute account, and redemption', 'checkout.title': 'Membership plan payment',
   'checkout.payByQr': 'Pay by QR code', 'checkout.close': 'Close', 'checkout.completed': 'Payment completed',

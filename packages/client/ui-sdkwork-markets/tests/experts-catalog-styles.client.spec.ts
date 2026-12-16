@@ -60,6 +60,17 @@ describe('ExpertsCatalogPage curated shelf edge bands', () => {
     expect(card).toContain('width: calc((100% - 60px) / 6)')
   })
 
+  it('layers the card action below its curated expert shortcuts', () => {
+    expect(rule('.collectionCard')).toContain('position: relative')
+    const open = rule('.collectionCardOpen')
+    expect(open).toContain('position: absolute')
+    expect(open).toContain('inset: 0')
+    expect(open).toContain('z-index: 1')
+    const shortcut = rule('.collectionLink')
+    expect(shortcut).toContain('position: relative')
+    expect(shortcut).toContain('z-index: 2')
+  })
+
   it('truncates a collection name that outgrows its cover', () => {
     const mark = rule('.collectionCoverMark')
     expect(mark).toContain('text-overflow: ellipsis')

@@ -58,8 +58,8 @@
   flex: none;
 }
 
-/* The Skills catalog's installed filter: a hairline chip beside the search
-   field, filled while the grid is filtered to installed skills. */
+/* The Skills catalog's entry chips for its installed and favourites pages: a
+   hairline control beside the search field. */
 .installedFilter {
   display: inline-flex;
   align-items: center;
@@ -98,20 +98,11 @@
   background: var(--dsw-alias-interactive-bg-active);
 }
 
-/* The favourites filter takes the installed chip's frame so the row reads as
-   one family of peer controls. Pressed, it takes the business tone the star
-   already carries inside the cards, which is what makes "on" legible without
-   a second indicator. */
+/* The favourites entry takes the installed chip's frame so the row reads as
+   one family of peer controls. */
 .favoritesFilter {
   gap: 6px;
   padding: 0 12px;
-}
-
-.favoritesFilterActive,
-.favoritesFilterActive:hover {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 12%, transparent);
-  color: var(--dsw-alias-state-business-primary);
 }
 
 .favoritesFilter:focus-visible {
@@ -179,6 +170,13 @@
   gap: 6px;
   padding: 6px 16px 8px;
   background: var(--dsw-alias-bg-base);
+}
+
+/* Inside the plugin management header the view chips sit beside the title
+   rather than claiming a strip of their own. */
+.subTabsInline {
+  padding: 0;
+  background: transparent;
 }
 
 .subTab {
@@ -347,7 +345,8 @@
   padding: 8px 16px 32px;
 }
 
-.pluginMarketplace :global(main h1) {
+.pluginMarketplace :global(main h1),
+.pluginMarketplace :global(main div[aria-busy="true"] > [class*="sectionHeading"]) {
   margin: 24px 0 12px;
   font-size: 15px;
   font-weight: 500;
@@ -356,6 +355,10 @@
 
 .pluginMarketplace :global(main section) {
   gap: 12px;
+}
+
+.pluginMarketplace :global(main [class*="pluginGrid"]) {
+  row-gap: 12px;
 }
 
 .pluginMarketplace :global(main article) {
@@ -504,9 +507,50 @@
   line-height: 22px;
 }
 
-.pluginMarketplace :global(main div[aria-busy="true"] > div) {
-  min-height: 96px;
+.pluginMarketplace :global(main div[aria-busy="true"]) {
+  position: relative;
+}
+
+/* The loading view's visible status. The attribute text is the embedded
+   catalog's localized "loading" label, so no second copy can drift from it. */
+.pluginMarketplace :global(main div[aria-busy="true"]::before) {
+  content: attr(aria-label);
+  display: block;
+  margin: 0 0 14px;
+  padding-left: 22px;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.pluginMarketplace :global(main div[aria-busy="true"]::after) {
+  content: "";
+  position: absolute;
+  top: 11px;
+  left: 16px;
+  width: 14px;
+  height: 14px;
+  box-sizing: border-box;
+  border: 2px solid var(--dsw-alias-label-tertiary);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: pluginCatalogSpin 700ms linear infinite;
+}
+
+.pluginMarketplace :global(main div[aria-busy="true"] [class*="skeleton"]) {
+  min-height: 116px;
+  border-radius: 12px;
   background: var(--dsw-alias-interactive-bg-hover);
+}
+
+@keyframes pluginCatalogSpin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pluginMarketplace :global(main div[aria-busy="true"]::after) {
+    animation: none;
+  }
 }
 
 /* The embedded App Store catalogs (experts, MCP connectors) ship the store's
@@ -760,6 +804,7 @@
    only supplies the definite height that `height: 100%` resolves against and
    never scrolls. */
 .embeddedPanel {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -777,6 +822,53 @@
   min-height: 0;
   border: none;
   background: transparent;
+}
+
+.connectorFramePending {
+  visibility: hidden;
+}
+
+/* The connector page is another document; until it loads (and while the Host
+   probe is still in flight) this keeps the tab from looking empty. */
+.connectorLoading {
+  flex: 1;
+  min-height: 180px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+  padding: 32px;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.connectorLoadingOverlay {
+  position: absolute;
+  inset: 0;
+  background: var(--dsw-alias-bg-base);
+}
+
+.connectorSpinner {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: connector-spin 700ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .connectorSpinner {
+    animation: none;
+  }
+}
+
+@keyframes connector-spin {
+  to { transform: rotate(360deg); }
 }
 
 /* The built-in view: the official connector list another package renders into
@@ -914,6 +1006,182 @@
 
 .connectorViewChipActive .connectorViewCount {
   color: var(--dsw-alias-label-secondary);
+}
+
+/* The installed connections page mirrors the installed skills page: its own
+   header carries the back control and count on the left, and the search, add
+   and refresh tools on the right. The category row and market header step
+   aside while this page is open. */
+.connectorInstalledHeader {
+  display: flex;
+  flex: none;
+  container-type: inline-size;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px 20px;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-base);
+}
+
+.connectorInstalledBack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.connectorInstalledBack:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.connectorInstalledBack:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.connectorInstalledBackIcon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.connectorInstalledTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.connectorInstalledTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.connectorInstalledSearch {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.connectorInstalledSearchIcon {
+  position: absolute;
+  left: 10px;
+  color: var(--dsw-alias-label-tertiary);
+  pointer-events: none;
+}
+
+.connectorInstalledSearchInput {
+  box-sizing: border-box;
+  width: 220px;
+  height: 30px;
+  padding: 0 28px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-primary);
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.connectorInstalledSearchInput::placeholder {
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.connectorInstalledSearchClear {
+  position: absolute;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--dsw-alias-label-tertiary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.connectorInstalledSearchClear:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.connectorInstalledTool {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.connectorInstalledTool:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.connectorInstalledIconTool {
+  justify-content: center;
+  width: 30px;
+  padding: 0;
+}
+
+.connectorInstalledToolIcon {
+  flex: none;
+}
+
+.connectorRefresh {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.connectorRefresh:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.connectorRefresh:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+@container (max-width: 560px) {
+  .connectorInstalledSearchInput {
+    width: 140px;
+  }
 }
 
 /* An embedded panel's surface, unavailable: a single card, centered in

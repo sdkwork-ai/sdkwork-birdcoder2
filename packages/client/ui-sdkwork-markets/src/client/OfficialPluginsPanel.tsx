@@ -256,6 +256,14 @@ export interface OfficialPluginsPanelProps extends OfficialPluginsPanelInjected 
   openRequest?: string | undefined
   /** Clear the request once this panel has opened it. */
   onOpenRequestHandled?: (() => void) | undefined
+  /** Leave the local plugin views and restore the plugin catalog. */
+  onBack?: () => void
+  /** The local view switch, drawn beside the page title. */
+  viewTabs?: ReactNode
+  /** The search control owned by the page header, drawn in the management header. */
+  search?: ReactNode
+  /** The page's add menu, drawn beside the management actions. */
+  addMenu?: ReactNode
 }
 
 type Translate = OfficialPluginsPanelProps['t']
@@ -404,7 +412,7 @@ const LISTING: OpenSubject = { kind: 'list' }
  */
 export function OfficialPluginsPanel({
   scope, t, query, store, onConfigure, ledger: ledgerSource, configForms, slots,
-  openRequest, onOpenRequestHandled,
+  openRequest, onOpenRequestHandled, onBack, viewTabs, search, addMenu,
 }: OfficialPluginsPanelProps) {
   const published: PluginStoreState = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const ledger = useSyncExternalStore(ledgerSource.subscribe, ledgerSource.getSnapshot)
@@ -475,6 +483,62 @@ export function OfficialPluginsPanel({
   const bundleCount = groups === undefined
     ? 0
     : groups.official.length + groups.bundles.length + visibleItems.length
+  const cardsOnly = scope === 'official'
+  const itemCount = cardsOnly ? bundleCount : visibleRows.length
+  const panelHeader = (
+    <div className={css.panelHead}>
+      <div className={css.panelHeading}>
+        {onBack === undefined
+          ? null
+          : (
+            <button
+              type="button"
+              className={css.back}
+              aria-label={t('plugins.manage.back')}
+              title={t('plugins.manage.back')}
+              data-plugins-back=""
+              onClick={onBack}
+            >
+              <span aria-hidden="true" className={css.backIcon}>{'\u2190'}</span>
+            </button>
+          )}
+        <h2 className={css.panelTitle} data-official-count={itemCount}>
+          {t(cardsOnly ? 'official.titleCount' : 'installed.titleCount', { count: String(itemCount) })}
+        </h2>
+        {viewTabs}
+      </div>
+      <div className={css.panelHeadActions}>
+        {search}
+        {/* Installing a package is a profile write, so the trigger lives
+            beside Refresh — the one place the official tab speaks for the
+            deployment rather than about it. */}
+        {ready?.managementAvailable === true && (
+          <button
+            type="button"
+            className={css.reload}
+            data-markets-install-open
+            onClick={() => { store.openInstall() }}
+          >
+            {t('install.title')}
+          </button>
+        )}
+        <button
+          type="button"
+          className={css.reload}
+          onClick={() => { void store.refresh().catch(() => {}) }}
+        >
+          {t('official.reload')}
+        </button>
+        {addMenu}
+      </div>
+    </div>
+  )
+  const frame = (content: ReactNode): ReactNode => (
+    <div className={css.panel} data-official-scope={scope}>
+      {panelHeader}
+      {content}
+    </div>
+  )
 
   /**
    * The subject the open page is about, resolved against the live listing, so a
@@ -566,17 +630,17 @@ export function OfficialPluginsPanel({
   }, [ready?.managementAvailable, store])
 
   if (view.status === 'loading') {
-    return <p className={css.hint} data-official-status="loading">{t('official.loading')}</p>
+    return frame(<p className={css.hint} data-official-status="loading">{t('official.loading')}</p>)
   }
   if (view.status === 'error') {
-    return (
+    return frame(
       <div className={css.error} data-official-status="error" role="alert">
         <p className={css.errorTitle}>{t('official.error.title')}</p>
         <p className={css.errorDetail}>{t('official.error.detail')}</p>
         <button type="button" className={css.retry} onClick={() => { void store.refresh().catch(() => {}) }}>
           {t('official.error.retry')}
         </button>
-      </div>
+      </div>,
     )
   }
 
@@ -585,16 +649,15 @@ export function OfficialPluginsPanel({
   // card that declares it. The installed tab is the roster of entries in
   // force, which is a different question and keeps the flat list. Each tab's
   // emptiness therefore reads its own surface, never the other's.
-  const cardsOnly = scope === 'official'
   const empty = cardsOnly
     ? groups === undefined
       || (groups.official.length === 0 && groups.bundles.length === 0 && visibleItems.length === 0)
     : visibleRows.length === 0
   if (empty) {
-    return (
+    return frame(
       <p className={css.hint} data-official-status="empty">
         {t(scope === 'official' ? 'official.empty' : 'installed.empty')}
-      </p>
+      </p>,
     )
   }
 
@@ -647,87 +710,56 @@ export function OfficialPluginsPanel({
           run(String(row.entryId), () => store.setPluginEnabled(address.entryId, enabled))
         },
       }
-    return (
-      <div className={css.panel} data-official-scope={scope}>
-        <PluginDetailView
-          target={target}
-          t={t}
-          slots={slots}
-          config={body.node}
-          configurable={body.configurable}
-          actions={target.kind === 'bundle'
+    return frame(
+      <PluginDetailView
+        target={target}
+        t={t}
+        slots={slots}
+        config={body.node}
+        configurable={body.configurable}
+        actions={target.kind === 'bundle'
+          ? (
+            <BundleControls
+              bundle={target.bundle}
+              t={t}
+              managementAvailable={ready?.managementAvailable === true}
+              installWrite={writes[`install:${target.bundle.name}`]}
+              write={writes[`bundle:${target.bundle.name}`]}
+              removeWrite={writes[`remove:${target.bundle.name}`]}
+              onInstall={onInstall}
+              onToggle={onToggleBundle}
+              onUninstall={onUninstall}
+            />
+          )
+          : target.kind === 'entry'
             ? (
-              <BundleControls
-                bundle={target.bundle}
-                t={t}
-                managementAvailable={ready?.managementAvailable === true}
-                installWrite={writes[`install:${target.bundle.name}`]}
-                write={writes[`bundle:${target.bundle.name}`]}
-                removeWrite={writes[`remove:${target.bundle.name}`]}
-                onInstall={onInstall}
-                onToggle={onToggleBundle}
-                onUninstall={onUninstall}
+              <Switch
+                checked={target.row.enabled}
+                label={t(target.row.enabled ? 'official.toggle.disable' : 'official.toggle.enable', { name: target.row.name })}
+                disabled={entryRow === undefined
+                  || targets.get(target.row.key)?.readOnlyReason !== undefined
+                  || writes[target.row.key]?.status === 'busy'}
+                title={rowLockTitle(targets.get(target.row.key), t)}
+                className={css.rowSwitch}
+                onChange={(enabled) => {
+                  if (entryRow === undefined) return
+                  onToggleRow(entryRow, enabled)
+                }}
               />
             )
-            : target.kind === 'entry'
-              ? (
-                <Switch
-                  checked={target.row.enabled}
-                  label={t(target.row.enabled ? 'official.toggle.disable' : 'official.toggle.enable', { name: target.row.name })}
-                  disabled={entryRow === undefined
-                    || targets.get(target.row.key)?.readOnlyReason !== undefined
-                    || writes[target.row.key]?.status === 'busy'}
-                  title={rowLockTitle(targets.get(target.row.key), t)}
-                  className={css.rowSwitch}
-                  onChange={(enabled) => {
-                    if (entryRow === undefined) return
-                    onToggleRow(entryRow, enabled)
-                  }}
-                />
-              )
-              : undefined}
-          rows={target.kind === 'bundle' ? target.bundle.rows : undefined}
-          configuredRows={ledger.rows}
-          toggle={rowToggle}
-          onOpenRow={target.kind === 'bundle' ? (row) => { openRow(row.rowId) } : undefined}
-          onConfigureRow={target.kind === 'bundle' ? (row) => { openRow(row.rowId) } : undefined}
-          onBack={() => { setOpen(LISTING) }}
-        />
-      </div>
+            : undefined}
+        rows={target.kind === 'bundle' ? target.bundle.rows : undefined}
+        configuredRows={ledger.rows}
+        toggle={rowToggle}
+        onOpenRow={target.kind === 'bundle' ? (row) => { openRow(row.rowId) } : undefined}
+        onConfigureRow={target.kind === 'bundle' ? (row) => { openRow(row.rowId) } : undefined}
+        onBack={() => { setOpen(LISTING) }}
+      />,
     )
   }
 
-  return (
-    <div className={css.panel} data-official-scope={scope}>
-      <div className={css.panelHead}>
-        <span className={css.count} data-official-count={cardsOnly ? bundleCount : visibleRows.length}>
-          {cardsOnly
-            ? t('official.count', { count: String(bundleCount) })
-            : t('installed.count', { count: String(visibleRows.length) })}
-        </span>
-        <div className={css.panelHeadActions}>
-          {/* Installing a package is a profile write, so the trigger lives
-              beside Refresh — the one place the official tab speaks for the
-              deployment rather than about it. */}
-          {ready?.managementAvailable === true && (
-            <button
-              type="button"
-              className={css.reload}
-              data-markets-install-open
-              onClick={() => { store.openInstall() }}
-            >
-              {t('install.title')}
-            </button>
-          )}
-          <button
-            type="button"
-            className={css.reload}
-            onClick={() => { void store.refresh().catch(() => {}) }}
-          >
-            {t('official.reload')}
-          </button>
-        </div>
-      </div>
+  return frame(
+    <>
       {activation === undefined ? null : slots.activation({
         packageName: activation,
         onDismiss: () => { setActivation(undefined) },
@@ -788,7 +820,7 @@ export function OfficialPluginsPanel({
         </ul>
       )}
       <PluginInstallDialog t={t} store={store} install={published.install} />
-    </div>
+    </>,
   )
 }
 

@@ -34,6 +34,7 @@ import {
   SKILLHUB_ENABLED_PATH,
   SKILLHUB_FAVORITES_PATH,
   SKILLHUB_FILE_PATH,
+  SKILLHUB_IMPORT_GIT_PATH,
   SKILLHUB_IMPORT_PATH,
   SKILLHUB_INSTALL_PATH,
   SKILLHUB_INSTALLED_PATH,
@@ -46,11 +47,12 @@ import {
   type SkillhubErrorPayload,
   type SkillhubFavoritesPayload,
   type SkillhubFilePayload,
-  type SkillhubImportPayload,
   type SkillhubImportResult,
+  type SkillhubImportFile,
   type SkillhubInstallPayload,
   type SkillhubInstallResult,
   type SkillhubInstalledPayload,
+  type SkillhubLocalImport,
   type SkillhubUninstallPayload,
   type SkillhubUninstallResult,
 } from './shared.ts'
@@ -286,10 +288,33 @@ export function apply(ctx: Context, config: Config): void {
       try {
         const body = await readJson(req, MAX_IMPORT_BODY_BYTES)
         const archive = typeof body.archive === 'string' ? body.archive : ''
-        if (archive === '') throw new SkillhubError('invalid-request', 'archive is required', 400)
+        const archiveUrl = readOptionalString(body, 'archiveUrl')
         const fileName = typeof body.fileName === 'string' && body.fileName !== '' ? body.fileName : undefined
-        const payload: SkillhubImportPayload = { archive, ...(fileName === undefined ? {} : { fileName }) }
-        const imported = await importer.import(payload.archive, payload.fileName)
+        const checksumSha256 = readOptionalString(body, 'checksumSha256')
+        const catalogKey = readOptionalString(body, 'catalogKey')
+        const version = readOptionalString(body, 'version') ?? ''
+        const files = Array.isArray(body.files) ? body.files as readonly SkillhubImportFile[] : undefined
+        const modes = (archive === '' ? 0 : 1) + (archiveUrl === undefined ? 0 : 1) + (files === undefined ? 0 : 1)
+        if (modes === 0) {
+          throw new SkillhubError('invalid-request', 'archive, archiveUrl or files is required', 400)
+        }
+        if (modes > 1) {
+          throw new SkillhubError('invalid-request', 'archive, archiveUrl and files are mutually exclusive', 400)
+        }
+        let imported: SkillhubLocalImport
+        if (archiveUrl !== undefined) {
+          imported = await importer.importUrl(archiveUrl, fileName ?? 'skill.zip', checksumSha256)
+        } else if (archive !== '') {
+          imported = await importer.import(archive, fileName, checksumSha256)
+        } else {
+          imported = await importer.importFolder(files as readonly SkillhubImportFile[])
+        }
+        if (catalogKey !== undefined) {
+          imported = {
+            ...imported,
+            skill: await installer.recordImported(imported.skill, catalogKey, version),
+          }
+        }
         await syncSkills()
         changed()
         sendJson(res, 200, { imported, restartRequired: false } satisfies SkillhubImportResult)
@@ -298,6 +323,47 @@ export function apply(ctx: Context, config: Config): void {
       }
     },
   }), `sdkwork-skillhub: POST ${SKILLHUB_IMPORT_PATH}`)
+
+  // Git-backed market artifacts: the repository descriptor travels here
+  // because cloning needs the Host's filesystem and subprocess access. The
+  // importer validates the checked-out package with the same rules as a local
+  // folder before it reaches the skill root.
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    auth: 'required',
+    path: SKILLHUB_IMPORT_GIT_PATH,
+    handler: async (req, res, peer) => {
+      if (!allowOwner(res, peer)) return
+      if (req.method !== 'POST') {
+        sendJson(res, 405, { code: 'invalid-request', message: 'POST required' } satisfies SkillhubErrorPayload)
+        return
+      }
+      try {
+        const body = await readJson(req)
+        const repositoryUrl = requireString(body, 'repositoryUrl')
+        const repositoryPath = requireString(body, 'repositoryPath')
+        const gitRef = readOptionalString(body, 'gitRef')
+        const catalogKey = readOptionalString(body, 'catalogKey')
+        const version = readOptionalString(body, 'version') ?? ''
+        let imported = await importer.importGit({
+          repositoryUrl,
+          repositoryPath,
+          ...(gitRef === undefined ? {} : { gitRef }),
+        })
+        if (catalogKey !== undefined) {
+          imported = {
+            ...imported,
+            skill: await installer.recordImported(imported.skill, catalogKey, version),
+          }
+        }
+        await syncSkills()
+        changed()
+        sendJson(res, 200, { imported, restartRequired: false } satisfies SkillhubImportResult)
+      } catch (error) {
+        fail(res, error)
+      }
+    },
+  }), `sdkwork-skillhub: POST ${SKILLHUB_IMPORT_GIT_PATH}`)
 
   // One file's text: the drawer's overview is the package's own SKILL.md and
   // its previews are the files the install would put on disk. The body is a

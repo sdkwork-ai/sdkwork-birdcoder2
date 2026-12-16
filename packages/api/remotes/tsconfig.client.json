@@ -38,6 +38,9 @@
       "path": "../../core/session"
     },
     {
+      "path": "../../skill/skill"
+    },
+    {
       "path": "../../core/session-store"
     },
     {

@@ -51,6 +51,14 @@ describe('SkillsToast', () => {
     expect(screen.getByRole('alert').textContent).toBe('已将 Alpha 添加到云端技能库')
   })
 
+  it('renders an imported skill and its immediate activation as a success toast', () => {
+    const source = createSkillsToastSource()
+    mount(source, zh)
+
+    act(() => { source.report({ kind: 'imported', name: 'soe-state-grid' }) })
+    expect(screen.getByRole('alert').textContent).toBe('已导入「soe-state-grid」 · 已立即生效')
+  })
+
   it('renders add failure and dismisses it after the Toast lifetime', () => {
     vi.useFakeTimers()
     const source = createSkillsToastSource()

@@ -12,6 +12,62 @@
   background: var(--dsw-alias-bg-base);
 }
 
+/* The favourites page mirrors the installed page's header: the return icon
+   leads the title, and its own search sits on the trailing edge. */
+.favoritesHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 20px;
+}
+
+.favoritesBack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  color: var(--dsw-alias-label-secondary);
+  background: transparent;
+  cursor: pointer;
+}
+
+.favoritesBack:hover {
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.favoritesBack:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.favoritesBackIcon {
+  font-size: 16px;
+  line-height: 1;
+}
+
+.favoritesTitle {
+  margin: 0;
+  color: var(--dsw-alias-label-primary);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 24px;
+}
+
+.favoritesTools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
 .section + .section {
   margin-top: 40px;
 }
@@ -167,20 +223,6 @@
 
 .favoriteButtonOn {
   color: var(--dsw-alias-state-business-primary);
-}
-
-/* A local install's name is a fact, not a link: there is no catalog drawer to
-   open for a package that only exists on this machine. */
-.cardNameStatic {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--dsw-alias-label-primary);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 20px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .skillIcon {
@@ -349,36 +391,6 @@
 
 .cardTryAction:hover {
   background: var(--dsw-alias-interactive-bg-active);
-}
-
-.cardMiniAction {
-  height: 26px;
-  padding: 0 8px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: 8px;
-  background: transparent;
-  color: var(--dsw-alias-label-secondary);
-  font-family: inherit;
-  font-size: 12px;
-  line-height: 16px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.cardMiniAction:hover:not(:disabled) {
-  border-color: var(--dsw-alias-border-l3);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-}
-
-.cardMiniAction:disabled {
-  color: var(--dsw-alias-label-tertiary);
-  cursor: default;
-}
-
-.cardMiniActionDanger {
-  border-color: var(--dsw-alias-state-error-primary);
-  color: var(--dsw-alias-state-error-primary);
 }
 
 .cardMeta {

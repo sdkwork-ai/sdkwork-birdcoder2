@@ -31,8 +31,14 @@ function pages<T>(items: T[]): ExpertsPageData<T> {
   return { items, pageInfo: { page: 1, pageSize: 200, hasMore: false } }
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve(value: T): void } {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((settle) => { resolve = settle })
+  return { promise, resolve }
+}
+
 function division(overrides: Partial<ExpertDivisionRecord> = {}): ExpertDivisionRecord {
-  return { code: 'engineering', name: 'Engineering', nameEn: 'Engineering', sortOrder: 10, expertCount: 2, ...overrides }
+  return { code: 'engineering', name: '工程', nameEn: 'Engineering', sortOrder: 10, expertCount: 2, ...overrides }
 }
 
 function expert(overrides: Partial<ExpertRecord> = {}): ExpertRecord {
@@ -212,7 +218,7 @@ describe('ExpertsCatalogPage', () => {
     // The division chips carry the counts the catalog reports.
     const categories = view.getByRole('group', { name: 'experts.catalog.categories.label' })
     expect(within(categories).getByRole('button', { name: 'experts.catalog.category.all' })).toBeTruthy()
-    expect(within(categories).getByText('Engineering')).toBeTruthy()
+    expect(within(categories).getByText('工程')).toBeTruthy()
     // The card shows the usage statistic the catalog curates, not a guess.
     expect(within(view.container.querySelector('[data-expert-card]') as HTMLElement).getByText('experts.catalog.usage'))
       .toBeTruthy()
@@ -268,6 +274,150 @@ describe('ExpertsCatalogPage', () => {
     const dialog = await view.findByRole('dialog')
     expect(within(dialog).queryByText('conversation')).toBeNull()
     expect(within(dialog).getAllByText('工程').length).toBeGreaterThan(0)
+  })
+
+  it('localizes the division rail when the API serves one English label for both languages', async () => {
+    const catalog = actions({
+      divisions: [
+        division({ code: 'academic', name: 'Academic', nameEn: 'Academic', sortOrder: 10, expertCount: 1 }),
+        division({
+          code: 'company',
+          name: 'Company Leadership',
+          nameEn: 'Company Leadership',
+          sortOrder: 20,
+          expertCount: 1,
+        }),
+      ],
+      experts: [expert({ divisionCode: 'academic' })],
+    })
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+
+    const categories = view.getByRole('group', { name: 'experts.catalog.categories.label' })
+    expect(within(categories).getByText('学术')).toBeTruthy()
+    expect(within(categories).getByText('公司经营')).toBeTruthy()
+    expect(within(categories).queryByText('Academic')).toBeNull()
+    expect(within(categories).queryByText('Company Leadership')).toBeNull()
+
+    const card = view.container.querySelector('[data-expert-card]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.openExpert' }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).getByText('学术')).toBeTruthy()
+  })
+
+  it('localizes expert cards when the catalog serves the built-in English record for both languages', async () => {
+    const onSummonExpert = vi.fn()
+    const source = expert({
+      slug: 'marketing-ecommerce-operator',
+      agentId: 'agent.expert.marketing-ecommerce-operator',
+      name: 'China E-commerce Operations Specialist',
+      nameEn: 'China E-commerce Operations Specialist',
+      description: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      descriptionEn: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      divisionCode: 'marketing',
+      tags: ['expert', 'conversation', 'marketing'],
+    })
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({
+          divisions: [division({ code: 'marketing', name: 'Marketing', nameEn: 'Marketing' })],
+          experts: [source],
+        })}
+        locale="zh-CN"
+        t={t}
+        onSummonExpert={onSummonExpert}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-expert-card="marketing-ecommerce-operator"]')).not.toBeNull()
+    })
+    const card = view.container.querySelector('[data-expert-card="marketing-ecommerce-operator"]') as HTMLElement
+    expect(within(card).getByText('电商运营师')).toBeTruthy()
+    expect(within(card).getByText('专注中国电商平台全链路运营的策略专家，精通淘宝/天猫/拼多多/京东的店铺运营、商品优化、直播带货、大促策划（618/双十一），以及跨平台差异化运营策略。')).toBeTruthy()
+    expect(within(card).queryByText('China E-commerce Operations Specialist')).toBeNull()
+    expect(within(card).queryByText(/Full-funnel e-commerce operator/)).toBeNull()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.openExpert' }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).getByText('电商运营师')).toBeTruthy()
+    expect(dialog.textContent).toContain('专注中国电商平台全链路运营的策略专家')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'experts.catalog.summon' }))
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({
+      slug: 'marketing-ecommerce-operator',
+      name: '电商运营师',
+      nameEn: 'China E-commerce Operations Specialist',
+    }))
+  })
+
+  it('matches the localized expert name and description even when the catalog serves English', async () => {
+    const source = expert({
+      slug: 'marketing-ecommerce-operator',
+      agentId: 'agent.expert.marketing-ecommerce-operator',
+      name: 'China E-commerce Operations Specialist',
+      nameEn: 'China E-commerce Operations Specialist',
+      description: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      descriptionEn: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      divisionCode: 'marketing',
+      tags: ['expert', 'conversation', 'marketing'],
+    })
+    const catalog = actions({
+      divisions: [division({ code: 'marketing', name: 'Marketing', nameEn: 'Marketing' })],
+      experts: [source],
+      collections: [],
+    })
+    const view = render(
+      <ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} searchQuery="电商运营师" />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-expert-card="marketing-ecommerce-operator"]')).not.toBeNull()
+    })
+
+    view.rerender(
+      <ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} searchQuery="全链路运营" />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-expert-card="marketing-ecommerce-operator"]')).not.toBeNull()
+    })
+  })
+
+  it('localizes the expert introduction opened from a scene shortcut', async () => {
+    const source = expert({
+      slug: 'marketing-ecommerce-operator',
+      agentId: 'agent.expert.marketing-ecommerce-operator',
+      name: 'China E-commerce Operations Specialist',
+      nameEn: 'China E-commerce Operations Specialist',
+      description: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      descriptionEn: 'Full-funnel e-commerce operator for Taobao, Tmall, JD.com, and Pinduoduo, covering merchandising, listing optimization, campaign planning, livestream commerce, conversion, retention, and platform-specific execution.',
+      divisionCode: 'marketing',
+      tags: [],
+    })
+    const curated = collection({
+      experts: [{
+        expertSlug: source.slug,
+        expertAgentId: source.agentId,
+        label: '电商运营专家',
+        labelEn: 'E-commerce Operations Specialist',
+      }],
+    })
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({
+          divisions: [division({ code: 'marketing', name: 'Marketing', nameEn: 'Marketing' })],
+          experts: [source],
+          collections: [curated],
+        })}
+        locale="zh-CN"
+        t={t}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-collection-card]')).not.toBeNull()
+    })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: '电商运营专家' }))
+    const dialog = await view.findByRole('dialog')
+    expect(dialog.getAttribute('aria-label')).toBe('电商运营专家')
+    expect(dialog.textContent).toContain('专注中国电商平台全链路运营的策略专家')
   })
 
   it('shows up to three authored subject tags and localizes a division tag', async () => {
@@ -375,6 +525,34 @@ describe('ExpertsCatalogPage', () => {
     expect(view.container.querySelector('[data-expert-card]')).toBeNull()
   })
 
+  it('renders each team avatar, resolving Drive locators through the surface resolver', async () => {
+    const resolveTeamAvatarUrl = vi.fn(async (uri: string) => {
+      expect(uri).toBe('drive://spaces/space-9/nodes/avatar-3')
+      return 'https://cdn.example.test/teams/avatar-3.png'
+    })
+    const catalog = actions({
+      teams: [
+        team({ avatarUri: 'drive://spaces/space-9/nodes/avatar-3' }),
+        team({ teamId: 'team-https', avatarUri: 'https://cdn.example.test/teams/https.png' }),
+      ],
+    })
+    const view = render(
+      <ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} resolveTeamAvatarUrl={resolveTeamAvatarUrl} />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+
+    fireEvent.click(view.getByRole('tab', { name: /experts.catalog.view.teams/ }))
+    await waitFor(() => { expect(view.container.querySelectorAll('[data-team-card]').length).toBe(2) })
+    // A Drive avatar renders only the URL the resolver produced, never the
+    // raw locator as an image source.
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-team-card="team-product"] img')?.getAttribute('src'))
+        .toBe('https://cdn.example.test/teams/avatar-3.png')
+    })
+    expect(view.container.querySelector('[data-team-card="team-https"] img')?.getAttribute('src'))
+      .toBe('https://cdn.example.test/teams/https.png')
+  })
+
   it('names a team member in the catalog language', async () => {
     const catalog = actions({
       divisions: [division({ code: 'product', name: '产品', nameEn: 'Product' })],
@@ -436,7 +614,7 @@ describe('ExpertsCatalogPage', () => {
     const dialog = await view.findByRole('dialog')
     expect(within(dialog).getByText('Reviews a change for correctness.')).toBeTruthy()
     // The dialog names the division the way the chip rail does, not by its code.
-    expect(within(dialog).getByText('Engineering')).toBeTruthy()
+    expect(within(dialog).getByText('工程')).toBeTruthy()
     fireEvent.click(within(dialog).getByRole('button', { name: 'experts.catalog.use' }))
     expect(onUseExpert).toHaveBeenCalledWith(expect.objectContaining({ slug: 'engineering-code-reviewer' }))
 
@@ -529,6 +707,28 @@ describe('ExpertsCatalogPage', () => {
     expect(view.queryByRole('alert')).toBeNull()
   })
 
+  it('keeps the loading skeleton while the expert roster is still pending after other lists resolve', async () => {
+    const catalog = actions()
+    const pendingExperts = deferred<ExpertsPageData<ExpertRecord>>()
+    catalog.listExperts = vi.fn(() => pendingExperts.promise)
+    const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
+
+    // Divisions can land before the roster; that must not be mistaken for an
+    // empty catalog or an empty query result.
+    await waitFor(() => { expect(view.getByText('工程')).toBeTruthy() })
+    expect(view.getByRole('status', { name: 'experts.catalog.loading' })).toBeTruthy()
+    expect(view.queryByText('experts.catalog.empty.title')).toBeNull()
+    expect(view.queryByText('experts.catalog.empty.notInitialized.title')).toBeNull()
+
+    await act(async () => {
+      pendingExperts.resolve(pages([expert()]))
+    })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-expert-card]')).not.toBeNull()
+    })
+    expect(view.queryByRole('status', { name: 'experts.catalog.loading' })).toBeNull()
+  })
+
   it('reports a failed load and retries it', async () => {
     const failing = {
       listDivisions: vi.fn(async () => { throw new Error('gateway down') }),
@@ -595,6 +795,175 @@ describe('ExpertsCatalogPage curated shelf', () => {
     // the one curated link, and any of them resolves the slug.
     fireEvent.click(view.getAllByRole('button', { name: /Code reviewer/ })[0]!)
     expect((await view.findByRole('dialog')).textContent).toContain('Reviews a change for correctness.')
+  })
+
+  it('keeps three shortcuts on the card and opens the complete expert list from the card', async () => {
+    const experts = [0, 1, 2, 3].map(index => expert({
+      slug: `collection-expert-${index}`,
+      agentId: `agent.collection-expert-${index}`,
+      name: `Collection expert ${index}`,
+      nameEn: `Collection expert ${index}`,
+      description: `Helps with task ${index}.`,
+      descriptionEn: `Helps with task ${index}.`,
+    }))
+    const curated = collection({
+      name: '电商运营',
+      nameEn: 'E-commerce',
+      description: '店铺与直播',
+      descriptionEn: 'Storefronts and live selling',
+      experts: experts.map((row, index) => ({
+        expertSlug: row.slug,
+        expertAgentId: row.agentId,
+        label: `Curated expert ${index}`,
+        labelEn: `Curated expert ${index}`,
+      })),
+    })
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({ experts, collections: [curated] })}
+        locale="zh-CN"
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+
+    // The shelf card is a three-entry preview; the dialog is the full list.
+    expect(within(card).getAllByRole('listitem')).toHaveLength(3)
+    expect(within(card).getByText('Curated expert 2')).toBeTruthy()
+    expect(within(card).queryByText('Curated expert 3')).toBeNull()
+
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const dialog = await view.findByRole('dialog')
+    expect(dialog.getAttribute('aria-label')).toBe('电商运营')
+    expect(within(dialog).getByText('店铺与直播')).toBeTruthy()
+    expect(within(dialog).getAllByRole('listitem')).toHaveLength(4)
+    expect(within(dialog).getByText('Curated expert 3')).toBeTruthy()
+    expect(within(dialog).queryByText('Collection expert 3')).toBeNull()
+    expect(within(dialog).queryByText('Helps with task 3.')).toBeNull()
+
+    // A listed expert opens the same detail dialog as a grid or shelf entry.
+    const row = dialog.querySelector('[data-collection-expert="collection-expert-3"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'experts.catalog.openExpert' }))
+    await waitFor(() => {
+      expect(view.getByRole('dialog').getAttribute('aria-label')).toBe('Curated expert 3')
+    })
+    expect(view.getByRole('dialog').textContent).toContain('Helps with task 3.')
+    expect(view.getByRole('dialog').textContent).toContain('工程')
+  })
+
+  it('keeps collection labels in the active language when roster records are not localized', async () => {
+    const rosterExpert = expert({
+      slug: 'marketing-ecommerce-operator',
+      agentId: 'agent.expert.marketing-ecommerce-operator',
+      name: 'China E-commerce Operations Specialist',
+      nameEn: 'China E-commerce Operations Specialist',
+      description: 'Full-funnel e-commerce operator for Taobao, Tmall and JD.com.',
+      descriptionEn: 'Full-funnel e-commerce operator for Taobao, Tmall and JD.com.',
+    })
+    const curated = collection({
+      name: '电商运营',
+      nameEn: 'E-commerce Operations',
+      description: '精选电商运营专家',
+      descriptionEn: 'Curated e-commerce operators',
+      experts: [{
+        expertSlug: rosterExpert.slug,
+        expertAgentId: rosterExpert.agentId,
+        label: '电商运营专家',
+        labelEn: 'E-commerce Operations Specialist',
+      }],
+    })
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({ experts: [rosterExpert], collections: [curated] })}
+        locale="zh-CN"
+        t={t}
+      />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+
+    // The shortcut already uses the curated Chinese label; its detail title must
+    // use that same label instead of the untranslated roster name.
+    fireEvent.click(within(card).getByRole('button', { name: '电商运营专家' }))
+    expect((await view.findByRole('dialog')).getAttribute('aria-label')).toBe('电商运营专家')
+    fireEvent.click(view.getAllByRole('button', { name: 'dialog.close' })[0]!)
+
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).getByText('电商运营专家')).toBeTruthy()
+    expect(within(dialog).queryByText(rosterExpert.name)).toBeNull()
+    expect(within(dialog).queryByText(rosterExpert.description)).toBeNull()
+
+    const row = dialog.querySelector('[data-collection-expert="marketing-ecommerce-operator"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'experts.catalog.openExpert' }))
+    await waitFor(() => {
+      expect(view.getByRole('dialog').getAttribute('aria-label')).toBe('电商运营专家')
+    })
+  })
+
+  it('summons a listed expert directly from the collection dialog', async () => {
+    const onSummonExpert = vi.fn()
+    const listed = collection({
+      experts: ['First expert', 'Second expert'].map((label, index) => ({
+        expertSlug: index === 0 ? 'first-expert' : 'second-expert',
+        expertAgentId: `agent.${index === 0 ? 'first' : 'second'}-expert`,
+        label,
+        labelEn: label,
+      })),
+    })
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({
+          experts: [
+            expert({ slug: 'first-expert', name: 'First expert', nameEn: 'First expert' }),
+            expert({ slug: 'second-expert', name: 'Second expert', nameEn: 'Second expert' }),
+          ],
+          collections: [listed],
+        })}
+        locale="zh-CN"
+        t={t}
+        onSummonExpert={onSummonExpert}
+      />,
+    )
+    await waitFor(() => { expect(view.container.querySelector('[data-expert-card]')).not.toBeNull() })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const dialog = await view.findByRole('dialog')
+    const row = dialog.querySelector('[data-collection-expert="second-expert"]') as HTMLElement
+    fireEvent.click(within(row).getByRole('button', { name: 'experts.catalog.summonExpert' }))
+
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({ slug: 'second-expert' }))
+    expect(view.queryByRole('dialog')).toBeNull()
+  })
+
+  it('summons a curated entry from its list label when the roster has not resolved it', async () => {
+    const onSummonExpert = vi.fn()
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({ experts: [], collections: [collection()] })}
+        locale="zh-CN"
+        t={t}
+        onSummonExpert={onSummonExpert}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-collection-card="collection-ecommerce"]')).not.toBeNull()
+    })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const dialog = await view.findByRole('dialog')
+    const row = dialog.querySelector('[data-collection-expert="engineering-code-reviewer"]') as HTMLElement
+    expect(within(row).getByText('Code reviewer')).toBeTruthy()
+    expect(
+      (within(row).getByRole('button', { name: 'experts.catalog.openExpert' }) as HTMLButtonElement).disabled,
+    ).toBe(true)
+    fireEvent.click(within(row).getByRole('button', { name: 'experts.catalog.summonExpert' }))
+
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({
+      slug: 'engineering-code-reviewer',
+      name: 'Code reviewer',
+    }))
   })
 
   it('spells the whole collection name on its cover instead of one character', async () => {

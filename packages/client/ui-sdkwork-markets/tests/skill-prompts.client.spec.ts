@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest'
-import { installedSkillIdentity, skillTryDraft } from '../src/client/skillPrompts.ts'
+import {
+  editInstalledSkillPrompt, installedSkillDescription, installedSkillIdentity, resolveRegisteredSkill,
+  skillTryDraft,
+} from '../src/client/skillPrompts.ts'
 
 /** The test translate seat: keys are rendered verbatim with placeholders filled. */
 const t = (key: string): string => ({
@@ -69,5 +72,78 @@ describe('installedSkillIdentity', () => {
   it('keeps a document without frontmatter nameless and invocable', () => {
     expect(installedSkillIdentity('# Just a body\n')).toEqual({ name: undefined, userInvocable: true })
     expect(installedSkillIdentity('---\nname:\n---\n')).toEqual({ name: undefined, userInvocable: true })
+  })
+})
+
+describe('resolveRegisteredSkill', () => {
+  const catalog = [
+    { name: 'alpha-installed', userInvocable: true },
+    { name: 'model-only', userInvocable: false },
+  ]
+
+  it('returns the catalog identity the composer can offer', () => {
+    expect(resolveRegisteredSkill(
+      catalog,
+      { name: 'Alpha', skillKey: 'alpha' },
+      { name: 'alpha-installed', userInvocable: true },
+    )).toEqual({ name: 'alpha-installed', userInvocable: true })
+  })
+
+  it('rejects a skill the live catalog omits or marks non-user-invocable', () => {
+    expect(resolveRegisteredSkill(
+      catalog,
+      { name: 'Alpha', skillKey: 'alpha' },
+      { name: 'not-registered', userInvocable: true },
+    )).toBeUndefined()
+    expect(resolveRegisteredSkill(
+      catalog,
+      { name: 'Model only', skillKey: 'model-only' },
+      { name: 'model-only', userInvocable: true },
+    )).toBeUndefined()
+  })
+
+  it('trusts the live catalog policy over a stale installed-file flag', () => {
+    expect(resolveRegisteredSkill(
+      catalog,
+      { name: 'Alpha', skillKey: 'alpha' },
+      { name: 'alpha-installed', userInvocable: false },
+    )).toEqual({ name: 'alpha-installed', userInvocable: true })
+  })
+
+  it('matches the market key only when no installed identity was read', () => {
+    expect(resolveRegisteredSkill(
+      [{ name: 'alpha', userInvocable: true }],
+      { name: 'Alpha', skillKey: 'alpha' },
+    )).toEqual({ name: 'alpha', userInvocable: true })
+    expect(resolveRegisteredSkill(
+      [{ name: 'alpha', userInvocable: true }],
+      { name: 'Alpha', skillKey: 'alpha' },
+      { name: undefined, userInvocable: true },
+    )).toBeUndefined()
+  })
+})
+
+describe('installedSkillDescription', () => {
+  it('reads the description an installed SKILL.md carries', () => {
+    expect(installedSkillDescription('---\nname: demo\ndescription: 用户自定义技能\n---\n# Body\n'))
+      .toBe('用户自定义技能')
+    expect(installedSkillDescription('# Body without frontmatter\n')).toBeUndefined()
+    expect(installedSkillDescription('---\nname: demo\ndescription:\n---\n')).toBeUndefined()
+  })
+})
+
+describe('editInstalledSkillPrompt', () => {
+  it('names the installed skill and its directory for the editing conversation', () => {
+    const prompt = editInstalledSkillPrompt(
+      key => key === 'prompt.skills.edit'
+        ? 'Help me edit the installed skill "{name}". Its directory is {directory}.'
+        : key,
+      { name: '中国邮政', directory: 'D:\\skills\\local--soe-china-post' },
+    )
+    expect(prompt).toBe(
+      'Help me edit the installed skill "中国邮政". Its directory is D:\\skills\\local--soe-china-post.',
+    )
+    expect(prompt).not.toContain('{name}')
+    expect(prompt).not.toContain('{directory}')
   })
 })

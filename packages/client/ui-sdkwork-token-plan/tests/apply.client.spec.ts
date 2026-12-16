@@ -9,23 +9,43 @@ import { PointsRechargeDialog } from '../src/client/PointsRechargeDialog.tsx'
 import { TokenPlanRailEntry } from '../src/client/RailEntry.tsx'
 import { TokenPlanPage } from '../src/client/TokenPlanPage.tsx'
 
-function createContext(session: null | { accessToken?: string }) {
+function createContext(
+  session: null | { accessToken?: string },
+  options: { configured?: boolean; baseUrl?: string } = {},
+) {
   const registrations: Array<{ name: string; key?: string; id?: string; component: unknown; inject: () => unknown }> = []
   const locale = { register: vi.fn(), bind: () => (key: string) => key }
   const slots = {
-    inject: vi.fn((_name: string, register: () => unknown) => { register() }),
+    inject: vi.fn((_name: string, register: () => () => void) => {
+      const dispose = register()
+      return () => { dispose() }
+    }),
     register: vi.fn((options: { name: string; key?: string; id?: string; inject: () => unknown }, component: unknown) => {
-      registrations.push({
+      const entry = {
         name: options.name,
         ...(options.key === undefined ? {} : { key: options.key }),
         ...(options.id === undefined ? {} : { id: options.id }),
         component,
         inject: options.inject,
+      }
+      registrations.push(entry)
+      return vi.fn(() => {
+        const index = registrations.indexOf(entry)
+        if (index >= 0) registrations.splice(index, 1)
       })
-      return vi.fn()
     }),
   }
-  const env = { isConfigured: () => false, apiBaseUrl: () => '', accessToken: () => '', subscribe: () => vi.fn() }
+  let envListener: (() => void) | undefined
+  const env = {
+    isConfigured: () => options.configured ?? false,
+    apiBaseUrl: () => options.baseUrl ?? '',
+    appKey: () => 'sdkwork-birdcoder',
+    accessToken: () => '',
+    subscribe: (listener: () => void) => {
+      envListener = listener
+      return () => { envListener = undefined }
+    },
+  }
   const iam = {
     controller: {
       getState: () => ({ session }),
@@ -52,6 +72,7 @@ function createContext(session: null | { accessToken?: string }) {
     } as never,
     registrations,
     provided,
+    notifyEnv: () => { envListener?.() },
   }
 }
 
@@ -126,5 +147,51 @@ describe('ui-sdkwork-token-plan apply', () => {
     // the points dialog follows it.
     expect((context as { get: (key: string) => { setMode: ReturnType<typeof vi.fn> } }).get('layout').setMode)
       .toHaveBeenCalledWith('token-plan')
+  })
+
+  it('hides membership surfaces and blocks purchase gestures when the runtime switch is off', async () => {
+    let enabled = false
+    const fetchMock = vi.fn(async () =>
+      new Response(JSON.stringify({ data: { membershipEnabled: enabled } }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const { context, registrations, provided, notifyEnv } = createContext(null, {
+        configured: true,
+        baseUrl: 'https://api.example.test',
+      })
+      apply(context)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://api.example.test/app/v3/api/system/app/runtime?app_id=sdkwork-birdcoder',
+        { headers: { accept: 'application/json' } },
+      )
+
+      await vi.waitFor(() => {
+        expect(registrations.some(entry => entry.name === 'mode.rail.entry')).toBe(false)
+      })
+      expect(registrations.some(entry => entry.name === 'mode.page')).toBe(true)
+      expect(registrations.some(entry => entry.name === 'settings.menu.plan')).toBe(false)
+      expect(registrations.some(entry => entry.name === 'settings.pointsRecharge')).toBe(false)
+      expect(registrations.some(entry => entry.name === 'settings.section')).toBe(false)
+
+      const purchase = provided.membershipPurchase as { open(): void }
+      purchase.open()
+      expect(
+        (context as { get: (key: string) => { setMode: ReturnType<typeof vi.fn> } }).get('layout').setMode,
+      ).not.toHaveBeenCalled()
+
+      enabled = true
+      notifyEnv()
+      await vi.waitFor(() => {
+        expect(registrations.some(entry => entry.name === 'mode.rail.entry')).toBe(true)
+      })
+      expect(registrations.some(entry => entry.name === 'settings.section')).toBe(true)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

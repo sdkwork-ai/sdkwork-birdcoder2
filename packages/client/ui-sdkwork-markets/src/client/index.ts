@@ -99,7 +99,9 @@ import type { ExpertCatalogSyncRemote } from './expertCatalogSync.ts'
 import { startExpertCatalogSync } from './expertCatalogSyncRunner.ts'
 export type { OfficialItem } from './configItems.ts'
 import { MarketsAction, type MarketsActionInjected } from './MarketsAction.tsx'
-import { pluginSettingsPrompt, skillTryDraft } from './skillPrompts.ts'
+import {
+  editInstalledSkillPrompt, pluginSettingsPrompt, resolveRegisteredSkill, skillTryDraft,
+} from './skillPrompts.ts'
 import { MarketsPage, type MarketsPageInjected } from './MarketsPage.tsx'
 import type {
   ExpertRecord, ExpertsCatalogActions, ExpertTeamRecord,
@@ -177,7 +179,7 @@ export const inject = ['slots', 'locale', 'layout', 'sessions', 'workspaces', 'e
   // through the Host inventory (the same read-only source the Settings
   // plugin-inventory tab uses), so the market is a view over the running
   // application's plugin system rather than a second, divergent roster.
-  'remote', 'remote.pluginInventory', // The roster's per-row switches write through the same manager Remote the
+  'remote', 'remote.desktopFiles', 'remote.pluginInventory', // The roster's per-row switches write through the same manager Remote the
   // upstream Plugins page uses: the profile's desired enablement is persisted
   // and applied to the live tree, and the inventory read above observes the
   // result. The manager Remote mounts whether or not this Host manages a
@@ -185,7 +187,10 @@ export const inject = ['slots', 'locale', 'layout', 'sessions', 'workspaces', 'e
   'remote.pluginManager', // The installed tab's Settings affordance resolves against the namespaces
   // the Host actually serves, so a row offers configuration only when this
   // deployment has one for it.
-  'configForms', 'sdkworkTokenManager']
+  // The "try it" hand-off validates the installed skill against the same
+  // Host skill catalog the conversation composer reads, so it never opens a
+  // conversation whose `/name` token is not selectable there.
+  'configForms', 'sdkworkTokenManager', 'remote.skills']
 
 /** How long the create/add flows wait for the New Session connect to land a current session. */
 const DISPATCH_TIMEOUT_MS = 15000
@@ -688,31 +693,55 @@ export function apply(ctx: ClientContext): void {
           summonExpert({ slug: expert.slug, name: expertDisplayName(expert), emoji: expert.emoji })
         },
         onUseTeam: useTeam,
+        resolveTeamAvatarUrl: driveUri => adapter.resolveTeamAvatarUrl(driveUri),
         mcpConnectorPanel,
         connectorBridge,
         hooks: adapter.hooks,
         skillsCatalog: adapter.skillsCatalog,
         requestSignIn: () => { adapter.requestSignIn() },
         onSkillAdded: (name) => { skillsToast.report({ kind: 'added', name }) },
+        onSkillImported: (name) => { skillsToast.report({ kind: 'imported', name }) },
         onSkillAddFailed: () => { skillsToast.report({ kind: 'failed' }) },
         // "Try it" opens a blank conversation with the skill in its composer,
         // unsent: the reader sees the skill reference in the input box and
-        // finishes the sentence. The literal `/name` is the name the installed
-        // `SKILL.md` registers (`ui-skill`'s onPick uses the same one), and the
-        // Host's pre-step boundary resolves it into the skill's body when the
-        // message is sent — so the page never has to know how a skill is
-        // loaded, only which identity the installed file declares.
-        onTrySkill: (skill, identity) => {
-          const draft = skillTryDraft(t, skill, identity)
+        // finishes the sentence. Before opening anything, confirm against the
+        // Host's live catalog that this exact name is user-invocable in the
+        // target conversation; otherwise the draft would be plain text that
+        // cannot be selected. The catalog entry supplies the canonical name.
+        onTrySkill: async (skill, identity) => {
+          const sessionId = ctx.sessions.list.getSnapshot().current
+          let listed
+          try {
+            listed = sessionId === undefined
+              ? await ctx.remote.skills.list({ scope: 'all' })
+              : await ctx.remote.skills.list({ sessionId })
+          } catch {
+            return false
+          }
+          if (!listed.ok) return false
+          const registered = resolveRegisteredSkill(listed.value.skills, skill, identity)
+          if (registered === undefined) return false
+          const draft = skillTryDraft(t, skill, registered)
           const opener = ctx.get('uiWorkspace') as MarketDraftOpener | undefined
           if (opener === undefined) {
             // A composition without the Workspace surface still gets the request
             // through: the same text leaves as a sent prompt.
             dispatchPrompt(draft)
-            return
+            return true
           }
           ctx.layout.setMode('code')
           opener.startSession(undefined, { prompt: draft, whenDraftExists: 'replace' })
+          return true
+        },
+        onEditInstalledSkill: (item) => {
+          dispatchPrompt(editInstalledSkillPrompt(t, item))
+        },
+        onOpenInstalledFolder: (item) => {
+          void ctx.remote.desktopFiles.open({ path: item.entry.directory }).then((result) => {
+            if (!result.ok) console.warn('[markets] could not open the installed skill folder:', result)
+          }).catch((reason: unknown) => {
+            console.warn('[markets] could not open the installed skill folder:', reason)
+          })
         },
       }),
     }, MarketsPage)

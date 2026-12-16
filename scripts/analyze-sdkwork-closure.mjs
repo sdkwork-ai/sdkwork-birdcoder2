@@ -57,7 +57,14 @@ function walkFiles(dir, extensions, out) {
   for (const entry of entries) {
     const path = join(dir, entry.name)
     if (entry.isDirectory()) {
-      if (['node_modules', '.git', 'dist', 'lib', 'coverage', '.turbo', 'vendor'].includes(entry.name)) continue
+      // Scan source trees only. Hidden directories hold VCS metadata and
+      // local tool caches (`.tmp*`, `.workbuddy`, `.pnpm-store`, ...), and
+      // the non-hidden build stores below can contain thousands of
+      // generated or extracted package files. Reading those makes the
+      // closure both slow and wrong: a cached copy of a sibling package
+      // looks like an import from this workspace.
+      if (entry.name.startsWith('.')
+        || ['node_modules', 'dist', 'lib', 'coverage', 'vendor', 'package-manager-store', 'snapshots', 'target', 'target-test-fixtures'].includes(entry.name)) continue
       walkFiles(path, extensions, out)
     } else if (extensions.has(entry.name.slice(entry.name.lastIndexOf('.')))) {
       out.push(path)

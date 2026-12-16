@@ -63,7 +63,6 @@
     "@deepseek-ai/dsh-client-ui-slots": "workspace:*",
     "@sdkwork/birdcoder2-app-sdk": "workspace:^",
     "@sdkwork/sdk-common": "workspace:^",
-    "@sdkwork/utils": "workspace:^",
     "clsx": "^2.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"

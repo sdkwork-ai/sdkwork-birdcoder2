@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -36,6 +36,11 @@ function sha256(bytes: Uint8Array): string {
 /** Build a zip archive from text files, the way a person's skill package looks. */
 function zipOf(files: Record<string, string>): Uint8Array {
   return zipSync(Object.fromEntries(Object.entries(files).map(([path, text]) => [path, strToU8(text)])))
+}
+
+/** Encode one folder file the way the browser's local installer route receives it. */
+function folderFile(path: string, text: string) {
+  return { path, content: Buffer.from(text).toString('base64') }
 }
 
 function stubUpstream(): ReturnType<typeof vi.fn> {
@@ -172,6 +177,7 @@ describe('sdkwork-skillhub plugin', () => {
       '/sdkwork-skillhub/api/favorites',
       '/sdkwork-skillhub/api/file',
       '/sdkwork-skillhub/api/import',
+      '/sdkwork-skillhub/api/import-git',
       '/sdkwork-skillhub/api/install',
       '/sdkwork-skillhub/api/installed',
       '/sdkwork-skillhub/api/uninstall',
@@ -293,6 +299,173 @@ describe('sdkwork-skillhub plugin', () => {
     })
   })
 
+  it('imports a picked folder after validating SKILL.md and keeps supporting files', async () => {
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
+    const { registrations, emitted, root } = await harness({ register })
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        files: [
+          folderFile('folder-skill/SKILL.md', '---\nname: folder-skill\ndescription: Picked from a folder\n---\n\n# body\n'),
+          folderFile('folder-skill/references/notes.md', 'notes\n'),
+        ],
+      },
+    })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      restartRequired: false,
+      imported: {
+        name: 'folder-skill',
+        description: 'Picked from a folder',
+        skill: { id: 'local--folder-skill', enabled: true, files: 2 },
+      },
+    })
+    expect(await readFile(join(root, 'skills', 'local--folder-skill', 'SKILL.md'), 'utf8'))
+      .toBe('---\nname: folder-skill\ndescription: Picked from a folder\n---\n\n# body\n')
+    expect(await readFile(join(root, 'skills', 'local--folder-skill', 'references', 'notes.md'), 'utf8'))
+      .toBe('notes\n')
+    expect(register).toHaveBeenCalledTimes(1)
+    expect(emitted).toEqual(['skills/change'])
+  })
+
+  it('downloads an archive from a signed URL and records the market artifact metadata', async () => {
+    const { registrations, root } = await harness()
+    const archive = zipOf({
+      'SKILL.md': '---\nname: drive-skill\ndescription: Drive archive\n---\n',
+      'notes.md': 'notes\n',
+    })
+    const download = vi.fn(async () => new Response(archive, {
+      headers: {
+        'content-type': 'application/zip',
+        'content-length': String(archive.byteLength),
+      },
+    }))
+    vi.stubGlobal('fetch', download)
+
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archiveUrl: 'https://fixture.example/artifacts/drive-skill.zip',
+        fileName: 'drive-skill.zip',
+        checksumSha256: sha256(archive),
+        catalogKey: 'sdkwork-skills:package-drive',
+        version: '2.0.0',
+      },
+    })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      restartRequired: false,
+      imported: {
+        name: 'drive-skill',
+        skill: {
+          id: 'local--drive-skill',
+          packageKey: '',
+          catalogKey: 'sdkwork-skills:package-drive',
+          version: '2.0.0',
+          enabled: true,
+          files: 2,
+        },
+      },
+    })
+    expect(download).toHaveBeenCalledTimes(1)
+    expect(String(download.mock.calls[0]?.[0])).toBe('https://fixture.example/artifacts/drive-skill.zip')
+    expect(await readFile(join(root, 'skills', 'local--drive-skill', 'notes.md'), 'utf8')).toBe('notes\n')
+    expect((await call(routeOf(registrations, SKILLHUB_INSTALLED_PATH))).body)
+      .toMatchObject({
+        skills: [{
+          id: 'local--drive-skill',
+          catalogKey: 'sdkwork-skills:package-drive',
+          version: '2.0.0',
+        }],
+      })
+
+    // A market artifact install is still addressed by its directory id.
+    await call(routeOf(registrations, SKILLHUB_UNINSTALL_PATH), {
+      method: 'POST',
+      body: { id: 'local--drive-skill' },
+    })
+    expect(await readdir(join(root, 'skills'))).toEqual([])
+  })
+
+  it('imports an uploaded archive with a checksum and records its catalog identity', async () => {
+    const { registrations } = await harness()
+    const archive = zipOf({
+      'SKILL.md': '---\nname: upload-skill\ndescription: Uploaded archive\n---\n',
+    })
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archive: Buffer.from(archive).toString('base64'),
+        fileName: 'upload-skill.zip',
+        checksumSha256: sha256(archive),
+        catalogKey: 'sdkwork-skills:package-upload',
+        version: '1.0.0',
+      },
+    })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      imported: {
+        name: 'upload-skill',
+        skill: {
+          id: 'local--upload-skill',
+          catalogKey: 'sdkwork-skills:package-upload',
+          version: '1.0.0',
+        },
+      },
+    })
+  })
+
+  it('refuses a mismatched archive checksum and a non-https archive URL', async () => {
+    const { registrations, root } = await harness()
+    const archive = zipOf({ 'SKILL.md': '---\nname: refused\ndescription: d\n---\n' })
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(archive)))
+    const route = routeOf(registrations, SKILLHUB_IMPORT_PATH)
+
+    expect(await call(route, {
+      method: 'POST',
+      body: {
+        archiveUrl: 'https://fixture.example/refused.zip',
+        fileName: 'refused.zip',
+        checksumSha256: '0'.repeat(64),
+      },
+    })).toMatchObject({ status: 502, body: { code: 'checksum' } })
+    expect(await call(route, {
+      method: 'POST',
+      body: { archiveUrl: 'http://fixture.example/refused.zip', fileName: 'refused.zip' },
+    })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await readdir(join(root, 'skills')).catch(() => [])).toEqual([])
+  })
+
+  it('refuses a picked folder that is not an Agent Skills package', async () => {
+    const { registrations, emitted, root } = await harness()
+    const importRoute = routeOf(registrations, SKILLHUB_IMPORT_PATH)
+
+    // No SKILL.md at all.
+    expect(await call(importRoute, {
+      method: 'POST',
+      body: { files: [folderFile('not-a-skill/README.md', 'not a skill\n')] },
+    })).toMatchObject({ status: 422, body: { code: 'invalid-package' } })
+
+    // SKILL.md exists but its frontmatter is not an Agent Skills name/description.
+    expect(await call(importRoute, {
+      method: 'POST',
+      body: {
+        files: [folderFile('broken/SKILL.md', '---\nname: Not A Name\ndescription: broken\n---\n')],
+      },
+    })).toMatchObject({ status: 422, body: { code: 'invalid-package' } })
+
+    // A traversal path never reaches the skill root.
+    expect(await call(importRoute, {
+      method: 'POST',
+      body: {
+        files: [folderFile('../escape/SKILL.md', '---\nname: escape\ndescription: d\n---\n')],
+      },
+    })).toMatchObject({ status: 400, body: { code: 'invalid-package' } })
+
+    expect(await readdir(join(root, 'skills')).catch(() => [])).toEqual([])
+    expect(emitted).toEqual([])
+  })
+
   it('removes a local install by its directory id and refuses an id that escapes the root', async () => {
     const { registrations } = await harness()
     const uninstall = routeOf(registrations, SKILLHUB_UNINSTALL_PATH)
@@ -333,6 +506,13 @@ describe('sdkwork-skillhub plugin', () => {
     expect(broken).toMatchObject({ status: 422, body: { code: 'invalid-package' } })
     expect(await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), { method: 'POST', body: {} }))
       .toMatchObject({ status: 400, body: { code: 'invalid-request' } })
+    expect(await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archive: Buffer.from('---\nname: loose-skill\ndescription: One file\n---\n').toString('base64'),
+        files: [folderFile('SKILL.md', '---\nname: other\ndescription: d\n---\n')],
+      },
+    })).toMatchObject({ status: 400, body: { code: 'invalid-request' } })
     expect(await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), { method: 'GET' })).toMatchObject({ status: 405 })
   })
 

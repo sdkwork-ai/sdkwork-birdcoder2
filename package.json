@@ -398,7 +398,6 @@
     "@deepseek-ai/dsh-working-directory": "workspace:*",
     "@sdkwork/app-topology": "workspace:*",
     "@sdkwork/iam-application-bootstrap": "workspace:^",
-    "@sdkwork/sdk-common": "workspace:^",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@tailwindcss/node": "^4.1.14",
     "@tailwindcss/oxide": "^4.1.14",

@@ -26,7 +26,7 @@ The registry (`src/client/service.ts`) publishes through `ctx.provide('sdkworkSi
 
 `sidebar.actions` and `sidebar.panellist` remain for entries that draw bespoke chrome (shortcut chips, pin menus, live badges). A page is the plain icon+title row; that split is what keeps this addition from re-typing two working seats.
 
-No first-party entry uses the registry: `ui-sdkwork-demand-hall` keeps its `sidebar.actions` quick entry, the seat every other fork entry (应用商店, 定时任务, 插件…, 模板库) already occupies. Those rows share one capsule geometry, one margin pair and one hover chrome, and the demand-hall row has to sit in that stack exactly like the template-library row above it; a page row is the first content of the scrolling navigation viewport, so it would start below that viewport's leading margin and spacer row instead of on the stack's own rhythm. The registry serves a plugin that contributes a plain icon+title page without shipping a component of its own — a capability none of the current entries needs.
+No first-party entry uses the registry: `ui-sdkwork-demand-hall` keeps its `sidebar.actions` quick entry, the seat the other fork quick entries already occupy. Those rows share one capsule geometry, one margin pair and one hover chrome, and the demand-hall row has to sit in that stack like its neighbours; a page row is the first content of the scrolling navigation viewport, so it would start below that viewport's leading margin and spacer row instead of on the stack's own rhythm. The registry serves a plugin that contributes a plain icon+title page without shipping a component of its own — a capability none of the current entries needs.
 
 ### The vendored plugin is read-only and its model is test-enforced
 
@@ -40,7 +40,7 @@ No first-party entry uses the registry: `ui-sdkwork-demand-hall` keeps its `side
 
 **Register pages into the existing `sidebar.panellist`/`sidebar.actions` seats.** A page would then be a slot component again, and the service could not accept a page from a plugin that ships no component — the property that makes the registry worth having. It would also give up the typed descriptor and the disposal contract.
 
-**Make registry pages render their body inside the column.** That is the upstream plugin's actual page model, and it would change what the current entries do: `应用商店`, `定时任务`, `插件…`, `模板库` and `需求大厅` open a center-column panel today, and moving them into a 260px column is a product change, not a refactor.
+**Make registry pages render their body inside the column.** That is the upstream plugin's actual page model, and it would change what the current entries do: `应用商店`, `定时任务`, `插件…` and `需求大厅` open a center-column panel today, and moving them into a 260px column is a product change, not a refactor.
 
 ## Consequences
 

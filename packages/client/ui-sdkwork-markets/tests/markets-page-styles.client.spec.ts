@@ -50,6 +50,17 @@ describe('MarketsPage header tools', () => {
     expect(rule('.header[hidden]')).toContain('display: none')
   })
 
+  it('matches the installed connector page header to the installed skills page', () => {
+    expect(rule('.connectorInstalledHeader')).toContain('padding: 12px 20px 20px')
+    expect(rule('.connectorInstalledBack')).toContain('width: 28px')
+    expect(rule('.connectorInstalledBack')).toContain('height: 28px')
+    expect(rule('.connectorInstalledTitle')).toContain('font-size: 16px')
+    expect(rule('.connectorInstalledTitle')).toContain('font-weight: 600')
+    expect(rule('.connectorInstalledSearchInput')).toContain('height: 30px')
+    expect(rule('.connectorInstalledTool')).toContain('height: 30px')
+    expect(rule('.connectorRefresh')).toContain('width: 34px')
+  })
+
   it('draws the skills installed filter as a chip with a filled pressed state', () => {
     expect(rule('.installedFilter')).toContain('border: 1px solid var(--dsw-alias-border-l2)')
     expect(rule('.installedFilter')).toContain('height: 34px')
@@ -106,6 +117,27 @@ describe('MarketsPage Plugins catalog styles', () => {
     expect(rule('.pluginMarketplace :global(main article), .pluginMarketplace :global(main article[class*="featureCard"])')).toContain('background: var(--dsw-alias-interactive-bg-hover)')
     expect(rule('.pluginMarketplace :global(main article:hover)')).toContain('background: var(--dsw-alias-interactive-bg-active)')
     expect(rule('.pluginMarketplace :global(main article > div:first-child[aria-hidden="true"])')).toContain('background: var(--dsw-alias-interactive-bg-active)')
+  })
+
+  it('keeps the catalog loading state on skeleton cards and a visible status row', () => {
+    // Only the placeholder cards may take a min-height and fill; styling every
+    // direct child of the busy content box turns the popular heading and the
+    // two grids into full-width blocks.
+    expect(css).not.toContain('main div[aria-busy="true"] > div)')
+    expect(rule('.pluginMarketplace :global(main div[aria-busy="true"] [class*="skeleton"])'))
+      .toContain('min-height: 116px')
+    expect(rule('.pluginMarketplace :global(main div[aria-busy="true"] [class*="skeleton"])'))
+      .toContain('background: var(--dsw-alias-interactive-bg-hover)')
+    expect(rule('.pluginMarketplace :global(main div[aria-busy="true"]::before)'))
+      .toContain('content: attr(aria-label)')
+    expect(rule('.pluginMarketplace :global(main div[aria-busy="true"]::after)'))
+      .toContain('animation: pluginCatalogSpin')
+    expect(rule('.pluginMarketplace :global(main [class*="pluginGrid"])'))
+      .toContain('row-gap: 12px')
+    // The loading placeholder heading uses the same compact type scale as the
+    // loaded h1 instead of the browser's default bold h1 box.
+    expect(rule('.pluginMarketplace :global(main h1), .pluginMarketplace :global(main div[aria-busy="true"] > [class*="sectionHeading"])'))
+      .toContain('font-size: 15px')
   })
 })
 

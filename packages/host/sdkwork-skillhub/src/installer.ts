@@ -32,6 +32,8 @@ interface LedgerEntry {
   readonly files: number
   readonly bytes: number
   readonly installedAt: string
+  /** SDKWork Skills catalogue identity for an artifact-backed local install. */
+  readonly catalogKey?: string
 }
 
 interface LedgerFile {
@@ -169,6 +171,7 @@ export class SkillhubInstaller {
       namespace: entry?.namespace ?? id.split('--')[0] ?? '',
       slug: entry?.slug ?? id.split('--').slice(1).join('--'),
       packageKey: entry?.packageKey ?? '',
+      ...(entry?.catalogKey === undefined ? {} : { catalogKey: entry.catalogKey }),
       version: entry?.version ?? '',
       enabled,
       directory,
@@ -192,6 +195,45 @@ export class SkillhubInstaller {
       skills.push(this.#record(id, directory, enabled, ledger.skills[id]))
     }
     return skills
+  }
+
+  /**
+   * Record a marketplace artifact installed through the local importer.
+   *
+   * The files live directly under the skill root with no SkillHub coordinate,
+   * so the ledger keeps the SDKWork catalogue identity separately and an
+   * uninstall can still address the install by its directory id.
+   * @param skill - the importer's installed record.
+   * @param catalogKey - stable identity of the marketplace record.
+   * @param version - installed artifact label, when known.
+   * @returns the ledger-backed installed record.
+   */
+  async recordImported(
+    skill: SkillhubInstalledSkill,
+    catalogKey: string,
+    version: string,
+  ): Promise<SkillhubInstalledSkill> {
+    const key = catalogKey.trim()
+    if (key === '' || key.length > 512) {
+      throw new SkillhubError('invalid-request', 'catalogKey is invalid', 400)
+    }
+    if (!SAFE_DIRECTORY_ID.test(skill.id)) {
+      throw new SkillhubError('invalid-request', `${skill.id} is not a skill directory this installer owns`, 400)
+    }
+    const ledger = await this.#readLedger()
+    const entry: LedgerEntry = {
+      packageKey: '',
+      namespace: skill.namespace,
+      slug: skill.slug,
+      version: version.trim(),
+      files: skill.files,
+      bytes: skill.bytes,
+      installedAt: skill.installedAt === '' ? new Date().toISOString() : skill.installedAt,
+      catalogKey: key,
+    }
+    ledger.skills[skill.id] = entry
+    await this.#writeLedger(ledger)
+    return this.#record(skill.id, skill.directory, skill.enabled, entry)
   }
 
   async #download(coord: SkillhubCoordinate, version: string, files: readonly SkillhubFileInfo[], staging: string): Promise<number> {

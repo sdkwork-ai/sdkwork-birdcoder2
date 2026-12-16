@@ -97,6 +97,24 @@ async function bench(declare = true, withDraftOpener = true) {
   // the dotted namespaces.
   const remote = {
     $on: vi.fn(() => () => {}),
+    skills: {
+      list: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          skills: [{
+            name: 'alpha-installed',
+            description: 'installed alpha',
+            modelInvocable: true,
+            userInvocable: true,
+            source: 'user',
+            provider: 'skillhub',
+          }],
+        },
+      })),
+    },
+    desktopFiles: {
+      open: vi.fn(async () => ({ ok: true as const, value: { opened: true as const } })),
+    },
     pluginInventory: {
       list: vi.fn(async () => ({
         ok: true as const,
@@ -130,6 +148,8 @@ async function bench(declare = true, withDraftOpener = true) {
     },
   }
   ctx.provide('remote', remote as never)
+  ctx.provide('remote.skills', remote.skills as never)
+  ctx.provide('remote.desktopFiles', remote.desktopFiles as never)
   ctx.provide('remote.pluginInventory', remote.pluginInventory as never)
   const pluginManager = remote.pluginManager
   ctx.provide('remote.pluginManager', pluginManager as never)
@@ -186,7 +206,8 @@ describe('ui-sdkwork-markets apply', () => {
   it('declares the services it uses', () => {
     expect(inject).toEqual([
       'slots', 'locale', 'layout', 'sessions', 'workspaces', 'env', 'iam', 'theme',
-      'remote', 'remote.pluginInventory', 'remote.pluginManager', 'configForms', 'sdkworkTokenManager'])
+      'remote', 'remote.desktopFiles', 'remote.pluginInventory', 'remote.pluginManager',
+      'configForms', 'sdkworkTokenManager', 'remote.skills'])
   })
 
   it('registers the sidebar entry and the page keyed by the markets mode id', async () => {
@@ -242,7 +263,10 @@ describe('ui-sdkwork-markets apply', () => {
     injected.requestSignIn()
     expect(b.openSignIn).toHaveBeenCalledOnce()
     expect(typeof injected.onSkillAdded).toBe('function')
+    expect(typeof injected.onSkillImported).toBe('function')
     expect(typeof injected.onSkillAddFailed).toBe('function')
+    expect(typeof injected.onEditInstalledSkill).toBe('function')
+    expect(typeof injected.onOpenInstalledFolder).toBe('function')
     // The upstream navigation contract this page took over: `pluginNavigation`
     // is provided beside the page declaration (the only production consumer is
     // voice input, which opens its own bundle's configuration through it) and
@@ -542,7 +566,7 @@ describe('ui-sdkwork-markets apply', () => {
 
     // The record and the installed file's identity reach the plugin's own
     // hand-off, which composes the draft from them.
-    injected.onTrySkill(
+    const opened = await injected.onTrySkill(
       {
         id: 'skill-1',
         name: 'Alpha',
@@ -550,6 +574,7 @@ describe('ui-sdkwork-markets apply', () => {
       } as Parameters<MarketsPageInjected['onTrySkill']>[0],
       { name: 'alpha-installed', userInvocable: true },
     )
+    expect(opened).toBe(true)
 
     // The market leaves for the conversation with the skill in the input box,
     // unsent: the reader finishes the sentence, and the Host resolves the same
@@ -574,7 +599,7 @@ describe('ui-sdkwork-markets apply', () => {
     b.sessions.scope.mockReturnValue({ sessionId })
     b.sessions.sessionOf.mockReturnValue(session)
 
-    injected.onTrySkill(
+    const opened = await injected.onTrySkill(
       {
         id: 'skill-1',
         name: 'Alpha',
@@ -582,6 +607,7 @@ describe('ui-sdkwork-markets apply', () => {
       } as Parameters<MarketsPageInjected['onTrySkill']>[0],
       { name: 'alpha-installed', userInvocable: true },
     )
+    expect(opened).toBe(true)
 
     // The degraded path still carries the request: the same draft leaves as a
     // sent prompt, so a shell without the Workspace surface keeps the flow.
@@ -593,6 +619,30 @@ describe('ui-sdkwork-markets apply', () => {
       expect(call?.[0]?.[0]?.text).toBe('/alpha-installed ')
       expect(call?.[1]).toBe('queue')
     })
+  })
+
+  it('does not open a conversation when the target skill is absent from the Host catalog', async () => {
+    const b = await bench()
+    b.remote.skills.list.mockResolvedValueOnce({ ok: true, value: { skills: [] } } as never)
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+
+    const opened = await injected.onTrySkill(
+      {
+        id: 'skill-1',
+        name: 'Alpha',
+        skillKey: 'alpha',
+      } as Parameters<MarketsPageInjected['onTrySkill']>[0],
+      { name: 'alpha-installed', userInvocable: true },
+    )
+
+    // A draft the composer cannot select would be worse than staying in the
+    // market: the page reports the failed preflight instead of navigating.
+    expect(opened).toBe(false)
+    expect(b.layout.setMode).not.toHaveBeenCalled()
+    expect(b.uiWorkspace.startSession).not.toHaveBeenCalled()
+    expect(b.workspaces.startSession).not.toHaveBeenCalled()
   })
 
   it('teardown removes the entries and the dictionaries', async () => {

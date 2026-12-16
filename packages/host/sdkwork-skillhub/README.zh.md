@@ -14,7 +14,7 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
 真实文件安装到 `$DSH_HOME/skills`——内置技能 provider 本来就会扫描的根目录。安装规则与 SkillHub 市场一致：按版本固定的文件清单、
 逐文件大小与 SHA-256 校验、全部通过后才换入暂存目录，以及把"启用/停用"实现为目录在启用根与本包停用根之间移动。
 
-目录流程旁边还有两个本地面，同样因为浏览器写不了：从磁盘选中的技能包（`.zip` 或单个 `SKILL.md`）在这里解包、校验后才发布；
+目录流程旁边还有两个本地面，同样因为浏览器写不了：从磁盘选中的技能包（文件夹、`.zip` 或单个 `SKILL.md`）在这里校验后才安装；
 目录记录的收藏架则是本包自己维护的一份小文档。
 
 ## 目录
@@ -38,7 +38,8 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
 | `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }` 或 `{ id }`——删除目录与台账记录。 |
 | `/sdkwork-skillhub/api/enabled` | POST | `{ packageKey, enabled }`——在两个根之间移动目录。 |
 | `/sdkwork-skillhub/api/detail` | GET | `?packageKey=&version=`——版本、安全报告与文件清单。 |
-| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName? }`——base64 的技能包字节；解包、校验并发布一个技能。 |
+| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName?, checksumSha256?, catalogKey?, version? }`、`{ archiveUrl, fileName?, checksumSha256?, catalogKey?, version? }` 或 `{ files }`——base64 压缩包字节、短时有效的 HTTPS 压缩包地址，或所选文件夹的文件；校验并安装一个技能。 |
+| `/sdkwork-skillhub/api/import-git` | POST | `{ repositoryUrl, repositoryPath, gitRef?, catalogKey?, version? }`——浅克隆一个仓库路径，校验其中的 SKILL.md 并安装该技能。 |
 | `/sdkwork-skillhub/api/favorites` | GET / POST | 收藏架；POST 收 `{ favorite, on }`。 |
 | `/sdkwork-skillhub/api/category-counts` | GET | `{ counts }`——每个上游分类的记录数，缓存十分钟。 |
 | `/sdkwork-skillhub/api/file` | GET | `?packageKey=&version=&path=` 或 `?id=&path=`——供抽屉的概述与文件预览读取单个文件正文。 |
@@ -70,8 +71,10 @@ SkillHub 不返回 CORS 头，浏览器也写不了 Harness 技能根，所以�
   它就是目录位置，因此磁盘永远是事实。
 - `src/registry.ts`——实时发布。已安装技能通过 `ctx.skills.register()` 注册，停用或卸载时调用返回的 disposer 注销，因此安装、
   启用、停用在运行中的会话里立即生效；没有注册表服务的 profile 仍然照常写入文件并提供路由。
-- `src/import.ts`——本地技能包。压缩包在路由请求体上限内于内存解压，每个条目路径都按与目录安装器相同的规则拒绝穿越，
-  包根是包含指令文件的最浅层目录，结果先写进暂存目录再整体换入，被拒的包永远不会落到技能根目录；重新导入同名技能会替换其目录。
+- `src/import.ts`——本地技能包。压缩包在路由请求体上限内于内存解压，所选文件夹的文件也以同样的结构进入；每个条目路径都按与目录安装器
+  相同的规则拒绝穿越，包根是包含指令文件的最浅层目录，结果先写进暂存目录再整体换入，被拒的包永远不会落到技能根目录；重新导入同名技能
+  会替换其目录。HTTPS 压缩包地址按同样的大小与 SHA-256 上限下载检查；Git 路径克隆到暂存目录后按同一种包结构读取。
+- `src/git.ts`——Git 来源校验与浅克隆：只接受不带凭据的 HTTPS 地址、安全的仓库路径与 ref，分支与标签走浅克隆，提交 id 走抓取后检出，全程使用显式参数向量且不弹出交互式凭据提示。
 - `src/favorites.ts`——收藏文档，只存目录元数据：读取时丢弃格式错误的记录，写入时拒绝超长记录，架子上限 500 条。
 - `src/index.ts`——插件本体：配置 schema、owner 校验、有上限的 JSON 请求体、每次变更后发一次 `skills/change`，
   并在安装、卸载、启停后同步一次注册表。

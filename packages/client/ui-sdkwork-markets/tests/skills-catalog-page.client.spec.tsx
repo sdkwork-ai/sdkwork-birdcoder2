@@ -52,10 +52,10 @@ vi.mock('../src/client/skillsInstaller.ts', () => ({
     ? installer.uninstallDirectory(entry.id)
     : installer.uninstall(entry.packageKey)),
   fetchSkillDetail: vi.fn(),
+  importSkillPackage: vi.fn(),
   listFavorites: vi.fn(async () => []),
   setFavorite: vi.fn(async () => []),
   fetchCategoryCounts: vi.fn(async () => ({})),
-  importSkillPackage: vi.fn(),
   uninstallSkillDirectory: installer.uninstallDirectory,
   fetchSkillFile: vi.fn(async (target: { packageKey?: string; id?: string }, path?: string) => ({
     path: path ?? 'SKILL.md',
@@ -68,11 +68,11 @@ import {
   fetchCategoryCounts,
   fetchSkillDetail,
   installSkill as installLocalSkill,
+  importSkillPackage,
   listInstalledSkills,
   listFavorites,
   setFavorite,
   setSkillEnabled,
-  setSkillEnabledById,
   uninstallSkill,
   uninstallSkillDirectory,
   fetchSkillFile,
@@ -80,10 +80,10 @@ import {
 
 const listInstalled = vi.mocked(listInstalledSkills)
 const installLocal = vi.mocked(installLocalSkill)
+const importSkillPackageMock = vi.mocked(importSkillPackage)
 const fetchDetail = vi.mocked(fetchSkillDetail)
 const uninstallLocal = vi.mocked(uninstallSkill)
 const setEnabled = vi.mocked(setSkillEnabled)
-const setEnabledById = vi.mocked(setSkillEnabledById)
 const listFavoritesMock = vi.mocked(listFavorites)
 const setFavoriteMock = vi.mocked(setFavorite)
 const categoryCounts = vi.mocked(fetchCategoryCounts)
@@ -326,6 +326,7 @@ beforeEach(() => {
   listInstalled.mockReset()
   listInstalled.mockResolvedValue([])
   installLocal.mockReset()
+  importSkillPackageMock.mockReset()
   fetchDetail.mockReset()
   uninstallLocal.mockReset()
   uninstallLocal.mockResolvedValue({ removed: true })
@@ -336,7 +337,12 @@ beforeEach(() => {
   setFavoriteMock.mockImplementation(async (favorite, on) => (on ? [favorite] : []))
   categoryCounts.mockReset()
   categoryCounts.mockResolvedValue({})
-  readSkillFile.mockClear()
+  readSkillFile.mockReset()
+  readSkillFile.mockResolvedValue({
+    path: 'SKILL.md',
+    text: '---\nname: demo\ndescription: d\n---\n# Demo body\n',
+    truncated: false,
+  })
 })
 
 /** One local installation as the Host ledger reports it. */
@@ -504,18 +510,18 @@ describe('SkillsCatalogPage', () => {
     ])
     const view = render(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: '' })} />)
     await waitForCards(view)
-    // Browsing draws both aids: the curated shelf and the machine shelf.
+    // Browsing draws the curated shelf; a machine-only install is not duplicated
+    // on the catalog home (it belongs to the installed page).
     expect(view.getByRole('heading', { name: 'skills.catalog.featured' })).toBeTruthy()
-    expect(view.getByRole('heading', { name: 'skills.catalog.localTitle' })).toBeTruthy()
+    expect(view.container.querySelector('[data-local-skill]')).toBeNull()
 
     view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: 'alp' })} />)
     await waitFor(() => {
       expect(view.queryByRole('heading', { name: 'skills.catalog.featured' })).toBeNull()
     })
     // A query answers "where is this skill", so only the results stay: the
-    // curated shelf would repeat them, and the machine shelf cannot match a
-    // query at all.
-    expect(view.queryByRole('heading', { name: 'skills.catalog.localTitle' })).toBeNull()
+    // curated shelf would repeat them.
+    expect(view.container.querySelector('[data-local-skill]')).toBeNull()
     expect(recommended(view).getByRole('button', { name: 'Alpha' })).toBeTruthy()
 
     // Clearing the query brings the browsing aids back.
@@ -523,7 +529,7 @@ describe('SkillsCatalogPage', () => {
     await waitFor(() => {
       expect(view.getByRole('heading', { name: 'skills.catalog.featured' })).toBeTruthy()
     })
-    expect(view.getByRole('heading', { name: 'skills.catalog.localTitle' })).toBeTruthy()
+    expect(view.container.querySelector('[data-local-skill]')).toBeNull()
   })
 
   it('sorts by installs and newest with keyboard navigation', async () => {
@@ -850,6 +856,141 @@ describe('SkillsCatalogPage', () => {
     expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }).hasAttribute('disabled')).toBe(false)
   })
 
+  it('installs the chosen artifact locally and records the cloud installation with it', async () => {
+    const mocks = catalogClient()
+    mocks.artifacts.mockResolvedValue(artifactsPage([
+      artifact({ id: 'artifact-git', versionLabel: '1.0.0', source: {
+        kind: 'git',
+        repositoryUrl: 'https://fixture.example/skills.git',
+        repositoryPath: '.',
+      } }),
+      artifact({ id: 'artifact-zip', versionLabel: '1.0.0', source: {
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space/nodes/node-zip',
+        checksumSha256: 'a'.repeat(64),
+      } }),
+    ]))
+    const imported = {
+      imported: {
+        skill: installedSkill({
+          id: 'local--alpha',
+          packageKey: '',
+          catalogKey: 'sdkwork-skills:package-alpha',
+          version: '1.0.0',
+          files: 1,
+          bytes: 10,
+        }),
+        files: [{ path: 'SKILL.md', size: 10 }],
+        name: 'Alpha',
+        description: 'Alpha description',
+      },
+      restartRequired: false,
+    }
+    const installArtifact = vi.fn<NonNullable<SkillsCatalogActions['installArtifact']>>(async () => imported)
+    mocks.actions.installArtifact = installArtifact
+    const onAdded = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onAdded })} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => { expect(installArtifact).toHaveBeenCalledTimes(1) })
+    // The ZIP-backed artifact leads the Git artifact for the same release.
+    expect(installArtifact.mock.calls[0]?.[1]).toMatchObject({ id: 'artifact-zip' })
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'artifact-zip' },
+        expect.anything(),
+      )
+      expect(onAdded).toHaveBeenCalledWith('Alpha')
+    })
+    expect(view.container.querySelector('[data-install-notice]')?.textContent)
+      .toContain('skills.catalog.installDone')
+  })
+
+  it('falls back to the next artifact source when the first source cannot install', async () => {
+    const mocks = catalogClient()
+    mocks.artifacts.mockResolvedValue(artifactsPage([
+      artifact({ id: 'artifact-git', versionLabel: '1.0.0', source: {
+        kind: 'git',
+        repositoryUrl: 'https://fixture.example/skills.git',
+        repositoryPath: '.',
+      } }),
+      artifact({ id: 'artifact-zip', versionLabel: '1.0.0', source: {
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space/nodes/node-zip',
+        checksumSha256: 'a'.repeat(64),
+      } }),
+    ]))
+    const installArtifact = vi.fn<NonNullable<SkillsCatalogActions['installArtifact']>>()
+      .mockRejectedValueOnce(new Error('zip download failed'))
+      .mockResolvedValueOnce({
+        imported: {
+          skill: installedSkill({
+            id: 'local--alpha',
+            packageKey: '',
+            catalogKey: 'sdkwork-skills:package-alpha',
+            version: '1.0.0',
+          }),
+          files: [{ path: 'SKILL.md', size: 10 }],
+          name: 'Alpha',
+          description: 'Alpha description',
+        },
+        restartRequired: false,
+      })
+    mocks.actions.installArtifact = installArtifact
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => { expect(installArtifact).toHaveBeenCalledTimes(2) })
+    expect(installArtifact.mock.calls.map(call => call[1]?.id)).toEqual([
+      'artifact-zip',
+      'artifact-git',
+    ])
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'artifact-git' },
+        expect.anything(),
+      )
+    })
+  })
+
+  it('offers local installation for a legacy cloud-only record when an artifact installer is available', async () => {
+    const mocks = catalogClient()
+    mocks.installations.mockResolvedValue(installationsPage([installation()]))
+    const installArtifact = vi.fn<NonNullable<SkillsCatalogActions['installArtifact']>>()
+      .mockResolvedValue({
+        imported: {
+          skill: installedSkill({
+            id: 'local--alpha',
+            packageKey: '',
+            catalogKey: 'sdkwork-skills:package-alpha',
+            version: '1.0.0',
+          }),
+          files: [{ path: 'SKILL.md', size: 10 }],
+          name: 'Alpha',
+          description: 'Alpha description',
+        },
+        restartRequired: false,
+      })
+    mocks.actions.installArtifact = installArtifact
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    // A cloud-only installation record is not a local install: the card offers
+    // the local install press again.
+    expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })).toBeTruthy()
+    expect(recommended(view).queryByText('skills.catalog.installed')).toBeNull()
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Alpha' }))
+    const dialog = await view.findByRole('dialog')
+    const install = within(dialog).getByRole('button', { name: 'skills.catalog.install' })
+    expect(install.hasAttribute('disabled')).toBe(false)
+    fireEvent.click(install)
+    await waitFor(() => { expect(installArtifact).toHaveBeenCalledTimes(1) })
+  })
+
   it('opens skill details with description, version, and tags', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([
@@ -942,6 +1083,23 @@ describe('SkillsCatalogPage', () => {
     // sheet shows the install press and no "try it".
     expect(within(dialog).queryByRole('button', { name: 'skills.catalog.try' })).toBeNull()
     expect(within(dialog).getByRole('button', { name: 'skills.catalog.install' })).toBeTruthy()
+  })
+
+  it('reports a failed try-it preflight instead of leaving a dead draft', async () => {
+    const mocks = catalogClient()
+    const onTrySkill = vi.fn(async () => false)
+    mocks.marketplace.mockResolvedValue(skillsPage([mirroredSkill()]))
+    listInstalled.mockResolvedValue([installedSkill()])
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onTrySkill })} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'Demo' }))
+    const dialog = await view.findByRole('dialog')
+    fireEvent.click(await within(dialog).findByRole('button', { name: 'skills.catalog.try' }))
+
+    await waitFor(() => { expect(onTrySkill).toHaveBeenCalledTimes(1) })
+    await waitFor(() => { expect(view.queryByRole('dialog')).toBeNull() })
+    expect(view.getByRole('alert').textContent).toContain('skills.catalog.tryUnavailable')
   })
 
   it('installs the skill before opening the conversation when the ledger lost it', async () => {
@@ -1186,14 +1344,21 @@ describe('SkillsCatalogPage', () => {
     expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }).hasAttribute('disabled')).toBe(false)
   })
 
-  it('keeps a catalogue record, reports the count, and narrows the grid to the kept ones', async () => {
+  it('keeps a catalogue record, reports the count, and opens the favourites page with its own back control', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([
       skill({ id: 'alpha', name: 'Alpha' }),
       skill({ id: 'beta', name: 'Beta', packageId: 'package-beta' }),
     ]))
     const onFavoriteCountChange = vi.fn()
-    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} onFavoriteCountChange={onFavoriteCountChange} />)
+    const onCloseFavorites = vi.fn()
+    const view = render(
+      <SkillsCatalogPage
+        {...catalogProps(mocks)}
+        onFavoriteCountChange={onFavoriteCountChange}
+        onCloseFavorites={onCloseFavorites}
+      />,
+    )
     await waitForCards(view)
 
     // The star is the record's own toggle, and the press is the Host write:
@@ -1216,12 +1381,63 @@ describe('SkillsCatalogPage', () => {
       expect(recommended(view).getByRole('button', { name: 'skills.favorites.remove' })).toBeTruthy()
     })
 
-    // The header owns the toggle and passes it down; the page obeys it and
-    // narrows both the grid and the featured row.
-    view.rerender(<SkillsCatalogPage {...catalogProps(mocks)} favoritesOnly />)
+    // The header opens a page of its own rather than filtering in place. The
+    // page carries the return icon, title count and its own search field.
+    view.rerender(
+      <SkillsCatalogPage
+        {...catalogProps(mocks)}
+        favoritesOpen
+        onCloseFavorites={onCloseFavorites}
+      />,
+    )
+    const favorites = await waitFor(() => {
+      const node = view.container.querySelector('[data-favorites-view]')
+      expect(node).not.toBeNull()
+      return node as HTMLElement
+    })
+    expect(view.getByRole('heading', { name: 'skills.favorites.titleCount' })).toBeTruthy()
+    expect(within(favorites).getByRole('searchbox', { name: 'skills.favorites.search' })).toBeTruthy()
     await waitFor(() => {
-      expect(recommended(view).getByRole('button', { name: 'Alpha' })).toBeTruthy()
-      expect(recommended(view).queryByRole('button', { name: 'Beta' })).toBeNull()
+      const grid = view.container.querySelector('[data-skills-grid]') as HTMLElement
+      expect(within(grid).getByRole('button', { name: 'Alpha' })).toBeTruthy()
+      expect(within(grid).queryByRole('button', { name: 'Beta' })).toBeNull()
+    })
+    fireEvent.change(within(favorites).getByRole('searchbox', { name: 'skills.favorites.search' }), {
+      target: { value: 'Beta' },
+    })
+    expect(view.getByRole('heading', { name: 'skills.favorites.noMatch' })).toBeTruthy()
+    fireEvent.click(within(favorites).getByRole('button', { name: 'search.clear' }))
+    await waitFor(() => {
+      const grid = view.container.querySelector('[data-skills-grid]') as HTMLElement
+      expect(within(grid).getByRole('button', { name: 'Alpha' })).toBeTruthy()
+    })
+    fireEvent.click(within(favorites).getByRole('button', { name: 'skills.favorites.back' }))
+    expect(onCloseFavorites).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the unfiltered catalog for favourites and restores the market filter on return', async () => {
+    const mocks = catalogClient()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: 'docs' })} />)
+    await waitFor(() => {
+      expect(mocks.marketplace).toHaveBeenCalledWith(
+        { page: 1, pageSize: 48, q: 'docs' },
+        expect.anything(),
+      )
+    })
+    mocks.marketplace.mockClear()
+
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: 'docs' })} favoritesOpen />)
+    await waitFor(() => {
+      expect(mocks.marketplace).toHaveBeenCalledWith({ page: 1, pageSize: 48 }, expect.anything())
+    })
+    mocks.marketplace.mockClear()
+
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { searchQuery: 'docs' })} />)
+    await waitFor(() => {
+      expect(mocks.marketplace).toHaveBeenCalledWith(
+        { page: 1, pageSize: 48, q: 'docs' },
+        expect.anything(),
+      )
     })
   })
 
@@ -1242,7 +1458,7 @@ describe('SkillsCatalogPage', () => {
     expect(view.getByRole('button', { name: 'Ops' }).textContent).toBe('Ops')
   })
 
-  it('lists a package this machine holds with no catalog record and manages it in place', async () => {
+  it('keeps a machine-only package off the catalog homepage but leaves it in the installed page', async () => {
     const mocks = catalogClient()
     listInstalled.mockResolvedValue([installedSkill({
       id: 'local--picked-skill',
@@ -1251,23 +1467,16 @@ describe('SkillsCatalogPage', () => {
       packageKey: '',
       version: '',
     })])
-    setEnabled.mockResolvedValue({ skill: installedSkill({ id: 'local--picked-skill', enabled: false }) })
-    setEnabledById.mockResolvedValue({ skill: installedSkill({ id: 'local--picked-skill', enabled: false }) })
     const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+    expect(view.container.querySelector('[data-local-skill]')).toBeNull()
+    expect(view.container.querySelector('[data-local-grid]')).toBeNull()
+    expect(view.queryByRole('heading', { name: 'skills.catalog.localTitle' })).toBeNull()
 
-    await waitFor(() => { expect(view.container.querySelector('[data-local-skill]')).not.toBeNull() })
-    const localSection = view.getByRole('heading', { name: 'skills.catalog.localTitle' }).closest('section')
-    if (localSection === null) throw new Error('the local shelf is missing')
-    const shelf = within(localSection)
-    expect(shelf.getByText('picked-skill')).toBeTruthy()
-    fireEvent.click(shelf.getByRole('button', { name: 'skills.catalog.disable' }))
-    // A local package has no catalog key, so the toggle addresses the directory
-    // the ledger reports — the same address its removal uses.
-    await waitFor(() => { expect(setEnabledById).toHaveBeenCalledWith('local--picked-skill', false) })
-    expect(setEnabled).not.toHaveBeenCalled()
-    // Removing files is the rare press: the shelf card states and toggles, and
-    // the installed page's batch tools carry the removal.
-    expect(shelf.queryByRole('button', { name: 'skills.catalog.uninstall' })).toBeNull()
+    // The installed page still manages machine-only packages.
+    view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { installedOpen: true })} />)
+    await view.findByRole('heading', { name: /skills\.installed\.title/u })
+    expect(view.container.querySelector('[data-installed-skill="local--picked-skill"]')).not.toBeNull()
   })
 
   it('draws the installed shelf when its owner opens it and leaves on back', async () => {
@@ -1312,6 +1521,57 @@ describe('SkillsCatalogPage', () => {
     // menu's: the dialog belongs to both readings of the tab.
     fireEvent.click(view.getByRole('button', { name: 'skills.installed.publish' }))
     expect(await view.findByRole('dialog')).toBeTruthy()
+  })
+
+  it('routes the installed row actions to chat, edit, and the folder opener', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill()]))
+    listInstalled.mockResolvedValue([
+      installedSkill({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
+    ])
+    readSkillFile.mockResolvedValue({
+      path: 'SKILL.md',
+      text: '---\nname: picked-skill\ndescription: Picked from a folder\n---\n',
+      truncated: false,
+    })
+    const onTrySkill = vi.fn()
+    const onEditInstalledSkill = vi.fn()
+    const onOpenInstalledFolder = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, {
+      installedOpen: true,
+      onTrySkill,
+      onEditInstalledSkill,
+      onOpenInstalledFolder,
+    })} />)
+    await view.findByRole('heading', { name: /skills\.installed\.title/u })
+    const row = view.container.querySelector('[data-installed-skill="local--picked"]')
+    if (!(row instanceof HTMLElement)) throw new Error('the installed row is missing')
+
+    const openMenu = (): HTMLElement => {
+      fireEvent.click(within(row).getByRole('button', { name: 'skills.installed.more' }))
+      const menu = document.body.querySelector('[role="menu"]')
+      if (!(menu instanceof HTMLElement)) throw new Error('the row menu did not open')
+      return menu
+    }
+
+    fireEvent.click(within(openMenu()).getByRole('menuitem', { name: 'skills.installed.action.chat' }))
+    await waitFor(() => {
+      expect(readSkillFile).toHaveBeenCalledWith({ id: 'local--picked' })
+      expect(onTrySkill).toHaveBeenCalledWith(
+        { name: 'picked', skillKey: 'picked' },
+        { name: 'picked-skill', userInvocable: true },
+      )
+    })
+
+    fireEvent.click(within(openMenu()).getByRole('menuitem', { name: 'skills.installed.action.edit' }))
+    expect(onEditInstalledSkill).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({ id: 'local--picked' }),
+    }))
+
+    fireEvent.click(within(openMenu()).getByRole('menuitem', { name: 'skills.installed.action.folder' }))
+    expect(onOpenInstalledFolder).toHaveBeenCalledWith(expect.objectContaining({
+      entry: expect.objectContaining({ id: 'local--picked' }),
+    }))
   })
 
   it('writes a batch one row at a time and refreshes once', async () => {
@@ -1389,6 +1649,30 @@ describe('SkillsCatalogPage', () => {
     expect(within(dialog).getByRole('button', { name: 'skills.import.pickZip' })).toBeTruthy()
     view.rerender(<SkillsCatalogPage {...catalogProps(mocks, { onImported, importRequest: 1 })} />)
     expect(view.getByRole('dialog')).toBeTruthy()
+
+    // A picked archive imports through the Host and reports the result for
+    // the transient Toast; the page must not add an inline success notice.
+    importSkillPackageMock.mockResolvedValue({
+      imported: {
+        skill: installedSkill({ slug: 'soe-state-grid', directory: '/tmp/skills/demo--soe-state-grid' }),
+        files: [],
+        name: 'soe-state-grid',
+        description: 'Imported demo',
+      },
+      restartRequired: false,
+    })
+    const zipInput = document.body.querySelector('input[data-import-file="zip"]')
+    if (!(zipInput instanceof HTMLInputElement)) throw new Error('the zip input is missing')
+    fireEvent.change(zipInput, {
+      target: { files: [new File(['zip-bytes'], 'soe-state-grid.zip', { type: 'application/zip' })] },
+    })
+    const submit = await view.findByRole('button', { name: 'dialog.skill.submit' })
+    fireEvent.click(submit)
+    await waitFor(() => {
+      expect(onImported).toHaveBeenCalledWith(expect.objectContaining({ name: 'soe-state-grid' }))
+    })
+    expect(view.queryByRole('dialog')).toBeNull()
+    expect(view.container.querySelector('[data-install-notice]')).toBeNull()
   })
 
   it('draws the package overview and previews one of its files in the drawer', async () => {

@@ -18,7 +18,7 @@ const skillsPage = vi.hoisted(() => ({
 }))
 const sdkMocks = vi.hoisted(() => ({
   pluginsClient: { plugins: { list: vi.fn(), listCategories: vi.fn(), syncInstallation: vi.fn() } },
-  skillsClient: { skills: {} },
+  skillsClient: { skills: {}, http: { request: vi.fn() } },
   driveClient: { drive: { nodes: { downloadUrls: { retrieve: vi.fn() } }, downloadPackages: { create: vi.fn() } } },
   tokenManager: {},
   createPluginsAppClient: vi.fn(),
@@ -72,6 +72,9 @@ import {
   type MarketsHostLocale,
   type MarketsHostTheme,
 } from '../src/client/marketsHost.ts'
+import {
+  SKILLHUB_IMPORT_GIT_ROUTE, SKILLHUB_IMPORT_ROUTE,
+} from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 
 /** Translate seat double: the dictionary key is its own copy. */
 const t = (key: string): string => key
@@ -82,7 +85,10 @@ beforeEach(() => {
   sdkMocks.syncTokens.mockClear()
   skillsPage.render.mockClear()
 })
-afterEach(() => { cleanup() })
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 function settledStore(phase: 'done' | 'failed' = 'done') {
   const install = { spec: 'demo-plugin@1.0.0', phase, log: [] }
@@ -973,6 +979,161 @@ describe('MarketsApp', () => {
     render(createElement(MarketsApp, { page: 'experts', t }))
     const props = embed.props as { pluginsHost?: unknown } | undefined
     expect(props?.pluginsHost).toBeUndefined()
+    adapter.dispose()
+  })
+})
+
+describe('Skills artifact installation', () => {
+  function importedSkill() {
+    return {
+      imported: {
+        name: 'Alpha',
+        description: 'Alpha description',
+        files: [{ path: 'SKILL.md', size: 10 }],
+        skill: {
+          id: 'local--alpha',
+          namespace: 'local',
+          slug: 'alpha',
+          packageKey: '',
+          catalogKey: 'sdkwork-skills:package-alpha',
+          version: '1.0.0',
+          enabled: true,
+          directory: '/skills/local--alpha',
+          files: 1,
+          bytes: 10,
+          installedAt: '2026-01-01T00:00:00Z',
+        },
+      },
+      restartRequired: false,
+    }
+  }
+
+  const skill = { id: 'skill-alpha', packageId: 'package-alpha' } as never
+
+  it('downloads an uploaded artifact through the Skills client and imports it locally', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
+    const install = adapter.skillsCatalog.installArtifact
+    if (install === undefined) throw new Error('installArtifact is missing')
+    sdkMocks.skillsClient.http.request.mockReset()
+    sdkMocks.skillsClient.http.request.mockResolvedValue(new Uint8Array([1, 2, 3]))
+    const fetchMock = vi.fn(async () => Response.json(importedSkill()))
+    vi.stubGlobal('fetch', fetchMock)
+    const artifact = {
+      id: 'artifact-upload',
+      versionLabel: '1.0.0',
+      source: { kind: 'upload', storageKey: `${'c'.repeat(64)}.zip`, checksumSha256: 'c'.repeat(64) },
+    } as never
+
+    await expect(install(skill, artifact)).resolves.toMatchObject({ name: 'Alpha' })
+    expect(sdkMocks.skillsClient.http.request).toHaveBeenCalledWith(
+      '/app/v3/api/skill_packages/package-alpha/artifacts/artifact-upload/download',
+      expect.objectContaining({ rawResponse: true }),
+    )
+    const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe(SKILLHUB_IMPORT_ROUTE)
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      archive: 'AQID',
+      fileName: 'skill.zip',
+      catalogKey: 'sdkwork-skills:package-alpha',
+      version: '1.0.0',
+      checksumSha256: 'c'.repeat(64),
+    })
+    adapter.dispose()
+  })
+
+  it('resolves a Drive file artifact to its signed download URL', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
+    const install = adapter.skillsCatalog.installArtifact
+    if (install === undefined) throw new Error('installArtifact is missing')
+    sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve.mockReset()
+    sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve.mockResolvedValue({
+      signedSourceUrl: 'https://signed.example/skill.zip',
+      downloadUrl: 'https://fallback.example/skill.zip',
+    })
+    const fetchMock = vi.fn(async () => Response.json(importedSkill()))
+    vi.stubGlobal('fetch', fetchMock)
+    const artifact = {
+      id: 'artifact-drive-file',
+      versionLabel: '1.0.0',
+      source: {
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space/nodes/node-zip',
+        checksumSha256: 'd'.repeat(64),
+      },
+    } as never
+
+    await install(skill, artifact)
+    expect(sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve).toHaveBeenCalledWith('node-zip')
+    const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe(SKILLHUB_IMPORT_ROUTE)
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      archiveUrl: 'https://signed.example/skill.zip',
+      checksumSha256: 'd'.repeat(64),
+      catalogKey: 'sdkwork-skills:package-alpha',
+      version: '1.0.0',
+    })
+    adapter.dispose()
+  })
+
+  it('packages a Drive directory through the Drive download package and imports it locally', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
+    const install = adapter.skillsCatalog.installArtifact
+    if (install === undefined) throw new Error('installArtifact is missing')
+    sdkMocks.driveClient.drive.downloadPackages.create.mockReset()
+    sdkMocks.driveClient.drive.downloadPackages.create.mockResolvedValue({
+      signedSourceUrl: 'https://signed.example/directory.zip',
+      downloadUrl: 'https://fallback.example/directory.zip',
+    })
+    const fetchMock = vi.fn(async () => Response.json(importedSkill()))
+    vi.stubGlobal('fetch', fetchMock)
+    const artifact = {
+      id: 'artifact-drive-directory',
+      versionLabel: '1.0.0',
+      source: { kind: 'drive_directory', driveUri: 'drive://spaces/space/nodes/node-dir' },
+    } as never
+
+    await install(skill, artifact)
+    expect(sdkMocks.driveClient.drive.downloadPackages.create).toHaveBeenCalledWith({
+      nodeIds: ['node-dir'],
+      packageName: 'sdkwork-skill.zip',
+    })
+    const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe(SKILLHUB_IMPORT_ROUTE)
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      archiveUrl: 'https://signed.example/directory.zip',
+      catalogKey: 'sdkwork-skills:package-alpha',
+      version: '1.0.0',
+    })
+    adapter.dispose()
+  })
+
+  it('hands a Git artifact descriptor to the Host Git import route', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
+    const install = adapter.skillsCatalog.installArtifact
+    if (install === undefined) throw new Error('installArtifact is missing')
+    const fetchMock = vi.fn(async () => Response.json(importedSkill()))
+    vi.stubGlobal('fetch', fetchMock)
+    const artifact = {
+      id: 'artifact-git',
+      versionLabel: '1.0.0',
+      source: {
+        kind: 'git',
+        repositoryUrl: 'https://example.com/skills.git',
+        repositoryPath: 'skills/alpha',
+        gitRef: 'v1.2.0',
+      },
+    } as never
+
+    await install(skill, artifact)
+    const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe(SKILLHUB_IMPORT_GIT_ROUTE)
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      repositoryUrl: 'https://example.com/skills.git',
+      repositoryPath: 'skills/alpha',
+      gitRef: 'v1.2.0',
+      catalogKey: 'sdkwork-skills:package-alpha',
+      version: '1.0.0',
+    })
     adapter.dispose()
   })
 })

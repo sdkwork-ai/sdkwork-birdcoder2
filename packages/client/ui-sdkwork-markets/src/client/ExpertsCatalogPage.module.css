@@ -57,6 +57,7 @@
    under the browser default `content-box` each hairline border would add 2px
    per card and the sixth card would hang past the row's edge. */
 .collectionCard {
+  position: relative;
   display: flex;
   min-width: 0;
   flex: none;
@@ -67,6 +68,24 @@
   border: 1px solid var(--dsw-alias-border-l2);
   border-radius: 14px;
   background: var(--dsw-alias-bg-layer-2);
+}
+
+/* Stretched card action: the cover, title and empty list space open the
+   collection dialog, while the curated expert links raise themselves above
+   this control and keep their direct detail action. */
+.collectionCardOpen {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.collectionCardOpen:hover {
+  box-shadow: inset 0 0 0 1px var(--dsw-alias-border-l3);
 }
 
 /* Narrower panels step the six-card screen down to five, four, three, two and
@@ -298,6 +317,8 @@
 }
 
 .collectionLink {
+  position: relative;
+  z-index: 2;
   display: flex;
   width: 100%;
   align-items: center;
@@ -648,11 +669,18 @@
   flex: none;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 50%;
   background: var(--dsw-alias-bg-layer-2);
   font-size: 18px;
   line-height: 1;
+}
+
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 /* Decorative tints, one per hash tone: the reference gives each expert tile a
@@ -777,9 +805,15 @@
 .viewTab:focus-visible,
 .category:focus-visible,
 .collectionLink:focus-visible,
+.collectionExpertOpen:focus-visible,
 .cardOpen:focus-visible {
   outline: 2px solid var(--dsw-alias-link);
   outline-offset: 2px;
+}
+
+.collectionCardOpen:focus-visible {
+  outline: 2px solid var(--dsw-alias-link);
+  outline-offset: -2px;
 }
 
 /* The card's summon action is the card's capability, not a hover affordance:
@@ -956,4 +990,78 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+/* ── Collection expert list ─────────────────────────────────────────── */
+
+.collectionExpertList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.collectionExpertRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--dsw-alias-border-l1);
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-base);
+}
+
+.collectionExpertOpen {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  margin: -4px;
+  padding: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.collectionExpertOpen:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+.collectionExpertOpen:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.collectionExpertText {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.collectionExpertName {
+  overflow: hidden;
+  color: var(--dsw-alias-label-primary);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 19px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collectionEmpty {
+  margin: 0;
+  padding: 16px 0;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 21px;
+  text-align: center;
 }

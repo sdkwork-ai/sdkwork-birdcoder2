@@ -12,6 +12,8 @@ import type {
   SkillhubFavorite,
   SkillhubFavoritesPayload,
   SkillhubFilePayload,
+  SkillhubGitSource,
+  SkillhubImportFile,
   SkillhubImportResult,
   SkillhubInstallResult,
   SkillhubInstalledPayload,
@@ -25,6 +27,7 @@ import {
   SKILLHUB_FAVORITES_ROUTE,
   SKILLHUB_FILE_ROUTE,
   SKILLHUB_IMPORT_ROUTE,
+  SKILLHUB_IMPORT_GIT_ROUTE,
   SKILLHUB_INSTALL_ROUTE,
   SKILLHUB_INSTALLED_ROUTE,
   SKILLHUB_UNINSTALL_ROUTE,
@@ -164,11 +167,109 @@ export async function fetchSkillDetail(packageKey: string, version?: string): Pr
  * @param file - the picked `.zip` or `SKILL.md` file.
  * @returns the imported skill, its published name and its files.
  */
-export async function importSkillPackage(file: File): Promise<SkillhubImportResult> {
+export async function importSkillPackage(
+  file: File,
+  options?: SkillImportOptions,
+): Promise<SkillhubImportResult> {
   const bytes = new Uint8Array(await file.arrayBuffer())
+  return importSkillArchive(bytes, file.name, options)
+}
+
+/** Optional market metadata carried with a local import. */
+export interface SkillImportOptions {
+  /** Stable catalogue identity recorded on the ledger row. */
+  readonly catalogKey?: string
+  /** Installed artifact label recorded on the ledger row. */
+  readonly version?: string
+  /** Expected archive SHA-256, hex, when the source publishes one. */
+  readonly checksumSha256?: string
+}
+
+/** Add the optional market metadata fields to an import body. */
+function withImportOptions(body: Record<string, unknown>, options?: SkillImportOptions): Record<string, unknown> {
+  return {
+    ...body,
+    ...(options?.checksumSha256 === undefined ? {} : { checksumSha256: options.checksumSha256 }),
+    ...(options?.catalogKey === undefined ? {} : { catalogKey: options.catalogKey }),
+    ...(options?.version === undefined ? {} : { version: options.version }),
+  }
+}
+
+/**
+ * Import archive bytes as a skill package through the local Host importer.
+ * @param bytes - archive bytes (`.zip`) or one loose instruction file.
+ * @param fileName - picked or derived name.
+ * @param options - optional market metadata and checksum.
+ */
+export async function importSkillArchive(
+  bytes: Uint8Array,
+  fileName: string,
+  options?: SkillImportOptions,
+): Promise<SkillhubImportResult> {
   return request<SkillhubImportResult>(SKILLHUB_IMPORT_ROUTE, {
     method: 'POST',
-    body: JSON.stringify({ archive: base64Of(bytes), fileName: file.name }),
+    body: JSON.stringify(withImportOptions({ archive: base64Of(bytes), fileName }, options)),
+  })
+}
+
+/**
+ * Ask the Host to download an archive URL and import it. The URL is a
+ * short-lived signed source URL, never a credential-bearing browser request.
+ */
+export async function importSkillFromUrl(
+  url: string,
+  fileName: string,
+  options?: SkillImportOptions,
+): Promise<SkillhubImportResult> {
+  return request<SkillhubImportResult>(SKILLHUB_IMPORT_ROUTE, {
+    method: 'POST',
+    body: JSON.stringify(withImportOptions({ archiveUrl: url, fileName }, options)),
+  })
+}
+
+/**
+ * Import one Git repository path through the Host's Git materializer.
+ * @param source - repository URL, in-repository directory, and optional ref.
+ * @param options - optional catalog identity and version.
+ */
+export async function importSkillGit(
+  source: SkillhubGitSource,
+  options?: SkillImportOptions,
+): Promise<SkillhubImportResult> {
+  return request<SkillhubImportResult>(SKILLHUB_IMPORT_GIT_ROUTE, {
+    method: 'POST',
+    body: JSON.stringify(withImportOptions({ ...source }, options)),
+  })
+}
+
+/** One file read from a picked skill folder, before its bytes are encoded. */
+export interface PickedSkillFile {
+  /** File path relative to the picked folder, `/`-separated. */
+  readonly path: string
+  /** The picked file. */
+  readonly file: File
+}
+
+/**
+ * Import a picked skill folder into this machine's skill root.
+ *
+ * The folder's files travel as base64 inside the same local Host route an
+ * archive uses; the Host validates the Agent Skills layout and publishes the
+ * skill into this application's skill root. Nothing is sent to the cloud.
+ * @param files - the picked folder's files with folder-relative paths.
+ * @returns the imported skill, its published name and its files.
+ */
+export async function importSkillFolder(
+  files: readonly PickedSkillFile[],
+  options?: SkillImportOptions,
+): Promise<SkillhubImportResult> {
+  const entries: SkillhubImportFile[] = []
+  for (const { path, file } of files) {
+    entries.push({ path, content: base64Of(new Uint8Array(await file.arrayBuffer())) })
+  }
+  return request<SkillhubImportResult>(SKILLHUB_IMPORT_ROUTE, {
+    method: 'POST',
+    body: JSON.stringify(withImportOptions({ files: entries }, options)),
   })
 }
 

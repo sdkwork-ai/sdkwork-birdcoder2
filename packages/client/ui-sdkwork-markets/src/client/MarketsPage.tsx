@@ -33,12 +33,15 @@
  * connector plugin's panel page ({@link McpConnectorSurface}) — the connector
  * market (served from the `sdkwork-mcp` application's catalog), the installed
  * connections and their authorization, the cross-connection tool workbench, and
- * the connection diagnostics. There is no separate cloud-catalog chip: the
- * connector's own market *is* the cloud catalog, and a second, empty App Store
- * page beside it was dead chrome. The panel carries its own search, filters and
- * actions, and the two facts it needs from this side (the Workspace scope, and
- * the conversation an example Prompt opens) travel through {@link
- * McpConnectorBridge}.
+ * the connection diagnostics. The market is the landing view; the header's
+ * Installed entry opens the installed connections as a full-column page with
+ * its own back control and heading, mirroring the Skills installed page. The
+ * Tools entry remains a header view switch. There is no separate
+ * cloud-catalog chip: the connector's own market *is* the cloud catalog, and a
+ * second, empty App Store page beside it was dead chrome. The panel carries its
+ * own search, filters and actions, and the two facts it needs from this side
+ * (the Workspace scope, and the conversation an example Prompt opens) travel
+ * through {@link McpConnectorBridge}.
  *
  * The Plugins tab is this application's own plugin surface — it replaces
  * upstream's Plugins page. The SDKWork Plugins catalog leads the tab, and the
@@ -78,6 +81,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import clsx from 'clsx'
 import { Fragment, type ComponentType } from 'react'
+import { IconCloseOutlineRegular, IconSearchOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ModeIconProps } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
@@ -104,9 +108,11 @@ import {
   type MarketsHostRenderSnapshot,
 } from './marketsHost.ts'
 import type { SkillsCatalogActions } from './SkillsCatalogPage.tsx'
-import type { InstalledSkillIdentity } from './skillPrompts.ts'
+import type { InstalledSkillIdentity, SkillTryTarget } from './skillPrompts.ts'
+import type { InstalledSkillItem } from './InstalledSkillsView.tsx'
 import type { SkillRecord } from '@sdkwork/skills-app-sdk'
 import type { PluginRecord } from '@sdkwork/plugins-app-sdk'
+import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import type {
   ExpertRecord, ExpertsCatalogActions, ExpertTeamRecord,
 } from './ExpertsCatalogPage.tsx'
@@ -155,13 +161,6 @@ type MineMarketsTab = Exclude<MarketsTab, 'connectors' | 'plugins'>
  */
 const PLUGIN_VIEW_IDS: readonly PluginsSubTab[] = ['market', 'official', 'installed']
 
-/**
- * The chips a group break precedes. Only the boundary between the market view
- * and the two local views is a group break; the break is whitespace, since the
- * page draws no dividers.
- */
-const PLUGIN_SUB_TAB_BREAKS: ReadonlySet<PluginsSubTab> = new Set<PluginsSubTab>(['official'])
-
 /** The market categories, in tab-bar order (the panel marker's id space). */
 const TAB_IDS: readonly MarketsTab[] = ['experts', 'skills', 'plugins', 'connectors']
 
@@ -205,15 +204,19 @@ const MINE_KEYS = {
   skills: 'mine.skills',
 } as const satisfies Record<MineMarketsTab, MarketsKey>
 
-/** The connector panel's views, in the order the header lists them. */
-const CONNECTOR_VIEW_IDS: readonly McpConnectorView[] = ['market', 'installed', 'tools']
+/** One connector view the market header offers as a button. The market is the
+ * landing view, reached from the installed page's back control rather than a
+ * peer button. */
+type ConnectorHeaderView = Exclude<McpConnectorView, 'market'>
 
-/** Each connector view's chip label; the two list views also show their count. */
+/** The connector panel's views, in the order the header lists them. */
+const CONNECTOR_VIEW_IDS: readonly ConnectorHeaderView[] = ['installed', 'tools']
+
+/** Each connector view's chip label; the installed list also shows its count. */
 const CONNECTOR_VIEW_KEYS = {
-  market: 'connectors.view.market',
   installed: 'connectors.view.installed',
   tools: 'connectors.view.tools',
-} as const satisfies Record<McpConnectorView, MarketsKey>
+} as const satisfies Record<ConnectorHeaderView, MarketsKey>
 
 /** The Plugins sub-tab's per-scope chip label, in {@link PLUGIN_VIEW_IDS} order. */
 const PLUGIN_SUB_TAB_KEYS = {
@@ -311,14 +314,20 @@ export interface MarketsPageInjected {
   /** Assemble one catalog team in a fresh conversation. */
   onUseTeam: (team: ExpertTeamRecord) => void
   /**
-   * The SDKWork MCP connector's panel (the first-party
-   * `@sdkwork/dsh-mcp-connector` plugin under `plugins/`), or
-   * undefined while its row is off or its browser half has not loaded. The
-   * Connectors tab embeds the page that plugin serves; while the panel is
-   * absent the tab states the connector is unavailable instead of framing a
-   * route nobody serves.
+   * Resolve a catalog team's Drive avatar locator to an image URL. Absent
+   * in compositions without a Drive client; Drive avatars then keep the
+   * teams glyph on the card.
    */
-  mcpConnectorPanel: HostObservable<McpConnectorPanel | undefined>
+  resolveTeamAvatarUrl?: (driveUri: string) => Promise<string>
+  /**
+   * The SDKWork MCP connector's panel (the first-party
+   * `@sdkwork/dsh-mcp-connector` plugin under `plugins/`). The snapshot is
+   * undefined while the probe is in flight, null when the row is absent or the
+   * probe fails, and the panel when its Host half answers. The Connectors tab
+   * shows a loader until that answer arrives, then frames the page the plugin
+   * serves or states that the connector is unavailable.
+   */
+  mcpConnectorPanel: HostObservable<McpConnectorPanel | null | undefined>
   /**
    * The two facts the connector panel needs from this side of the frame: the
    * Workspace scope a new connection defaults to, and the conversation an
@@ -333,15 +342,25 @@ export interface MarketsPageInjected {
   requestSignIn: () => void
   /** Report a transient cloud-library installation success. */
   onSkillAdded: (name: string) => void
+  /** Report a transient local skill import success. */
+  onSkillImported: (name: string) => void
   /** Report a transient cloud-library installation failure. */
   onSkillAddFailed: () => void
   /**
    * Start a fresh conversation on one catalog skill. The record reaches the
-   * plugin, which composes the prompt and uses the same dispatch channel every
-   * other authored flow here uses. The identity is what the installed `SKILL.md`
-   * registers, so the prompt's token names the skill the Host actually holds.
+   * plugin, which validates it against the Host's live skill catalog, composes
+   * the prompt from the registered name, and opens the conversation. Resolves
+   * `false` when the composer cannot offer that skill, so the page can explain
+   * why no conversation was opened.
    */
-  onTrySkill: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
+  onTrySkill: (
+    skill: SkillTryTarget,
+    identity?: InstalledSkillIdentity,
+  ) => boolean | void | Promise<boolean | void>
+  /** Send an edit request for an installed skill into a fresh conversation. */
+  onEditInstalledSkill: (item: InstalledSkillItem) => void
+  /** Open an installed skill's directory in the file manager. */
+  onOpenInstalledFolder: (item: InstalledSkillItem) => void
 }
 
 /**
@@ -421,10 +440,10 @@ export type MarketsPageProps =
 export function MarketsPage({
   mode, t, dispatchPrompt, store, ledger, configForms, onConfigure,
   bundleRequest, onBundleRequestHandled,
-  expertsCatalog, onUseExpert, onUseTeam, mcpConnectorPanel, connectorBridge, renderSlot,
+  expertsCatalog, onUseExpert, onUseTeam, resolveTeamAvatarUrl, mcpConnectorPanel, connectorBridge, renderSlot,
   onSummonExpert,
-  useHostSnapshot, skillsCatalog, requestSignIn, onSkillAdded, onSkillAddFailed,
-  onTrySkill,
+  useHostSnapshot, skillsCatalog, requestSignIn, onSkillAdded, onSkillImported, onSkillAddFailed,
+  onTrySkill, onEditInstalledSkill, onOpenInstalledFolder,
 }: MarketsPageProps) {
   // The page builds the registrants' render face once and hands it down: each
   // panel draws a configuration entry's own `summary` or `page` view, a
@@ -472,10 +491,9 @@ export function MarketsPage({
   // derives from the data it loaded, so the chip and the panel can never
   // disagree.
   const [skillsInstalledCount, setSkillsInstalledCount] = useState(0)
-  // The favourites filter and its count sit beside that chip: the page owns the
-  // toggle because it lives in this header row, while the catalog owns the
-  // starred data and reports the number back.
-  const [skillsFavoritesOnly, setSkillsFavoritesOnly] = useState(false)
+  // The favourites entry and its count sit beside that chip. Pressing it opens
+  // the favourites page, whose own back control restores the market chrome.
+  const [skillsFavoritesOpen, setSkillsFavoritesOpen] = useState(false)
   const [skillsFavoriteCount, setSkillsFavoriteCount] = useState(0)
   // The header's import affordance asks the catalog page to open its import
   // dialog; a counter makes each press a fresh request.
@@ -555,6 +573,8 @@ export function MarketsPage({
     // cleared because the remounted catalog publishes it again as it loads.
     setSkillsInstalledCount(0)
     setSkillsInstalledOpen(false)
+    setSkillsFavoritesOpen(false)
+    setSkillsFavoriteCount(0)
     setConnectorView('market')
     setConnectorCategory('')
     setConnectorCategories([])
@@ -585,6 +605,8 @@ export function MarketsPage({
   // Connectors tab swaps between the embedded connector page and the notice a
   // deployment without that row shows, live, without a reload.
   const connector = useSyncExternalStore(mcpConnectorPanel.subscribe, mcpConnectorPanel.getSnapshot)
+  const connectorReady = connector !== undefined && connector !== null
+  const connectorInstalledOpen = tab === 'connectors' && connectorReady && connectorView === 'installed'
   // The plugin store drives the local roster and shared installation dialog.
   const storeState = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   useEffect(() => {
@@ -597,6 +619,12 @@ export function MarketsPage({
   const closeMineExperts = useCallback((): void => {
     setMineExpertsOpen(false)
   }, [])
+  const openConnectorInstalled = useCallback((): void => {
+    setConnectorView('installed')
+  }, [])
+  const closeConnectorInstalled = useCallback((): void => {
+    setConnectorView('market')
+  }, [])
   const openCreateSource = useCallback((): void => {
     setSourceMode('create')
   }, [])
@@ -608,6 +636,9 @@ export function MarketsPage({
   }, [])
   const showInstalledPlugins = useCallback((): void => {
     setPluginSubTab('installed')
+  }, [])
+  const closePluginManagement = useCallback((): void => {
+    setPluginSubTab('market')
   }, [])
   const installationOf = useCallback((plugin: PluginRecord) => findInstallation(
     plugin,
@@ -658,19 +689,29 @@ export function MarketsPage({
   const openInstalledSkills = useCallback((): void => {
     if (hostSnapshot.apiBaseUrl === '' || !hostSnapshot.authenticated) return
     setSkillsInstalledOpen(true)
+    setSkillsFavoritesOpen(false)
   }, [hostSnapshot.apiBaseUrl, hostSnapshot.authenticated])
   const closeInstalledSkills = useCallback((): void => {
     setSkillsInstalledOpen(false)
   }, [])
+  const openFavoritesSkills = useCallback((): void => {
+    if (hostSnapshot.apiBaseUrl === '' || !hostSnapshot.authenticated) return
+    setSkillsFavoritesOpen(true)
+    setSkillsInstalledOpen(false)
+  }, [hostSnapshot.apiBaseUrl, hostSnapshot.authenticated])
+  const closeFavoritesSkills = useCallback((): void => {
+    setSkillsFavoritesOpen(false)
+  }, [])
+  const closeSkillsSubpages = useCallback((): void => {
+    setSkillsInstalledOpen(false)
+    setSkillsFavoritesOpen(false)
+  }, [])
   const clearMarketSearch = useCallback((): void => {
     setQuery('')
   }, [])
-  const clearSkillsFavorites = useCallback((): void => {
-    setSkillsFavoritesOnly(false)
-  }, [])
-  const handleSkillImported = useCallback((): void => {
-    onSkillAdded(t('tab.skills'))
-  }, [onSkillAdded, t])
+  const handleSkillImported = useCallback((imported: SkillhubLocalImport): void => {
+    onSkillImported(imported.name)
+  }, [onSkillImported])
 
   // The mine view owns the whole column: the market chrome (tabs, tools,
   // panels) is not mounted behind it, so its back control is the only exit.
@@ -711,6 +752,55 @@ export function MarketsPage({
       onChange={setQuery}
     />
   )
+  const pluginManagementSearch = showLocalPanel
+    ? (
+      <MarketsSearch
+        name="plugins-manage"
+        value={query}
+        label={t(searchKey)}
+        clearLabel={t('search.clear')}
+        onChange={setQuery}
+      />
+    )
+    : null
+  const pluginManagementAdd = showLocalPanel
+    ? (
+      <MarketsAdd
+        t={t}
+        onCreatePlugin={openCreateSource}
+        onInstallPlugin={openInstallSource}
+      />
+    )
+    : null
+  const pluginManagementTabs = showLocalPanel
+    ? (
+      <div
+        className={clsx(css.subTabs, css.subTabsInline)}
+        role="tablist"
+        aria-label={t('subtabs.label')}
+        data-plugins-subtabs
+      >
+        {PLUGIN_VIEW_IDS.map((id) => {
+          if (id === 'market') return null
+          const Icon = PLUGIN_SUB_TAB_ICONS[id]
+          return (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              className={clsx(css.subTab, pluginSubTab === id && css.subTabActive)}
+              aria-selected={pluginSubTab === id}
+              data-plugin-subtab={id}
+              onClick={() => { setPluginSubTab(id) }}
+            >
+              <Icon size={12} className={css.subTabIcon} />
+              {t(PLUGIN_SUB_TAB_KEYS[id])}
+            </button>
+          )
+        })}
+      </div>
+    )
+    : null
 
   if (marketSubTab) {
     return (
@@ -780,14 +870,15 @@ export function MarketsPage({
       data-mode-page={mode}
       data-markets-surface="sdkwork"
     >
-      {/* The installed shelf is a page of its own: its back control is the
-          only exit, so the category row and its tools step aside while it is
-          open. The row stays mounted — hidden, not removed — so returning
-          restores the tab, the query and the catalog state as they stood. */}
+      {/* The installed shelf and the favourites page are pages of their own:
+          their back controls are the only exit, so the category row and its
+          tools step aside while either is open. The row stays mounted —
+          hidden, not removed — so returning restores the tab, the query and
+          the catalog state as they stood. */}
       <div
         className={css.header}
         data-markets-header=""
-        hidden={tab === 'skills' && skillsInstalledOpen}
+        hidden={(tab === 'skills' && (skillsInstalledOpen || skillsFavoritesOpen)) || showLocalPanel || connectorInstalledOpen}
       >
         {categoryTabs}
         {/* The embedded panels hand the column to their own page, which
@@ -801,17 +892,18 @@ export function MarketsPage({
               count and the add affordance, after the header search. */}
           {tab === 'skills' && (
             <>
-              {/* The favourites filter leads the row: it narrows the same
-                  catalog the installed count describes, so it belongs beside
-                  that chip rather than on a rail of its own below the tabs. */}
+              {/* The favourites entry leads the row. Like the installed count
+                  beside it, it opens a page of its own instead of narrowing
+                  the catalog; that page carries the way back. */}
               <button
                 type="button"
-                className={clsx(css.installedFilter, css.favoritesFilter, skillsFavoritesOnly && css.favoritesFilterActive)}
-                aria-pressed={skillsFavoritesOnly}
-                data-favorites-filter=""
-                onClick={() => { setSkillsFavoritesOnly(value => !value) }}
+                className={clsx(css.installedFilter, css.favoritesFilter)}
+                data-skills-favorites=""
+                aria-label={t('skills.favorites.open')}
+                title={t('skills.favorites.open')}
+                onClick={openFavoritesSkills}
               >
-                <StarIcon size={14} filled={skillsFavoritesOnly} className={css.toolIcon} />
+                <StarIcon size={14} className={css.toolIcon} />
                 {t('skills.favorites.title')}
                 <span className={css.favoritesCount}>{skillsFavoriteCount}</span>
               </button>
@@ -870,7 +962,7 @@ export function MarketsPage({
               is the only one. It hides while the local official-connector
               category is selected: that surface carries its own heading and its
               own add action. */}
-          {tab === 'connectors' && connector !== undefined && !connectorOfficial && (
+          {tab === 'connectors' && connectorReady && !connectorOfficial && !connectorInstalledOpen && (
             <>
               <div
                 className={css.connectorViews}
@@ -886,10 +978,13 @@ export function MarketsPage({
                     aria-selected={connectorView === id}
                     className={clsx(css.connectorViewChip, connectorView === id && css.connectorViewChipActive)}
                     data-connector-view={id}
-                    onClick={() => { setConnectorView(id) }}
+                    onClick={() => {
+                      if (id === 'installed') openConnectorInstalled()
+                      else setConnectorView(id)
+                    }}
                   >
                     {t(CONNECTOR_VIEW_KEYS[id])}
-                    {id !== 'tools' && (
+                    {id === 'installed' && (
                       <span className={css.connectorViewCount}>{connectorCounts[id]}</span>
                     )}
                   </button>
@@ -925,36 +1020,6 @@ export function MarketsPage({
           )}
         </div>
       </div>
-      {/* The local plugin views keep their catalog entry beside Official and
-          Installed. The SDKWork catalog renders its own navigation. */}
-      {tab === 'plugins' && (
-        <div
-          className={css.subTabs}
-          role="tablist"
-          aria-label={t('subtabs.label')}
-          data-plugins-subtabs
-        >
-          {PLUGIN_VIEW_IDS.map((id) => {
-            const Icon = PLUGIN_SUB_TAB_ICONS[id]
-            return (
-              <Fragment key={id}>
-                {PLUGIN_SUB_TAB_BREAKS.has(id) && <span className={css.subTabBreak} aria-hidden="true" />}
-                <button
-                  type="button"
-                  role="tab"
-                  className={clsx(css.subTab, pluginSubTab === id && css.subTabActive)}
-                  aria-selected={pluginSubTab === id}
-                  data-plugin-subtab={id}
-                  onClick={() => { setPluginSubTab(id) }}
-                >
-                  <Icon size={12} className={css.subTabIcon} />
-                  {t(PLUGIN_SUB_TAB_KEYS[id])}
-                </button>
-              </Fragment>
-            )
-          })}
-        </div>
-      )}
       <div
         className={css.panelArea}
         role="tabpanel"
@@ -965,6 +1030,69 @@ export function MarketsPage({
           {connectorPanelSubTab
             ? (
               <div className={css.connectorTab}>
+                {connectorInstalledOpen && (
+                  <div
+                    className={css.connectorInstalledHeader}
+                    data-connector-installed-header=""
+                  >
+                    <button
+                      type="button"
+                      className={css.connectorInstalledBack}
+                      aria-label={t('connectors.installed.back')}
+                      title={t('connectors.installed.back')}
+                      data-connector-installed-back=""
+                      onClick={closeConnectorInstalled}
+                    >
+                      <span aria-hidden="true" className={css.connectorInstalledBackIcon}>{'\u2190'}</span>
+                    </button>
+                    <h2 className={css.connectorInstalledTitle}>
+                      {t('connectors.installed.titleCount', { count: String(connectorCounts.installed) })}
+                    </h2>
+                    <div className={css.connectorInstalledTools}>
+                      <div className={css.connectorInstalledSearch}>
+                        <IconSearchOutlineRegular size={14} className={css.connectorInstalledSearchIcon} />
+                        <input
+                          type="search"
+                          className={css.connectorInstalledSearchInput}
+                          value={connectorQuery}
+                          aria-label={t('connectors.installed.search')}
+                          placeholder={t('connectors.installed.search')}
+                          onChange={(event) => { setConnectorQuery(event.target.value) }}
+                        />
+                        {connectorQuery !== '' && (
+                          <button
+                            type="button"
+                            className={css.connectorInstalledSearchClear}
+                            aria-label={t('search.clear')}
+                            title={t('search.clear')}
+                            onClick={() => { setConnectorQuery('') }}
+                          >
+                            <IconCloseOutlineRegular size={12} />
+                          </button>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        className={css.connectorInstalledTool}
+                        data-connector-installed-add=""
+                        onClick={() => { setConnectorAddSeq(sequence => sequence + 1) }}
+                      >
+                        <PlusIcon size={14} className={css.connectorInstalledToolIcon} />
+                        {t('connectors.add')}
+                      </button>
+                      <button
+                        type="button"
+                        className={clsx(css.connectorInstalledTool, css.connectorInstalledIconTool)}
+                        data-connector-installed-refresh=""
+                        title={t('connectors.refresh')}
+                        aria-label={t('connectors.refresh')}
+                        onClick={() => { setConnectorRefreshSeq(sequence => sequence + 1) }}
+                      >
+                        <RefreshIcon size={15} />
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {/* The market's category rail, drawn here because one of its
                     categories is this page's own: the profile's official
                     connectors. The framed page reports the catalog categories in
@@ -1042,6 +1170,10 @@ export function MarketsPage({
                   slots={slots}
                   openRequest={requestedBundle}
                   onOpenRequestHandled={onBundleRequestHandled}
+                  onBack={closePluginManagement}
+                  viewTabs={pluginManagementTabs}
+                  search={pluginManagementSearch}
+                  addMenu={pluginManagementAdd}
                 />
               )
               : tab === 'experts'
@@ -1056,6 +1188,7 @@ export function MarketsPage({
                       onUseExpert={onUseExpert}
                       onSummonExpert={onSummonExpert}
                       onUseTeam={onUseTeam}
+                      {...(resolveTeamAvatarUrl === undefined ? {} : { resolveTeamAvatarUrl })}
                       t={t}
                       searchQuery={query}
                       onClearSearch={clearMarketSearch}
@@ -1076,14 +1209,16 @@ export function MarketsPage({
                         onClearSearch={clearMarketSearch}
                         onInstalledCountChange={setSkillsInstalledCount}
                         onFavoriteCountChange={setSkillsFavoriteCount}
-                        favoritesOnly={skillsFavoritesOnly}
-                        onClearFavorites={clearSkillsFavorites}
+                        favoritesOpen={skillsFavoritesOpen}
+                        onCloseFavorites={closeFavoritesSkills}
                         onImported={handleSkillImported}
                         onTrySkill={onTrySkill}
+                        onEditInstalledSkill={onEditInstalledSkill}
+                        onOpenInstalledFolder={onOpenInstalledFolder}
                         importRequest={skillImportSeq}
                         installedOpen={skillsInstalledOpen}
                         onCloseInstalled={closeInstalledSkills}
-                        onAuthRequired={closeInstalledSkills}
+                        onAuthRequired={closeSkillsSubpages}
                       />
                     </div>
                   )

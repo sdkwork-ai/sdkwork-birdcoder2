@@ -24,6 +24,12 @@ export function skillSearchPrompt(t: Translate, query: string): string {
 /** The Host's gesture grammar: a lowercase kebab name it resolves as a skill. */
 const GESTURE_TOKEN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
 
+/** The minimum a skill needs for a "try it" draft: its display name and market key. */
+export interface SkillTryTarget {
+  readonly name: string
+  readonly skillKey: string
+}
+
 /**
  * Compose the text a "try it" press leaves in the new conversation's composer.
  *
@@ -47,7 +53,7 @@ const GESTURE_TOKEN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u
  */
 export function skillTryDraft(
   t: Translate,
-  skill: { readonly name: string; readonly skillKey: string },
+  skill: SkillTryTarget,
   identity?: InstalledSkillIdentity,
 ): string {
   const token = identity === undefined
@@ -58,12 +64,60 @@ export function skillTryDraft(
     : t('prompt.skills.try.nameless').replace('{name}', skill.name)
 }
 
+/**
+ * Compose the prompt an installed skill's "Edit" action sends to a fresh
+ * conversation. The agent edits the installed files directly; the directory is
+ * the authoritative copy the Host registers.
+ * @param t - the market's translate seat.
+ * @param skill - the installed skill's display name and directory.
+ * @returns the prompt text sent as one queued user turn.
+ */
+export function editInstalledSkillPrompt(
+  t: Translate,
+  skill: { readonly name: string; readonly directory: string },
+): string {
+  return t('prompt.skills.edit')
+    .replace('{name}', skill.name)
+    .replace('{directory}', skill.directory)
+}
+
 /** The identity an installed skill registers under, as its `SKILL.md` declares it. */
 export interface InstalledSkillIdentity {
   /** Frontmatter name the Host registers; undefined when the file declares none. */
   readonly name: string | undefined
   /** Whether `/name` is a gesture the Host resolves; its own default is true. */
   readonly userInvocable: boolean
+}
+
+/** One Host-registered skill's fields the composer hand-off validates. */
+export interface RegisteredSkill {
+  readonly name: string
+  readonly userInvocable: boolean
+}
+
+/**
+ * Match an installed skill to the catalog the composer will actually offer.
+ *
+ * The installed file is only a hint: the Host's registered catalog decides
+ * whether `/name` is offered by the composer at all. The returned identity is
+ * the catalog's canonical entry, so callers compose the token from the same
+ * name the slash menu and draft reference rule use.
+ * @param catalog - the Host skill catalog for the target conversation.
+ * @param skill - the market record whose "try it" was pressed.
+ * @param identity - frontmatter read from the installed file, when available.
+ * @returns the registered identity ready for a clickable draft, or undefined
+ *   when the skill is absent, not user-invocable, or outside the gesture grammar.
+ */
+export function resolveRegisteredSkill(
+  catalog: readonly RegisteredSkill[],
+  skill: SkillTryTarget,
+  identity?: InstalledSkillIdentity,
+): InstalledSkillIdentity | undefined {
+  const name = identity === undefined ? skill.skillKey.trim() : identity.name ?? ''
+  if (!GESTURE_TOKEN.test(name)) return undefined
+  const registered = catalog.find(entry => entry.name === name)
+  if (registered === undefined || !registered.userInvocable) return undefined
+  return { name: registered.name, userInvocable: true }
 }
 
 /**
@@ -85,6 +139,19 @@ export function installedSkillIdentity(text: string): InstalledSkillIdentity {
     name: name === undefined || name === '' ? undefined : name,
     userInvocable: userInvocable?.toLowerCase() !== 'false',
   }
+}
+
+/**
+ * Read the description an installed skill's `SKILL.md` carries. The market
+ * catalog cannot describe a user-defined skill, so the installed files are the
+ * only source for its card copy.
+ * @param text - the installed `SKILL.md`.
+ * @returns the frontmatter description, or undefined when absent or empty.
+ */
+export function installedSkillDescription(text: string): string | undefined {
+  const frontmatter = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(text)?.[1] ?? ''
+  const description = readFrontmatterField(frontmatter, 'description')
+  return description === undefined || description === '' ? undefined : description
 }
 
 /**

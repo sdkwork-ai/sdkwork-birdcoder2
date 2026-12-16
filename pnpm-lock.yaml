@@ -337,9 +337,6 @@ importers:
       '@sdkwork/iam-application-bootstrap':
         specifier: workspace:^
         version: link:../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-application-bootstrap
-      '@sdkwork/sdk-common':
-        specifier: workspace:^
-        version: link:../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
       '@stylistic/eslint-plugin':
         specifier: ^5.10.0
         version: 5.10.0(eslint@10.17.0(jiti@2.7.0)(supports-color@9.4.0))
@@ -972,12 +969,6 @@ importers:
         specifier: ^0.11.0
         version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-library-core:
-    dependencies:
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-
   ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-listing-acquire-core:
     dependencies:
       '@sdkwork/cloudrouter-app-sdk':
@@ -990,49 +981,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-listing-support-core:
-    dependencies:
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-notification-core:
-    dependencies:
-      '@sdkwork/cloudrouter-app-sdk':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-cloudrouter/sdks/cloudrouter-app-sdk/cloudrouter-app-sdk-typescript
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-publisher-console-core:
-    dependencies:
-      '@sdkwork/appstore-app-sdk':
-        specifier: workspace:*
-        version: link:../../../../sdks/sdkwork-appstore-app-sdk/sdkwork-appstore-app-sdk-typescript
-      '@sdkwork/drive-app-sdk':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
-      '@sdkwork/drive-upload-image-core':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-drive/apps/sdkwork-drive-common/packages/sdkwork-drive-upload-image-core
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-      react:
-        specifier: 'catalog:'
-        version: 19.3.1
-    devDependencies:
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.2.18
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-search-core:
-    dependencies:
-      '@sdkwork/utils':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
 
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-catalog:
     dependencies:
@@ -1337,12 +1285,6 @@ importers:
         specifier: 19.2.18
         version: 19.2.18
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-app-detail:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-apps:
     dependencies:
       '@sdkwork/appstore-pc-commons':
@@ -1361,24 +1303,6 @@ importers:
       '@types/react':
         specifier: 19.2.18
         version: 19.2.18
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-category:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-charts:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-collection:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
 
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-commons:
     dependencies:
@@ -1422,16 +1346,6 @@ importers:
       '@types/react-dom':
         specifier: 19.2.5
         version: 19.2.5(@types/react@19.2.18)
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-console-core: {}
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-console-settings:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-console-shell: {}
 
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-core:
     dependencies:
@@ -1520,12 +1434,6 @@ importers:
       '@types/react-dom':
         specifier: 19.2.5
         version: 19.2.5(@types/react@19.2.18)
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-discover:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
 
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-edu-experiment:
     dependencies:
@@ -1619,12 +1527,6 @@ importers:
         specifier: 19.2.5
         version: 19.2.5(@types/react@19.2.18)
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-events:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-games:
     dependencies:
       '@sdkwork/appstore-pc-commons':
@@ -1669,12 +1571,6 @@ importers:
         specifier: 19.2.18
         version: 19.2.18
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-library:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-markets:
     dependencies:
       '@sdkwork/appstore-pc-commons':
@@ -1709,12 +1605,6 @@ importers:
         specifier: 19.2.5
         version: 19.2.5(@types/react@19.2.18)
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-publisher:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-runtime:
     dependencies:
       '@sdkwork/appstore-pc-core':
@@ -1741,18 +1631,6 @@ importers:
       '@sdkwork/utils':
         specifier: workspace:*
         version: link:../../../../../sdkwork-utils/packages/sdkwork-utils-typescript
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-search:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-shell:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
 
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-storefront:
     dependencies:
@@ -1833,8 +1711,6 @@ importers:
         specifier: 19.2.5
         version: 19.2.5(@types/react@19.2.18)
 
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-tauri: {}
-
   ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-tourism:
     dependencies:
       '@sdkwork/appstore-pc-commons':
@@ -1859,24 +1735,6 @@ importers:
       '@types/react':
         specifier: 19.2.18
         version: 19.2.18
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-updates:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-user-store:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
-
-  ../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-wishlist:
-    dependencies:
-      '@sdkwork/appstore-pc-storefront':
-        specifier: workspace:*
-        version: link:../sdkwork-appstore-pc-storefront
 
   ../sdkwork-appstore/sdks/sdkwork-appstore-app-sdk/sdkwork-appstore-app-sdk-typescript:
     dependencies:
@@ -2040,34 +1898,6 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.11(vitest@4.1.11))(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.5(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 
-  ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-auth:
-    dependencies:
-      '@sdkwork/sdkwork-course-pc-core':
-        specifier: workspace:*
-        version: link:../sdkwork-course-pc-core
-      '@tanstack/react-query':
-        specifier: ^5.0.0
-        version: 5.105.0(@types/react@19.2.18)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-      react-router-dom:
-        specifier: ^7.0.0
-        version: 7.18.7(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-    devDependencies:
-      '@types/react':
-        specifier: 19.2.18
-        version: 19.2.18
-      '@types/react-dom':
-        specifier: 19.2.5
-        version: 19.2.5(@types/react@19.2.18)
-      typescript:
-        specifier: ^5.0.0
-        version: 5.9.3
-
   ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-commons:
     dependencies:
       react:
@@ -2136,18 +1966,6 @@ importers:
         specifier: ^5.0.0
         version: 5.9.3
 
-  ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-console:
-    dependencies:
-      '@sdkwork/course-backend-sdk':
-        specifier: workspace:*
-        version: link:../../../../sdks/sdkwork-course-backend-sdk/sdkwork-course-backend-sdk-typescript
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.91.0(@types/react@19.2.18)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-
   ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-core:
     dependencies:
       '@sdkwork/comments-app-sdk':
@@ -2208,30 +2026,6 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
-
-  ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-course:
-    dependencies:
-      '@sdkwork/course-app-sdk':
-        specifier: workspace:*
-        version: link:../../../../sdks/sdkwork-course-app-sdk/sdkwork-course-app-sdk-typescript
-      i18next:
-        specifier: ^26.0.0
-        version: 26.7.2(typescript@6.0.3)
-      lucide-react:
-        specifier: ^1.7.0
-        version: 1.91.0(@types/react@19.2.18)(react@19.3.1)
-      motion:
-        specifier: ^12.0.0
-        version: 12.43.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-      react-i18next:
-        specifier: ^17.0.0
-        version: 17.1.13(i18next@26.7.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
 
   ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-courses:
     dependencies:
@@ -2362,27 +2156,6 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
-
-  ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-questionbank:
-    dependencies:
-      '@sdkwork/sdkwork-course-pc-commons':
-        specifier: workspace:*
-        version: link:../sdkwork-course-pc-commons
-      '@sdkwork/sdkwork-course-pc-core':
-        specifier: workspace:*
-        version: link:../sdkwork-course-pc-core
-      '@sdkwork/sdkwork-course-pc-courses':
-        specifier: workspace:*
-        version: link:../sdkwork-course-pc-courses
-      lucide-react:
-        specifier: 'catalog:'
-        version: 1.91.0(@types/react@19.2.18)(react@19.3.1)
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-router-dom:
-        specifier: 'catalog:'
-        version: 7.18.7(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
 
   ../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-studio:
     dependencies:
@@ -3259,46 +3032,6 @@ importers:
         specifier: 'catalog:'
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
 
-  ../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-oauth:
-    dependencies:
-      '@sdkwork/drive-upload-image-core':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-drive/apps/sdkwork-drive-common/packages/sdkwork-drive-upload-image-core
-      '@sdkwork/i18n-pc-react':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-i18n-pc-react
-      '@sdkwork/iam-pc-official-accounts':
-        specifier: workspace:*
-        version: link:../sdkwork-iam-pc-official-accounts
-      '@sdkwork/ui-pc-react':
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-ui/sdkwork-ui-pc-react
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-      sdkwork-drive-pc-upload-image:
-        specifier: workspace:*
-        version: link:../../../../../sdkwork-drive/apps/sdkwork-drive-pc/packages/sdkwork-drive-pc-upload-image
-    devDependencies:
-      '@testing-library/react':
-        specifier: 'catalog:'
-        version: 16.3.2(@testing-library/dom@10.4.2)(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@types/react':
-        specifier: 'catalog:'
-        version: 19.2.18
-      '@types/react-dom':
-        specifier: 'catalog:'
-        version: 19.2.5(@types/react@19.2.18)
-      typescript:
-        specifier: ^6.0.2
-        version: 6.0.3
-      vitest:
-        specifier: 'catalog:'
-        version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
-
   ../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-official-accounts:
     dependencies:
       '@sdkwork/agents-pc-agent-selector':
@@ -3341,31 +3074,6 @@ importers:
       vitest:
         specifier: 'catalog:'
         version: 4.1.11(@opentelemetry/api@1.9.1)(@types/node@22.20.8)(@vitest/coverage-v8@4.1.11)(happy-dom@20.11.6)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.2.2(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
-
-  ../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-react:
-    dependencies:
-      '@sdkwork/iam-runtime':
-        specifier: workspace:*
-        version: link:../../../sdkwork-iam-common/packages/sdkwork-iam-runtime
-      react:
-        specifier: 19.3.1
-        version: 19.3.1
-      react-dom:
-        specifier: 19.3.1
-        version: 19.3.1(react@19.3.1)
-    devDependencies:
-      '@sdkwork/iam-sdk-ports':
-        specifier: workspace:*
-        version: link:../../../sdkwork-iam-common/packages/sdkwork-iam-sdk-ports
-      '@types/react':
-        specifier: 19.2.18
-        version: 19.2.18
-      '@types/react-dom':
-        specifier: 19.2.5
-        version: 19.2.5(@types/react@19.2.18)
-      typescript:
-        specifier: ^6.0.3
-        version: 6.0.3
 
   ../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-user-center-core-pc-react:
     dependencies:
@@ -3918,10 +3626,6 @@ importers:
       typescript:
         specifier: ^5.0.0
         version: 5.9.3
-
-  ../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-contracts: {}
-
-  ../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-sdk-ports: {}
 
   ../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-service:
     dependencies:
@@ -6826,6 +6530,9 @@ importers:
       '@deepseek-ai/dsh-settings':
         specifier: workspace:*
         version: link:../../settings/settings
+      '@deepseek-ai/dsh-skill':
+        specifier: workspace:*
+        version: link:../../skill/skill
       '@deepseek-ai/dsh-subagent':
         specifier: workspace:*
         version: link:../../subagent/subagent
@@ -12295,9 +12002,6 @@ importers:
       '@sdkwork/sdk-common':
         specifier: workspace:^
         version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
-      '@sdkwork/utils':
-        specifier: workspace:^
-        version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -12401,9 +12105,6 @@ importers:
       '@sdkwork/cloudrouter-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-cloudrouter/sdks/cloudrouter-app-sdk/cloudrouter-app-sdk-typescript
-      '@sdkwork/i18n-pc-react':
-        specifier: workspace:^
-        version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-i18n-pc-react
       '@sdkwork/models-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-models/sdks/sdkwork-models-app-sdk/sdkwork-models-app-sdk-typescript
@@ -13646,9 +13347,6 @@ importers:
       '@sdkwork/agents-pc-creative':
         specifier: workspace:^
         version: link:../../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-creative
-      '@sdkwork/agents-pc-inspiration':
-        specifier: workspace:^
-        version: link:../../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-inspiration
       '@sdkwork/drive-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
@@ -13733,9 +13431,6 @@ importers:
       '@sdkwork/agents-pc-creative':
         specifier: workspace:^
         version: link:../../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-creative
-      '@sdkwork/agents-pc-inspiration':
-        specifier: workspace:^
-        version: link:../../../../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-inspiration
       '@sdkwork/drive-app-sdk':
         specifier: workspace:^
         version: link:../../../../sdkwork-drive/sdks/sdkwork-drive-app-sdk/sdkwork-drive-app-sdk-typescript
@@ -14467,9 +14162,6 @@ importers:
       '@sdkwork/featured-contracts':
         specifier: workspace:*
         version: link:../../../../sdkwork-appbase/packages/common/intelligence/sdkwork-featured-contracts
-      '@sdkwork/featured-pc-react':
-        specifier: workspace:*
-        version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-featured-pc-react
       '@sdkwork/i18n-pc-react':
         specifier: workspace:^
         version: link:../../../../sdkwork-appbase/packages/pc-react/foundation/sdkwork-i18n-pc-react

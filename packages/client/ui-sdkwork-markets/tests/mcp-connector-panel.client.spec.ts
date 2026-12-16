@@ -110,24 +110,24 @@ describe('mcpConnectorPanel', () => {
     const source = createMcpConnectorPanelSource()
     const listener = vi.fn()
     source.subscribe(listener)
-    await vi.waitFor(() => { expect(listener).not.toHaveBeenCalled() })
-    // Let the probe settle, then read the answer.
-    await new Promise((resolve) => { setTimeout(resolve, 0) })
-    expect(source.getSnapshot()).toBeUndefined()
+    // The probe settles to an explicit absence so the tab can stop loading and
+    // show its unavailable notice.
+    await vi.waitFor(() => { expect(source.getSnapshot()).toBeNull() })
+    expect(listener).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the notice when the answer names no mount', async () => {
     host(async () => answer({ ok: false }))
     const source = createMcpConnectorPanelSource()
     await new Promise((resolve) => { setTimeout(resolve, 0) })
-    expect(source.getSnapshot()).toBeUndefined()
+    expect(source.getSnapshot()).toBeNull()
   })
 
   it('keeps the notice when the probe cannot reach the Host', async () => {
     host(async () => { throw new Error('offline') })
     const source = createMcpConnectorPanelSource()
     await new Promise((resolve) => { setTimeout(resolve, 0) })
-    expect(source.getSnapshot()).toBeUndefined()
+    expect(source.getSnapshot()).toBeNull()
   })
 
   it('stops publishing and aborts the probe on dispose', async () => {

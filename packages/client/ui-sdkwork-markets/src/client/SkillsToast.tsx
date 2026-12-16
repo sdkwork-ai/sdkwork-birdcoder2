@@ -1,4 +1,4 @@
-/** Transient cloud-library add feedback that survives the Skills panel. */
+/** Transient skill feedback that survives the Skills panel. */
 import type { ReactNode } from 'react'
 import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { IconWarningOutlineRegular, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -7,9 +7,10 @@ import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 
 const NS = 'markets'
 
-/** One completed cloud-library add operation. */
+/** One completed skill operation worth reporting transiently. */
 export type SkillsToastOutcome =
   | { readonly kind: 'added'; readonly name: string }
+  | { readonly kind: 'imported'; readonly name: string }
   | { readonly kind: 'failed' }
 
 /** One announced outcome; `seq` restarts repeated notifications. */
@@ -45,7 +46,7 @@ export type SkillsToastProps = PropsRuntime<'shell.overlay'>
   & InjectFace<Omit<SkillsToastSource, 'report'>>
 
 /**
- * Render one cloud-library add outcome.
+ * Render one skill outcome.
  * @param props - the notification hook, dismiss action, and locale seat.
  * @returns the transient banner, or null.
  */
@@ -55,6 +56,16 @@ export function SkillsToast({ useToast, dismiss, t }: SkillsToastProps): ReactNo
   const key = `skills-toast-${String(toast.seq)}`
   if (toast.kind === 'failed') {
     return <Toast key={key} text={t('skills.catalog.addFailed')} icon={<IconWarningOutlineRegular />} onDone={dismiss} />
+  }
+  if (toast.kind === 'imported') {
+    return (
+      <Toast
+        key={key}
+        text={`${t('skills.import.installed', { name: toast.name })} · ${t('skills.catalog.restartNotice')}`}
+        tone="success"
+        onDone={dismiss}
+      />
+    )
   }
   return (
     <Toast

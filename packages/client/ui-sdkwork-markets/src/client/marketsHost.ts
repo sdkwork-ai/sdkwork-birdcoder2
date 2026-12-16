@@ -38,9 +38,11 @@ import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@dee
 import type { PluginStore } from './pluginStore.ts'
 import type { MarketsKey } from './locales.ts'
 import { SkillsCatalogPage, type FeaturedShelvesList, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
-import type { InstalledSkillIdentity } from './skillPrompts.ts'
-import type { ImportSkillResult } from './ImportSkillDialog.tsx'
-import { SkillUploadError, type SkillUploadRequest, type SkillUploadResult } from './skillUpload.ts'
+import type { InstalledSkillItem } from './InstalledSkillsView.tsx'
+import type { InstalledSkillIdentity, SkillTryTarget } from './skillPrompts.ts'
+import { skillCatalogKey, type SkillCatalogArtifact } from './skillArtifacts.ts'
+import { importSkillArchive, importSkillFromUrl, importSkillGit } from './skillsInstaller.ts'
+import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import {
   ExpertsCatalogPage,
   type ExpertRecord,
@@ -511,23 +513,17 @@ export function toMarketsSession(
   }
 }
 
-/**
- * Read one resource id that the gateway may send as a decimal string or a number.
- * @param value - the field as it arrived.
- * @returns the id as a string, or undefined when it names no resource.
- */
-function readResourceId(value: unknown): string | undefined {
-  if (typeof value === 'string') return value.trim() === '' ? undefined : value
-  if (typeof value === 'number' && Number.isFinite(value)) return String(value)
-  return undefined
-}
-
 /** Stable callbacks and live data supplied to the Markets page. */
 export interface MarketsHostAdapter {
   /** Host environment, identity, locale, and authentication snapshot. */
   readonly hooks: { readonly hostSnapshot: HostObservable<MarketsHostRenderSnapshot> }
   /** Skills API calls; the SDK client is created only when a call runs. */
   readonly skillsCatalog: SkillsCatalogActions
+  /**
+   * Resolve a team avatar Drive locator to a short-lived download URL, for
+   * rendering the catalog team's own uploaded avatar.
+   */
+  resolveTeamAvatarUrl(driveUri: string): Promise<string>
   /** Open the application's own sign-in surface from a catalog's gate. */
   requestSignIn(): void
   /** Dispose environment, IAM, and locale subscriptions. */
@@ -589,6 +585,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     listInstallations: (...args) => this.getSkillsCatalogClient().skills.skillInstallations.list(...args),
     listArtifacts: (...args) => this.getSkillsCatalogClient().skills.skillPackages.artifacts.list(...args),
     createInstallation: (...args) => this.getSkillsCatalogClient().skills.skillPackages.installations.create(...args),
+    installArtifact: (skill, artifact) => this.installSkillArtifact(skill, artifact),
     // The featured-shelves route is newer than the generated client this build
     // links, so the method is read structurally at call time. A client without
     // it answers an empty list, which makes the catalog fall back to `featured`.
@@ -599,11 +596,6 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
       const shelves = skills.featuredShelves
       return shelves === undefined ? Promise.resolve({ items: [] }) : shelves.list(...args)
     },
-    // The upload route is newer than the generated client, so it is reached
-    // through the same base URL and credential the generated client uses. The
-    // body is one bounded JSON document carrying the archive as base64, which
-    // is the same shape the local installer route already accepts.
-    uploadSkillPackage: (request, options) => this.uploadSkillPackage(request, options),
   }
 
   constructor(private readonly options: ConfigureMarketsHostOptions) {}
@@ -701,70 +693,6 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     return this.skillsClient
   }
 
-  /**
-   * Publish one skill archive to the cloud market.
-   *
-   * The route is newer than the generated client this build links, so it is
-   * called directly against the same base URL the generated client uses, with
-   * the same bearer credential its token manager holds. Nothing about tenant or
-   * organization travels in the request: the gateway resolves both from that
-   * credential, and a client-supplied scope would be a second authority.
-   * @param request - the archive and the overrides the reader chose.
-   * @param options - aborts the upload when the dialog closes.
-   */
-  async uploadSkillPackage(
-    request: SkillUploadRequest,
-    options?: { signal?: AbortSignal },
-  ): Promise<SkillUploadResult> {
-    const baseUrl = this.options.env.apiBaseUrl().trim()
-    if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
-    const token = this.options.tokenManager.getAuthToken()
-    const response = await fetch(`${baseUrl.replace(/\/+$/u, '')}/app/v3/api/skill_packages/upload`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        accept: 'application/json',
-        ...(token === undefined || token === '' ? {} : { authorization: `Bearer ${token}` }),
-      },
-      body: JSON.stringify(request),
-      ...(options?.signal === undefined ? {} : { signal: options.signal }),
-    })
-    const payload: unknown = await response.json().catch(() => undefined)
-    if (!response.ok) {
-      const failure = payload as { code?: unknown; message?: unknown; detail?: unknown } | undefined
-      const message = typeof failure?.message === 'string'
-        ? failure.message
-        : typeof failure?.detail === 'string' ? failure.detail : `HTTP ${String(response.status)}`
-      // A coded failure names its reason with a short string; anything else is
-      // described by the status, which is all this client can honestly report.
-      const code = typeof failure?.code === 'string' || typeof failure?.code === 'number'
-        ? String(failure.code)
-        : `http-${String(response.status)}`
-      throw new SkillUploadError(code, message)
-    }
-    const data = (payload as { data?: unknown } | undefined)?.data as
-      | { package?: { id?: unknown; packageKey?: unknown; displayName?: unknown }; artifact?: { id?: unknown; versionLabel?: unknown } }
-      | undefined
-    // A resource id may arrive as a decimal string or a number depending on the
-    // gateway build; both name the same package, so read either.
-    const packageId = readResourceId(data?.package?.id)
-    const packageKey = data?.package?.packageKey
-    if (packageId === undefined || typeof packageKey !== 'string') {
-      throw new SkillUploadError('malformed-response', 'the upload route answered no package')
-    }
-    return {
-      package: {
-        id: packageId,
-        packageKey,
-        displayName: typeof data?.package?.displayName === 'string' ? data.package.displayName : packageKey,
-      },
-      artifact: {
-        id: readResourceId(data?.artifact?.id) ?? '',
-        versionLabel: typeof data?.artifact?.versionLabel === 'string' ? data.artifact.versionLabel : '',
-      },
-    }
-  }
-
   /** Build or reuse the generated Plugins and Drive clients for this host. */
   getPluginsMarketplaceHost(): PluginsMarketplaceHost {
     const baseUrl = this.options.env.apiBaseUrl().trim()
@@ -779,17 +707,8 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         ...CATALOG_TRANSPORT,
       })
     }
-    if (this.driveClient === undefined || this.driveClientBaseUrl !== baseUrl) {
-      this.driveClientBaseUrl = baseUrl
-      this.driveClient = createDriveAppClient({
-        baseUrl,
-        authMode: 'dual-token',
-        tokenManager: this.options.tokenManager,
-        ...ARTIFACT_TRANSPORT,
-      })
-    }
     const client = this.pluginsClient
-    const driveClient = this.driveClient
+    const driveClient = this.getDriveClient()
     const canInstall = this.options.iam.controller.getState().session !== null || staticAccessToken.trim() !== ''
     return {
       client,
@@ -846,6 +765,101 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
           ...(installation.installedVersion === undefined ? {} : { version: installation.installedVersion }),
         })
       },
+    }
+  }
+
+  /** Build or reuse the generated Drive client for signed artifact downloads. */
+  private getDriveClient(): SdkworkDriveAppClient {
+    const baseUrl = this.options.env.apiBaseUrl().trim()
+    if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
+    if (this.driveClient === undefined || this.driveClientBaseUrl !== baseUrl) {
+      this.driveClientBaseUrl = baseUrl
+      this.driveClient = createDriveAppClient({
+        baseUrl,
+        authMode: 'dual-token',
+        tokenManager: this.options.tokenManager,
+        ...ARTIFACT_TRANSPORT,
+      })
+    }
+    return this.driveClient
+  }
+
+  /**
+   * Resolve one expert-team avatar Drive locator to a short-lived download
+   * URL through the generated Drive app client, preferring the signed
+   * source URL when the deployment issues one.
+   * @param driveUri - the canonical `drive://spaces/{space}/nodes/{node}` locator.
+   * @returns the image URL the catalog card renders.
+   */
+  async resolveTeamAvatarUrl(driveUri: string): Promise<string> {
+    const nodeId = driveNodeIdOf(driveUri)
+    const grant = await this.getDriveClient().drive.nodes.downloadUrls.retrieve(nodeId)
+    return grant.signedSourceUrl === '' ? grant.downloadUrl : grant.signedSourceUrl
+  }
+
+  /**
+   * Materialize one published Skills artifact into this machine's skill root.
+   *
+   * ZIP-backed sources (an uploaded archive or a Drive file) and Drive folders
+   * are fetched through the Host importer, which applies its own size, checksum
+   * and package validation. Git descriptors travel to the Host's Git route.
+   * @param skill - the marketplace record that owns the artifact.
+   * @param artifact - the chosen published artifact.
+   * @returns the Host's local import result.
+   */
+  private async installSkillArtifact(
+    skill: SkillRecord,
+    artifact: SkillCatalogArtifact,
+  ): Promise<SkillhubLocalImport> {
+    const metadata = { catalogKey: skillCatalogKey(skill), version: artifact.versionLabel }
+    const source = artifact.source
+    switch (source.kind) {
+      case 'upload': {
+        const path = `/app/v3/api/skill_packages/${encodeURIComponent(skill.packageId)}/artifacts/${encodeURIComponent(artifact.id)}/download`
+        const raw = await this.getSkillsCatalogClient().http.request<Uint8Array>(path, {
+          rawResponse: true,
+          headers: { accept: 'application/zip' },
+        })
+        const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as unknown as ArrayBuffer)
+        const result = await importSkillArchive(bytes, 'skill.zip', {
+          ...metadata,
+          checksumSha256: source.checksumSha256,
+        })
+        return result.imported
+      }
+      case 'drive_file': {
+        const nodeId = driveNodeIdOf(source.driveUri)
+        const grant = await this.getDriveClient().drive.nodes.downloadUrls.retrieve(nodeId)
+        const url = grant.signedSourceUrl === '' ? grant.downloadUrl : grant.signedSourceUrl
+        const result = await importSkillFromUrl(url, 'skill.zip', {
+          ...metadata,
+          checksumSha256: source.checksumSha256,
+        })
+        return result.imported
+      }
+      case 'drive_directory': {
+        const nodeId = driveNodeIdOf(source.driveUri)
+        const archive = await this.getDriveClient().drive.downloadPackages.create({
+          nodeIds: [nodeId],
+          packageName: 'sdkwork-skill.zip',
+        })
+        const url = archive.signedSourceUrl === '' ? archive.downloadUrl : archive.signedSourceUrl
+        const result = await importSkillFromUrl(url, 'skill.zip', metadata)
+        return result.imported
+      }
+      case 'git': {
+        const result = await importSkillGit({
+          repositoryUrl: source.repositoryUrl,
+          repositoryPath: source.repositoryPath,
+          ...(source.gitRef == null || source.gitRef === '' ? {} : { gitRef: source.gitRef }),
+        }, metadata)
+        return result.imported
+      }
+      default: {
+        /* v8 ignore next 2 -- the source union is closed and every member is handled above */
+        const unexpected: never = source
+        throw new Error(`ui-sdkwork-markets: unsupported skill artifact source ${JSON.stringify(unexpected)}`)
+      }
     }
   }
 
@@ -968,6 +982,14 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     this.cachedSnapshot = undefined
     for (const listener of this.listeners) listener()
   }
+}
+
+/** Read the Drive node id from one canonical `drive://spaces/{space}/nodes/{node}` URI. */
+function driveNodeIdOf(driveUri: string): string {
+  const parts = /^drive:\/\/spaces\/[^/]+\/nodes\/([^/]+)$/u.exec(driveUri)
+  const nodeId = parts?.[1]
+  if (nodeId === undefined || nodeId === '') throw new Error('skill artifact Drive source is invalid')
+  return nodeId
 }
 
 /** Convert the app API artifact descriptor into the Host plugin-manager spec. */
@@ -1101,10 +1123,17 @@ export interface SkillsCatalogSurfaceProps {
   onClearSearch?: () => void
   onAdded: (name: string) => void
   onAddFailed: () => void
-  /** A package finished publishing to the cloud market. */
-  onImported?: (imported: ImportSkillResult) => void
-  /** Open a fresh conversation on one catalog skill. */
-  onTrySkill?: (skill: SkillRecord, identity?: InstalledSkillIdentity) => void
+  /** A local skill finished installing. */
+  onImported?: (imported: SkillhubLocalImport) => void
+  /** Open a fresh conversation on one catalog skill; `false` means preflight rejected it. */
+  onTrySkill?: (
+    skill: SkillTryTarget,
+    identity?: InstalledSkillIdentity,
+  ) => boolean | void | Promise<boolean | void>
+  /** Send an edit request for an installed skill into a fresh conversation. */
+  onEditInstalledSkill?: (item: InstalledSkillItem) => void
+  /** Open an installed skill's directory in the file manager. */
+  onOpenInstalledFolder?: (item: InstalledSkillItem) => void
   /** The header's import affordance, forwarded as a counter (each tick opens the dialog). */
   importRequest?: number
   /**
@@ -1123,12 +1152,15 @@ export interface SkillsCatalogSurfaceProps {
   searchQuery?: string
   /** Publish the installed count the header chip shows. */
   onInstalledCountChange: (count: number) => void
-  /** Publish how many skills the reader starred, for the header's filter chip. */
+  /** Publish how many skills the reader starred, for the header's favourites entry. */
   onFavoriteCountChange?: (count: number) => void
-  /** The header's favourites filter, forwarded to the page it narrows. */
-  favoritesOnly?: boolean
-  /** Lift the header's favourites filter when the page clears its filters. */
-  onClearFavorites?: () => void
+  /**
+   * The favourites page is open. Its owner keeps the switch because the page
+   * replaces the whole column while its back control is the only exit.
+   */
+  favoritesOpen?: boolean
+  /** The favourites page's back control: the owner restores the category row. */
+  onCloseFavorites?: () => void
   t: TranslateNS<'markets'>
 }
 
@@ -1142,6 +1174,8 @@ export function SkillsCatalogSurface({
   onAddFailed,
   onImported,
   onTrySkill,
+  onEditInstalledSkill,
+  onOpenInstalledFolder,
   importRequest,
   installedOpen,
   onCloseInstalled,
@@ -1149,8 +1183,8 @@ export function SkillsCatalogSurface({
   searchQuery,
   onInstalledCountChange,
   onFavoriteCountChange,
-  favoritesOnly,
-  onClearFavorites,
+  favoritesOpen,
+  onCloseFavorites,
   t,
 }: SkillsCatalogSurfaceProps): ReactNode {
   // A request can still be rejected after the gate passed — an expired or
@@ -1167,14 +1201,16 @@ export function SkillsCatalogSurface({
     locale: snapshot.locale,
     t,
     ...(onClearSearch === undefined ? {} : { onClearSearch }),
-    ...(onClearFavorites === undefined ? {} : { onClearFavorites }),
-    ...(favoritesOnly === undefined ? {} : { favoritesOnly }),
+    ...(onCloseFavorites === undefined ? {} : { onCloseFavorites }),
+    ...(favoritesOpen === undefined ? {} : { favoritesOpen }),
     onInstalledCountChange,
     ...(onFavoriteCountChange === undefined ? {} : { onFavoriteCountChange }),
     onAdded,
     onAddFailed,
     ...(onImported === undefined ? {} : { onImported }),
     ...(onTrySkill === undefined ? {} : { onTrySkill }),
+    ...(onEditInstalledSkill === undefined ? {} : { onEditInstalledSkill }),
+    ...(onOpenInstalledFolder === undefined ? {} : { onOpenInstalledFolder }),
     ...(importRequest === undefined ? {} : { importRequest }),
     ...(installedOpen === undefined ? {} : { installedOpen }),
     ...(onCloseInstalled === undefined ? {} : { onCloseInstalled }),
@@ -1197,6 +1233,8 @@ export interface ExpertsCatalogSurfaceProps {
   onSummonExpert: (expert: ExpertRecord) => void
   /** Assemble one catalog team in a fresh conversation. */
   onUseTeam: (team: ExpertTeamRecord) => void
+  /** Resolve a team's Drive avatar locator to an image URL, when the host owns a Drive client. */
+  resolveTeamAvatarUrl?: (driveUri: string) => Promise<string>
   searchQuery?: string
   t: TranslateNS<'markets'>
 }
@@ -1216,6 +1254,7 @@ export function ExpertsCatalogSurface({
   onUseExpert,
   onSummonExpert,
   onUseTeam,
+  resolveTeamAvatarUrl,
   searchQuery,
   t,
 }: ExpertsCatalogSurfaceProps): ReactNode {
@@ -1236,6 +1275,7 @@ export function ExpertsCatalogSurface({
     onUseExpert,
     onSummonExpert,
     onUseTeam,
+    ...(resolveTeamAvatarUrl === undefined ? {} : { resolveTeamAvatarUrl }),
     onAuthRequired: () => { setAuthRequired(true) },
   })
 }

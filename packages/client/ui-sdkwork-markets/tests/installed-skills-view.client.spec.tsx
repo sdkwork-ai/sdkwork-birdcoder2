@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { SkillhubInstalledSkill } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import { InstalledSkillsView, type InstalledSkillItem } from '../src/client/InstalledSkillsView.tsx'
 import type { MarketsKey } from '../src/client/locales.ts'
@@ -75,7 +75,20 @@ function rows(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll('[data-installed-skill]')) as HTMLElement[]
 }
 
-afterEach(() => { cleanup() })
+/** Open one row's hover/focus menu by its install id. */
+function openRowMenu(container: HTMLElement, id: string): HTMLElement {
+  const row = container.querySelector(`[data-installed-skill="${id}"]`)
+  if (!(row instanceof HTMLElement)) throw new Error(`installed row ${id} is missing`)
+  fireEvent.click(within(row).getByRole('button', { name: 'skills.installed.more' }))
+  const menu = document.body.querySelector('[role="menu"]')
+  if (!(menu instanceof HTMLElement)) throw new Error('the row menu did not open')
+  return menu
+}
+
+afterEach(() => {
+  cleanup()
+  window.localStorage.clear()
+})
 
 describe('InstalledSkillsView', () => {
   it('lists what is installed, grouped and counted by where the files came from', () => {
@@ -97,6 +110,27 @@ describe('InstalledSkillsView', () => {
     expect(getByText('picked')).toBeTruthy()
     // The count belongs to the title, as on the market's own header.
     expect(container.textContent).toContain('Installed skills (2)')
+  })
+
+  it('puts user-defined skills above market skills', () => {
+    const { container, getAllByRole } = view({
+      items: [
+        item({ entry: installed({ id: 'demo--alpha', slug: 'alpha' }), name: 'Alpha', fromMarket: true }),
+        item({
+          entry: installed({ id: 'local--picked', slug: 'picked', packageKey: '', version: '' }),
+          name: 'picked',
+          fromMarket: false,
+        }),
+      ],
+    })
+    expect(getAllByRole('heading', { level: 3 }).map(heading => heading.textContent)).toEqual([
+      'skills.installed.group.local (1)',
+      'skills.installed.group.market (1)',
+    ])
+    expect(rows(container).map(row => row.getAttribute('data-installed-skill'))).toEqual([
+      'local--picked',
+      'demo--alpha',
+    ])
   })
 
   it('draws the catalog name, the package badge, and the one-line description', () => {
@@ -137,6 +171,94 @@ describe('InstalledSkillsView', () => {
     fireEvent.click(switchButton)
     expect(props.onSetEnabled).toHaveBeenCalledTimes(1)
     expect(props.onSetEnabled).toHaveBeenCalledWith([expect.objectContaining({ id: 'demo--alpha' })], false)
+  })
+
+  it('offers the row actions from the hover menu and routes each one', () => {
+    const onTrySkill = vi.fn()
+    const onEditSkill = vi.fn()
+    const onOpenFolder = vi.fn()
+    const demo = item({
+      entry: installed({ id: 'demo--alpha', slug: 'alpha', packageKey: 'skillhub.demo/alpha' }),
+      name: 'Alpha',
+    })
+    const { container, props } = view({ items: [demo], onTrySkill, onEditSkill, onOpenFolder })
+
+    let menu = openRowMenu(container, 'demo--alpha')
+    for (const label of [
+      'skills.installed.action.chat',
+      'skills.installed.action.edit',
+      'skills.installed.action.pin',
+      'skills.installed.action.folder',
+      'skills.installed.action.share',
+      'skills.installed.action.uninstall',
+    ]) {
+      expect(within(menu).getByRole('menuitem', { name: label })).toBeTruthy()
+    }
+
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.chat' }))
+    expect(onTrySkill).toHaveBeenCalledWith(demo)
+
+    menu = openRowMenu(container, 'demo--alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.edit' }))
+    expect(onEditSkill).toHaveBeenCalledWith(demo)
+
+    menu = openRowMenu(container, 'demo--alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.folder' }))
+    expect(onOpenFolder).toHaveBeenCalledWith(demo)
+
+    menu = openRowMenu(container, 'demo--alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.uninstall' }))
+    expect(props.onUninstall).toHaveBeenCalledWith([demo.entry])
+  })
+
+  it('pins a row first within its group and persists the order', () => {
+    const alpha = item({ entry: installed({ id: 'demo--alpha', slug: 'alpha' }), name: 'Alpha' })
+    const beta = item({ entry: installed({ id: 'demo--beta', slug: 'beta' }), name: 'Beta' })
+    const first = view({ items: [alpha, beta] })
+    expect(rows(first.container).map(row => row.getAttribute('data-installed-skill'))).toEqual([
+      'demo--alpha',
+      'demo--beta',
+    ])
+
+    let menu = openRowMenu(first.container, 'demo--beta')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.pin' }))
+    expect(rows(first.container).map(row => row.getAttribute('data-installed-skill'))).toEqual([
+      'demo--beta',
+      'demo--alpha',
+    ])
+
+    // The pin belongs to the installed row rather than this mount.
+    first.unmount()
+    const second = view({ items: [alpha, beta] })
+    expect(rows(second.container).map(row => row.getAttribute('data-installed-skill'))).toEqual([
+      'demo--beta',
+      'demo--alpha',
+    ])
+
+    menu = openRowMenu(second.container, 'demo--beta')
+    expect(within(menu).getByRole('menuitem', { name: 'skills.installed.action.unpin' })).toBeTruthy()
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.unpin' }))
+    expect(rows(second.container).map(row => row.getAttribute('data-installed-skill'))).toEqual([
+      'demo--alpha',
+      'demo--beta',
+    ])
+  })
+
+  it('shares a market install by copying its stable reference', async () => {
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const demo = item({
+      entry: installed({ id: 'demo--alpha', slug: 'alpha', packageKey: 'skillhub.demo/alpha' }),
+      name: 'Alpha',
+    })
+    const { container } = view({ items: [demo] })
+    const menu = openRowMenu(container, 'demo--alpha')
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'skills.installed.action.share' }))
+
+    await waitFor(() => {
+      expect(writeText).toHaveBeenCalledWith('Alpha (skillhub.demo/alpha)')
+    })
+    expect(screen.getByRole('status').textContent).toBe('skills.catalog.sheet.shared')
   })
 
   it('searches the installed list by name and by contiguous description text', () => {

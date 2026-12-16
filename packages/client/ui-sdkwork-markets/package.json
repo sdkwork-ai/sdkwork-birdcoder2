@@ -80,7 +80,6 @@
     "@sdkwork/agents-pc-commons": "workspace:^",
     "@sdkwork/agents-pc-core": "workspace:^",
     "@sdkwork/featured-contracts": "workspace:*",
-    "@sdkwork/featured-pc-react": "workspace:*",
     "@sdkwork/drive-app-sdk": "workspace:*",
     "@sdkwork/i18n-pc-react": "workspace:^",
     "@sdkwork/knowledgebase-app-sdk": "workspace:^",

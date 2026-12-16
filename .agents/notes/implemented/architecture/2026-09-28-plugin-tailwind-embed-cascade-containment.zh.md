@@ -22,9 +22,9 @@ api-key 嵌入内容的已编译 Tailwind 样式表在两个维度上被容器�
 
 `src/client/embedScope.ts` 是属性名、作用域、限制与层名的唯一定义处，组件与构建配置共同引用它，因此两侧不会漂移。
 
-**App Store 家族。** `ui-sdkwork-appstore`、`-markets`、`-template-library` 与 `-demand-hall` 的样式表编译同一份 App Store 应用样式表，因此它们彼此一致，却与只携带自身工具类的其他应用样式表不一致。只有它们的 `@layer utilities` 规则会进入自有的后置层 `dsh-sdkwork-appstore-embed`（声明在 `dsh-sdkwork-embedded-app` 之后、`dsh-sdkwork-apikey-embed` 之前），并包在该宿主界面的 `@scope (<surface 属性>)` 之内——即 `[data-appstore-surface]`、`[data-markets-surface]`、`[data-template-library-surface]`、`[data-demand-hall-surface]`。主题、preflight、组件与文档规则仍留在 `dsh-sdkwork-embedded-app`：整份样式表后置会把 Tailwind 的 preflight（`* { margin: 0; padding: 0; border: 0 }`）抬到其他所有应用的工具类之上，从而在整篇文档内剥掉它们的内外边距与边框（实测：其他模式的 `p-4` 元素计算出的 `padding` 为 `0`），而拆分让该 preflight 留在 `base`、位于每个应用的 `utilities` 之下。只限定 `utilities`：`theme` 必须继续在文档上声明这些工具类所解析的 Tailwind 自定义属性，而各宿主自身的 `:root`/`body` 规则本就已经被级联层容器化。
+**App Store 家族。** `ui-sdkwork-appstore`、`-markets` 与 `-demand-hall` 的样式表编译同一份 App Store 应用样式表，因此它们彼此一致，却与只携带自身工具类的其他应用样式表不一致。只有它们的 `@layer utilities` 规则会进入自有的后置层 `dsh-sdkwork-appstore-embed`（声明在 `dsh-sdkwork-embedded-app` 之后、`dsh-sdkwork-apikey-embed` 之前），并包在该宿主界面的 `@scope (<surface 属性>)` 之内——即 `[data-appstore-surface]`、`[data-markets-surface]`、`[data-demand-hall-surface]`。主题、preflight、组件与文档规则仍留在 `dsh-sdkwork-embedded-app`：整份样式表后置会把 Tailwind 的 preflight（`* { margin: 0; padding: 0; border: 0 }`）抬到其他所有应用的工具类之上，从而在整篇文档内剥掉它们的内外边距与边框（实测：其他模式的 `p-4` 元素计算出的 `padding` 为 `0`），而拆分让该 preflight 留在 `base`、位于每个应用的 `utilities` 之下。只限定 `utilities`：`theme` 必须继续在文档上声明这些工具类所解析的 Tailwind 自定义属性，而各宿主自身的 `:root`/`body` 规则本就已经被级联层容器化。
 
-`packages/client/embedded-app-styles.ts` 拥有层名、规范顺序与四个构建配置共享的作用域辅助函数；`apps/web/src/index.css` 重述同一顺序。家族层就位后，旧的 `CROSS_PLUGIN_CASCADE_PATCH`——在 `[data-appstore-surface]` 内对 `md:flex`、`xl:flex`、`xl:block`、`2xl:block` 的 `!important` 重申——已移除：家族样式表现在在自有界面内压过其他所有嵌入样式表，由它自身的响应式工具类决定。
+`packages/client/embedded-app-styles.ts` 拥有层名、规范顺序与三个构建配置共享的作用域辅助函数；`apps/web/src/index.css` 重述同一顺序。家族层就位后，旧的 `CROSS_PLUGIN_CASCADE_PATCH`——在 `[data-appstore-surface]` 内对 `md:flex`、`xl:flex`、`xl:block`、`2xl:block` 的 `!important` 重申——已移除：家族样式表现在在自有界面内压过其他所有嵌入样式表，由它自身的响应式工具类决定。
 
 ## Alternatives considered
 

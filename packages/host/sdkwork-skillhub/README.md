@@ -21,8 +21,8 @@ file passes, and enable/disable as a directory move between the enabled root
 and this package's disabled root.
 
 Two more local surfaces sit beside the catalog flow, because the browser cannot
-write them either: a package picked from disk (`.zip` or a single `SKILL.md`) is
-unpacked and validated here before it is published, and the favourites shelf of
+write them either: a package picked from disk (a folder, `.zip` or a single
+`SKILL.md`) is validated here before it is installed, and the favourites shelf of
 catalog records is a small durable document this package owns.
 
 ## Table of Contents
@@ -47,7 +47,8 @@ and answer `403` to any other caller:
 | `/sdkwork-skillhub/api/uninstall` | POST | `{ packageKey }` or `{ id }` — remove the directory and its ledger row. |
 | `/sdkwork-skillhub/api/enabled` | POST | `{ packageKey, enabled }` — move the directory between roots. |
 | `/sdkwork-skillhub/api/detail` | GET | `?packageKey=&version=` — versions, security reports and the file list. |
-| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName? }` — base64 package bytes; unpacks, validates and publishes one skill. |
+| `/sdkwork-skillhub/api/import` | POST | `{ archive, fileName?, checksumSha256?, catalogKey?, version? }`, `{ archiveUrl, fileName?, checksumSha256?, catalogKey?, version? }`, or `{ files }` — base64 archive bytes, a short-lived HTTPS archive URL, or a picked folder's files; validates and installs one skill. |
+| `/sdkwork-skillhub/api/import-git` | POST | `{ repositoryUrl, repositoryPath, gitRef?, catalogKey?, version? }` — shallow-clone one repository path, validate its SKILL.md, and install the skill. |
 | `/sdkwork-skillhub/api/favorites` | GET / POST | The favourites shelf; POST takes `{ favorite, on }`. |
 | `/sdkwork-skillhub/api/category-counts` | GET | `{ counts }` — records per upstream category, cached for ten minutes. |
 | `/sdkwork-skillhub/api/file` | GET | `?packageKey=&version=&path=` or `?id=&path=` — one file's text for the drawer's overview and previews. |
@@ -99,12 +100,19 @@ same ledger.
   install, enable and disable take effect in the running session instead of
   waiting for the next one. A profile without the registry still gets the files
   and the routes.
-- `src/import.ts` — local packages. The archive is unzipped in memory under the
-  route's body bound, every entry path is checked against the same traversal
-  rule the catalog installer applies, the package root is the shallowest
-  directory holding an instruction file, and the result is written into a
-  staging directory before the swap, so a refused package never lands in the
-  skill root. Re-importing the same skill replaces its directory.
+- `src/import.ts` — local packages. An archive is unzipped in memory under the
+  route's body bound and a picked folder's files arrive in the same shape; every
+  entry path is checked against the same traversal rule the catalog installer
+  applies, the package root is the shallowest directory holding an instruction
+  file, and the result is written into a staging directory before the swap, so a
+  refused package never lands in the skill root. Re-importing the same skill
+  replaces its directory. A bounded https archive URL is downloaded under the
+  same size and SHA-256 checks, and a Git path is cloned into staging and read
+  as the same package shape.
+- `src/git.ts` — Git source validation and the shallow clone: credential-free
+  https URLs only, safe repository paths and refs, branch/tag clones, and
+  commit-id fetch/checkout, all through an explicit argument vector with no
+  interactive credentials.
 - `src/favorites.ts` — the favourites document. Catalog metadata only; a
   malformed row is dropped on read, an over-long one is refused on write, and
   the shelf is capped at 500 records.

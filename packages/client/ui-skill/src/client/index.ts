@@ -148,16 +148,32 @@ export function apply(ctx: ClientContext): void {
     return entry
   }
 
-  const invalidate = (key: SessionId): void => {
+  /**
+   * Drop one cached catalog, notify its lexicon subscribers, and re-arm a
+   * mounted composer. An open composer keeps a `/name` draft highlighted by
+   * re-reading after invalidation instead of waiting for the reader to open the
+   * `/` menu again. Teardown passes `false` so no fetch outlives this plugin.
+   */
+  const invalidate = (key: SessionId, reload = true): void => {
     const entry = fetches.get(key)
-    if (entry === undefined) return
-    fetches.delete(key)
-    entry.abort.abort()
-    notifyLexicon(key)
+    if (entry !== undefined) {
+      fetches.delete(key)
+      entry.abort.abort()
+      notifyLexicon(key)
+    }
+    if (!reload || !lexiconListeners.has(key)) return
+    if (sessions.binding(key) === undefined) return
+    fetchCatalog(key).promise.catch(() => {})
   }
 
-  const clearAll = (): void => {
-    for (const key of [...fetches.keys()]) invalidate(key)
+  const clearAll = (reload = true): void => {
+    for (const key of [...fetches.keys()]) invalidate(key, reload)
+    if (!reload) return
+    // A mounted composer whose earlier fetch failed has no cache entry to
+    // invalidate, but the catalog change is still its signal to retry.
+    for (const key of [...lexiconListeners.keys()]) {
+      if (!fetches.has(key)) invalidate(key)
+    }
   }
 
   // The bound translate resolves against the registered dictionaries with the
@@ -259,17 +275,21 @@ export function apply(ctx: ClientContext): void {
   const inputTriggers = ctx.get('inputTriggers') as InputTriggerServiceContract
   // A preset decides which skill providers an agent reads, so a switched
   // session's cached catalog belongs to the composition it no longer runs.
-  ctx.remote.$on('agent-preset/selected', invalidate)
+  ctx.remote.$on('agent-preset/selected', (sessionId) => { invalidate(sessionId) })
   // The Host announces every manager operation after its reload without
   // naming what changed, and a switched plugin may register providers in the
   // global layer every session reads, so each one drops every cached catalog.
-  ctx.remote.$on('plugin-manager/changed', clearAll)
-  ctx.on('connection/reset', clearAll)
+  ctx.remote.$on('plugin-manager/changed', () => { clearAll() })
+  // Installed, imported, enabled, and disabled skills all bump the Host
+  // registry's revision. Refetch mounted sessions so the composer's `/` menu
+  // and draft reference chips reflect the change without reopening them.
+  ctx.remote.$on('skills/change', () => { clearAll() })
+  ctx.on('connection/reset', () => { clearAll() })
   ctx.effect(() => {
     const unregister = inputTriggers.registerSource(source)
     return () => {
       unregister()
-      clearAll()
+      clearAll(false)
     }
   }, 'ui-skill: source')
 }

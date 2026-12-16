@@ -218,6 +218,14 @@
 
   /* Empty */
   .empty { text-align: center; color: var(--muted); padding: 80px 0; font-size: 15px; }
+  .empty.loading { display: flex; align-items: center; justify-content: center; gap: 10px; }
+  .loading-spinner {
+    width: 20px; height: 20px; flex: none; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent;
+    animation: mcp-loading-spin .7s linear infinite;
+  }
+  @keyframes mcp-loading-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .loading-spinner { animation: none; } }
   .empty-action-card {
     max-width: 640px; margin: 28px auto; padding: 24px; text-align: center;
     border: 0; background: var(--card); border-radius: var(--dsw-radius-xl, 20px);
@@ -596,7 +604,7 @@
     </div>
     <div class="market-nav" id="market-nav" aria-label="市场分类导航"></div>
   </header>
-  <main id="main"></main>
+  <main id="main"><div class="empty loading" role="status"><span class="loading-spinner" aria-hidden="true"></span><span>加载中…</span></div></main>
 
   <!-- Detail Overlay (inside .app so absolute covers header too) -->
   <div id="detail-overlay" class="detail-overlay" aria-hidden="true">
@@ -2760,6 +2768,10 @@
     if (marketHasMore() && visibleCount < MARKET_PAGE_SIZE) void loadNextMarketPage();
   }
 
+  function loadingViewHtml() {
+    return `<div class="empty loading" role="status"><span class="loading-spinner" aria-hidden="true"></span><span>${t('加载中…')}</span></div>`;
+  }
+
   function renderMarketView() {
     const previousScrollTop = main.scrollTop;
     if (marketTotalCount === 0 && marketAccumulated.length === 0) {
@@ -2821,7 +2833,7 @@
     try {
     const previousScrollTop = preserveScroll ? main.scrollTop : 0;
     syncMarketNav();
-    main.innerHTML = `<div class="empty">${t('加载中…')}</div>`;
+    main.innerHTML = loadingViewHtml();
     const [r, status] = await Promise.all([call('catalog', { ...workspaceParams(), page: 1, pageSize: MARKET_PAGE_SIZE }), call('status', workspaceParams())]);
     if (!isViewRenderCurrent(render)) return;
     if (status.ok) {
@@ -3009,7 +3021,7 @@
     try {
     const previousScrollTop = preserveScroll ? main.scrollTop : 0;
     syncMarketNav();
-    main.innerHTML = `<div class="empty">${t('加载中…')}</div>`;
+    main.innerHTML = loadingViewHtml();
     const [r, migration] = await Promise.all([call('status', workspaceParams()), call('migrationPreview', { scanStored: false })]);
     if (!isViewRenderCurrent(render)) return;
     relocalizeView = () => {

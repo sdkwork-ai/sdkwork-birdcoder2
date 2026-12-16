@@ -29,6 +29,8 @@ export interface EnvServiceLike {
   isConfigured(): boolean
   /** @returns the active API gateway origin. */
   apiBaseUrl(): string
+  /** Product application key sent to the per-application runtime endpoint, when exposed. */
+  appKey?(): string
   /** @returns the configured static access token, if any. */
   accessToken(): string
   /** Observe profile or active-environment changes. */

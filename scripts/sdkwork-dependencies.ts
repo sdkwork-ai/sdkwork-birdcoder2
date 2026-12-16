@@ -555,7 +555,8 @@ function checkSdkworkImportCoverage(root: string, errors: string[]): void {
   const used = new Set<string>()
   const covering = new Set<string>()
   const uncovered: string[] = []
-  const scannedRoots = new Set<string>()
+  const scannedSourceRoots = new Set<string>()
+  const sourceRootKey = (path: string): string => resolve(root, path).replaceAll('\\', '/')
   const isTestFile = (path: string): boolean => /[._](spec|test)\.(ts|tsx|mjs|cjs|js)$/u.test(path)
   const scanSpecifiers = (specifiers: readonly string[]): void => {
     for (const specifier of specifiers) {
@@ -573,12 +574,13 @@ function checkSdkworkImportCoverage(root: string, errors: string[]): void {
         continue
       }
       covering.add(key)
-      const root = sourceRoot(paths.get(key)?.[0] ?? '')
-      if (root === undefined || scannedRoots.has(root)) continue
-      scannedRoots.add(root)
-      for (const relative of globSync('**/*.{ts,tsx}', { cwd: root }).sort()) {
+      const importedRoot = sourceRoot(paths.get(key)?.[0] ?? '')
+      const importedRootKey = importedRoot === undefined ? undefined : sourceRootKey(importedRoot)
+      if (importedRoot === undefined || importedRootKey === undefined || scannedSourceRoots.has(importedRootKey)) continue
+      scannedSourceRoots.add(importedRootKey)
+      for (const relative of globSync('**/*.{ts,tsx}', { cwd: importedRoot }).sort()) {
         if (isTestFile(relative)) continue
-        scanSpecifiers(sdkworkSpecifiers(readFileSync(join(root, relative), 'utf8')))
+        scanSpecifiers(sdkworkSpecifiers(readFileSync(join(importedRoot, relative), 'utf8')))
       }
     }
   }
@@ -600,6 +602,14 @@ function checkSdkworkImportCoverage(root: string, errors: string[]): void {
     }
   }
   for (const member of workspaceMemberDirs(root)) {
+    // Imported package roots were scanned above. Most of those packages are
+    // also workspace members, so scanning every member again repeats the same
+    // source tree once per member. Keep the closure identical and read each
+    // source root once.
+    const memberSourceRoot = join(member, 'src')
+    const memberSourceRootKey = sourceRootKey(memberSourceRoot)
+    if (scannedSourceRoots.has(memberSourceRootKey)) continue
+    scannedSourceRoots.add(memberSourceRootKey)
     for (const relative of globSync('src/**/*.{ts,tsx}', { cwd: member }).sort()) {
       if (isTestFile(relative)) continue
       scanSpecifiers(sdkworkSpecifiers(readFileSync(join(member, relative), 'utf8')))

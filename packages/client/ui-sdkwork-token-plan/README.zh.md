@@ -25,6 +25,8 @@ kind: "package-reference"
 
 插件依赖 `ctx.env`、`ctx.iam` 和 `ctx.theme`。它为当前 API 基础 URL 创建 SDKWork 客户端。IAM 会话令牌是已登录结账凭证；环境静态 access token 在 IAM 会话缺少 Access-Token 时补齐，未登录时作为匿名目录凭证。Membership 结账同时需要 Access-Token 和 authToken。环境和 IAM 订阅会刷新凭证，环境 URL 变化会使已组合的客户端失效。页面把 Membership/Order 的 Tailwind 工具类编进插件样式表，用宿主的 light/dark 方案挂上 `.dark` 和 `--sdk-color-*` 令牌，并沿用 Agents Token Plan 的布局（`max-w-7xl` 目录、套餐卡一行四列、深色画布 `#0e0e11`）。匿名用户可以浏览目录，需要账户的操作会打开 BirdCoder 已配置的登录界面；团队订阅只对已登录账号开放。
 
+插件还会按自身产品应用标识读取公开的 SDKWork 应用运行时文档（`/app/v3/api/system/app/runtime?app_id=<appKey>`）中的 `membershipEnabled`。管理员关闭该应用的开关后，插件会移除侧栏入口、设置菜单钱包卡、「套餐与积分」设置分区和积分购买挂载位，阻止 `ctx.membershipPurchase` 与升级入口，并在 token-plan 模式被直接恢复时显示未开启状态。旧部署缺少该字段或运行时读取失败时会保持开启，避免因暂时故障隐藏已有功能。
+
 算力积分购买、积分余额和兑换三个对话框采用 BirdCoder 自己的模态外观。积分余额和兑换使用 ui-primitives `Modal`；Order 拥有的充值对话框保留原有行为，其 SDKWork 调色板在 `pointsRechargeTheme.css` 中改指向 `--dsw-*` 语义别名。这些别名随 `body[data-ds-dark-theme]` 翻转，因此三个对话框在两种配色下都跟随外观设置，无需 light/dark 分支。
 
 钱包卡的余额、购买弹窗头部的余额与设置页的总额是同一个数字：通过 SDKWork account 应用（`/token_bank/account`）读取已登录账号的 Token Bank 资产账户中「拥有」的积分。网关会为每次模型调用预扣：把预扣金额从 `availableAmount` 移到 `frozenAmount`，调用结算时再退回未用完的部分；因此只看 `availableAmount` 会在请求开始瞬间下降、请求结束时回升。各界面改为展示 `availableAmount + frozenAmount`，设置页与钱包卡还会另行标明可用/冻结拆分，于是运行中的调用不会被读成已消耗的余额。这些金额在线上以微积分（1 积分 = 1,000,000 微积分）传递，宿主先换算再显示，并保留到小数点后 4 位。Order 对话框会原样打印收到的数字，因此弹窗在把余额交给它之前先按 4 位小数取整。account 客户端独立于 Membership 和 Order 客户端缓存，读取余额不会构造后两者。

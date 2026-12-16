@@ -417,6 +417,26 @@ describe('catalog cache', () => {
     await source.candidates(proj('s2'), req(''))
     expect(payloads).toHaveLength(4)
   })
+
+  it('skills/change refetches a mounted composer so newly registered skills become selectable', async () => {
+    let catalog: SkillRow[] = CATALOG
+    const list = vi.fn<ListFn>(payload => listOk(catalog)(payload))
+    const { source, remote } = await bench(list)
+    const session = proj('s1')
+    const listener = vi.fn()
+    source.subscribeLexicon!(session, listener)
+    await source.candidates(session, req(''))
+    expect(source.lexicon!(session)).not.toContain('fresh-skill')
+
+    catalog = [...CATALOG, { name: 'fresh-skill', description: 'fresh', modelInvocable: true }]
+    remote.emit('skills/change', [])
+
+    // The open composer reloads without a new candidates call, so an existing
+    // draft `/fresh-skill` token can become a clickable reference.
+    await vi.waitFor(() => { expect(source.lexicon!(session)).toContain('fresh-skill') })
+    expect(list).toHaveBeenCalledTimes(2)
+    expect(listener.mock.calls.length).toBeGreaterThanOrEqual(2)
+  })
 })
 
 describe('lexicon', () => {
@@ -593,8 +613,15 @@ describe('reference preview', () => {
     expect(listener).toHaveBeenCalledTimes(1)
     gate.resolve({ ok: true, value: { skills: withPolicy(rows) } })
     await completion
-    expect(source.lexicon!(session)).toBeUndefined()
-    expect(listener).toHaveBeenCalledTimes(1)
+    if (reason === 'dispose') {
+      expect(source.lexicon!(session)).toBeUndefined()
+      expect(listener).toHaveBeenCalledTimes(1)
+    } else {
+      // A mounted composer re-reads after invalidation, but the old preview
+      // request remains cancelled: only the fresh catalog repopulates the lexicon.
+      await vi.waitFor(() => { expect(source.lexicon!(session)).toEqual(['review', 'virtual']) })
+      expect(listener).toHaveBeenCalledTimes(2)
+    }
     expect(openResource).not.toHaveBeenCalled()
   })
 

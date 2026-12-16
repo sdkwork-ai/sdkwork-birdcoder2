@@ -52,7 +52,7 @@ const reported: unknown[] = []
 
 /** Render the surface with the given panel, bridge and header toolbar state. */
 function surface(options: {
-  panel?: McpConnectorPanel | undefined
+  panel?: McpConnectorPanel | null | undefined
   bridge?: McpConnectorBridge
   colorScheme?: 'light' | 'dark'
   view?: 'market' | 'installed' | 'tools'
@@ -137,13 +137,32 @@ describe('McpConnectorSurface', () => {
     expect(view.container.querySelector('[data-mcp-connector-unavailable]')).toBeNull()
   })
 
-  it('names a deployment without the connector instead of framing a missing route', () => {
+  it('shows a loading state while the connector panel probe is still in flight', () => {
     const view = surface({ panel: undefined })
+    expect(view.container.querySelector('[data-mcp-connector-loading]')).not.toBeNull()
+    expect(view.getByText('connectors.loading')).toBeTruthy()
+    expect(view.container.querySelector('[data-mcp-connector-unavailable]')).toBeNull()
+    expect(view.container.querySelector('[data-mcp-connector-frame]')).toBeNull()
+  })
+
+  it('names a deployment without the connector instead of framing a missing route', () => {
+    const view = surface({ panel: null })
     expect(view.container.querySelector('[data-mcp-connector-embedded]')).toBeNull()
     expect(view.container.querySelector('[data-mcp-connector-frame]')).toBeNull()
     expect(view.container.querySelector('[data-mcp-connector-unavailable]')).not.toBeNull()
     expect(view.getByText('connectors.unavailable.title')).not.toBeNull()
     expect(view.getByText('connectors.unavailable.detail')).not.toBeNull()
+  })
+
+  it('covers the frame with a loading state until the document loads', () => {
+    const view = surface()
+    const frame = frameOf(view)
+    expect(view.container.querySelector('[data-mcp-connector-frame-loading]')).not.toBeNull()
+    expect(view.getByText('connectors.loading')).toBeTruthy()
+
+    fireEvent.load(frame)
+    expect(view.container.querySelector('[data-mcp-connector-frame-loading]')).toBeNull()
+    expect(view.container.querySelector('[data-mcp-connector-loading]')).toBeNull()
   })
 
   it('hands the page the Workspace scope and the toolbar state the moment it loads', () => {

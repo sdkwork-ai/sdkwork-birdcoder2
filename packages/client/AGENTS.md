@@ -87,9 +87,9 @@ Plugins, Experts, Skills and Connectors are **one page, one registration, one co
 
 - **Do not split the categories into separate registrations.** No second `mode.page` entry per category, no per-category route, page, panel, sidebar row, mode, window or overlay, and no wrapper component that replaces the page in the entry. A category change is local state inside `MarketsPage`, never a new surface.
 - **Do not wrap the entry's component.** The `mode.page` entry registers `MarketsPage` itself. The entry owns both the page and the child-slot declarations (`plugins.item`, `plugins.*`, `connectors.*`); a second component between the entry and the page splits ownership of those seats and has twice produced a category that rendered nothing.
-- **Two-level navigation only.** The category row is the first level. A category may own a second level inside itself — the Plugins tab's market/installed sub-tabs, the Skills tab's favourites filter, the Connectors tab's view chips — and such a level stays *inside* the tab body with the category row still visible and operable. A category's management view — the Experts tab's My-experts page, the Skills tab's installed skills page — is the one full-column level: it opens from a header chip, the page hides its header row while it is open, and its own back control restores the row. That is a view inside the same registration and component, never a second registration, route, mode or overlay that hides the market behind it.
+- **Two-level navigation only.** The category row is the first level. A category may own a second level inside itself — the Plugins tab's market/installed sub-tabs, the Skills tab's favourites filter, the Connectors tab's tools chip — and such a level stays *inside* the tab body with the category row still visible and operable. A category's management view — the Experts tab's My-experts page, the Skills tab's installed skills page, the Connectors tab's installed connections page — is the one full-column level: it opens from a header chip, the page hides its header row while it is open, and its own back control restores the row. That is a view inside the same registration and component, never a second registration, route, mode or overlay that hides the market behind it.
 - **The header row is shared.** Search, installed/favourite counts and the category tools are drawn by the page's own header for whichever category is active; a category must not mount a second, independent toolbar tree that competes with it. A full-column management view is not a second toolbar: the page's header steps aside while it is open, so exactly one toolbar is ever drawn.
-- **The Connectors category rail belongs to the header.** One rail, drawn by `MarketsPage`: the framed connector page reports its catalog codes through `mcp-connector:host-state`, and this page inserts its local 官方连接器 category (`MCP_CONNECTOR_OFFICIAL_CATEGORY`) right after the leading `全部` chip. Selecting it renders `@deepseek-ai/dsh-client-ui-connectors` into `connectors.builtin`; the header sends any selection back with `mcp-connector:host-category`, and the framed page hides its own header — tabs, tools and rail — under `hostToolbar`. Do not move that chrome back into the panel, and do not add a second chip row for the official connectors: `built-in-mcp-connector.spec.ts` pins the panel half and `markets-page.client.spec.tsx` pins this page's half.
+- **The Connectors category rail belongs to the header.** One rail, drawn by `MarketsPage`: the framed connector page reports its catalog codes through `mcp-connector:host-state`, and this page inserts its local 官方连接器 category (`MCP_CONNECTOR_OFFICIAL_CATEGORY`) right after the leading `全部` chip. Selecting it renders `@deepseek-ai/dsh-client-ui-connectors` into `connectors.builtin`; the header sends any selection back with `mcp-connector:host-category`, and the framed page hides its own header — tabs, tools and rail — under `hostToolbar`. The installed connections view is a full-column page of its own: its back control returns to the market, so the header offers only Installed and Tools, never a Market chip. Do not move that chrome back into the panel, and do not add a second chip row for the official connectors: `built-in-mcp-connector.spec.ts` pins the panel half and `markets-page.client.spec.tsx` pins this page's half.
 
 `packages/client/ui-sdkwork-markets/tests/markets-surface.client.spec.ts` pins this: it fails if the registration count, the entry's key, the registered component, the category list, or the single-row header arrangement changes. Extend that spec when a category legitimately gains a sub-view; never relax it to accommodate a split.
 
@@ -131,42 +131,68 @@ Reference examples: `ui-workspace` (complete), `ui-sidebar` / `ui-user-questions
 4. **Cross-package slots:** use `ctx.slots.inject(name, () => ctx.slots.register(...))` (return a generator yielding each registration for atomic multi-registration rollback); a bare `slots.register` into an undeclared slot throws.
 5. **Bundle before probing `dsh web`:** run `pnpm --filter <pkg> bundle` — the registry serves `lib/client.js`, not sources.
 6. **Verify declarations:** check every edge against [dependency declaration](#dependency-declaration) and [shared modules](#shared-modules-and-the-module-graph).
-<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v1 -->
-## Tenant Identity Is Server-Resolved (API_SPEC §10, FRONTEND_SPEC §6)
 
-The caller's tenant and organization are resolved by the server from the verified credential.
-A client does not choose them.
+<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v2 -->
+## Tenant And Organization Login Scope Is Server-Resolved (API_SPEC §10.4, IAM_SPEC §5.1)
 
-- A client MUST NOT supply `tenantId`, `organizationId`, `tenant_id`, `organization_id`,
-  `X-Tenant-Id`, or an equivalent value to identify **the caller's own** tenant or organization.
-  Ordinary business traffic is authenticated by `Authorization` and `Access-Token` alone; the
-  server resolves ambient scope from those credentials. Passing the caller's own tenant id is a
-  defect even when the server would verify it, because it creates a second tenant authority that
-  disagrees across surfaces — a desktop WebView and a browser tab hold separate token stores — and
-  then fails closed for reasons unrelated to the request.
-- A client MUST NOT decode a JWT to obtain `tenant_id`, `organization_id`, `user_id`, or any
-  authorization-bearing claim and send it as request context. A tenant value the server
-  *projected* into a session response MAY be read for display, but it is not a credential.
-- The only permitted client-supplied tenant and organization ids are **target** ids of an
-  administration operation: tenant or organization CRUD, cross-tenant membership, installation or
-  application provisioning, or an organization-scoped business resource the caller is explicitly
-  authorized to act in. Those operations are `backend-admin` or platform scoped, declare a
-  platform/cross-tenant permission, and are verified server-side; a caller lacking the permission
-  is rejected with `40301`/`40303`, never silently defaulted to a scope.
-- When a client cannot resolve a tenant projection, it MUST still send the request with its
-  credential and let the server resolve scope or reject it. A client-side throw before dispatch is
-  a defect: it makes routing, account-group selection, and mock accounts unreachable and surfaces
-  as "the request was never sent".
+The caller's login scope, tenant, and organization are resolved by the server from the verified
+credential. Two login scopes exist; every protected page and endpoint reachable under a scope
+MUST behave correctly for it. An application MAY be organization-only by IAM login policy
+(`requiredLoginScope`), enforced server-side rather than by a hard-coded client assumption:
 
-Authority: `../../../sdkwork-specs/API_SPEC.md` section 10, `../../../sdkwork-specs/FRONTEND_SPEC.md` section 6.
+| Login scope | Verified token claims | Resolved `organization_id` | Data rule |
+| --- | --- | --- | --- |
+| `TENANT` | `login_scope = "TENANT"`, organization absent or `0` | sentinel `0` | only tenant-level rows (`organization_id = 0`); never every organization |
+| `ORGANIZATION` | `login_scope = "ORGANIZATION"`, positive `organization_id` bound to tenant/user membership | that organization id | only that organization's rows inside the verified tenant; never the sentinel or another organization |
+
+- The verified `auth_token` decides whether this is a `TENANT` or an `ORGANIZATION` login; the
+  matching `access_token` MUST carry the same `login_scope`, `organization_id`, `tenant_id`,
+  subject, and session. Missing, unsupported, or contradictory claims fail `40103`. Never infer scope
+  from the route, host, application mode, membership list, a request field, or a deployment default.
+- Server: project the resolved scope once into
+  `WebRequestContext.tenancy.organization_id` — `0` for a `TENANT` login and the positive claim
+  id for an `ORGANIZATION` login. Every read, write, uniqueness check, join/CTE/subquery, aggregate,
+  cache/idempotency/rate-limit key, queue partition, object-storage prefix, audit record, and
+  database seed/initialization MUST bind both `tenant_id` and this organization scope. A
+  NULL-optional predicate, a widening to all organizations, or a fallback to a default
+  organization is a defect. A target organization id in a path/body is a resource identifier
+  authorized against the resolved scope, never an ambient selector; mismatches fail `40304`.
+- A `TENANT` login is tenant-level isolation, not an unscoped admin credential. An operation
+  contractually bound to one non-zero organization MUST reject a `TENANT` request with `40304`
+  instead of degrading to tenant-level data or selecting an organization.
+- Frontend: when the application login policy permits both scopes, the same page/service MUST work
+  in both without sending its own tenant or organization as request context. A client MUST NOT
+  decode a JWT to obtain scope, hard-code an organization id, pick the first membership, or append
+  the caller's own id to make a request pass. An organization-only application relies on the
+  server-enforced IAM login policy and MUST NOT emulate a tenant-level view.
+  A server-projected `loginScope`/`organizationId` MAY drive display, copy, and cache namespacing
+  only; it is not a credential. On `40304` under `TENANT`, render an honest organization-login-
+  required/unavailable state — never silently fall back to tenant-level data, choose an
+  organization, or render an empty list as success.
+- A tenant/organization switch or a `40304` scope response MUST invalidate organization-derived
+  caches and state and use only the newly issued token pair. The same rules apply to app-api,
+  backend-api, and open-api credential records.
+- The only permitted client-supplied tenant and organization ids are **target** ids of a
+  `backend-admin` or platform-scoped administration operation (tenant/organization CRUD,
+  cross-tenant membership, installation or application provisioning) verified server-side; a
+  caller lacking the permission is rejected with `40301`/`40303`, never defaulted to a scope.
+- When the client cannot resolve a tenant projection it MUST still send the request with its
+  credential and let the server resolve or reject it. A client-side throw before dispatch is a
+  defect.
+
+Authority (load only the section the current task reaches):
+`../../../sdkwork-specs/API_SPEC.md` §10.4-10.6, `../../../sdkwork-specs/IAM_SPEC.md` §5.1,
+`../../../sdkwork-specs/DATABASE_SPEC.md` §16, `../../../sdkwork-specs/FRONTEND_SPEC.md` §6.
 
 Verification (from the repository root):
 
 ```bash
 node ../../../sdkwork-specs/tools/check-api-operation-patterns.mjs --workspace .
+node ../../../sdkwork-specs/tools/check-tenant-isolation-sql.mjs --root .
 node ../../../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --root . --check
 ```
 
-The first fails when a protected contract declares a current-tenant selector; the second fails
-when this block is out of date.
-<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v1 -->
+The first fails when a protected contract declares a current-tenant selector, the second when an
+executable SQL predicate makes tenant/organization scope optional or nullable, and the third when
+this block is out of date.
+<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v2 -->

@@ -82,22 +82,49 @@ packages:
   - "../sdkwork-appstore/sdks/sdkwork-appstore-app-sdk/sdkwork-appstore-app-sdk-typescript"
   - "../sdkwork-appstore/sdks/sdkwork-appstore-backend-sdk/sdkwork-appstore-backend-sdk-typescript"
   # The appstore composed consumer facade `@sdkwork/appstore-sdk`: sdkwork-appstore-pc-core
-  # declares it as a `workspace:*` dependency, so the family glob below cannot
-  # resolve without this member. Only the composed root joins — the generated
+  # declares it as a `workspace:*` dependency, so the App Store member list
+  # below cannot resolve without this member. Only the composed root joins — the generated
   # transport under its `generated/server-openapi` is generator-owned and stays
   # out of the workspace, exactly as for this fork's own composed app SDK.
   - "../sdkwork-appstore/sdks/sdkwork-appstore-sdk/sdkwork-appstore-sdk-typescript"
-  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/*"
-  # `sdkwork-appstore-pc-core` (the family glob above) declares
+  # The App Store UI packages actually consumed by this workspace. Keep this
+  # explicit: the upstream family grows independently, and a broad glob makes
+  # pnpm install, the lockfile, and every SDKWork dependency scan carry console
+  # packages this app never imports.
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-catalog"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-core"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-dashboard"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-demands"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-listings"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-market"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-moderation"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-operations"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-publishers"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-admin-shell"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-ai-eval"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-ai-hub"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-apps"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-commons"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-core"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-developer-market"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-edu-experiment"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-embed"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-games"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-healthcare"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-markets"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-runtime"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-storefront"
+  - "../sdkwork-appstore/apps/sdkwork-appstore-pc/packages/sdkwork-appstore-pc-tourism"
+  # `sdkwork-appstore-pc-core` (listed above) declares
   # `@sdkwork/appstore-listing-acquire-core` as a `workspace:*` dependency; the
   # package lives in the sibling's sdkwork-appstore-common app and joins for
   # dependency resolution only.
-  - "../sdkwork-appstore/apps/sdkwork-appstore-common/packages/*"
-  # `sdkwork-appstore-pc-core` (the family glob above) declares
+  - "../sdkwork-appstore/apps/sdkwork-appstore-common/packages/sdkwork-appstore-listing-acquire-core"
+  # `sdkwork-appstore-pc-core` (listed above) declares
   # `@sdkwork/company-app-sdk` as a `workspace:*` dependency; the package lives
   # in the sdkwork-company sibling and joins for dependency resolution only.
   - "../sdkwork-company/sdks/sdkwork-company-app-sdk/sdkwork-company-app-sdk-typescript"
-  # `sdkwork-appstore-pc-admin-core` (the family glob above) declares
+  # `sdkwork-appstore-pc-admin-core` (listed above) declares
   # `@sdkwork/company-backend-sdk` for the demand-category console; the package
   # lives in the sdkwork-company sibling and joins for resolution only.
   - "../sdkwork-company/sdks/sdkwork-company-backend-sdk/sdkwork-company-backend-sdk-typescript"
@@ -123,17 +150,10 @@ packages:
   - "../sdkwork-skills/sdks/sdkwork-skills-app-sdk/sdkwork-skills-app-sdk-typescript"
   - "../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-auth-runtime-pc-react"
   - "../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-user-center-core-pc-react"
-  - "../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-react"
   - "../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-runtime"
   - "../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry"
   - "../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-application-bootstrap"
   - "../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-desktop-auth"
-  # The user-facing IAM OAuth app package consumed by
-  # ui-sdkwork-official-accounts: it owns the signed-in account's official
-  # (公众号) configuration surface over the IAM app API. A member so its
-  # `workspace:*` dependency rows resolve; the client bundle still inlines it
-  # through the tsconfig.base.json source alias.
-  - "../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-oauth"
   - "../sdkwork-iam/apps/sdkwork-iam-pc/packages/sdkwork-iam-pc-official-accounts"
   # The shared mini-program account panel consumed by
   # ui-sdkwork-mini-program-accounts: the operator CRUD surface over the unified
@@ -150,8 +170,6 @@ packages:
   - "../sdkwork-membership/sdks/sdkwork-membership-backend-sdk/sdkwork-membership-backend-sdk-typescript"
   - "../sdkwork-membership/sdks/sdkwork-membership-app-sdk/sdkwork-membership-app-sdk-typescript"
   - "../sdkwork-models/sdks/sdkwork-models-app-sdk/sdkwork-models-app-sdk-typescript"
-  - "../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-contracts"
-  - "../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-sdk-ports"
   - "../sdkwork-order/apps/sdkwork-order-common/packages/sdkwork-order-service"
   - "../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-checkout"
   - "../sdkwork-order/apps/sdkwork-order-pc/packages/sdkwork-order-pc-recharge"
@@ -185,13 +203,19 @@ packages:
   - "../sdkwork-drive/apps/sdkwork-drive-common/packages/sdkwork-drive-upload-image-core"
   - "../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript"
   - "../sdkwork-course/sdks/sdkwork-course-app-sdk/sdkwork-course-app-sdk-typescript"
-  # The whole `sdkwork-course-pc` family joins: its console package is what
-  # declares `@sdkwork/course-backend-sdk` (`workspace:*`), and that edge is how
-  # the release runner discovers the import a dependency follows. With only
-  # `sdkwork-course-pc-course` joined, the runner never scanned the import and
-  # `verify-sdkwork-dependencies` reported the `@sdkwork/course-backend-sdk`
-  # tsconfig path as dead even though a member consumes it.
-  - "../sdkwork-course/apps/sdkwork-course-pc/packages/*"
+  # The Course PC packages this workspace consumes. The broad family glob used
+  # to pull every course screen, including auth/community/course/question-bank
+  # surfaces this app does not mount; those packages only expanded install and
+  # dependency-check work. Keep the consumed packages explicit so a new
+  # upstream screen does not silently join the workspace.
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-commons"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-community"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-core"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-courses"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-lessons"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-live"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-progress"
+  - "../sdkwork-course/apps/sdkwork-course-pc/packages/sdkwork-course-pc-studio"
   - "../sdkwork-course/sdks/sdkwork-course-backend-sdk/sdkwork-course-backend-sdk-typescript"
   # SDKWork Search capability closure consumed by ui-sdkwork-search: the shared
   # contracts (catalog normalization and ranking), the service facade the page

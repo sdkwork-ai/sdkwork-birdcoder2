@@ -13,11 +13,11 @@
  * - the page asks this frame for the Workspace scope, asks it to open a
  *   conversation for an example Prompt, and reports whether a detail view is
  *   open; and
- * - the application header owns the connector's whole chrome — the view
+ * - the application's own headers own the connector's chrome — the view
  *   switch, the search field, the add and refresh actions, and the category
- *   rail, the same arrangement the Skills tab uses — so this file forwards
- *   those controls down as commands and takes the page's view/category/count
- *   report back up for the header to draw.
+ *   rail in the market header, and the back control and title on the installed
+ *   page — so this file forwards those controls down as commands and takes the
+ *   page's view/category/count report back up for the page to draw.
  *
  * This page draws none of that chrome itself: the framed page keeps it only
  * when no host declares the toolbar (`hostToolbar` is true here, so the panel
@@ -35,7 +35,7 @@
  * rather than pointing an iframe at a route nobody serves. The panel key and
  * page path are the only facts the two packages share.
  */
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ConnectorsIcon } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
 import type { McpConnectorBridge } from './connectorBridge.ts'
@@ -50,8 +50,11 @@ import css from './MarketsPage.module.css'
 export interface McpConnectorSurfaceProps {
   /** The locale seat (the notice and the hand-off's replies). */
   t: (key: MarketsKey) => string
-  /** The connector panel while its plugin is registered, or undefined. */
-  panel: McpConnectorPanel | undefined
+  /**
+   * The connector panel while its plugin is registered, null once the probe
+   * settles without one, or undefined while that probe is still in flight.
+   */
+  panel: McpConnectorPanel | null | undefined
   /** The host-side callbacks the embedded page asks for. */
   bridge: McpConnectorBridge
   /** The application's resolved color scheme, so the framed page follows it. */
@@ -195,6 +198,9 @@ export function McpConnectorSurface({
   t, panel, bridge, colorScheme, view, category, query, locale, addSeq, refreshSeq, onState, credential,
 }: McpConnectorSurfaceProps) {
   const frame = useRef<HTMLIFrameElement | null>(null)
+  const [frameLoaded, setFrameLoaded] = useState(false)
+  const panelSrc = panel?.src
+  useEffect(() => { setFrameLoaded(false) }, [panelSrc])
   // The Host half cannot read this browser's IAM session; hand it over once per
   // credential change. The Host refreshes the catalog when the user token
   // arrives, which is what makes a connector market load at all.
@@ -314,6 +320,16 @@ export function McpConnectorSurface({
   if (panel === undefined) {
     return (
       <div className={css.marketScroll}>
+        <div className={css.connectorLoading} role="status" data-mcp-connector-loading="">
+          <span className={css.connectorSpinner} aria-hidden="true" />
+          <span>{t('connectors.loading')}</span>
+        </div>
+      </div>
+    )
+  }
+  if (panel === null) {
+    return (
+      <div className={css.marketScroll}>
         <section
           className={css.panelNotice}
           data-mcp-connector-unavailable=""
@@ -332,9 +348,22 @@ export function McpConnectorSurface({
   }
   return (
     <div className={css.embeddedPanel} data-mcp-connector-embedded="">
+      {frameLoaded
+        ? null
+        : (
+          <div
+            className={`${css.connectorLoading} ${css.connectorLoadingOverlay}`}
+            role="status"
+            data-mcp-connector-loading=""
+            data-mcp-connector-frame-loading=""
+          >
+            <span className={css.connectorSpinner} aria-hidden="true" />
+            <span>{t('connectors.loading')}</span>
+          </div>
+        )}
       <iframe
         ref={frame}
-        className={css.connectorFrame}
+        className={frameLoaded ? css.connectorFrame : `${css.connectorFrame} ${css.connectorFramePending}`}
         src={panel.src}
         title={t('connectors.surface.title')}
         data-mcp-connector-frame=""
@@ -349,6 +378,7 @@ export function McpConnectorSurface({
         // locale are projected into the page (see connectorTheme.ts and
         // mcpConnectorPanel.ts).
         onLoad={() => {
+          setFrameLoaded(true)
           applyConnectorTheme(frame.current, readConnectorTheme(globalThis, colorScheme))
           // The host draws the whole chrome, including the category rail it
           // appends its local official category to, so the page drops its own

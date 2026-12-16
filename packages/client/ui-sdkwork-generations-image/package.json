@@ -62,7 +62,6 @@
     "@sdkwork/agents-pc-commons": "workspace:^",
     "@sdkwork/agents-pc-core": "workspace:^",
     "@sdkwork/agents-pc-creative": "workspace:^",
-    "@sdkwork/agents-pc-inspiration": "workspace:^",
     "@sdkwork/drive-app-sdk": "workspace:^",
     "@sdkwork/generations-app-sdk": "workspace:^",
     "@sdkwork/i18n-pc-react": "workspace:^",

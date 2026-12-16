@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react'
 import clsx from 'clsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { MarketsKey } from './locales.ts'
+import { expertDivisionLabels, type MarketsKey } from './locales.ts'
 import { ArrowLeftIcon, ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
 import { isAuthRequiredFailure } from './marketsAuth.ts'
 import { MarketsDialog } from './MarketsDialog.tsx'
+import { expertCatalogTranslations } from './expertCatalogTranslations.ts'
 import css from './ExpertsCatalogPage.module.css'
 
 /**
@@ -95,6 +96,12 @@ export interface ExpertTeamRecord {
   teamId: string
   /** The team's catalog division; absent for a cross-division builtin team. */
   divisionCode?: string | null
+  /**
+   * The team's own avatar locator (a Drive node reference or an `https://`
+   * URL); absent or null on an older catalog means no avatar was uploaded
+   * and the card keeps the teams glyph.
+   */
+  avatarUri?: string | null
   name: string
   description: string
   tags: string[]
@@ -179,6 +186,12 @@ export interface ExpertsCatalogPageProps {
   onSummonExpert?: (expert: ExpertRecord) => void
   /** Assemble one expert team in a new conversation. */
   onUseTeam?: (team: ExpertTeamRecord) => void
+  /**
+   * Resolve a team's Drive avatar locator to a short-lived image URL. The
+   * owning surface supplies it from its Drive client; without it a Drive
+   * avatar renders the teams glyph instead of a broken image.
+   */
+  resolveTeamAvatarUrl?: (driveUri: string) => Promise<string>
 }
 
 const PAGE_SIZE = 200
@@ -195,6 +208,13 @@ interface CatalogSnapshot {
   experts: ExpertRecord[]
   teams: ExpertTeamRecord[]
   collections: ExpertCollectionRecord[]
+}
+
+/** One expert opened from the grid or a curated collection. */
+interface SelectedExpert {
+  expert: ExpertRecord
+  /** The collection's localized member label, when the entry came from a card. */
+  label?: { zh: string; en?: string }
 }
 
 /**
@@ -277,6 +297,123 @@ function localizedText(locale: string, zh: string, en: string | undefined): stri
  */
 function bareDivisionCode(code: string): string {
   return code.startsWith('expert-') ? code.slice('expert-'.length) : code
+}
+
+/**
+ * Pick the localized label for one catalog division.
+ *
+ * A deployed division row can carry the same English text in `name` and
+ * `nameEn` even when the reader's locale is Chinese. Use the canonical catalog
+ * taxonomy in that case; a row with two distinct texts already carries its own
+ * localization and wins over the fallback.
+ */
+function divisionDisplayName(
+  locale: string,
+  code: string,
+  name: string,
+  nameEn: string | undefined,
+): string {
+  const chinese = name.trim()
+  const english = nameEn?.trim() ?? ''
+  const canonical = expertDivisionLabels[bareDivisionCode(code)]
+  if (canonical !== undefined && (chinese === '' || english === '' || chinese === english)) {
+    return localizedText(locale, canonical.zh, canonical.en)
+  }
+  return localizedText(locale, name, nameEn)
+}
+
+/** One bilingual text pair after the built-in translation fallback. */
+interface BilingualExpertText {
+  zh: string
+  en: string
+}
+
+/**
+ * Resolve one expert field's Chinese and English text.
+ *
+ * The Agents catalog can serve the same English text in both `name` and
+ * `nameEn` (likewise for descriptions) when a deployment's translations are
+ * incomplete. A field pair with two distinct texts is already localized and
+ * wins over the built-in roster; otherwise use the roster translation.
+ */
+function expertFieldPair(
+  slug: string,
+  zh: string,
+  en: string | undefined,
+  field: 'name' | 'description',
+): BilingualExpertText {
+  const chinese = zh.trim()
+  const english = en?.trim() ?? ''
+  if (chinese !== '' && english !== '' && chinese !== english) {
+    return { zh: chinese, en: english }
+  }
+  const fallback = expertCatalogTranslations[slug]
+  if (fallback === undefined) return { zh: chinese, en: english }
+  const canonicalZh = (field === 'name' ? fallback[0] : fallback[2]).trim()
+  const canonicalEn = (field === 'name' ? fallback[1] : fallback[3]).trim()
+  // Only replace text that is the built-in catalog's own English source. A
+  // tenant-authored or fixture row with unrelated text is already what the
+  // deployment wants to show, even when both language fields happen to match.
+  const matchesBuiltIn = english === ''
+    ? chinese === '' || chinese === canonicalZh
+    : english === canonicalEn
+  if (!matchesBuiltIn) return { zh: chinese, en: english }
+  return {
+    zh: canonicalZh === '' ? chinese : canonicalZh,
+    en: canonicalEn === '' ? english : canonicalEn,
+  }
+}
+
+/** Pick one localized expert field with a built-in bilingual fallback. */
+function localizedExpertField(
+  locale: string,
+  slug: string,
+  zh: string,
+  en: string | undefined,
+  field: 'name' | 'description',
+): string {
+  const pair = expertFieldPair(slug, zh, en, field)
+  return localizedText(locale, pair.zh, pair.en)
+}
+
+/** The localized name of one catalog expert. */
+function localizedExpertName(
+  locale: string,
+  expert: Pick<ExpertRecord, 'slug' | 'name' | 'nameEn'>,
+): string {
+  return localizedExpertField(locale, expert.slug, expert.name, expert.nameEn, 'name')
+}
+
+/** The localized description of one catalog expert. */
+function localizedExpertDescription(
+  locale: string,
+  expert: Pick<ExpertRecord, 'slug' | 'description' | 'descriptionEn'>,
+): string {
+  return localizedExpertField(locale, expert.slug, expert.description, expert.descriptionEn, 'description')
+}
+
+/**
+ * Return the expert record with both languages filled in.
+ *
+ * Callbacks, detail state and search consume this record so the name and
+ * description the reader sees are the same ones handed to the conversation or
+ * matched by the query.
+ */
+function localizedExpertRecord(expert: ExpertRecord): ExpertRecord {
+  const name = expertFieldPair(expert.slug, expert.name, expert.nameEn, 'name')
+  const description = expertFieldPair(
+    expert.slug,
+    expert.description,
+    expert.descriptionEn,
+    'description',
+  )
+  return {
+    ...expert,
+    name: name.zh === '' ? name.en : name.zh,
+    nameEn: name.en === '' ? name.zh : name.en,
+    description: description.zh === '' ? description.en : description.zh,
+    descriptionEn: description.en === '' ? description.zh : description.en,
+  }
 }
 
 /** The catalog's own rank for a row, with unranked rows last. */
@@ -405,8 +542,8 @@ function ExpertCard({
   onSummon: () => void
 }): ReactElement {
   const badge = badgeKey(expert.badgeCode)
-  const name = localizedText(locale, expert.name, expert.nameEn)
-  const description = localizedText(locale, expert.description, expert.descriptionEn)
+  const name = localizedExpertName(locale, expert)
+  const description = localizedExpertDescription(locale, expert)
   const divisionLabel = divisionName(expert.divisionCode)
   // The catalog's `tags` mix subject tags with its own kind vocabulary. Until a
   // deployment seeds subject tags, the card shows the division it belongs to —
@@ -456,14 +593,48 @@ function ExpertCard({
   )
 }
 
+/**
+ * One team's avatar: the served image when the team carries one (an
+ * `https://` locator renders directly; a Drive reference resolves through
+ * the surface-supplied resolver), otherwise the teams glyph. A failed
+ * resolution keeps the glyph instead of a broken image box.
+ */
+function TeamAvatar({
+  team, resolveTeamAvatarUrl,
+}: {
+  team: ExpertTeamRecord
+  resolveTeamAvatarUrl?: (driveUri: string) => Promise<string>
+}): ReactElement {
+  const uri = team.avatarUri ?? ''
+  const [resolved, setResolved] = useState('')
+  useEffect(() => {
+    setResolved('')
+    if (!uri.startsWith('drive://') || resolveTeamAvatarUrl === undefined) return
+    let cancelled = false
+    void resolveTeamAvatarUrl(uri).then((url) => {
+      if (!cancelled) setResolved(url)
+    }).catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [resolveTeamAvatarUrl, uri])
+  const src = uri.startsWith('https://') ? uri : resolved
+  return (
+    <span className={css.avatar} aria-hidden="true">
+      {src === '' ? <TeamsIcon size={20} /> : <img src={src} alt="" />}
+    </span>
+  )
+}
+
 /** One expert-team card: the team, its size and its tagged scope. */
 function TeamCard({
-  team, categoryLabel, t, onOpen, onUse,
+  team, categoryLabel, t, resolveTeamAvatarUrl, onOpen, onUse,
 }: {
   team: ExpertTeamRecord
   /** The team's localized catalog division, or the cross-division label. */
   categoryLabel: string
   t: ExpertsTranslate
+  resolveTeamAvatarUrl?: (driveUri: string) => Promise<string>
   onOpen: () => void
   onUse: () => void
 }): ReactElement {
@@ -479,7 +650,7 @@ function TeamCard({
         aria-label={t('experts.catalog.openTeam', { name: team.name })}
       >
         <span className={css.cardHeader}>
-          <span className={css.avatar} aria-hidden="true"><TeamsIcon size={20} /></span>
+          <TeamAvatar team={team} {...(resolveTeamAvatarUrl === undefined ? {} : { resolveTeamAvatarUrl })} />
           <span className={css.cardTitle}>
             <span className={css.cardName}>{team.name}</span>
           </span>
@@ -530,17 +701,19 @@ function CatalogSkeleton({ label }: { label: string }): ReactElement {
  *
  * @param props.collections - the curated collections in catalog order.
  * @param props.t - the page's translator, for the collection and edge labels.
- * @param props.onOpen - open one curated expert by slug.
+ * @param props.onOpenCollection - open one collection's full expert list.
+ * @param props.onOpen - open one curated expert's details.
  * @param props.hasExpert - whether the catalog can resolve that slug to a card.
  * @returns the shelf section with its edge bands.
  */
 function CollectionShelf({
-  collections, locale, t, onOpen, hasExpert,
+  collections, locale, t, onOpenCollection, onOpen, hasExpert,
 }: {
   collections: readonly ExpertCollectionRecord[]
   locale: string
   t: ExpertsTranslate
-  onOpen: (slug: string) => void
+  onOpenCollection: (collection: ExpertCollectionRecord) => void
+  onOpen: (item: ExpertCollectionItemRecord) => void
   hasExpert: (slug: string) => boolean
 }): ReactElement {
   const railRef = useRef<HTMLDivElement | null>(null)
@@ -637,6 +810,7 @@ function CollectionShelf({
               key={collection.collectionCode}
               className={css.collectionCard}
               data-cover={collection.coverKey}
+              data-collection-card={collection.collectionCode}
             >
               <span className={css.collectionCover} aria-hidden="true">
                 {/* The cover states the collection's own name, so a reader
@@ -646,6 +820,17 @@ function CollectionShelf({
                   {localizedText(locale, collection.name, collection.nameEn)}
                 </span>
               </span>
+              {/* One transparent control stretches over the card so a click
+                  anywhere outside a curated expert opens the collection. The
+                  expert links sit above it and keep their own detail action. */}
+              <button
+                type="button"
+                className={css.collectionCardOpen}
+                aria-label={t('experts.catalog.collections.open', {
+                  name: localizedText(locale, collection.name, collection.nameEn),
+                })}
+                onClick={() => { onOpenCollection(collection) }}
+              />
               <h3 className={css.collectionTitle}>
                 {localizedText(locale, collection.name, collection.nameEn)}
               </h3>
@@ -655,7 +840,7 @@ function CollectionShelf({
                     <button
                       type="button"
                       className={css.collectionLink}
-                      onClick={() => { onOpen(item.expertSlug) }}
+                      onClick={() => { onOpen(item) }}
                       disabled={!hasExpert(item.expertSlug)}
                     >
                       {localizedText(locale, item.label, item.labelEn)}
@@ -711,11 +896,102 @@ function CollectionShelf({
 }
 
 /**
+ * One collection's complete expert list.
+ *
+ * The shelf repeats the first three curated entries as shortcuts; the card
+ * itself opens this dialog so every entry stays reachable. A row opens the
+ * expert's detail dialog, while its trailing action summons the expert
+ * directly from the list.
+ *
+ * @param props.collection - the collection the shelf card opened.
+ * @param props.expertBySlug - the loaded catalog, used to resolve details.
+ * @param props.onClose - dismiss the collection dialog.
+ * @param props.onOpenExpert - replace this dialog with one expert's details.
+ * @param props.onSummon - summon one curated entry without leaving the list.
+ */
+function CollectionExpertsDialog({
+  collection, expertBySlug, locale, t, onClose, onOpenExpert, onSummon,
+}: {
+  collection: ExpertCollectionRecord
+  expertBySlug: ReadonlyMap<string, ExpertRecord>
+  locale: string
+  t: ExpertsTranslate
+  onClose: () => void
+  onOpenExpert: (item: ExpertCollectionItemRecord) => void
+  onSummon: (item: ExpertCollectionItemRecord) => void
+}): ReactElement {
+  const description = localizedText(locale, collection.description, collection.descriptionEn).trim()
+  return (
+    <MarketsDialog
+      open
+      onClose={onClose}
+      title={localizedText(locale, collection.name, collection.nameEn)}
+      description={description}
+      closeLabel={t('dialog.close')}
+    >
+      {collection.experts.length === 0 ? (
+        <p className={css.collectionEmpty}>{t('experts.catalog.collections.empty')}</p>
+      ) : (
+        <ul className={css.collectionExpertList}>
+          {collection.experts.map((item) => {
+            const expert = expertBySlug.get(item.expertSlug)
+            // The collection row carries the catalog's localized display label;
+            // the roster record can still be in the other language on
+            // deployments whose translations are incomplete. Prefer the label
+            // the card itself shows so the dialog never switches language.
+            const curatedName = localizedText(locale, item.label, item.labelEn)
+            const rosterName = expert === undefined
+              ? ''
+              : localizedExpertName(locale, expert)
+            const name = curatedName === '' ? rosterName : curatedName
+            const emoji = expert === undefined ? '' : expert.emoji.trim()
+            return (
+              <li
+                key={item.expertAgentId}
+                className={css.collectionExpertRow}
+                data-collection-expert={item.expertSlug}
+              >
+                <button
+                  type="button"
+                  className={css.collectionExpertOpen}
+                  aria-label={t('experts.catalog.openExpert', { name })}
+                  disabled={expert === undefined}
+                  onClick={() => { onOpenExpert(item) }}
+                >
+                  <span
+                    className={css.avatar}
+                    data-tone={avatarTone(expert?.divisionCode ?? '')}
+                    aria-hidden="true"
+                  >
+                    {emoji === '' ? <ExpertsIcon size={18} /> : emoji}
+                  </span>
+                  <span className={css.collectionExpertText}>
+                    <span className={css.collectionExpertName}>{name}</span>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={css.summonButton}
+                  aria-label={t('experts.catalog.summonExpert', { name })}
+                  onClick={() => { onSummon(item) }}
+                >
+                  {t('experts.catalog.summon')}
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      )}
+    </MarketsDialog>
+  )
+}
+
+/**
  * Render the cloud expert catalog.
  * @param props - the catalog reads, locale, translator and the use/summon callbacks.
  */
 export function ExpertsCatalogPage({
-  actions, locale, t, searchQuery, onClearSearch, onAuthRequired, onUseExpert, onSummonExpert, onUseTeam,
+  actions, locale, t, searchQuery, onClearSearch, onAuthRequired, onUseExpert, onSummonExpert, onUseTeam, resolveTeamAvatarUrl,
 }: ExpertsCatalogPageProps): ReactElement {
   const [debouncedQuery, setDebouncedQuery] = useState((searchQuery ?? '').trim())
   const [view, setView] = useState<ExpertsCatalogView>('experts')
@@ -725,8 +1001,9 @@ export function ExpertsCatalogPage({
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [reloadNonce, setReloadNonce] = useState(0)
-  const [selectedExpert, setSelectedExpert] = useState<ExpertRecord | null>(null)
+  const [selectedExpert, setSelectedExpert] = useState<SelectedExpert | null>(null)
   const [selectedTeam, setSelectedTeam] = useState<ExpertTeamRecord | null>(null)
+  const [selectedCollection, setSelectedCollection] = useState<ExpertCollectionRecord | null>(null)
 
   useEffect(() => {
     const timeout = window.setTimeout(() => { setDebouncedQuery((searchQuery ?? '').trim()) }, 250)
@@ -834,23 +1111,30 @@ export function ExpertsCatalogPage({
   }, [catalog])
   const divisionName = useCallback((code: string): string => {
     const row = divisionLabel.get(bareDivisionCode(code))
-    return row === undefined ? '' : localizedText(locale, row.name, row.nameEn)
+    return row === undefined ? '' : divisionDisplayName(locale, row.code, row.name, row.nameEn)
   }, [divisionLabel, locale])
   const crossDivisionLabel = t('experts.catalog.crossDivision')
 
   const visibleExperts = useMemo(() => {
-    const rows = (catalog?.experts ?? []).filter(expert => (
-      (division === '' || bareDivisionCode(expert.divisionCode) === division)
-      && matchesQuery(
-        query,
-        expert.name,
-        expert.nameEn,
+    const rows = (catalog?.experts ?? []).filter((expert) => {
+      const name = expertFieldPair(expert.slug, expert.name, expert.nameEn, 'name')
+      const description = expertFieldPair(
+        expert.slug,
         expert.description,
         expert.descriptionEn,
-        expert.slug,
-        ...expert.tags,
+        'description',
       )
-    ))
+      return (division === '' || bareDivisionCode(expert.divisionCode) === division)
+        && matchesQuery(
+          query,
+          name.zh,
+          name.en,
+          description.zh,
+          description.en,
+          expert.slug,
+          ...expert.tags,
+        )
+    })
     const sorted = rows.slice()
     if (sort === 'popular') {
       sorted.sort((left, right) => (right.usageCount ?? 0) - (left.usageCount ?? 0) || compareCatalog(left, right))
@@ -898,11 +1182,43 @@ export function ExpertsCatalogPage({
     setDivision('')
     onClearSearch?.()
   }, [onClearSearch])
-  const openCollectionExpert = useCallback((slug: string): void => {
-    const expert = expertBySlug.get(slug)
-    if (expert !== undefined) setSelectedExpert(expert)
+  const openCollectionExpert = useCallback((item: ExpertCollectionItemRecord): void => {
+    const expert = expertBySlug.get(item.expertSlug)
+    if (expert === undefined) return
+    setSelectedCollection(null)
+    setSelectedExpert({
+      expert: localizedExpertRecord(expert),
+      label: { zh: item.label, en: item.labelEn },
+    })
   }, [expertBySlug])
   const hasExpert = useCallback((slug: string): boolean => expertBySlug.has(slug), [expertBySlug])
+  const openCollection = useCallback((collection: ExpertCollectionRecord): void => {
+    setSelectedCollection(collection)
+  }, [])
+  const closeCollection = useCallback((): void => {
+    setSelectedCollection(null)
+  }, [])
+  const summonCollectionExpert = useCallback((item: ExpertCollectionItemRecord): void => {
+    // The collection row is itself enough to summon: the surface needs only the
+    // slug, name and avatar. Falling back to the curated label keeps the list
+    // actionable even when the roster has not resolved that slug yet.
+    const resolved = expertBySlug.get(item.expertSlug)
+    const expert = resolved === undefined
+      ? {
+        slug: item.expertSlug,
+        agentId: item.expertAgentId,
+        name: item.label,
+        nameEn: item.labelEn,
+        description: '',
+        descriptionEn: '',
+        emoji: '',
+        divisionCode: '',
+        tags: [],
+      }
+      : localizedExpertRecord(resolved)
+    setSelectedCollection(null)
+    onSummonExpert?.(expert)
+  }, [expertBySlug, onSummonExpert])
   const retryReload = useCallback((): void => {
     setReloadNonce(nonce => nonce + 1)
   }, [])
@@ -910,16 +1226,16 @@ export function ExpertsCatalogPage({
     setSelectedExpert(null)
   }, [])
   const useSelectedExpert = useCallback((): void => {
-    const expert = selectedExpert
-    if (expert === null) return
+    const selected = selectedExpert
+    if (selected === null) return
     setSelectedExpert(null)
-    onUseExpert?.(expert)
+    onUseExpert?.(selected.expert)
   }, [onUseExpert, selectedExpert])
   const summonSelectedExpert = useCallback((): void => {
-    const expert = selectedExpert
-    if (expert === null) return
+    const selected = selectedExpert
+    if (selected === null) return
     setSelectedExpert(null)
-    onSummonExpert?.(expert)
+    onSummonExpert?.(selected.expert)
   }, [onSummonExpert, selectedExpert])
   const closeTeam = useCallback((): void => {
     setSelectedTeam(null)
@@ -935,11 +1251,23 @@ export function ExpertsCatalogPage({
   const selectedExpertChips = selectedExpert === null
     ? []
     : catalogChips(
-      selectedExpert.tags,
-      selectedExpert.divisionCode,
+      selectedExpert.expert.tags,
+      selectedExpert.expert.divisionCode,
       divisionName,
-      divisionName(selectedExpert.divisionCode),
+      divisionName(selectedExpert.expert.divisionCode),
     )
+  const selectedExpertName = selectedExpert === null
+    ? ''
+    : selectedExpert.label === undefined
+      ? localizedExpertName(locale, selectedExpert.expert)
+      : localizedText(
+        locale,
+        selectedExpert.label.zh.trim() || selectedExpert.expert.name,
+        selectedExpert.label.en?.trim() || selectedExpert.expert.nameEn,
+      )
+  const selectedExpertDescription = selectedExpert === null
+    ? ''
+    : localizedExpertDescription(locale, selectedExpert.expert).trim()
 
   const viewTabs: readonly { id: ExpertsCatalogView; label: MarketsKey; count: number }[] = [
     { id: 'experts', label: 'experts.catalog.view.experts', count: visibleExperts.length },
@@ -958,6 +1286,7 @@ export function ExpertsCatalogPage({
           collections={collections}
           locale={locale}
           t={t}
+          onOpenCollection={openCollection}
           onOpen={openCollectionExpert}
           hasExpert={hasExpert}
         />
@@ -1022,7 +1351,7 @@ export function ExpertsCatalogPage({
                 setDivision(division === code ? '' : code)
               }}
             >
-              {localizedText(locale, row.name, row.nameEn)}
+              {divisionName(row.code)}
             </button>
           ))}
         </div>
@@ -1037,7 +1366,7 @@ export function ExpertsCatalogPage({
           </div>
         )}
 
-        {error !== null ? null : loading && catalog === null ? (
+        {error !== null ? null : loading ? (
           <CatalogSkeleton label={t('experts.catalog.loading')} />
         ) : view === 'experts' ? (
           visibleExperts.length === 0 ? (
@@ -1074,9 +1403,9 @@ export function ExpertsCatalogPage({
                   locale={locale}
                   t={t}
                   // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-                  onOpen={() => { setSelectedExpert(expert) }}
+                  onOpen={() => { setSelectedExpert({ expert: localizedExpertRecord(expert) }) }}
                   // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
-                  onSummon={() => { onSummonExpert?.(expert) }}
+                  onSummon={() => { onSummonExpert?.(localizedExpertRecord(expert)) }}
                 />
               ))}
             </div>
@@ -1100,6 +1429,7 @@ export function ExpertsCatalogPage({
                     : (divisionName(team.divisionCode) || t('experts.catalog.detail.divisionUnspecified'))
                 }
                 t={t}
+                {...(resolveTeamAvatarUrl === undefined ? {} : { resolveTeamAvatarUrl })}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
                 onOpen={() => { setSelectedTeam(team) }}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- row identity inside a map.
@@ -1110,11 +1440,23 @@ export function ExpertsCatalogPage({
         )}
       </section>
 
+      {selectedCollection === null ? null : (
+        <CollectionExpertsDialog
+          collection={selectedCollection}
+          expertBySlug={expertBySlug}
+          locale={locale}
+          t={t}
+          onClose={closeCollection}
+          onOpenExpert={openCollectionExpert}
+          onSummon={summonCollectionExpert}
+        />
+      )}
+
       {selectedExpert === null ? null : (
         <MarketsDialog
           open
           onClose={closeExpert}
-          title={localizedText(locale, selectedExpert.name, selectedExpert.nameEn)}
+          title={selectedExpertName}
           description={t('experts.catalog.detail.description')}
           closeLabel={t('dialog.close')}
           footer={(
@@ -1138,9 +1480,9 @@ export function ExpertsCatalogPage({
         >
           <div className={css.detailBody}>
             <p className={css.detailDescription}>
-              {localizedText(locale, selectedExpert.description, selectedExpert.descriptionEn).trim() === ''
+              {selectedExpertDescription === ''
                 ? t('experts.catalog.detail.noDescription')
-                : localizedText(locale, selectedExpert.description, selectedExpert.descriptionEn)}
+                : selectedExpertDescription}
             </p>
             <dl className={css.detailMeta}>
               <div>
@@ -1148,13 +1490,14 @@ export function ExpertsCatalogPage({
                 <dd>
                   {/* A taxonomy row the catalog does not serve never falls back
                       to its code: that code is the catalog's vocabulary, not copy. */}
-                  {divisionName(selectedExpert.divisionCode) || t('experts.catalog.detail.divisionUnspecified')}
+                  {divisionName(selectedExpert.expert.divisionCode)
+                    || t('experts.catalog.detail.divisionUnspecified')}
                 </dd>
               </div>
-              {typeof selectedExpert.usageCount === 'number' && selectedExpert.usageCount > 0 ? (
+              {typeof selectedExpert.expert.usageCount === 'number' && selectedExpert.expert.usageCount > 0 ? (
                 <div>
                   <dt>{t('experts.catalog.detail.usage')}</dt>
-                  <dd>{formatExpertUsage(selectedExpert.usageCount, locale, t)}</dd>
+                  <dd>{formatExpertUsage(selectedExpert.expert.usageCount, locale, t)}</dd>
                 </div>
               ) : null}
             </dl>
@@ -1223,7 +1566,7 @@ export function ExpertsCatalogPage({
                   return (
                     <li key={member.expertAgentId} className={css.memberRow}>
                       <span className={css.memberName}>
-                        {row === undefined ? member.expertSlug : localizedText(locale, row.name, row.nameEn)}
+                        {row === undefined ? member.expertSlug : localizedExpertName(locale, row)}
                       </span>
                       <span className={css.memberDuty}>{member.duty}</span>
                     </li>

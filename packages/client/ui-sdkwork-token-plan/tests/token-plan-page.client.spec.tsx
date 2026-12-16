@@ -91,6 +91,7 @@ vi.mock('../src/client/commerce-components.tsx', () => ({
 
 let configured = false
 let signedIn = false
+let membershipEnabled = true
 let serviceListener: (() => void) | undefined
 let capturedServiceArgs: unknown[] | undefined
 const openSignIn = vi.fn()
@@ -179,6 +180,7 @@ function renderPage(colorScheme: 'light' | 'dark', schemeRef?: { current: 'light
       t={t}
       theme={theme}
       tokenManager={tokenManager}
+      useMembershipEnabled={selector => selector(membershipEnabled)}
       usePointsPurchase={selector => selector(pointsPurchasePending)}
     />
   )
@@ -209,6 +211,7 @@ describe('TokenPlanPage host chrome', () => {
     pointsPurchasePending = false
     configured = false
     signedIn = false
+    membershipEnabled = true
     serviceListener = undefined
     capturedServiceArgs = undefined
   })
@@ -219,6 +222,18 @@ describe('TokenPlanPage host chrome', () => {
     // it every generated client throws before dispatch with
     // "non-open-api request requires Access-Token".
     expect(capturedServiceArgs?.[3]).toBe(tokenManager)
+  })
+
+  it('shows the unavailable notice instead of the catalog when the runtime switch is off', () => {
+    configured = true
+    membershipEnabled = false
+    pointsPurchasePending = true
+    const view = renderPage('light')
+
+    expect(view.container.querySelector('[data-testid="token-plan-catalog"]')).toBeNull()
+    expect(view.container.querySelector('[data-token-plan-disabled]')).not.toBeNull()
+    expect(view.getByText('page.disabled')).toBeTruthy()
+    expect(clearPointsPurchase).toHaveBeenCalled()
   })
 
   it('opens the enterprise certification dialog from the team purchase port', () => {

@@ -74,14 +74,14 @@ export const MCP_CONNECTOR_PING_METHOD = 'ping'
  * The plugin's frame protocol. The names are its constants, not ours; a
  * rename upstream is what the bundle acceptance spec pins.
  *
- * The connector's whole chrome — the view switch, search, add, refresh and the
- * category rail — moves into the application header when the page is framed
- * (the Skills tab's arrangement, extended with the rail because the host adds
- * its own local category to it). The protocol therefore carries both halves of
- * that contract: the host sends toolbar state and commands down
- * (`hostToolbar`, `hostView`, `hostSearch`, `hostCategory`, `hostAdd`,
- * `hostLocale`) and the page reports what it shows, including the rail it
- * expects the host to draw, through `hostState`.
+ * The host owns the connector's chrome when the page is framed: the market
+ * header carries the view switch, search, add, refresh and category rail, while
+ * the installed list opens under a full-column page header with its own back
+ * control and title (the Skills installed page's arrangement). The protocol
+ * therefore carries both halves of that contract: the host sends toolbar state
+ * and commands down (`hostToolbar`, `hostView`, `hostSearch`, `hostCategory`,
+ * `hostAdd`, `hostLocale`) and the page reports what it shows, including the
+ * rail it expects the host to draw, through `hostState`.
  */
 export const MCP_CONNECTOR_FRAME_TYPES = {
   /** Embedded page → host frame: send the workspace scope now. */
@@ -121,7 +121,8 @@ export const MCP_CONNECTOR_FRAME_TYPES = {
 } as const
 
 /**
- * The Connectors tab's views, in the order the header lists them.
+ * The Connectors tab's views. `market` is the landing view, reached from the
+ * installed page's back control; the header lists only `installed` and `tools`.
  *
  * These are the embedded connector plugin's own views. The official connectors
  * are not a view: they are this page's local **category** on the market's rail
@@ -180,8 +181,15 @@ export interface McpConnectorPanel {
   readonly src: string
 }
 
-/** The panel source plus its owner's disposal. */
-export interface McpConnectorPanelSource extends HostObservable<McpConnectorPanel | undefined> {
+/**
+ * The panel source plus its owner's disposal.
+ *
+ * The snapshot is `undefined` while the probe is in flight, `null` once the
+ * probe settles without a usable panel, and the panel itself when the Host
+ * answers. Keeping the pending state distinct is what lets the Connectors tab
+ * show a loader instead of flashing the unavailable notice.
+ */
+export interface McpConnectorPanelSource extends HostObservable<McpConnectorPanel | null | undefined> {
   /** Stop the probe and drop every subscriber (the page's effect scope owns this). */
   dispose(): void
 }
@@ -190,10 +198,12 @@ export interface McpConnectorPanelSource extends HostObservable<McpConnectorPane
  * Create the live source for the connector panel.
  *
  * The probe runs once when the source is created and publishes the panel only
- * after the plugin's Host half answers. It is intentionally not retried: the
- * row mounts before the browser loads the page, so a refusal means this
- * deployment does not serve the panel, and a transient failure leaves the
- * notice (the tab still works, it just names the missing page).
+ * after the plugin's Host half answers. It starts as `undefined` so the tab can
+ * draw its loading state, and settles to `null` when the probe is refused or
+ * cannot reach the Host. It is intentionally not retried: the row mounts
+ * before the browser loads the page, so a refusal means this deployment does
+ * not serve the panel, and a transient failure leaves the notice (the tab
+ * still works, it just names the missing page).
  *
  * @returns the observable panel and the owner's disposal.
  */
@@ -203,8 +213,8 @@ export function createMcpConnectorPanelSource(): McpConnectorPanelSource {
   const listeners = new Set<() => void>()
   const controller = new AbortController()
   let disposed = false
-  let snapshot: McpConnectorPanel | undefined
-  const publish = (next: McpConnectorPanel | undefined): void => {
+  let snapshot: McpConnectorPanel | null | undefined
+  const publish = (next: McpConnectorPanel | null | undefined): void => {
     if (disposed || snapshot === next) return
     snapshot = next
     for (const listener of [...listeners]) listener()
@@ -219,8 +229,10 @@ export function createMcpConnectorPanelSource(): McpConnectorPanelSource {
       })
       const answer = await response.json().catch(() => undefined) as { ok?: unknown } | undefined
       if (response.ok && answer?.ok === true) publish(present)
+      else publish(null)
     } catch {
       // A deployment without the row (or an unreachable Host) keeps the notice.
+      publish(null)
     }
   })()
   return {

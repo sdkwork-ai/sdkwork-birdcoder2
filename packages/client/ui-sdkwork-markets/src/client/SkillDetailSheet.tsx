@@ -83,6 +83,8 @@ export interface SkillDetailSheetProps {
   local: SkillhubInstalledSkill | undefined
   /** Whether the cloud library already holds it. */
   installed: boolean
+  /** Whether the SDKWork artifact installer is available for this record. */
+  localArtifact?: boolean
   /** A SkillHub install is in flight. */
   installing: boolean
   /** A cloud-library add is in flight. */
@@ -250,7 +252,7 @@ function OverviewMatches({ text, query, t }: {
  */
 export function SkillDetailSheet({
   skill, t, locale, detail, detailLoading, detailError, overview, overviewLoading, overviewError,
-  local, installed, installing, adding, source, installNotice, versions, files, installedVersion,
+  local, installed, localArtifact = false, installing, adding, source, installNotice, versions, files, installedVersion,
   onRequestDetail, onPreviewFile, preview, tags, onClose, onTry, onSetEnabled, onInstall, canUninstall, onUninstall,
 }: SkillDetailSheetProps): ReactNode {
   const [expanded, setExpanded] = useState(false)
@@ -357,11 +359,15 @@ export function SkillDetailSheet({
                   name — and "more" states it in words. */}
               <Button
                 variant={!canTry && !(source === undefined && installed) ? 'primary' : 'toolbar'}
-                disabled={source === undefined ? installed || adding : installing}
+                disabled={source === undefined ? (localArtifact ? adding : installed || adding) : installing}
                 onClick={onInstall}
               >
                 {source === undefined
-                  ? adding ? t('skills.catalog.adding') : installed ? t('skills.catalog.added') : t('skills.catalog.addToCloud')
+                  ? adding
+                    ? t('skills.catalog.adding')
+                    : localArtifact
+                      ? installLabel
+                      : installed ? t('skills.catalog.added') : t('skills.catalog.addToCloud')
                   : installLabel}
               </Button>
               {/* Uninstalling is the rare press: the cards offer "try it", so the
