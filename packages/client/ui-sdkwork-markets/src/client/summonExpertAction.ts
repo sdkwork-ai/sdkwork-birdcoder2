@@ -3,8 +3,9 @@
  *
  * A summon enables the selection, opens a conversation, focuses its composer
  * and pins the selection to that conversation. The pin is the built-in expert
- * package's own state: it renders the chip below the composer and tells the
- * model to delegate, so this action only has to hand the selection over.
+ * package's own state: it renders the chip in the composer tool row beside the
+ * permission control and tells the model to delegate, so this action only has
+ * to hand the selection over.
  *
  * Summoning is never allowed to send a message. Every failure is reported with
  * its phase and reason so the surface can show a toast instead of silently

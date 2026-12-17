@@ -81,3 +81,15 @@ describe('ExpertsCatalogPage curated shelf edge bands', () => {
     expect(mark).toContain('max-width: 100%')
   })
 })
+
+describe('ExpertsCatalogPage card summon actions', () => {
+  it('uses the always-visible expert summon treatment for the team card action', () => {
+    const summon = rule('.summonButton')
+    expect(summon).toContain('border: 1px solid var(--dsw-alias-border-l2)')
+    expect(summon).toContain('background: var(--dsw-alias-bg-base)')
+    expect(summon).not.toContain('opacity: 0')
+    // The team action no longer has its own hover-only reveal style.
+    expect(css).not.toContain('.useButton')
+    expect(css).not.toContain('.card:hover .summonButton')
+  })
+})

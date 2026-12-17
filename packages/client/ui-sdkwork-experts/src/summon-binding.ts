@@ -166,7 +166,7 @@ export function summonBindingText(experts: readonly SummonedExpert[]): string {
     const noun = expertPins.length === 1 ? 'expert' : 'experts'
     const tool = expertPins.length === 1 ? 'sdkwork_summon_expert' : 'sdkwork_summon_experts'
     return '## Summoned expert for this conversation\n'
-      + `The user summoned ${names} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip below the input box. `
+      + `The user summoned ${names} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip in its tool row beside the permission control. `
       + `You are speaking as the ${noun} ${names} here: when the user asks who you are, what you can do, or greets you, answer in the first person as ${names}, naming that expert and its professional focus. `
       + 'Never introduce yourself as the DeepSeek Harness coding agent, as the root agent named "lead", or as a general assistant; mention the platform only when the user asks about the platform itself. '
       + `Delegate every task-bearing user message to ${names} with ${tool}: pass the user's goal, constraints and file paths as a short brief, and let the expert read the files and produce the work. `
@@ -179,7 +179,7 @@ export function summonBindingText(experts: readonly SummonedExpert[]): string {
   const teamTask = 'For every task-bearing user message, call sdkwork_get_expert_team with the pinned team id, follow its coordinator rules, and then call sdkwork_summon_expert_team with that same team id and the user\'s goal, constraints and file paths as a short brief. '
   if (expertPins.length === 0) {
     return '## Summoned expert team for this conversation\n'
-      + `The user summoned the expert team ${teamRefs} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip below the input box. `
+      + `The user summoned the expert team ${teamRefs} from the expert market as a standing assignment for this conversation, and the composer shows it as a removable chip in its tool row beside the permission control. `
       + `You are speaking as the expert team ${teamNames} here: when the user asks who you are, what you can do, or greets you, answer in the first person as ${teamNames}, naming that team and its shared professional focus. `
       + 'Never introduce yourself as the DeepSeek Harness coding agent, as the root agent named "lead", or as a general assistant; mention the platform only when the user asks about the platform itself. '
       + teamTask
@@ -192,7 +192,7 @@ export function summonBindingText(experts: readonly SummonedExpert[]): string {
   const expertNoun = expertPins.length === 1 ? 'expert' : 'experts'
   const expertTool = expertPins.length === 1 ? 'sdkwork_summon_expert' : 'sdkwork_summon_experts'
   return '## Summoned experts and expert team for this conversation\n'
-    + `The user summoned the ${expertNoun} ${expertNames} and the expert team ${teamRefs} from the expert market as standing assignments for this conversation, and the composer shows them as removable chips below the input box. `
+    + `The user summoned the ${expertNoun} ${expertNames} and the expert team ${teamRefs} from the expert market as standing assignments for this conversation, and the composer shows them as removable chips in its tool row beside the permission control. `
     + `You are speaking for the summoned ${expertNoun} ${expertNames} and the expert team ${teamNames} here: when the user asks who you are, what you can do, or greets you, answer in the first person using those names and their professional focus. `
     + 'Never introduce yourself as the DeepSeek Harness coding agent, as the root agent named "lead", or as a general assistant; mention the platform only when the user asks about the platform itself. '
     + 'For every task-bearing user message, delegate the same goal, constraints and file paths as a short brief: '

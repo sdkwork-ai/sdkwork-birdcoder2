@@ -17,10 +17,10 @@ Status: implemented
 - **绑定留在 Host。** `src/summon-binding.ts` 持有一张有上限、有校验的表：会话 id → 至多 8 个所选对象，包括专家与至多一个专家团，每个对象带类型、稳定 slug 或专家团 id、告诉模型使用的显示名，以及 composer chip 绘制的卡片头像字形。浏览器经 `agencyAgents` Remote（`setSummoned`、`getSummoned`）写入，因此绑定存在提示词装配能读到的地方；头像只是展示，不进入提示词。
 - **新增提示词分节负责委派。** `agency:summon`（order 119）在会话没有绑定时贡献空文本，有绑定时点名被绑定的专家或专家团，并规定该会话中携带任务的消息都用 `summon_expert`（绑定多位专家时用 `summon_experts`）委派给专家，或用 `get_expert_team` 后接 `summon_expert_team` 委派给专家团。它还写明问候、关于所选对象本身的问题与其他非任务内容是被回答而不是被委派的——这些消息使用的说话身份由[召唤专家身份注记](../bug-fix/2026-12-13-summoned-expert-speaks-for-conversation.zh.md)拥有——写明用户加的绑定不归模型自己添加，以及消息里显式点名的对象优先。
 - **composer 默认不挂常驻专家入口。** 插件不再把选择器注册到工具行：在召唤之前 composer 保持干净，召唤入口是专家 tab，`@` 选择器仍是会话内点名专家的方式。`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用，但本产品不挂载它。
-- **chip 就是可见状态。** `src/client/summon-store.ts` 只保留 Host 的答复，`src/client/summon-chip.tsx` 在 `conversation.composer.dock` 把它渲染在输入框卡片下方：静止时显示专家卡片头像或专家团图标与姓名，hover 或键盘聚焦时在末尾展开叉号；触屏与粗指针设备常显叉号，因为手机没有 hover。没有头像的旧绑定回退为姓名的首字。叉号把所选对象从会话中移除，绑定与委派随之消失。store 串行化同一会话的写入，使连续快速召唤合并而不是互相覆盖；新专家团替换旧专家团，而专家可累加。chip 挂载时从 Host 水合，因此刷新后的 composer 描述的是会话本身而不是这个标签页的记忆；写入被拒时 chip 保持原样。浏览器半边在读取专家目录之前就注册了 chip，因此一次缓慢或不可用的设置 Remote 不会让已绑定的会话失去它的 chip。
+- **chip 就是可见状态。** `src/client/summon-store.ts` 只保留 Host 的答复，`src/client/summon-chip.tsx` 在 composer 工具行（`conversation.input.left`）把它渲染在权限控件右侧：静止时显示专家卡片头像或专家团图标与姓名，hover 或键盘聚焦时在末尾展开叉号；触屏与粗指针设备常显叉号，因为手机没有 hover。没有头像的旧绑定回退为姓名的首字。叉号把所选对象从会话中移除，绑定与委派随之消失。store 串行化同一会话的写入，使连续快速召唤合并而不是互相覆盖；新专家团替换旧专家团，而专家可累加。chip 挂载时从 Host 水合，因此刷新后的 composer 描述的是会话本身而不是这个标签页的记忆；写入被拒时 chip 保持原样。浏览器半边在读取专家目录之前就注册了 chip，因此一次缓慢或不可用的设置 Remote 不会让已绑定的会话失去它的 chip。
 - **绑定优先于启用门禁。** 召唤工具仍拒绝部署未启用的专家或专家团，但本会话已绑定的对象除外。市场会先等待启用完成再绑定，并以 toast 报告启用失败；但已绑定的对象即使之后被名册写入停用，仍在该会话内可运行，因为绑定是用户明确表达的意图，chip 也把所选对象展示为已生效。
 - **市场负责请求、报告与聚焦。** `ui-sdkwork-markets` 等待所选对象启用完成（因此启用被拒会带着原因使召唤失败），随后打开会话、聚焦其输入框，并调用该包的 `agencyExpertSummon` 客户端服务；它不画 chip、不拥有绑定。开会话走 `uiWorkspace.openWorkspace`——Workspace 表面的导航能力——因为本插件同时注入的 runtime workspaces 读面没有会话流方法。`openWorkspace` 还会在打开之前给出它复用或新建的会话，绑定因此能指向正确的对话；旧的 `startSession` 等待只保留为更早 Workspace 表面的回退。任何失败——启用、导航、缺少服务、绑定被拒——都会以带原因的 toast 呈现；不存在发送引用的降级路径。绑定总是读取并合并目标会话已有的 Host 绑定，而不是把复用会话声明为新会话，因此重复召唤保留之前的选择。
-- **任务在 composer 里输入。** 简报弹窗被移除：所选对象已绑定并显示在输入框下方，任务就写在用户一贯写的地方并发送。卡片不再替用户发送任何消息。
+- **任务在 composer 里输入。** 简报弹窗被移除：所选对象已绑定并显示在权限控件旁，任务就写在用户一贯写的地方并发送。卡片不再替用户发送任何消息。
 
 数据桥现在按该包当前的结构读取。`sdkwork-specs` 的生成器在该模块存在时从 `src/locales/team-descriptions.ts` 读取 `TEAM_DESCRIPTIONS` 与 `TEAM_CONSTRAINTS`，否则回退到 `team-contract.ts`，因此再次调整包内词典结构不会悄悄让漂移检查失效。`sdkwork-agents` 的 seed 生成器在每次读取时归一化行尾，因为 Windows 检出会把已提交的 LF seed 落成 CRLF，逐字节比较会报出并不存在的漂移。设置面板现在拿到的宿主原始语言（`getRawLocaleActive()`，依次回退到 `document.documentElement.lang` 与 `en`），汇总标签需要的复数形式因此恢复。
 
@@ -30,7 +30,7 @@ Status: implemented
 
 **通过 runtime workspaces 提供面开会话。** 那个提供面同时是本插件注入的读面，并没有 `startSession`；调用在点击时抛错，召唤根本到不了绑定。New Session 是导航能力，因此归 `uiWorkspace`。
 
-**把专家引用插入草稿，让宿主的行内 chip 充当展示。** 行内 chip 位于文本区域内、工具行上方；移除它等于编辑消息。产品要求的是输入框下方 composer dock 内的一个控件——它管辖的是整个会话，而不是下一条消息里的一个词。
+**把专家引用插入草稿，让宿主的行内 chip 充当展示。** 行内 chip 位于文本区域内、工具行上方；移除它等于编辑消息。产品要求的是 composer 工具行内、权限控件旁的一个控件——它管辖的是整个会话，而不是下一条消息里的一个词。
 
 **绑定只放在客户端状态。** 刷新或重开的 composer 会丢掉 chip，而会话的提示词仍在委派——展示与指令互相矛盾。宿主要装配提示词，所以绑定必须由 Host 拥有，由浏览器读回。
 

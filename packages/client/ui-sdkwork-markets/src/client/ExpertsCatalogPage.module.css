@@ -769,38 +769,6 @@
   white-space: nowrap;
 }
 
-.useButton {
-  flex: none;
-  height: 24px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--dsw-alias-link);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  line-height: 18px;
-  white-space: nowrap;
-  cursor: pointer;
-  /* The reference card keeps its footer to the metric alone; the action joins
-     it on hover or keyboard focus so the grid stays quiet without hiding the
-     one-click action from anyone who interacts. */
-  opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease;
-}
-
-.card:hover .useButton,
-.card:focus-within .useButton,
-.useButton:focus-visible {
-  opacity: 1;
-}
-
-.useButton:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-
-.useButton:focus-visible,
 .sortTab:focus-visible,
 .viewTab:focus-visible,
 .category:focus-visible,

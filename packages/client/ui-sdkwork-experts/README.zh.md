@@ -12,7 +12,7 @@ kind: "package-reference"
 本包就是 SDKWork 专家能力的实现。它随包提供 The Agency 名册的 410 位领域专家与 5 个内置专家团，把专家作为可召唤的专家子代理暴露给模型，并绘制这些专家与专家团的库表面（市场 tab 的云端目录由 `ui-sdkwork-markets` 绘制，读的是同一份 `sdkwork-agents` 目录）：
 
 - **Host 半边** —— 读取包内人设资产（`assets/agency-agents`、`assets/agency-agents-zh`），发布专家库与专家团库，注册 `sdkwork_list_experts`、`sdkwork_summon_expert`、`sdkwork_summon_experts`、`sdkwork_list_expert_teams`、`sdkwork_get_expert_team`、`sdkwork_summon_expert_team` 六个工具，`sdkwork_propose_custom_expert` / `sdkwork_propose_expert_team` 起草工具及其打开编辑器的工具，`## SDKWork expert mode` 提示词分节，会话级的专家召唤绑定及其 `sdkwork-experts:summon` 分节，以及保存已启用名册、自定义专家与自定义专家团的 `sdkwork-experts` 设置命名空间。
-- **Browser 半边** —— 注册带 key 的 `sdkwork-experts` `main` 面板（含分类分组的专家画廊、专家团、AI 创建入口与启停管理）、侧边栏行、设置 → 专家页、composer `@` 选择器、任务推荐条，以及位于输入框下方 composer dock 中、带专家卡片头像（或专家团图标）与姓名的召唤专家/专家团 chip。composer 默认不挂任何专家入口：只有召唤之后所选对象才会显示在那里；`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用。
+- **Browser 半边** —— 注册带 key 的 `sdkwork-experts` `main` 面板（含分类分组的专家画廊、专家团、AI 创建入口与启停管理）、侧边栏行、设置 → 专家页、composer `@` 选择器、任务推荐条，以及位于 composer 工具行内、权限控件右侧、带专家卡片头像（或专家团图标）与姓名的召唤专家/专家团 chip。composer 默认不挂任何专家入口：只有召唤之后所选对象才会显示在那里；`AgentsButton` 仍然导出，供需要内嵌选择器的组合使用。
 - **Remote 半边** —— `src/remote.ts` 发布 `sdkworkExperts` Typert 命名空间，浏览器半边通过它读取目录、已启用列表、人设与专家团，并通过 `setSummoned` / `getSummoned` 写入与恢复召唤绑定。
 
 本包是一方包。它此前以 `plugins/sdkwork-dsh-agents` 子模块（`@michengai/dsh-agency-agents` 镜像）固定；本包就是该实现交由本仓库构建的版本，其 `lib/` 是本仓构建产物，而不是上游提交的构建产物。
@@ -52,7 +52,7 @@ Host 能力面与上游衍生的名册对齐 `@michengai/dsh-agency-agents` `v1.
 - `src/remote.ts`、`src/remote-contract.ts` —— `sdkworkExperts` Typert Host 服务与其严格调用描述符：目录、自定义专家 CRUD、已启用列表、人设提示词、专家团 CRUD 与 `setSummoned` / `getSummoned` 召唤绑定。`src/client/remote.ts` 是面板挂载的浏览器侧贡献。
 - `src/settings-compat.ts`、`src/settings-memory.ts` —— 设置命名空间兼容层、旧设置导入与本地入口位置状态。
 - `src/subagent-registry.ts` —— 重启后重新施加人设作用域与工具黑名单的子代理注册表，带退出时刷盘的受限磁盘记录。
-- `src/client/index.ts` —— 浏览器半边：带 key 的 `main` 面板、画廊与分类筛选、专家团表面、编辑器、设置页、侧边栏行、composer `@` 选择器、推荐条，以及在 `conversation.composer.dock` 注册的召唤专家/专家团 chip。
+- `src/client/index.ts` —— 浏览器半边：带 key 的 `main` 面板、画廊与分类筛选、专家团表面、编辑器、设置页、侧边栏行、composer `@` 选择器、推荐条，以及在 `conversation.input.left` 注册的召唤专家/专家团 chip。
 - `src/client/summon-store.ts`、`src/client/summon-chip.tsx` —— 市场写入、chip 展示的召唤绑定：store 只保留 Host 的答复，并串行化同一会话的写入，使连续快速召唤合并而不是互相覆盖（专家可累加，新专家团替换旧专家团）；chip 绘制专家卡片头像或专家团图标与姓名，hover/focus 显示的叉号把所选对象从会话中移除。写入被拒时 store 以 Host 给出的拒绝原因 reject，市场据此弹出 toast。
 - `src/client/roster.ts` —— 生成的专家索引（slug、英文名、emoji、分类、中英简介），画廊筛选无需加载每个人设正文。
 

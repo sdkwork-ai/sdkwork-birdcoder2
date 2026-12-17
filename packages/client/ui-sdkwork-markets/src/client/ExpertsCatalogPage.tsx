@@ -663,7 +663,7 @@ function TeamCard({
       </button>
       <span className={css.cardFooter}>
         <span className={css.usage}>{t('experts.catalog.memberCount', { count: team.members.length })}</span>
-        <button type="button" className={css.useButton} onClick={onUse}>{t('experts.catalog.useTeam')}</button>
+        <button type="button" className={css.summonButton} onClick={onUse}>{t('experts.catalog.useTeam')}</button>
       </span>
     </article>
   )

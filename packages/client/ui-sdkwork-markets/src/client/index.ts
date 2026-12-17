@@ -438,9 +438,9 @@ export function apply(ctx: ClientContext): void {
   }
   // "Summon" enables the expert or expert team and then pins it to a fresh
   // conversation instead of sending a message. The built-in package renders the
-  // pin as a chip below the composer and tells the model, through its prompt
-  // section, to delegate that conversation's tasks to the selection, so the
-  // reader types the task where they always type.
+  // pin as a chip in the composer tool row beside the permission control and
+  // tells the model, through its prompt section, to delegate that conversation's
+  // tasks to the selection, so the reader types the task where they always type.
   //
   // The package supplies that pin through `agencyExpertSummon`. A missing or
   // refused pin is a failure shown as a toast, never a quiet fallback to a sent
