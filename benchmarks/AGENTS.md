@@ -18,7 +18,7 @@ This tree owns required, repository-level performance gates whose measured user 
 - Record the workload, timing boundary, memory endpoint, calibration reference, alternatives, and known exclusions in the owning Agent Note.
 - `pnpm run test:bench:memory 4g|8g` reruns the files listed in [run-memory-pressure-bench.ts](../scripts/run-memory-pressure-bench.ts) inside a swapless cgroup capped at 4 or 8 GiB, with unchanged budgets. Keep a file's budgets valid under both caps when it joins that list ([archived calibration note](../.agents/notes/archived/testing/2026-10-07-memory-limited-benchmarks.md)).
 
-<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v2 -->
+<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v3 -->
 ## Tenant And Organization Login Scope Is Server-Resolved (API_SPEC §10.4, IAM_SPEC §5.1)
 
 The caller's login scope, tenant, and organization are resolved by the server from the verified
@@ -28,7 +28,7 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
 
 | Login scope | Verified token claims | Resolved `organization_id` | Data rule |
 | --- | --- | --- | --- |
-| `TENANT` | `login_scope = "TENANT"`, organization absent or `0` | sentinel `0` | only tenant-level rows (`organization_id = 0`); never every organization |
+| `TENANT` | `login_scope = "TENANT"`, organization absent or `0` | sentinel `0` | only tenant-level rows (`organization_id = 0`); never every organization — except an explicitly declared cross-scope analytics read model (API_SPEC §10.4.1) |
 | `ORGANIZATION` | `login_scope = "ORGANIZATION"`, positive `organization_id` bound to tenant/user membership | that organization id | only that organization's rows inside the verified tenant; never the sentinel or another organization |
 
 - The verified `auth_token` decides whether this is a `TENANT` or an `ORGANIZATION` login; the
@@ -46,6 +46,12 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
 - A `TENANT` login is tenant-level isolation, not an unscoped admin credential. An operation
   contractually bound to one non-zero organization MUST reject a `TENANT` request with `40304`
   instead of degrading to tenant-level data or selecting an organization.
+- The only exception to the tenant-level sentinel is a read-only analytics operation that the
+  owning API contract explicitly declares as a cross-scope read model and registers in
+  `API_SPEC.md` §10.4.1. For such an operation a `TENANT` login aggregates every organization
+  row of its verified tenant while an `ORGANIZATION` login still binds only its own organization;
+  the tenant predicate is always bound and no other operation inherits the exception. Any read or
+  write not registered there follows the sentinel rule above.
 - Frontend: when the application login policy permits both scopes, the same page/service MUST work
   in both without sending its own tenant or organization as request context. A client MUST NOT
   decode a JWT to obtain scope, hard-code an organization id, pick the first membership, or append
@@ -81,4 +87,4 @@ node ../../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --root . 
 The first fails when a protected contract declares a current-tenant selector, the second when an
 executable SQL predicate makes tenant/organization scope optional or nullable, and the third when
 this block is out of date.
-<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v2 -->
+<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v3 -->
