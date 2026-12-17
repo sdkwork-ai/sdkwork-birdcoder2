@@ -52,8 +52,11 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
   login MUST NOT include `0` rows (`IN (:organization_id, 0)`, `= :organization_id OR = 0`,
   or any equivalent predicate) unless the owning module/API contract explicitly declares the
   fallback in an allowlisted domain under `API_SPEC.md` §10.4.2: payment, storage, SMS, email,
-  model pricing, base data. Routing resources (account groups, upstream accounts, credentials,
-  membership, quotas) are never fallback domains. Absence of a declaration means no fallback.
+  model pricing, base data, system role catalog. The system role catalog fallback covers only
+  platform-defined system role definitions read through an organization-scoped binding; role
+  bindings, grants, and assignments never fall back. Routing resources (account groups, upstream
+  accounts, credentials, membership, quotas) are never fallback domains. Absence of a declaration
+  means no fallback.
 - Frontend: when the application login policy permits both scopes, the same page/service MUST work
   in both without sending its own tenant or organization as request context. A client MUST NOT
   decode a JWT to obtain scope, hard-code an organization id, pick the first membership, or append
