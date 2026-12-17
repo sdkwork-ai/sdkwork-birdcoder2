@@ -69,6 +69,9 @@ const sdkworkPersonaSyncResultSchema = z.object({
   count: z.number().int().min(0),
 })
 const summonedExpertSchema = z.object({
+  // Experts omit kind for compatibility with pins written before teams could
+  // be pinned; the Host resolves an omitted kind as an expert.
+  kind: z.enum(['expert', 'team']).optional(),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,127}$/u),
   name: z.string().trim().min(1).max(64),
   // Presentation only: the market card's avatar the composer chip draws.

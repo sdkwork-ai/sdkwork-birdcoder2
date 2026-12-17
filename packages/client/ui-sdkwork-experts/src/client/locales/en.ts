@@ -146,4 +146,5 @@ export const en: Record<AgencyKey, string> = {
   'summary.total.other': 'experts',
   'summon.remove': 'Remove {name}',
   'summon.removeTitle': 'Remove the summoned expert',
+  'summon.removeTeamTitle': 'Remove the summoned expert team',
 }

@@ -1,12 +1,12 @@
 /**
- * The browser-side state behind the composer's summoned-expert chip.
+ * The browser-side state behind the composer's summoned-selection chip.
  *
- * One conversation carries at most a handful of pinned experts. The chip and
+ * One conversation carries experts and at most one expert team. The chip and
  * the market card both read this store, and every write goes through the
  * package's `sdkworkExperts` Remote so the Host's prompt section can tell the
- * model which expert a pinned conversation delegates to. The store keeps the
- * Host's answer rather than its own optimistic guess: a refused write leaves
- * the chip exactly as it was.
+ * model which selection a pinned conversation delegates to. The store keeps
+ * the Host's answer rather than its own optimistic guess: a refused write
+ * leaves the chip exactly as it was and rejects with the Host's reason.
  *
  * @module @deepseek-ai/dsh-client-ui-sdkwork-experts/summon-store
  */
@@ -15,8 +15,10 @@ import type { AgencySummonRemote } from './remote.js'
 /** The client service the market's summon action calls. */
 export const AGENCY_SUMMON_CLIENT_SERVICE = 'agencyExpertSummon'
 
-/** One pinned expert. */
+/** One pinned expert or team. */
 export interface SummonedExpertView {
+  /** Absent on an expert pin written before teams could be pinned. */
+  kind?: 'expert' | 'team'
   slug: string
   name: string
   /** The market card's avatar glyph, kept so the chip matches the card. */
@@ -33,13 +35,12 @@ export interface AgencySummonStore {
   /** Subscribe to any conversation's pin changes. */
   subscribe(listener: () => void): () => void
   /**
-   * Add experts to one conversation's pin, ignoring ones already pinned.
-   * @param fresh - a conversation the summon just opened; it has no Host pin to
-   *   read, so the write must not wait for that read to answer.
+   * Add selections to one conversation's pin, ignoring ones already pinned.
+   * Rejects with the Host's reason when the write cannot be accepted.
    */
-  bind(sessionId: string, experts: readonly SummonedExpertView[], options?: { fresh?: boolean }): Promise<boolean>
-  /** Remove one pinned expert. */
-  remove(sessionId: string, slug: string): Promise<boolean>
+  bind(sessionId: string, experts: readonly SummonedExpertView[]): Promise<boolean>
+  /** Remove one pinned expert or team. */
+  remove(sessionId: string, expert: Pick<SummonedExpertView, 'kind' | 'slug'>): Promise<boolean>
   /** Load one conversation's pin from the Host, for a reloaded or reopened composer. */
   hydrate(sessionId: string): Promise<void>
 }
@@ -56,6 +57,8 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
   const known = new Set<string>()
   /** Per-session write generation, so a slow read cannot undo a newer pin. */
   const generations = new Map<string, number>()
+  /** Per-session write chains, so two quick summons cannot overwrite each other. */
+  const pending = new Map<string, Promise<void>>()
 
   const publish = (sessionId: string, experts: readonly SummonedExpertView[]): void => {
     known.add(sessionId)
@@ -64,20 +67,38 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
     for (const listener of [...listeners]) listener()
   }
 
-  /** Merge two pins by slug, keeping the first occurrence's order. */
+  const kindOf = (expert: SummonedExpertView): 'expert' | 'team' =>
+    expert.kind === 'team' ? 'team' : 'expert'
+
+  /** Merge two pins by kind and id, keeping the first occurrence's order. */
   const merge = (
     current: readonly SummonedExpertView[],
     incoming: readonly SummonedExpertView[],
   ): SummonedExpertView[] => {
+    // A conversation works one expert team at a time: a new team replaces the
+    // previous team while experts already pinned stay alongside it.
+    const keep = incoming.some(expert => kindOf(expert) === 'team')
+      ? current.filter(expert => kindOf(expert) !== 'team')
+      : current
     const merged: SummonedExpertView[] = []
     const seen = new Set<string>()
-    for (const expert of [...current, ...incoming]) {
+    let hasTeam = false
+    for (const expert of [...keep, ...incoming]) {
       const slug = expert.slug.trim()
       const name = expert.name.trim()
-      if (slug === '' || name === '' || seen.has(slug)) continue
-      seen.add(slug)
+      const kind = kindOf(expert)
+      if (slug === '' || name === '') continue
+      if (kind === 'team') {
+        if (hasTeam) continue
+        hasTeam = true
+      }
+      const key = `${kind}:${slug}`
+      if (seen.has(key)) continue
+      seen.add(key)
       const emoji = (expert.emoji ?? '').trim()
-      merged.push(emoji === '' ? { slug, name } : { slug, name, emoji })
+      const base = kind === 'team' ? { kind: 'team' as const, slug, name } : { slug, name }
+      merged.push(emoji === '' ? base : { ...base, emoji })
+      if (merged.length === 8) break
     }
     return merged
   }
@@ -90,12 +111,24 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
 
   const write = async (sessionId: string, next: readonly SummonedExpertView[]): Promise<boolean> => {
     const face = remote()
-    if (face === undefined) return false
+    if (face === undefined) throw new Error('专家会话绑定服务不可用，请重新加载专家插件。')
     const result = await face.setSummoned(sessionId, [...next])
-    if (!result.ok) return false
+    if (!result.ok) throw new Error(result.error.message || '会话绑定写入被拒绝。')
     generations.set(sessionId, (generations.get(sessionId) ?? 0) + 1)
     publish(sessionId, result.value.experts)
     return true
+  }
+
+  /** Serialize one session's writes so concurrent summons merge instead of racing. */
+  const enqueue = <T>(sessionId: string, task: () => Promise<T>): Promise<T> => {
+    const previous = pending.get(sessionId) ?? Promise.resolve()
+    const next = previous.then(task, task)
+    const settled = next.then(() => undefined, () => undefined)
+    pending.set(sessionId, settled)
+    void settled.then(() => {
+      if (pending.get(sessionId) === settled) pending.delete(sessionId)
+    })
+    return next
   }
 
   const store: AgencySummonStore = {
@@ -104,31 +137,43 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    async bind(sessionId, experts, options) {
-      if (options?.fresh === true) {
-        // The market just opened this conversation, so a Host read can only
-        // answer "no pin yet"; skipping it keeps a slow Remote from gating the
-        // first pin (and the chip that shows it).
-        known.add(sessionId)
-        return write(sessionId, merge([], experts))
-      }
-      await ensure(sessionId)
-      return write(sessionId, merge(store.snapshot(sessionId), experts))
+    bind(sessionId, experts) {
+      return enqueue(sessionId, async () => {
+        // New Session can reuse an existing blank conversation, so its pin may
+        // already hold experts. Always merge with the Host's answer instead of
+        // assuming the destination is empty.
+        await ensure(sessionId)
+        return write(sessionId, merge(store.snapshot(sessionId), experts))
+      })
     },
-    async remove(sessionId, slug) {
-      await ensure(sessionId)
-      return write(sessionId, store.snapshot(sessionId).filter(expert => expert.slug !== slug))
+    remove(sessionId, target) {
+      return enqueue(sessionId, async () => {
+        try {
+          await ensure(sessionId)
+          const kind = target.kind === 'team' ? 'team' : 'expert'
+          return await write(sessionId, store.snapshot(sessionId).filter(expert =>
+            kindOf(expert) !== kind || expert.slug !== target.slug))
+        } catch {
+          // The chip stays in place because the Host still holds the pin.
+          return false
+        }
+      })
     },
     async hydrate(sessionId) {
-      const face = remote()
-      if (face === undefined) return
-      const generation = generations.get(sessionId) ?? 0
-      const result = await face.getSummoned(sessionId)
-      if (!result.ok) return
-      // The composer mounts while the market is still pinning the expert, so a
-      // read that started before a write must not overwrite that write's pin.
-      if ((generations.get(sessionId) ?? 0) !== generation) return
-      publish(sessionId, result.value.experts)
+      try {
+        const face = remote()
+        if (face === undefined) return
+        const generation = generations.get(sessionId) ?? 0
+        const result = await face.getSummoned(sessionId)
+        if (!result.ok) return
+        // The composer mounts while the market is still pinning the expert, so a
+        // read that started before a write must not overwrite that write's pin.
+        if ((generations.get(sessionId) ?? 0) !== generation) return
+        publish(sessionId, result.value.experts)
+      } catch {
+        // A failed hydration leaves the current snapshot; the next write or
+        // mount retries and no chip is fabricated from a failed read.
+      }
     },
   }
   return store

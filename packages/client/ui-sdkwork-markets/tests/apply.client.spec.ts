@@ -18,6 +18,7 @@ import type {
 import { MarketsAction } from '../src/client/MarketsAction.tsx'
 import { MarketsPage } from '../src/client/MarketsPage.tsx'
 import { SkillsToast } from '../src/client/SkillsToast.tsx'
+import { SummonToast } from '../src/client/SummonToast.tsx'
 
 const ACTIONS = 'sidebar.actions'
 const PAGE = 'mode.page'
@@ -237,10 +238,13 @@ describe('ui-sdkwork-markets apply', () => {
     expect(b.slots.spec('connectors.builtin')).toMatchObject({ kind: 'single', scope: 'root' })
     expect(b.slots.spec('connectors.actions')).toBeUndefined()
     expect(b.slots.spec('connectors.custom')).toBeUndefined()
-    const [toast] = b.slots.entries(OVERLAY)
-    expect(toast?.options.id).toBe('sdkwork-skills.toast')
+    const overlays = b.slots.entries(OVERLAY)
+    const toast = overlays.find(entry => entry.options.id === 'sdkwork-skills.toast')
     expect(toast?.component).toBe(SkillsToast)
     expect(toast?.locale).toBe('markets')
+    const summonToast = overlays.find(entry => entry.options.id === 'sdkwork-summon.toast')
+    expect(summonToast?.component).toBe(SummonToast)
+    expect(summonToast?.locale).toBe('markets')
     // The market page declares the seven seats upstream's Plugins page
     // declared. That page is disabled in this composition, so without these
     // declarations the registrants have nowhere to land and the official group
@@ -529,6 +533,81 @@ describe('ui-sdkwork-markets apply', () => {
     })
   })
 
+  it('summons a team into a focused conversation and pins it without prompting', async () => {
+    const b = await bench()
+    const landedId = 'session-team' as SessionId
+    const navigator = b.uiWorkspace as unknown as {
+      openWorkspace: (workspaceId: string, beforeOpen?: (sessionId: SessionId) => void) => Promise<void>
+    }
+    navigator.openWorkspace = vi.fn(async (
+      _workspaceId: string,
+      beforeOpen?: (sessionId: SessionId) => void,
+    ) => { beforeOpen?.(landedId) })
+    b.sessions.list.set({ ...b.sessions.list.getSnapshot(), ids: [landedId], current: landedId })
+    b.sessions.scope.mockReturnValue({ sessionId: landedId })
+    const session = { prompt: vi.fn().mockResolvedValue({ ok: true, value: { accepted: true } }) }
+    b.sessions.sessionOf.mockReturnValue(session)
+
+    const card = document.createElement('div')
+    card.setAttribute('data-composer-session-id', landedId)
+    const input = document.createElement('input')
+    card.append(input)
+    document.body.append(card)
+    const focus = vi.fn(() => { input.focus() })
+    b.ctx.provide('conversation', { input: { for: () => ({ focus }) } })
+    const bind = vi.fn(async () => undefined)
+    b.ctx.provide('agencyExpertSummon', { bind })
+    const enablement = { teams: [{ id: 'team-product' }], enabledTeams: [], enabledExperts: [], revision: 1 }
+    b.ctx.provide('remote.sdkworkExperts', {
+      getTeams: vi.fn(async () => ({ ok: true, value: enablement })),
+      setTeamEnabled: vi.fn(async () => ({
+        ok: true,
+        value: { ...enablement, enabledTeams: ['team-product'], revision: 2 },
+      })),
+    })
+
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+    injected.onUseTeam({ teamId: 'team-product', name: '产品方案评审团' } as never)
+
+    await vi.waitFor(() => {
+      expect(bind).toHaveBeenCalledWith(landedId, {
+        kind: 'team',
+        slug: 'team-product',
+        name: '产品方案评审团',
+      })
+    })
+    expect(focus).toHaveBeenCalled()
+    expect(input).toBe(document.activeElement)
+    expect(session.prompt).not.toHaveBeenCalled()
+    expect(b.uiWorkspace.startSession).not.toHaveBeenCalled()
+    card.remove()
+  })
+
+  it('toasts the enable refusal and opens no conversation when a team summon fails', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const enablement = { teams: [{ id: 'team-product' }], enabledTeams: [], enabledExperts: [], revision: 1 }
+    b.ctx.provide('remote.sdkworkExperts', {
+      getTeams: vi.fn(async () => ({ ok: true, value: enablement })),
+      setTeamEnabled: vi.fn(async () => ({ ok: false, error: { message: '配置版本冲突' } })),
+    })
+    const entry = b.slots.entries(OVERLAY).find(item => item.options.id === 'sdkwork-summon.toast')
+    const face = (entry?.inject as unknown as () => {
+      hooks: { toast: { getSnapshot: () => { message: string } | null } }
+    })()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+
+    injected.onUseTeam({ teamId: 'team-product', name: '产品方案评审团' } as never)
+    await vi.waitFor(() => {
+      expect(face.hooks.toast.getSnapshot()?.message).toContain('配置版本冲突')
+    })
+    expect(b.uiWorkspace.startSession).not.toHaveBeenCalled()
+    expect(b.layout.setMode).not.toHaveBeenCalled()
+  })
+
   it('addresses a reused blank conversation hidden from the list snapshot', async () => {
     const b = await bench()
     await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -651,7 +730,7 @@ describe('ui-sdkwork-markets apply', () => {
     await fiber.await()
     expect(b.slots.entries(ACTIONS)).toHaveLength(1)
     expect(b.slots.entries(PAGE)).toHaveLength(1)
-    expect(b.slots.entries(OVERLAY)).toHaveLength(1)
+    expect(b.slots.entries(OVERLAY)).toHaveLength(2)
     await fiber.dispose()
     expect(b.slots.entries(ACTIONS)).toHaveLength(0)
     expect(b.slots.entries(PAGE)).toHaveLength(0)

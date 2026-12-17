@@ -14,6 +14,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-experts/summon-chip
  */
 import * as React from 'react'
+import { IconUsers } from '@tabler/icons-react'
 import type { AgencyKey } from './locales.js'
 import type { AgencySummonStore, SummonedExpertView } from './summon-store.js'
 
@@ -21,6 +22,11 @@ import type { AgencySummonStore, SummonedExpertView } from './summon-store.js'
 function expertAvatar(expert: SummonedExpertView): string {
   const emoji = (expert.emoji ?? '').trim()
   return emoji === '' ? (Array.from(expert.name)[0] ?? '') : emoji
+}
+
+/** Whether one pin is an expert team rather than an individual expert. */
+function isTeam(expert: SummonedExpertView): boolean {
+  return expert.kind === 'team'
 }
 
 /** Props of the summoned-expert chip entry. */
@@ -53,19 +59,22 @@ export function SummonChips({ sessionId, summon, t }: SummonChipsProps): React.R
     <div className="aag-summon-row" data-agency-summon-row="">
       {experts.map(expert => (
         <span
-          key={expert.slug}
+          key={`${expert.kind ?? 'expert'}:${expert.slug}`}
           className="aag-summon-chip"
           data-agency-summon={expert.slug}
+          data-agency-summon-kind={expert.kind ?? 'expert'}
           title={expert.name}
         >
-          <span className="aag-summon-avatar" aria-hidden="true">{expertAvatar(expert)}</span>
+          <span className="aag-summon-avatar" aria-hidden="true">
+            {isTeam(expert) ? <IconUsers size={12} strokeWidth={1.8} /> : expertAvatar(expert)}
+          </span>
           <span className="aag-summon-name">{expert.name}</span>
           <button
             type="button"
             className="aag-summon-remove"
             aria-label={t('summon.remove', { name: expert.name })}
-            title={t('summon.removeTitle')}
-            onClick={() => { void summon.remove(sessionId, expert.slug) }}
+            title={t(isTeam(expert) ? 'summon.removeTeamTitle' : 'summon.removeTitle')}
+            onClick={() => { void summon.remove(sessionId, expert) }}
           >
             <span aria-hidden="true">×</span>
           </button>

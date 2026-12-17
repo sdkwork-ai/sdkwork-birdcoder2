@@ -12,6 +12,11 @@ function expert(slug: string, name = slug): SummonedExpert {
   return { slug, name }
 }
 
+/** One pinned expert team. */
+function team(id: string, name = id): SummonedExpert {
+  return { kind: 'team', slug: id, name }
+}
+
 describe('summon binding', () => {
   it('stores one conversation pin and reports it as a copy', () => {
     const binding = createSummonBinding()
@@ -78,6 +83,25 @@ describe('summon binding', () => {
     expect(binding.bind('session-1', many)).toHaveLength(MAX_SUMMONED_EXPERTS)
   })
 
+  it('stores a pinned expert team with its stable id and kind', () => {
+    const binding = createSummonBinding()
+    const stored = binding.bind('session-1', [team('team-product', '产品方案评审团')])
+    expect(stored).toEqual([{ kind: 'team', slug: 'team-product', name: '产品方案评审团' }])
+  })
+
+  it('keeps one team pin while allowing experts to stay pinned beside it', () => {
+    const binding = createSummonBinding()
+    const stored = binding.bind('session-1', [
+      expert('reviewer', '审阅者'),
+      team('team-product', '产品方案评审团'),
+      team('team-technical', '技术方案评审团'),
+    ])
+    expect(stored).toEqual([
+      { slug: 'reviewer', name: '审阅者' },
+      { kind: 'team', slug: 'team-product', name: '产品方案评审团' },
+    ])
+  })
+
   it('clears a pin whose list is empty and rejects an unusable session id', () => {
     const binding = createSummonBinding()
     binding.bind('session-1', [expert('reviewer')])
@@ -120,6 +144,29 @@ describe('summon binding prompt text', () => {
     expect(text).toContain('root agent named "lead"')
     expect(text).toContain('Never introduce yourself as the DeepSeek Harness coding agent')
   })
+
+  it('names a pinned expert team and the team summoning tools', () => {
+    const text = summonBindingText([team('team-product', '产品方案评审团')])
+    expect(text).toContain('产品方案评审团')
+    expect(text).toContain('team-product')
+    expect(text).toContain('sdkwork_get_expert_team')
+    expect(text).toContain('sdkwork_summon_expert_team')
+    expect(text).toContain('Do not answer the task yourself')
+    expect(text).not.toContain('sdkwork_summon_experts')
+    expect(text).toContain('expert team 产品方案评审团')
+  })
+
+  it('delegates to both a pinned expert and a pinned team', () => {
+    const text = summonBindingText([
+      expert('reviewer', '审阅者'),
+      team('team-product', '产品方案评审团'),
+    ])
+    expect(text).toContain('审阅者')
+    expect(text).toContain('产品方案评审团')
+    expect(text).toContain('sdkwork_summon_expert')
+    expect(text).toContain('sdkwork_get_expert_team')
+    expect(text).toContain('sdkwork_summon_expert_team')
+  })
 })
 
 describe('summon binding identity context', () => {
@@ -136,5 +183,11 @@ describe('summon binding identity context', () => {
   it('names every pinned expert as the plural speaking identity', () => {
     const text = summonBindingContextText([expert('reviewer', '审阅者'), expert('architect', '架构师')])
     expect(text).toContain('the summoned experts 审阅者, 架构师')
+  })
+
+  it('states a pinned expert team as the speaking identity', () => {
+    const text = summonBindingContextText([team('team-product', '产品方案评审团')])
+    expect(text).toContain('the summoned expert team 产品方案评审团')
+    expect(text).toContain('never as the root agent named "lead"')
   })
 })

@@ -373,8 +373,9 @@
 }
 
 /* An installed card swaps the add button for the press this sheet is used for
-   most: using the skill. Uninstalling is the rare press, so it lives in the
-   detail sheet and the installed page instead of on the card. */
+   most: using the skill. It keeps the add control's frame and neutral ink so
+   the chat-plus glyph does not read as a second primary action; uninstalling
+   is the rare press and lives in the detail sheet and the installed page. */
 .cardTryAction {
   display: grid;
   width: 28px;
@@ -385,12 +386,13 @@
   border: 0;
   border-radius: 8px;
   background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
+  color: var(--dsw-alias-label-secondary);
   cursor: pointer;
 }
 
 .cardTryAction:hover {
   background: var(--dsw-alias-interactive-bg-active);
+  color: var(--dsw-alias-label-primary);
 }
 
 .cardMeta {

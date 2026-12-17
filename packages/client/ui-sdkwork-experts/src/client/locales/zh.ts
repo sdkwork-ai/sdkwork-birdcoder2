@@ -144,4 +144,5 @@ export const zh = {
   'summary.total.other': '位专家',
   'summon.remove': '取消召唤 {name}',
   'summon.removeTitle': '取消召唤专家',
+  'summon.removeTeamTitle': '取消召唤专家团',
 } as const

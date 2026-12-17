@@ -26,7 +26,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MouseEvent } from 'react'
 import clsx from 'clsx'
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { Button, IconNewChatOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
   PageInfo,
   SdkworkSkillsAppClient,
@@ -43,7 +43,7 @@ import type {
   SkillhubLocalImport,
   SkillhubFilePayload,
 } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
-import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon, SparkIcon, StarIcon } from './icons.tsx'
+import { CheckPlateIcon, PlusIcon, RefreshIcon, SkillsIcon, StarIcon } from './icons.tsx'
 import {
   CATALOG_PAGE_SIZE,
   classifyCatalogPage,
@@ -557,9 +557,10 @@ function SkillCard({
               className={css.cardTryAction}
               aria-label={t('skills.catalog.tryAria', { name: skill.name })}
               title={t('skills.catalog.tryHint')}
+              data-skill-try=""
               onClick={inside(onTry)}
             >
-              <SparkIcon size={15} />
+              <IconNewChatOutlineRegular size={15} />
             </button>
           ) : null
         ) : (

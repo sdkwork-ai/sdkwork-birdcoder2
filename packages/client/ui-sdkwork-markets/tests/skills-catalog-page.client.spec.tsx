@@ -1190,7 +1190,13 @@ describe('SkillsCatalogPage', () => {
     await waitForCards(view)
 
     // Using the skill is the frequent press; removal left the card entirely.
-    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.tryAria' }))
+    const tryButton = recommended(view).getByRole('button', { name: 'skills.catalog.tryAria' })
+    // "Try it" starts a conversation, so it carries the shared chat-plus glyph
+    // the installed skill page and the new-chat action already use.
+    expect(tryButton.querySelector('[data-icon="dsw-icon-new-chat-outline-regular"]')).not.toBeNull()
+    expect(tryButton.querySelector('[data-icon="dsw-icon-spark-outline-regular"]')).toBeNull()
+    expect(tryButton.hasAttribute('data-skill-try')).toBe(true)
+    fireEvent.click(tryButton)
     await waitFor(() => { expect(onTrySkill).toHaveBeenCalledTimes(1) })
     expect(onTrySkill).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Demo' }),

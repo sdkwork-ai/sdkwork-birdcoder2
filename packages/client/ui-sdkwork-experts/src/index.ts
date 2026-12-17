@@ -1132,7 +1132,8 @@ export function apply(ctx: Context, config: Config): void {
    */
   const summonedToConversation = (exec: ToolRunContext, slug: string): boolean => {
     const sessionId = exec.agent?.session.id
-    return typeof sessionId === 'string' && summonBinding.of(sessionId).some(expert => expert.slug === slug)
+    return typeof sessionId === 'string' && summonBinding.of(sessionId).some(expert =>
+      expert.kind !== 'team' && expert.slug === slug)
   }
 
   async function runExpert(
@@ -1298,8 +1299,25 @@ export function apply(ctx: Context, config: Config): void {
     if (parent !== undefined)
       throw new Error(teamText(locale, '专家成员不能继续召唤专家团。'))
   }
-  const requireTeam = (snapshot: Parameters<typeof selectTeam>[0], selector: string, locale: ReturnType<typeof teamLocale>) => {
-    const found = selectTeam(snapshot, selector, locale)
+  /** Teams the reader pinned to the calling conversation. */
+  const summonedTeamsFor = (exec: ToolRunContext): ReadonlySet<string> => {
+    const sessionId = exec.agent?.session.id
+    if (typeof sessionId !== 'string') return new Set()
+    return new Set(summonBinding.of(sessionId)
+      .filter(selection => selection.kind === 'team')
+      .map(selection => selection.slug))
+  }
+  const requireTeam = (
+    snapshot: Parameters<typeof selectTeam>[0],
+    selector: string,
+    locale: ReturnType<typeof teamLocale>,
+    exec: ToolRunContext,
+  ) => {
+    const pinned = summonedTeamsFor(exec)
+    const selectable = pinned.size === 0
+      ? snapshot
+      : { ...snapshot, enabledTeams: [...new Set([...snapshot.enabledTeams, ...pinned])] }
+    const found = selectTeam(selectable, selector, locale)
     if (found.kind === 'ambiguous')
       throw new Error(teamText(locale, '专家团名称不明确。请使用以下稳定标识之一：{0}。', [found.ids.join(', ')]))
     if (found.kind === 'unavailable')
@@ -1314,7 +1332,10 @@ export function apply(ctx: Context, config: Config): void {
       const locale = teamLocale()
       requireParent(exec, locale)
       const snapshot = await teamLibrary.snapshot()
-      const teams = snapshot.teams.filter(team => snapshot.enabledTeams.includes(team.id)).map(team => localizeTeam(team, locale))
+      const pinned = summonedTeamsFor(exec)
+      const teams = snapshot.teams
+        .filter(team => snapshot.enabledTeams.includes(team.id) || pinned.has(team.id))
+        .map(team => localizeTeam(team, locale))
       return { report: JSON.stringify(teams.map(({ id, name, description }) => ({ id, name, description }))) }
     },
   }), teamLocale))
@@ -1324,7 +1345,7 @@ export function apply(ctx: Context, config: Config): void {
       const locale = teamLocale()
       requireParent(exec, locale)
       const snapshot = await teamLibrary.snapshot()
-      const team = requireTeam(snapshot, args.team, locale)
+      const team = requireTeam(snapshot, args.team, locale, exec)
       const engine = resolveTeamEngine(ctx, exec.agent, maxDepth, locale).status
       return { report: JSON.stringify({ ...team, engine, coordinator: effectiveCoordinator(team, locale), collaboration: teamCollaboration(team, locale), revision: snapshot.revision, instruction: teamText(locale, '确认目标与评审范围后立即将简报传给 sdkwork_summon_expert_team，相关资料路径可直接交给专家阅读，主理人不要预先读完整个项目。只有确实无法确定评审对象时才询问；用户已明确整体评审后不再反复确认。若 engine.recommendation 非空，简短建议开启 Agent Team，但不阻断普通调用、不自行修改配置。原生模式返回的是启动确认，必须等待实际成员结论后才汇总。') }) }
     },
@@ -1357,7 +1378,13 @@ export function apply(ctx: Context, config: Config): void {
       const [snapshot, catalog] = await Promise.all([teamLibrary.snapshot(), library.catalog()])
       if (snapshot.revision !== catalog.revision)
         throw new Error(teamText(locale, '名册已更新，请重新读取专家团。'))
-      const team = requireTeam(snapshot, args.team, locale)
+      const team = requireTeam(snapshot, args.team, locale, exec)
+      // A team pinned from the market is explicit user intent, just like a
+      // pinned expert: enable its members for this conversation even while the
+      // background enable write is still in flight or was refused.
+      const enabled = summonedTeamsFor(exec).has(team.id)
+        ? [...new Set([...catalog.enabled, ...team.members.map(member => member.expertSlug)])]
+        : catalog.enabled
       const teamTargets = team.members.map((member) => {
         const found = catalog.experts.find(expert => expert.slug === member.expertSlug && !expert.conflict)
         return {
@@ -1386,7 +1413,7 @@ export function apply(ctx: Context, config: Config): void {
       const engine = resolveTeamEngine(ctx, exec.agent, maxDepth, locale)
       const agent = exec.agent as NonNullable<ToolRunContext['agent']>
       if (engine.status.mode === 'native' && engine.service && engine.subagents) {
-        const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision,
+        const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled, task: String(args.task ?? ''), revision: snapshot.revision,
           signal: exec.signal, agent, service: engine.service, subagents: engine.subagents, ctx, provider: config.provider,
           memberAgentOptions,
           readPersona: async (expert, assetLocale) => sanitize(
@@ -1398,7 +1425,7 @@ export function apply(ctx: Context, config: Config): void {
       const teamCaps = provider?.capabilities
       if (!provider || (maxDepth !== undefined && !teamCaps?.depthLimit))
         throw new Error(teamText(locale, '当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。'))
-      const result = await executeTeam({ team, locale, experts: catalog.experts, enabled: catalog.enabled, task: String(args.task ?? ''), revision: snapshot.revision, signal: exec.signal,
+      const result = await executeTeam({ team, locale, experts: catalog.experts, enabled, task: String(args.task ?? ''), revision: snapshot.revision, signal: exec.signal,
         readPersona: async (expert, assetLocale) => (await personaSource.getPrompt(expert.slug, expert.division, assetLocale)).prompt,
         run: async (member: TeamMemberRun) => {
           exec.signal?.throwIfAborted()

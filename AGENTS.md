@@ -632,7 +632,7 @@ The first fails when the current branch is anything other than `main`, and repor
 The Desktop Host is spawned with Electron's own executable in RunAsNode mode (`apps/desktop/src/host-process.ts` passes `process.execPath`), so a Linux Host is still the Electron binary. Three surfaces assume a real Node runtime or a Windows-shaped window and are patched here:
 - **window caption**: upstream leaves a Linux window framed with Electron's own application menu, so Ubuntu stacked the window manager's title, Electron's `Application`/`Edit` row, and the page into two headers, and that native row kept its light GTK fill under a dark application theme. `apps/desktop/src/caption-platform.ts` widens the Windows caption to Linux (`usesProductCaption`): the main window takes `titleBarStyle: 'hidden'` with the native `titleBarOverlay`, `Menu.setApplicationMenu` keeps only hidden shortcut rows, and the application preload publishes the same `data-windows-titlebar` marker, caption entries, and measured palette it already publishes on Windows ([decision](.agents/notes/implemented/architecture/2026-11-01-linux-desktop-caption.md)). A framed Linux Welcome window calls `window.setMenu(null)` (`apps/desktop/src/welcome-window.ts`) so the hidden menu draws no empty native row, isolated update overlays start below the caption (`apps/desktop/src/update-overlay.ts`), and Linux relays fullscreen state. The marker keeps upstream's name so upstream's caption CSS keeps merging; macOS keeps `hiddenInset`. grep -c "usesProductCaption" apps/desktop/src/main.ts apps/desktop/src/preload-windows.ts apps/desktop/src/preload-platform.ts apps/desktop/src/update-overlay.ts   # 6 / 2 / 2 / 2: import plus every platform decision grep -rn "process.platform === 'win32'" apps/desktop/src/preload-windows.ts apps/desktop/src/preload-platform.ts   # nothing: both read the gate grep -c "window.setMenu(null)" apps/desktop/src/welcome-window.ts   # 1: the framed Linux Welcome window drops the empty menu row
 
-<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v3 -->
+<!-- SDKWORK-TENANT-IDENTITY-STANDARD: v4 -->
 ## Tenant And Organization Login Scope Is Server-Resolved (API_SPEC §10.4, IAM_SPEC §5.1)
 
 The caller's login scope, tenant, and organization are resolved by the server from the verified
@@ -642,8 +642,8 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
 
 | Login scope | Verified token claims | Resolved `organization_id` | Data rule |
 | --- | --- | --- | --- |
-| `TENANT` | `login_scope = "TENANT"`, organization absent or `0` | sentinel `0` | only tenant-level rows (`organization_id = 0`); never every organization — except an explicitly declared cross-scope analytics read model (API_SPEC §10.4.1) |
-| `ORGANIZATION` | `login_scope = "ORGANIZATION"`, positive `organization_id` bound to tenant/user membership | that organization id | only that organization's rows inside the verified tenant; never the sentinel or another organization |
+| `TENANT` | `login_scope = "TENANT"`, organization absent or `0` | sentinel `0` (tenant-global bucket shared by every user of the tenant) | tenant-global rows (`organization_id = 0`) only; never every organization — except an explicitly declared cross-scope analytics read model (API_SPEC §10.4.1) |
+| `ORGANIZATION` | `login_scope = "ORGANIZATION"`, positive `organization_id` bound to tenant/user membership | that organization id | only that organization's rows inside the verified tenant by default; tenant-global `0` rows only through an explicitly declared, allowlisted fallback (API_SPEC §10.4.2); never another organization |
 
 - The verified `auth_token` decides whether this is a `TENANT` or an `ORGANIZATION` login; the
   matching `access_token` MUST carry the same `login_scope`, `organization_id`, `tenant_id`,
@@ -654,8 +654,9 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
   id for an `ORGANIZATION` login. Every read, write, uniqueness check, join/CTE/subquery, aggregate,
   cache/idempotency/rate-limit key, queue partition, object-storage prefix, audit record, and
   database seed/initialization MUST bind both `tenant_id` and this organization scope. A
-  NULL-optional predicate, a widening to all organizations, or a fallback to a default
-  organization is a defect. A target organization id in a path/body is a resource identifier
+  NULL-optional predicate, a widening to all organizations, or an implicit fallback to a
+  default organization or the tenant-global bucket is a defect. A target organization id in a
+  path/body is a resource identifier
   authorized against the resolved scope, never an ambient selector; mismatches fail `40304`.
 - A `TENANT` login is tenant-level isolation, not an unscoped admin credential. An operation
   contractually bound to one non-zero organization MUST reject a `TENANT` request with `40304`
@@ -666,6 +667,13 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
   row of its verified tenant while an `ORGANIZATION` login still binds only its own organization;
   the tenant predicate is always bound and no other operation inherits the exception. Any read or
   write not registered there follows the sentinel rule above.
+- Tenant-global sharing and fallback: `organization_id = 0` is the tenant-global bucket shared by
+  all users of the verified tenant, not a private scope for a `TENANT` login. An `ORGANIZATION`
+  login MUST NOT include `0` rows (`IN (:organization_id, 0)`, `= :organization_id OR = 0`,
+  or any equivalent predicate) unless the owning module/API contract explicitly declares the
+  fallback in an allowlisted domain under `API_SPEC.md` §10.4.2: payment, storage, SMS, email,
+  model pricing, base data. Routing resources (account groups, upstream accounts, credentials,
+  membership, quotas) are never fallback domains. Absence of a declaration means no fallback.
 - Frontend: when the application login policy permits both scopes, the same page/service MUST work
   in both without sending its own tenant or organization as request context. A client MUST NOT
   decode a JWT to obtain scope, hard-code an organization id, pick the first membership, or append
@@ -687,7 +695,7 @@ MUST behave correctly for it. An application MAY be organization-only by IAM log
   defect.
 
 Authority (load only the section the current task reaches):
-`../sdkwork-specs/API_SPEC.md` §10.4-10.6, `../sdkwork-specs/IAM_SPEC.md` §5.1,
+`../sdkwork-specs/API_SPEC.md` §10.4-10.6 (including §10.4.1 and §10.4.2), `../sdkwork-specs/IAM_SPEC.md` §5.1,
 `../sdkwork-specs/DATABASE_SPEC.md` §16, `../sdkwork-specs/FRONTEND_SPEC.md` §6.
 
 Verification (from the repository root):
@@ -701,7 +709,7 @@ node ../sdkwork-specs/tools/sync-agent-tenant-identity-standard.mjs --root . --c
 The first fails when a protected contract declares a current-tenant selector, the second when an
 executable SQL predicate makes tenant/organization scope optional or nullable, and the third when
 this block is out of date.
-<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v3 -->
+<!-- /SDKWORK-TENANT-IDENTITY-STANDARD: v4 -->
 
 <!-- SDKWORK-INT64-WIRE-STANDARD: v1 -->
 ## Int64/LONG Values Cross the JSON Boundary as Decimal Strings (API_SPEC §13.6)

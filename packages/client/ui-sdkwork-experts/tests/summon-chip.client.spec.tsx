@@ -104,6 +104,22 @@ describe('summoned-expert chip', () => {
     // The chip still describes the Host's pin: a refused write is not a state.
     expect(screen.getByText('代码审查专家')).toBeTruthy()
   })
+
+  it('renders a summoned expert team with the team glyph and name', async () => {
+    const { remote, setSummoned } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    await store.bind('session-1', [{ kind: 'team', slug: 'team-product', name: '产品方案评审团' }])
+    const view = mountChip(store)
+    await waitFor(() => { expect(screen.getByText('产品方案评审团')).toBeTruthy() })
+    const chip = view.container.querySelector('[data-agency-summon="team-product"]')
+    expect(chip?.getAttribute('data-agency-summon-kind')).toBe('team')
+    expect(chip?.querySelector('.aag-summon-avatar svg')).not.toBeNull()
+    expect(chip?.querySelector('.aag-summon-remove')?.getAttribute('title')).toBe('取消召唤专家团')
+
+    fireEvent.click(screen.getByRole('button', { name: '取消召唤 产品方案评审团' }))
+    await waitFor(() => { expect(screen.queryByText('产品方案评审团')).toBeNull() })
+    expect(setSummoned).toHaveBeenCalledWith('session-1', [])
+  })
 })
 
 describe('summon store', () => {
@@ -128,28 +144,48 @@ describe('summon store', () => {
     expect(store.snapshot('session-2')).toBe(store.snapshot('session-2'))
   })
 
-  it('reports a refused bind and leaves the pin untouched', async () => {
+  it('rejects a refused bind with its reason and leaves the pin untouched', async () => {
     const { remote } = remoteDouble([], ['session-1'])
     const store = createSummonStore(() => remote)
-    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(false)
+    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }]))
+      .rejects.toThrow('refused')
     expect(store.snapshot('session-1')).toEqual([])
   })
 
-  it('reports a missing Remote rather than pretending the pin exists', async () => {
+  it('rejects a missing Remote rather than pretending the pin exists', async () => {
     const store = createSummonStore(() => undefined)
-    expect(await store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }])).toBe(false)
+    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }]))
+      .rejects.toThrow('绑定服务不可用')
     expect(store.snapshot('session-1')).toEqual([])
   })
 
-  it('pins a fresh conversation without waiting for its initial Host read', async () => {
+  it('serializes two quick summons so neither pin is lost', async () => {
     const { remote, setSummoned } = remoteDouble()
-    // A Host that never answers the read must not gate the first pin.
-    remote.getSummoned = vi.fn(() => new Promise<never>(() => {}))
     const store = createSummonStore(() => remote)
-    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }], { fresh: true }))
-      .resolves.toBe(true)
-    expect(setSummoned).toHaveBeenCalledWith('session-1', [{ slug: 'reviewer', name: '审阅者' }])
-    expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['reviewer'])
+    await Promise.all([
+      store.bind('session-1', [{ slug: 'reviewer', name: '审阅者' }]),
+      store.bind('session-1', [{ slug: 'architect', name: '架构师' }]),
+    ])
+    expect(store.snapshot('session-1').map(expert => expert.slug)).toEqual(['reviewer', 'architect'])
+    expect(setSummoned).toHaveBeenLastCalledWith('session-1', [
+      { slug: 'reviewer', name: '审阅者' },
+      { slug: 'architect', name: '架构师' },
+    ])
+  })
+
+  it('adds a team beside existing experts and replaces only a previous team', async () => {
+    const { remote } = remoteDouble([{ slug: 'architect', name: '架构师' }])
+    const store = createSummonStore(() => remote)
+    await store.bind('session-1', [{ kind: 'team', slug: 'team-product', name: '产品方案评审团' }])
+    expect(store.snapshot('session-1').map(item => `${item.kind ?? 'expert'}:${item.slug}`)).toEqual([
+      'expert:architect',
+      'team:team-product',
+    ])
+    await store.bind('session-1', [{ kind: 'team', slug: 'team-technical', name: '技术方案评审团' }])
+    expect(store.snapshot('session-1').map(item => `${item.kind ?? 'expert'}:${item.slug}`)).toEqual([
+      'expert:architect',
+      'team:team-technical',
+    ])
   })
 
   it('lets a pin written during a slow read win over that read', async () => {

@@ -39,8 +39,10 @@ export interface AgencyCreationRemote {
   getLatestProposal(afterTimestamp: number, sessionId?: string): Promise<RemoteResult<LatestProposal>>
 }
 
-/** One expert pinned to a conversation by the market's summon action. */
+/** One expert or team pinned to a conversation by the market's summon action. */
 export interface SummonedExpertRecord {
+  /** Absent on an expert written before team pins existed. */
+  kind?: 'expert' | 'team'
   slug: string
   name: string
   /** The market card's avatar glyph; absent when the pin carried none. */

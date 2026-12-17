@@ -120,6 +120,16 @@ function config(): Config {
   } as unknown as Config
 }
 
+/** A deployment where nothing is enabled yet, so only the conversation pin can authorize a team. */
+function pinnedOnlyConfig(): Config {
+  const base = config() as unknown as Record<string, unknown>
+  return {
+    ...base,
+    enabled: live(() => []),
+    enabledTeams: live(() => []),
+  } as unknown as Config
+}
+
 /** One tool-execution context: the parent agent plus a live signal. */
 function exec(): { agent: unknown; signal: AbortSignal } {
   return { agent: { id: 'agent-parent', session: { id: 'session-1' }, ctx: {} }, signal: new AbortController().signal }
@@ -174,6 +184,35 @@ describe('the expert capability surface', () => {
     expect(output.results.every(member => member.ok && member.answer === '团队成员结论')).toBe(true)
     expect(output.coverage).toMatchObject({ status: 'complete', completed: 3, total: 3 })
     expect(output.engine.mode).toBe('subagent')
+  })
+
+  it('honors a team pinned from the market even while its enable write has not landed', async () => {
+    const host = fakeHost({ answer: '固定团队结论' })
+    apply(host.ctx as never, pinnedOnlyConfig())
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, selections: { kind?: 'team'; slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ kind: 'team', slug: TEAM_ID, name: '产品方案评审团' }])
+
+    // Listing and reading the team are part of the summon contract, so the
+    // pinned team must be visible before the model can delegate to it.
+    const list = host.tools.get('sdkwork_list_expert_teams')!
+    const listed = report<Array<{ id: string }>>(await list.execute({}, exec()))
+    expect(listed.map(team => team.id)).toContain(TEAM_ID)
+
+    const get = host.tools.get('sdkwork_get_expert_team')!
+    const detail = report<{ id: string }>(await get.execute({ team: TEAM_ID }, exec()))
+    expect(detail.id).toBe(TEAM_ID)
+
+    const summon = host.tools.get('sdkwork_summon_expert_team')!
+    const result = report<{
+      results: Array<{ ok: boolean }>
+      coverage: { status: string; completed: number; total: number }
+    }>(await summon.execute({ team: TEAM_ID, task: '评审这份产品方案' }, exec()))
+    expect(result.results).toHaveLength(3)
+    expect(result.results.every(member => member.ok)).toBe(true)
+    expect(result.coverage).toMatchObject({ status: 'complete', completed: 3, total: 3 })
+    expect(host.startActivation).toHaveBeenCalledTimes(3)
   })
 
   it('summons several experts in one batch call', async () => {

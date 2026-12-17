@@ -104,7 +104,7 @@ import {
 } from './skillPrompts.ts'
 import { MarketsPage, type MarketsPageInjected } from './MarketsPage.tsx'
 import type {
-  ExpertRecord, ExpertsCatalogActions, ExpertTeamRecord,
+  ExpertRecord, ExpertsCatalogActions,
 } from './ExpertsCatalogPage.tsx'
 export { MarketplaceTabs } from './MarketplaceTabs.tsx'
 export type { MarketplaceTab, MarketplaceTabsProps } from './MarketplaceTabs.tsx'
@@ -117,11 +117,13 @@ import { createMcpConnectorPanelSource, MCP_CONNECTOR_PANEL_ID } from './mcpConn
 import { createMcpConnectorBridge } from './connectorBridge.ts'
 import { en, zh, type MarketsKey } from './locales.ts'
 import {
-  enableExpert, enableTeam, expertMention, teamMention, EXPERT_SUMMON_SERVICE,
+  enableExpert, enableTeam, expertMention, EXPERT_SUMMON_SERVICE,
   type AgencyExpertSummon, type AgencyExpertsRemote,
 } from './expertUsage.ts'
 import { createSkillsToastSource, SkillsToast } from './SkillsToast.tsx'
-import { createSummonExpertAction } from './summonExpertAction.ts'
+import { createSummonToastSource, SummonToast } from './SummonToast.tsx'
+import { createSummonAction, type SummonFailure } from './summonExpertAction.ts'
+import { focusComposerWhenReady } from './composerFocus.ts'
 
 export type {
   MarketsActionInjected, MarketsActionProps,
@@ -267,6 +269,13 @@ interface MarketWorkspaceNavigator {
   openWorkspace(workspaceId: WorkspaceId, beforeOpen?: (sessionId: SessionId) => void): Promise<void>
 }
 
+/** The conversation input service's per-session focus face. */
+interface MarketConversationFace {
+  readonly input: {
+    for(scope: unknown): { focus(): void }
+  }
+}
+
 /**
  * Client plugin body: register the sidebar entry and the market page, each
  * once its slot declaration is on the ledger.
@@ -295,6 +304,7 @@ export function apply(ctx: ClientContext): void {
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-markets: SDKWork host adapter')
 
   const skillsToast = createSkillsToastSource()
+  const summonToast = createSummonToastSource()
 
   // The create-expert host adapter: the remote-expert flow (basic-info dialog
   // and agent editor) reads the same gateway, IAM session, and locale, and
@@ -408,36 +418,34 @@ export function apply(ctx: ClientContext): void {
   }
   const useExpert = (expert: ExpertRecord): void => {
     void (async () => {
+      const name = expertDisplayName(expert)
       try {
         const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
-        if (remote !== undefined) await enableExpert(remote, expert.slug)
+        if (remote === undefined) throw new Error(t('experts.summon.failed.remoteUnavailable'))
+        await enableExpert(remote, expert.slug)
       } catch (error) {
         console.warn('[markets] could not enable the catalog expert:', error)
+        const detail = error instanceof Error ? error.message.trim() : ''
+        summonToast.report(t('experts.summon.failed.enable', {
+          kind: t('experts.summon.kind.expert'),
+          name,
+          reason: detail === '' ? t('experts.summon.failed.unknownReason') : detail,
+        }))
+        return
       }
-      dispatchPrompt(expertMention(expertDisplayName(expert)))
+      dispatchPrompt(expertMention(name))
     })()
   }
-  const useTeam = (team: ExpertTeamRecord): void => {
-    void (async () => {
-      try {
-        const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
-        if (remote !== undefined) await enableTeam(remote, team.teamId)
-      } catch (error) {
-        console.warn('[markets] could not enable the catalog team:', error)
-      }
-      dispatchPrompt(teamMention(team.name))
-    })()
-  }
-  // "Summon this expert" enables the expert and then pins it to a fresh
+  // "Summon" enables the expert or expert team and then pins it to a fresh
   // conversation instead of sending a message. The built-in package renders the
-  // pin as a chip beside the composer's permission control and tells the model,
-  // through its prompt section, to delegate that conversation's tasks to the
-  // expert, so the reader types the task where they always type.
+  // pin as a chip below the composer and tells the model, through its prompt
+  // section, to delegate that conversation's tasks to the selection, so the
+  // reader types the task where they always type.
   //
-  // The package supplies that pin through `agencyExpertSummon`; a composition
-  // without it (the package's row switched off) keeps the old hand-off and
-  // starts the conversation with the expert's mention, so the card never
-  // fabricates a chip nothing owns.
+  // The package supplies that pin through `agencyExpertSummon`. A missing or
+  // refused pin is a failure shown as a toast, never a quiet fallback to a sent
+  // mention: the user must be able to see that the selected expert or team is
+  // actually attached to the conversation.
 
   // The MCP connector is the first-party SDKWork MCP connector plugin's own
   // surface: a page its Host half serves at `/mcp-connector/ui/`. The plugin
@@ -526,7 +534,7 @@ export function apply(ctx: ClientContext): void {
         await navigator.openWorkspace(workspaceId, (sessionId) => { landed = sessionId })
       } catch (error) {
         console.warn('[markets] could not open the summon conversation:', error)
-        return undefined
+        throw error
       }
       if (landed === undefined) return undefined
       // The navigation may have been superseded; make this summon's
@@ -617,15 +625,56 @@ export function apply(ctx: ClientContext): void {
     })
   }
 
-  const summonExpert = createSummonExpertAction({
-    enable: async (slug) => {
+  const focusSummonedComposer = (sessionId: string): void => {
+    focusComposerWhenReady({
+      sessionId,
+      isCurrent: () => ctx.sessions.list.getSnapshot().current === sessionId,
+      card: () => Array.from(document.querySelectorAll('[data-composer-session-id]'))
+        .find(node => node.getAttribute('data-composer-session-id') === sessionId) ?? null,
+      focus: () => {
+        try {
+          const scope = ctx.sessions.scope(sessionId as SessionId)
+          if (scope === undefined) return
+          const conversation = ctx.get('conversation') as MarketConversationFace | undefined
+          conversation?.input.for(scope).focus()
+        } catch (error) {
+          console.warn('[markets] could not focus the summon composer:', error)
+        }
+      },
+    })
+  }
+
+  const summonFailureMessage = (failure: SummonFailure): string => {
+    const kind = t(failure.selection.kind === 'team' ? 'experts.summon.kind.team' : 'experts.summon.kind.expert')
+    const rawReason = failure.error instanceof Error
+      ? failure.error.message
+      : typeof failure.error === 'string' ? failure.error : ''
+    const reason = rawReason.trim() === '' ? t('experts.summon.failed.unknownReason') : rawReason.trim()
+    switch (failure.phase) {
+      case 'enable':
+        return t('experts.summon.failed.enable', { kind, name: failure.selection.name, reason })
+      case 'open':
+        return t('experts.summon.failed.open', {
+          reason: failure.error === undefined ? t('experts.summon.failed.noSession') : reason,
+        })
+      case 'service':
+        return t('experts.summon.failed.service', { kind, name: failure.selection.name })
+      case 'bind':
+        return t('experts.summon.failed.bind', { kind, name: failure.selection.name, reason })
+    }
+  }
+
+  const summon = createSummonAction({
+    enable: async (selection) => {
       const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
-      if (remote !== undefined) await enableExpert(remote, slug)
+      if (remote === undefined) throw new Error(t('experts.summon.failed.remoteUnavailable'))
+      if (selection.kind === 'team') await enableTeam(remote, selection.slug)
+      else await enableExpert(remote, selection.slug)
     },
     openConversation,
     resolveSummon: () => ctx.get(EXPERT_SUMMON_SERVICE) as AgencyExpertSummon | undefined,
-    sendPrompt,
-    mention: expertMention,
+    focus: focusSummonedComposer,
+    fail: (failure) => { summonToast.report(summonFailureMessage(failure)) },
     warn: (message, detail) => { console.warn(message, detail) },
   })
 
@@ -635,6 +684,13 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: () => ({ hooks: skillsToast.hooks, dismiss: skillsToast.dismiss }),
   }, SkillsToast))
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'sdkwork-summon.toast',
+    locale: NS,
+    inject: () => ({ hooks: summonToast.hooks, dismiss: summonToast.dismiss }),
+  }, SummonToast))
 
   ctx.slots.inject('sidebar.actions', () => ctx.slots.register({
     name: 'sidebar.actions',
@@ -690,9 +746,11 @@ export function apply(ctx: ClientContext): void {
         expertsCatalog,
         onUseExpert: useExpert,
         onSummonExpert: (expert) => {
-          summonExpert({ slug: expert.slug, name: expertDisplayName(expert), emoji: expert.emoji })
+          summon({ kind: 'expert', slug: expert.slug, name: expertDisplayName(expert), emoji: expert.emoji })
         },
-        onUseTeam: useTeam,
+        onUseTeam: (team) => {
+          summon({ kind: 'team', slug: team.teamId, name: team.name })
+        },
         resolveTeamAvatarUrl: driveUri => adapter.resolveTeamAvatarUrl(driveUri),
         mcpConnectorPanel,
         connectorBridge,

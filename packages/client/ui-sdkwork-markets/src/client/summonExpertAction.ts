@@ -1,83 +1,103 @@
 /**
- * The expert card's summon action, as one testable unit.
+ * The expert and team cards' summon action, as one testable unit.
  *
- * A summon is open a conversation → pin the expert to it, while enabling the
- * expert is best effort in the background. The pin is the built-in expert
- * package's own state: it renders the compositor chip and tells the model to
- * delegate, so this action only has to hand the expert over. Enabling is the
- * catalog's curation step; awaiting it would let a slow or unavailable
- * settings Remote decide whether the summon happens at all.
- * When that capability is absent (the package's row switched off) or refuses,
- * the action falls back to the older hand-off — the conversation still opens
- * with the expert's mention — rather than claiming a pin nothing owns.
+ * A summon enables the selection, opens a conversation, focuses its composer
+ * and pins the selection to that conversation. The pin is the built-in expert
+ * package's own state: it renders the chip below the composer and tells the
+ * model to delegate, so this action only has to hand the selection over.
+ *
+ * Summoning is never allowed to send a message. Every failure is reported with
+ * its phase and reason so the surface can show a toast instead of silently
+ * falling back to a message or claiming a pin the Host did not accept.
  *
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/summonExpertAction
  */
 import type { AgencyExpertSummon } from './expertUsage.ts'
 
-/** Everything one summon needs from the surface that owns it. */
-export interface SummonExpertDeps {
-  /** Enable the expert in the built-in package; best effort, never awaited by the summon. */
-  enable(slug: string): Promise<void>
-  /** Run the New Session flow and resolve the conversation that landed. */
-  openConversation(): Promise<string | undefined>
-  /** Resolve the package's pin capability at call time; it may mount later. */
-  resolveSummon(): AgencyExpertSummon | undefined
-  /** Send one composed message into an already-opened conversation. */
-  sendPrompt(sessionId: string, text: string): void
-  /** The mention text the fallback hand-off sends. */
-  mention(name: string): string
-  /** Report a degraded step without failing the summon. */
-  warn(message: string, detail?: unknown): void
-}
-
-/** The expert shape a catalog card hands over. */
-export interface SummonedExpertInput {
+/** One expert or expert team the catalog card hands over. */
+export interface SummonSelectionInput {
+  kind: 'expert' | 'team'
+  /** Stable expert slug, or the stable team id for a team. */
   slug: string
   name: string
   /** The avatar glyph the card showed, carried into the composer chip. */
   emoji?: string
 }
 
+/** The step at which a summon failed. */
+export type SummonFailurePhase = 'enable' | 'open' | 'service' | 'bind'
+
+/** One failed summon, with the selection and underlying error for the toast. */
+export interface SummonFailure {
+  readonly phase: SummonFailurePhase
+  readonly selection: SummonSelectionInput
+  readonly error?: unknown
+}
+
+/** Everything one summon needs from the surface that owns it. */
+export interface SummonActionDeps {
+  /** Enable the selection in the built-in package; rejection fails the summon. */
+  enable(selection: SummonSelectionInput): Promise<void>
+  /** Run the New Session flow and resolve the conversation that landed. */
+  openConversation(): Promise<string | undefined>
+  /** Resolve the package's pin capability at call time; it may mount later. */
+  resolveSummon(): AgencyExpertSummon | undefined
+  /** Return keyboard focus to the opened conversation's composer. */
+  focus(sessionId: string): void
+  /** Report one failed summon so the surface shows a toast with its reason. */
+  fail(failure: SummonFailure): void
+  /** Log the underlying failure without replacing the user-facing toast. */
+  warn?(message: string, detail?: unknown): void
+}
+
 /**
  * Build the card's summon action.
- * @param deps - the surface's enable, session, pin and fallback channels.
- * @returns the action the catalog page calls with one card's expert.
+ * @param deps - the surface's enable, session, focus, pin and failure channels.
+ * @returns the action the catalog page calls with one card's expert or team.
  */
-export function createSummonExpertAction(deps: SummonExpertDeps): (expert: SummonedExpertInput) => void {
-  return (expert) => {
+export function createSummonAction(deps: SummonActionDeps): (selection: SummonSelectionInput) => void {
+  const fail = (failure: SummonFailure, message: string): void => {
+    deps.warn?.(message, failure.error)
+    deps.fail(failure)
+  }
+  return (selection) => {
     void (async () => {
-      // The pin alone makes the expert runnable in this conversation (the
-      // Host honors a pinned expert even when its enable write has not
-      // landed), so a settings write must never block the conversation.
-      void Promise.resolve().then(() => deps.enable(expert.slug)).catch((error: unknown) => {
-        deps.warn('[markets] could not enable the catalog expert:', error)
-      })
-      const sessionId = await deps.openConversation()
-      if (sessionId === undefined) {
-        deps.warn('[markets] summon skipped: no session landed')
+      try {
+        await deps.enable(selection)
+      } catch (error) {
+        fail({ phase: 'enable', selection, error }, '[markets] could not enable the summoned selection:')
         return
       }
+      let sessionId: string | undefined
+      try {
+        sessionId = await deps.openConversation()
+      } catch (error) {
+        fail({ phase: 'open', selection, error }, '[markets] could not open the summon conversation:')
+        return
+      }
+      if (sessionId === undefined) {
+        fail({ phase: 'open', selection }, '[markets] summon skipped: no session landed')
+        return
+      }
+      // Focus before the pin write settles: even a refused pin must leave the
+      // reader in the conversation they just opened, ready to type.
+      deps.focus(sessionId)
       const summon = deps.resolveSummon()
       if (summon === undefined) {
-        deps.sendPrompt(sessionId, deps.mention(expert.name))
+        fail({ phase: 'service', selection }, '[markets] summon failed: the expert package pin service is unavailable')
         return
       }
       try {
-        if (!await summon.bind(
-          sessionId,
-          {
-            slug: expert.slug,
-            name: expert.name,
-            ...(expert.emoji === undefined ? {} : { emoji: expert.emoji }),
-          },
-          { fresh: true },
-        )) {
-          deps.sendPrompt(sessionId, deps.mention(expert.name))
-        }
+        const accepted = await summon.bind(sessionId, selection.kind === 'team'
+          ? { kind: 'team', slug: selection.slug, name: selection.name }
+          : {
+            slug: selection.slug,
+            name: selection.name,
+            ...(selection.emoji === undefined ? {} : { emoji: selection.emoji }),
+          })
+        if (accepted === false) fail({ phase: 'bind', selection }, '[markets] summon failed: the conversation pin was refused')
       } catch (error) {
-        deps.warn('[markets] could not pin the summoned expert:', error)
-        deps.sendPrompt(sessionId, deps.mention(expert.name))
+        fail({ phase: 'bind', selection, error }, '[markets] could not pin the summoned selection:')
       }
     })()
   }

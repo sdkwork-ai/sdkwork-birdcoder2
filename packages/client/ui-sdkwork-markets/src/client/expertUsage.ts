@@ -50,9 +50,14 @@ export interface AgencyExpertsRemote {
   setTeamEnabled?(id: string, enabled: boolean, expectedRevision: number): Promise<ExpertRemoteResult<ExpertTeamEnablement>>
 }
 
-/** Unwrap one Remote result, or undefined when the plugin refused the call. */
-function valueOf<T>(result: ExpertRemoteResult<T> | undefined): T | undefined {
-  if (result === undefined || result.ok !== true) return undefined
+/** Unwrap one Remote result, throwing the Host's refusal reason. */
+function valueOf<T>(result: ExpertRemoteResult<T> | undefined, fallback: string): T {
+  if (result === undefined) throw new Error(fallback)
+  if (!result.ok) {
+    const reason = typeof result.error?.message === 'string' ? result.error.message.trim() : ''
+    throw new Error(reason === '' ? fallback : reason)
+  }
+  if (result.value === undefined) throw new Error(fallback)
   return result.value
 }
 
@@ -60,44 +65,34 @@ function valueOf<T>(result: ExpertRemoteResult<T> | undefined): T | undefined {
  * Enable one expert in the built-in expert package.
  * @param remote - the `sdkworkExperts` Remote face.
  * @param slug - the catalog expert's stable slug.
- * @returns whether the expert is enabled afterwards.
+ * @returns completion; rejects with the Remote's refusal reason when the
+ *   expert cannot be enabled.
  */
-export async function enableExpert(remote: AgencyExpertsRemote, slug: string): Promise<boolean> {
-  const current = valueOf(await remote.getEnabled())
-  if (current === undefined) return false
-  if (current.enabled.includes(slug)) return true
-  const next = valueOf(await remote.setEnabled([...current.enabled, slug], current.revision))
-  return next?.enabled.includes(slug) ?? false
+export async function enableExpert(remote: AgencyExpertsRemote, slug: string): Promise<void> {
+  const current = valueOf(await remote.getEnabled(), '无法读取专家启用状态。')
+  if (current.enabled.includes(slug)) return
+  const next = valueOf(await remote.setEnabled([...current.enabled, slug], current.revision), '无法保存专家启用状态。')
+  if (!next.enabled.includes(slug)) throw new Error('专家启用后仍未出现在名册中。')
 }
 
 /**
  * Enable one expert team in the built-in expert package.
  * @param remote - the `sdkworkExperts` Remote face.
  * @param teamId - the catalog team's stable id.
- * @returns whether the team is enabled afterwards, or undefined when the
- *   deployment's package predates the team-enable call.
+ * @returns completion; rejects with the Remote's refusal reason when the
+ *   team cannot be enabled.
  */
 export async function enableTeam(
   remote: AgencyExpertsRemote,
   teamId: string,
-): Promise<boolean | undefined> {
-  if (remote.getTeams === undefined || remote.setTeamEnabled === undefined) return undefined
-  const current = valueOf(await remote.getTeams())
-  if (current === undefined) return undefined
-  if (current.enabledTeams.includes(teamId)) return true
-  const next = valueOf(await remote.setTeamEnabled(teamId, true, current.revision))
-  return next?.enabledTeams.includes(teamId)
-}
-
-/**
- * The mention text for one expert team, matching the package's own reference
- * format (`@专家团：<name>` plus a no-break space so adjacent chips do not
- * collapse).
- * @param name - the team's display name.
- * @returns the mention a conversation starts with.
- */
-export function teamMention(name: string): string {
-  return `@专家团：${name.trim()}\u00A0`
+): Promise<void> {
+  if (remote.getTeams === undefined || remote.setTeamEnabled === undefined) {
+    throw new Error('当前专家插件不支持启用专家团，请更新或重新加载插件。')
+  }
+  const current = valueOf(await remote.getTeams(), '无法读取专家团启用状态。')
+  if (current.enabledTeams.includes(teamId)) return
+  const next = valueOf(await remote.setTeamEnabled(teamId, true, current.revision), '无法保存专家团启用状态。')
+  if (!next.enabledTeams.includes(teamId)) throw new Error('专家团启用后仍未出现在名册中。')
 }
 
 /**
@@ -119,19 +114,27 @@ export function expertMention(name: string): string {
  */
 export const EXPERT_SUMMON_SERVICE = 'agencyExpertSummon'
 
+/** One expert or expert team the market asks the package to pin. */
+export interface AgencySummonSelection {
+  /** Absent for an expert so the Host applies its expert default. */
+  kind?: 'expert' | 'team'
+  /** Stable expert slug, or the stable team id for a team. */
+  slug: string
+  name: string
+  /** The expert card's avatar glyph; absent for a team. */
+  emoji?: string
+}
+
 /** The `agencyExpertSummon` service face this page calls. */
 export interface AgencyExpertSummon {
   /**
    * Pin one expert to a conversation.
    * @param sessionId - the conversation the pin belongs to.
-   * @param expert - the catalog expert's stable slug, display name and card avatar.
-   * @param options.fresh - mark a conversation this summon just opened, so the
-   *   pin does not wait for a Host read that can only answer "no pin yet".
-   * @returns whether the pin was accepted.
+   * @param selection - the catalog expert or team's stable id, display name and avatar.
+   * @returns completion; rejects with the Host's reason when the pin is refused.
    */
   bind(
     sessionId: string,
-    expert: { slug: string; name: string; emoji?: string },
-    options?: { fresh?: boolean },
-  ): Promise<boolean>
+    selection: AgencySummonSelection,
+  ): Promise<boolean | void>
 }
