@@ -20,7 +20,7 @@ RUN apt-get update \
   && apt-get install --no-install-recommends --yes \
     g++ make python3 git curl ca-certificates tar gzip \
   && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && corepack prepare pnpm@11.7.0 --activate
+RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
 # node:22 ships npm 10, whose arborist crashes resolving this peer-heavy
 # root tarball set ("Cannot read properties of null (reading 'edgesOut')");
 # npm 11 builds the same tree (verified against the packed set on Linux).
@@ -148,7 +148,7 @@ ENV PATH=${PNPM_HOME}:${PATH}
 RUN apt-get update \
   && apt-get install --no-install-recommends --yes bash bubblewrap ca-certificates git \
   && rm -rf /var/lib/apt/lists/* \
-  && npm install --global --no-audit --no-fund pnpm@11.7.0 \
+  && npm install --global --no-audit --no-fund pnpm@12.29.0 \
   && pnpm --version \
   && groupadd --gid 10001 dsh \
   && useradd --uid 10001 --gid 10001 --create-home --home-dir /home/dsh --shell /bin/bash dsh \
