@@ -2,12 +2,16 @@
  * The Connectors tab: its actions beside the first heading, and the official connectors with their brand icons, each
  * with an Install action or its enable switch, above the custom servers section; and the page of a connector the
  * profile does not hold.
+ *
+ * FORK DIVERGENCE: the SDKWork market renders this component as its built-in Connectors view (`connectors.builtin`).
+ * Upstream replaced the Plugins-page tab with the Installed Plugins Connectors workspace section; this component
+ * keeps the fork's single-surface view over the same controllers and overlays.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Button, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import type { InjectFace, PropsLocale, PropsRenderSlots, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import type { InjectFace, PropsLocale, Translate } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PluginTabProps } from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { assertNever } from '@deepseek-ai/dsh-util-values'
 import dingtalk from './assets/dingtalk.svg'
 import feishu from './assets/feishu.svg'
 import linear from './assets/linear.svg'
@@ -18,7 +22,9 @@ import wecom from './assets/wecom.svg'
 import { ConnectorPage } from './ConnectorPage.tsx'
 import { CONNECTORS, type Connector, type ConnectorId } from './connectors.ts'
 import type { ConnectorsFace, ConnectorStatus } from './connectors-store.ts'
-import type { CustomServersView } from './CustomServersSection.tsx'
+import type { CustomServer, CustomServersFace, CustomServersState } from './custom-servers-store.ts'
+import { ServerDetail } from './ServerDetail.tsx'
+import { draftFromEntry, type ServerDraft } from '../server-form.ts'
 import type { ConnectorsLocaleKey } from './locales.ts'
 import css from './ConnectorsTab.module.css'
 
@@ -32,59 +38,63 @@ const ICONS: Readonly<Record<ConnectorId, string>> = {
  * The tab's own pages as the Plugins page keys them: the form of a new server, one server's page by its row id, and
  * the page of a connector the profile does not hold by its dictionary prefix.
  */
-const NEW_PAGE = 'new'
-const SERVER_PAGE = 'server:'
 const CONNECTOR_PAGE = 'connector:'
-
-/** The custom servers view a page key of the Plugins page names; no key is the lists. */
-function viewOf(page: string | undefined): CustomServersView {
-  if (page === undefined) return { kind: 'list' }
-  return page.startsWith(SERVER_PAGE) ? { kind: 'server', id: page.slice(SERVER_PAGE.length) } : { kind: 'new' }
-}
 
 /** A host that draws the tab as one surface of its own: the Plugins page actions it cannot supply do nothing. */
 const noAction = (): void => {}
 
 /** What the Connectors tab passes to each of its actions: the change of the view it shows. */
 export interface ConnectorsActionOwnerProps {
-  readonly setView: (view: CustomServersView) => void
+  readonly setView: (view: { readonly kind: 'server'; readonly id: string }) => void
 }
 
 /**
- * Tab props: the Plugins page's install, open, and own-page callbacks, the tab's actions and custom servers section,
- * the dictionary, and the injected face.
+ * The injected face of the built-in Connectors view: the connectors controller, the custom servers controller's
+ * observable and actions, and the overlay openers the plugin owns.
+ */
+export interface ConnectorsTabFace extends ConnectorsFace {
+  hooks: ConnectorsFace['hooks'] & { customServers: SnapshotStore<CustomServersState> }
+  ensureCustom: () => void
+  retryCustom: () => void
+  toggleServer: CustomServersFace['toggleServer']
+  save: CustomServersFace['save']
+  remove: CustomServersFace['remove']
+  probe: CustomServersFace['probe']
+  openAdd: () => void
+  openImport: () => void
+}
+
+/**
+ * Tab props: the Plugins page's install, open, and own-page callbacks, the dictionary, and the injected face.
  *
  * FORK DIVERGENCE: the Plugins page's callbacks are optional rather than `PropsRuntime<'plugins.tab'>`, because the
  * fork's Markets page also draws this same component as one surface of its own (`connectors.builtin`), where no
  * Plugins page exists to supply them.
  */
-export type ConnectorsTabProps = PropsRenderSlots<'connectors.actions' | 'connectors.custom'>
-  & PropsLocale<'connectors'> & InjectFace<ConnectorsFace> & {
-    /** The page's install action; absent in a host that draws the tab as one surface of its own. */
-    readonly install?: PluginTabProps['install'] | undefined
-    /** The page's open action; absent in a host that draws the tab as one surface of its own. */
-    readonly openPackage?: PluginTabProps['openPackage'] | undefined
-    /** The tab's own page the Plugins page has open, when its host draws the tab's pages. */
-    readonly page?: string | undefined
-    /** Open one of the tab's own pages, when its host draws them. */
-    readonly openPage?: ((page: string) => void) | undefined
-    /** Return to the tab's lists, when its host draws the tab's pages. */
-    readonly closePage?: (() => void) | undefined
-    /**
-     * Whether the host draws this tab's own pages. The Markets page renders the tab as one surface of its own and
-     * passes false: the tab then keeps its lists, and a row's open action stays on the Installed page.
-     */
-    readonly showPages?: boolean
-  }
+export type ConnectorsTabProps = PropsLocale<'connectors'> & InjectFace<ConnectorsTabFace> & {
+  /** The page's install action; absent in a host that draws the tab as one surface of its own. */
+  readonly install?: PluginTabProps['install'] | undefined
+  /** The page's open action; absent in a host that draws the tab as one surface of its own. */
+  readonly openPackage?: PluginTabProps['openPackage'] | undefined
+  /** The tab's own page the Plugins page has open, when its host draws the tab's pages. */
+  readonly page?: string | undefined
+  /** Open one of the tab's own pages, when its host draws them. */
+  readonly openPage?: ((page: string) => void) | undefined
+  /** Return to the tab's lists, when its host draws its pages. */
+  readonly closePage?: (() => void) | undefined
+  /**
+   * Whether the host draws this tab's own pages. The Markets page renders the tab as one surface of its own and
+   * passes false: the tab then keeps its lists, and a row's open action stays on the Installed page.
+   */
+  readonly showPages?: boolean
+}
 
 /**
  * List every official connector above the custom servers section, with the tab's actions at the end of the first
  * heading's row; a missing connector installs at the running release through the page's install dialog, and an
  * installed one carries its enable switch. Once the states are read, a row opens the connector's page from anywhere
- * outside its action: an installed connector's page on Installed, and otherwise a page of the tab's own. A connector's
- * and a server's page are the tab's own pages on the Plugins page: while one is open, the tab shows only that page,
- * under the crumb the Plugins page draws.
- * @param props - the owner's callbacks, the actions' and the section's slots, the dictionary, and the connectors' states.
+ * outside its action: an installed connector's page on Installed, and otherwise a page of the tab's own.
+ * @param props - the owner's callbacks, the dictionary, and the connectors' and custom servers' states.
  * @returns the tab's content.
  */
 export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
@@ -96,10 +106,13 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   const openPackage = props.openPackage ?? noAction
   const page = pages ? props.page : undefined
   const openPage = pages ? props.openPage ?? noAction : noAction
-  const closePage = pages ? props.closePage ?? noAction : noAction
   const state = props.useConnectors(snapshot => snapshot)
   const language = props.useLocale(snapshot => snapshot.active)
+  const customState = props.useCustomServers(snapshot => snapshot)
+  const { ensureCustom, save, remove, probe, toggleServer } = props
+  const [editing, setEditing] = useState<string | undefined>(undefined)
   useEffect(() => { ensure() }, [ensure])
+  useEffect(() => { ensureCustom() }, [ensureCustom])
   const opened = CONNECTORS.find(connector => page === `${CONNECTOR_PAGE}${connector.id}`)
   if (opened !== undefined) {
     return (
@@ -109,25 +122,68 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       </section>
     )
   }
-  const customView = viewOf(page)
-  const setCustomView = (view: CustomServersView): void => {
-    switch (view.kind) {
-      case 'list': closePage(); return
-      case 'new': openPage(NEW_PAGE); return
-      case 'server': openPage(`${SERVER_PAGE}${view.id}`); return
-      /* v8 ignore next -- closed view union */
-      default: assertNever(view)
+  const editServer = editing === undefined ? undefined : customState.servers.find(server => server.id === editing)
+  if (editServer !== undefined && editServer.raw !== undefined) {
+    const raw = editServer.raw
+    const onSave = (draft: ServerDraft): void => { void save(draft, editServer.id) }
+    const running = editServer.state === 'on' ? editServer : undefined
+    const probeOpen = (): void => { probe(editServer.name) }
+    const deleteOpen = (): void => {
+      remove(editServer.id)
+      setEditing(undefined)
     }
+    return (
+      <section className={css.section} data-connectors>
+        <div className={css.headingRow}>
+          <h3 className={css.heading}>{t('custom.title')}</h3>
+          <div className={css.actions}>
+            <Button variant="ghost" size="sm" onClick={() => { setEditing(undefined) }}>{t('close')}</Button>
+          </div>
+        </div>
+        <ServerDetail key={editServer.id} initial={draftFromEntry(editServer.name, raw)}
+          status={editServer} entry={raw} taken={customState.servers.filter(server => server !== editServer).map(server => server.name)}
+          saving={customState.saving} t={t} account={null}
+          probe={running === undefined ? undefined : customState.probes[running.name]}
+          onProbe={running === undefined ? undefined : probeOpen}
+          onDelete={editServer.inherited ? undefined : deleteOpen}
+          onSave={onSave} idPrefix={`connectors-builtin-${editServer.id}`} />
+      </section>
+    )
   }
-  const custom = props.renderSlot('connectors.custom', { view: customView, setView: setCustomView })
-  // A custom server's page replaces the tab's lists.
-  if (customView.kind !== 'list') return <section className={css.section} data-connectors>{custom}</section>
   const failed = CONNECTORS.find(connector => connector.packageName === state.failed)
+  const custom = customState.status === 'unavailable' ? null : (
+    <div data-connectors-custom>
+      <div className={css.headingRow}>
+        <h3 className={css.heading}>{t('custom.title')}</h3>
+        <div className={css.actions}>
+          <Button variant="outline" size="sm" onClick={props.openImport}>{t('import.action')}</Button>
+          <Button variant="primary" size="sm" onClick={props.openAdd}>{t('custom.add')}</Button>
+        </div>
+      </div>
+      {customState.status === 'error'
+        ? (
+          <p className={css.notice} role="alert">
+            {t('custom.loadFailed')}
+            <Button variant="ghost" size="sm" onClick={props.retryCustom}>{t('retry')}</Button>
+          </p>
+        )
+        : null}
+      {customState.servers.length === 0
+        ? <p className={css.description}>{t('custom.empty')}</p>
+        : (
+          <ul className={css.list}>
+            {customState.servers.map(server => (
+              <CustomServerRow key={server.id} server={server} t={t} toggleServer={toggleServer}
+                onEdit={() => { setEditing(server.id) }} />
+            ))}
+          </ul>
+        )}
+    </div>
+  )
   return (
     <section className={css.section} data-connectors>
       <div className={css.headingRow}>
         <h3 className={css.heading}>{t('official')}</h3>
-        <div className={css.actions}>{props.renderSlot('connectors.actions', { setView: setCustomView })}</div>
       </div>
       {state.status === 'error'
         ? (
@@ -149,6 +205,28 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       </ul>
       {custom}
     </section>
+  )
+}
+
+function CustomServerRow({ server, t, toggleServer, onEdit }: {
+  readonly server: CustomServer
+  readonly t: Translate<ConnectorsLocaleKey>
+  readonly toggleServer: CustomServersFace['toggleServer']
+  readonly onEdit: () => void
+}): ReactNode {
+  const onToggle = useCallback((enabled: boolean): void => { toggleServer(server, enabled) }, [server, toggleServer])
+  return (
+    <li className={css.row} data-custom-server={server.id}>
+      <div className={css.main}>
+        <button type="button" className={`${css.title} ${css.open}`} onClick={onEdit}>
+          {server.name}
+        </button>
+      </div>
+      <div className={css.end}>
+        <Switch checked={server.state !== 'off'} label={t('custom.enableLabel', { name: server.name })}
+          disabled={server.raw === undefined} onChange={onToggle} />
+      </div>
+    </li>
   )
 }
 

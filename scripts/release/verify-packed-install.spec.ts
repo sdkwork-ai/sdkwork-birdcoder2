@@ -67,12 +67,12 @@ fs.writeFileSync(process.env.CACHE_EVIDENCE, JSON.stringify({ consumer, files,
         expect(packedPlatform.signal).toBeNull()
         expect(packedPlatform.status, packedPlatform.stderr).toBe(0)
       }
-      const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)))
+      const environment = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^pnpm_config_/i.test(key)))
       Object.assign(environment, {
-        npm_config_cache: ambient,
-        npm_config_userconfig: npmrc,
-        npm_config_offline: 'true',
-        npm_config_ignore_scripts: 'false',
+        pnpm_config_cache: ambient,
+        pnpm_config_userconfig: npmrc,
+        pnpm_config_offline: 'true',
+        pnpm_config_ignore_scripts: 'false',
         CACHE_EVIDENCE: evidence,
         TMPDIR: temporary,
         TMP: temporary,

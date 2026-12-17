@@ -57,7 +57,7 @@ function fixture(t) {
   const original = manifests.map(file => fs.readFileSync(path.join(dir, file), 'utf8'));
   const env = Object.fromEntries(Object.entries(process.env)
     .filter(([key]) => !/KEY|TOKEN|SECRET|PASSWORD|^GITHUB_|^NODE_PATH$/i.test(key)));
-  Object.assign(env, { TMPDIR: scratch, TMP: scratch, TEMP: scratch, npm_config_cache: path.join(dir, 'npm-cache') });
+  Object.assign(env, { TMPDIR: scratch, TMP: scratch, TEMP: scratch, pnpm_config_cache: path.join(dir, 'npm-cache') });
   return {
     dir, binary,
     pack: (extra = {}) => spawnSync(process.execPath, ['scripts/pack-release.mjs', 'output'], {

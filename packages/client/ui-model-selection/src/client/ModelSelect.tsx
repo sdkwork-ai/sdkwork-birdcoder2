@@ -1,53 +1,10 @@
 /**
- * ModelSelect: the composer's named model seat (`conversation.input.model`).
- * Two-level selection per figma 496:26454's MenuDropdown: the root menu is
- * the Model / Effort row pair (label + current value + a right chevron),
- * each drilling into its own list — the provider-grouped model list over
- * the shared directory, and the effort levels. The trigger (313:14108's
- * ToggleButton) shows both: model name + effort in the caption tone.
- * Model catalogs above four entries show search, which retains focus while
- * ↑/↓ cycle the highlighted result; Enter and Tab accept it. Smaller model
- * catalogs, root panes, and effort panes move focus between rows. Escape and Shift+Tab leave a drilled pane first and otherwise close
- * back to the trigger. A drilled pane focuses the current effort or model
- * search field. Provider headings paint their background only while pinned
- * by scrolling. Clearing a query restores the full list and search focus.
- * Pointing at a model row — or highlighting one with ↑/↓ while searching —
- * opens that row's detail panel beside the card: name, badge, catalog
- * description and provider, then the `conversation.input.model.details` rows
- * plugins contribute for it (the model price group among them). A detail row
- * that marks itself `data-model-flyout` also opens its
- * `conversation.input.model.detail.flyout` contribution in a flyout next to
- * that row, so a one-of-N choice is a hover and a click rather than a drill;
- * the marker stays on the row and the flyout so the pointer can cross between
- * them. What keeps a pick open is the region the pointer is in, not the element
- * it happens to name: the row that opened it, the panel, the flyout, and the
- * band joining the panel to the flyout. A capture-phase sweep reads every
- * pointer interaction against that region, so leaving the row starts a short
- * grace instead of a close and entering the region again cancels it. The pick is
- * docked beside the panel while the window has room for it there, and goes
- * below or above the panel when it does not — never across the model list. Its
- * place is measured from the panel's box rather than taken from a CSS anchor
- * name: an anchor the browser cannot resolve leaves the box at the viewport's
- * corner, and drops it there for as long as the pick is open. Its height
- * follows its content up to the room it has. It takes the panel's own width, so
- * it lines up with the panel edge to edge. The panel is hover-only, so phones
- * and tablets keep those rows in the root menu for the current selection
- * instead, with no flyout.
- * Selecting restores trigger focus without a ring until the trigger loses focus
- * or the menu reopens. Mobile devices restore button focus when opening or
- * drilling; model search takes focus only after explicit user input.
- * Model names match a case-insensitive ordered subsequence
- * within each provider group, ranked by
- * prefix, alignment score, then catalog order. Returning to the root pane
- * hands focus back to the cell that opened it. Data and submission ride the
- * same per-session ModelDirectory as the /model popup; exact-model reasoning
- * metadata and the selected effort come from the Host rather than a
- * client-owned vocabulary. A rejected selection announces through the shared
- * transient Toast anchored to the composer card; the in-menu strip with
- * Retry remains the catalog-load surface. While the directory's pending
- * selection is unsettled, the trigger shows a spinner in place of its
- * chevron, and each row whose value that selection carries shows one in place
- * of its check mark.
+ * Shares the Session's model directory with /model (Figma 496:26454). Search keeps keyboard focus while
+ * arrows move the highlight. On mobile, focus search only after explicit input. Report failed selections
+ * in a toast and offer catalog retries inside the menu.
+ * @see [Model and effort](../../README.md#model-and-effort)
+ * FORK DIVERGENCE: also exposes the reusable `model.select` factory and the
+ * detail-panel flyout/price-group rows described below.
  */
 import { MenuGroup, MenuSurface, observeStickyMenuGroups } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
@@ -56,6 +13,7 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import clsx from 'clsx'
+import type {} from '@deepseek-ai/dsh-agent-team/client'
 import type { ModelSelection } from '@deepseek-ai/dsh-api-remotes/client'
 import type { ModelReasoningEffort } from '@deepseek-ai/dsh-api-settings-controller/types'
 import {
@@ -70,7 +28,7 @@ import type {
 import type {} from '@deepseek-ai/dsh-client-ui-responsive/client'
 import type {
   ModelDetailFlyoutOwner, ModelDetailOwner, ModelLabelOwner, ModelMenuControls, ModelMenuOptions, ModelMenuPaneOptions,
-  ModelMenuPaneRef, ModelMenuTarget, ModelSelectInjected,
+  ModelMenuPaneRef, ModelMenuTarget, ModelSelectInjected, ModelTeamIconOwner,
 } from './slots.ts'
 import type { ModelDirectoryState } from './directory.ts'
 import css from './ModelSelect.module.css'
@@ -202,6 +160,8 @@ interface ModelPickerSeats {
   renderOptions?: (owner: ModelMenuOptions) => ReactNode
   /** Render one plugin-owned detail pane selected by `openPane`. */
   renderPane?: (key: string, controls: ModelMenuPaneOptions) => ReactNode
+  /** Render the Team icon the trigger shows while the agent team mode is enabled. */
+  renderTeamIcon?: (owner: ModelTeamIconOwner) => ReactNode
 }
 
 /** Complete props of the picker component. */
@@ -215,6 +175,8 @@ export type ModelPickerProps = ModelPickerInputs & ModelPickerSeats & {
    * it there instead of scrolling the menu under the keyboard.
    */
   useMobile?: () => boolean
+  /** Whether the Session's agent team mode is enabled, showing the Team icon in the trigger. */
+  teamEnabled?: boolean
 }
 
 /**
@@ -228,7 +190,8 @@ export type ModelPickerProps = ModelPickerInputs & ModelPickerSeats & {
 export function ModelPicker(
   {
     state, load, select, available = true, locked, requestSignIn, waitForSignedInModel, resolveText, t,
-    renderLabel, renderAfterModel, renderDetails, renderFlyout, renderOptions, renderPane, useMobile,
+    renderLabel, renderAfterModel, renderDetails, renderFlyout, renderOptions, renderPane, renderTeamIcon,
+    teamEnabled = false, useMobile,
   }: ModelPickerProps,
 ) {
   const mobile = useMobile?.() ?? false
@@ -892,14 +855,15 @@ export function ModelPicker(
     ? t('trigger.loading')
     : currentChoice?.model.name
       ?? t('trigger.fallback')
+  const showTeam = teamEnabled && !waiting
+  const modelsIcon = <IconDataOutlineRegular size={16} />
   const triggerLabel = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
-  const triggerAria = waiting
-    ? t('trigger.loading')
-    : currentChoice === undefined
-      ? t('trigger.selectAria')
-      : effortLabel === undefined
-        ? t('trigger.aria', { model: modelLabel })
-        : t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
+  const triggerDescription = showTeam ? `${triggerLabel} · ${t('trigger.team')}` : triggerLabel
+  let triggerAria: string
+  if (waiting) triggerAria = modelLabel
+  else if (currentChoice === undefined) triggerAria = showTeam ? triggerDescription : t('trigger.selectAria')
+  else if (showTeam || effortLabel === undefined) triggerAria = t('trigger.aria', { model: triggerDescription })
+  else triggerAria = t('trigger.ariaEffort', { model: modelLabel, effort: effortLabel })
   const renderModelLabel = (
     provider: ModelLabelOwner['provider'], model: ModelLabelOwner['model'],
     placement: ModelLabelOwner['placement'], selected: boolean,
@@ -942,13 +906,13 @@ export function ModelPicker(
       <button
         ref={triggerRef}
         type="button"
-        className={css.trigger}
+        className={clsx(css.trigger, showTeam && css.teamMode)}
         style={anchorStyle}
         aria-label={triggerAria}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? `${id}-menu` : undefined}
-        title={triggerLabel}
+        title={triggerDescription}
         aria-busy={busy}
         data-selection-focus={selectionFocus ? '' : undefined}
         onBlur={() => { setSelectionFocus(false) }}
@@ -961,11 +925,16 @@ export function ModelPicker(
           }
         }}
       >
-        <IconDataOutlineRegular className={css.triggerIcon} size={16} />
+        <span className={css.triggerIcon}>
+          {showTeam
+            ? renderTeamIcon?.({ size: 16 }) ?? modelsIcon
+            : modelsIcon}
+        </span>
         <span className={css.triggerLabel}>
           {currentChoice === undefined ? modelLabel : renderModelLabel(currentChoice.group.provider, currentChoice.model, 'trigger', true)}
         </span>
-        {effortLabel !== undefined && <span className={css.triggerEffort}>{effortLabel}</span>}
+        {showTeam && <span className={css.teamIcon}>{renderTeamIcon?.({ size: 14 })}</span>}
+        {effortLabel !== undefined && <span className={css.triggerCaption}>{effortLabel}</span>}
         {busy
           ? <StateDot state="ongoing" />
           : <IconChevronDownOutlineRegular className={clsx(css.chevron, open && css.chevronOpen)} />}
@@ -1284,11 +1253,14 @@ export function ModelPicker(
  */
 export function ModelSelect(
   {
-    locked, available, directory, load, select, requestSignIn, waitForSignedInModel, resolveText, t, renderSlot, useMobile,
+    locked, available, directory, load, select, requestSignIn, waitForSignedInModel, resolveText, t, renderSlot,
+    useProjection, useMobile,
   }:
-  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useMobile'> & PropsLocale<'model'>
+  ModelSelectInjected & Pick<PropsRuntime<'conversation.input.model'>, 'locked' | 'useProjection' | 'useMobile'>
+    & PropsLocale<'model'>
     & Omit<PropsRenderSlots<
       | 'conversation.input.model.label'
+      | 'conversation.input.model.teamIcon'
       | 'conversation.input.model.afterModel'
       | 'conversation.input.model.details'
       | 'conversation.input.model.detail.flyout'
@@ -1300,6 +1272,7 @@ export function ModelSelect(
     fn => directory.subscribe(fn),
     () => directory.getSnapshot(),
   )
+  const teamEnabled = useProjection('agentTeam', team => team?.enabled === true)
   // FORK DIVERGENCE: `ModelPicker` is memoised, so the six child slot renderers
   // are memoised here as well — an inline arrow would invalidate the picker on
   // every parent render (react-perf/jsx-no-new-function-as-prop).
@@ -1312,6 +1285,7 @@ export function ModelSelect(
     renderSlot('conversation.input.model.detail.flyout', owner, { entryKey: key })
   ), [renderSlot])
   const renderOptions = useCallback((owner: ModelMenuOptions) => renderSlot('conversation.input.model.options', owner), [renderSlot])
+  const renderTeamIcon = useCallback((owner: ModelTeamIconOwner) => renderSlot('conversation.input.model.teamIcon', owner), [renderSlot])
   const renderPane = useCallback((key: string, controls: ModelMenuPaneOptions) => (
     renderSlot('conversation.input.model.pane', controls, { entryKey: key })
   ), [renderSlot])
@@ -1333,6 +1307,8 @@ export function ModelSelect(
       renderFlyout={renderFlyout}
       renderOptions={renderOptions}
       renderPane={renderPane}
+      renderTeamIcon={renderTeamIcon}
+      teamEnabled={teamEnabled}
     />
   )
 }

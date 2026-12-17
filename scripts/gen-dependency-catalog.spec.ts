@@ -154,8 +154,8 @@ describe('published npm dependency catalog', () => {
     writeFileSync(userConfig, '@deepseek-ai:registry=https://user-override.invalid/\nstrict-peer-deps=true\n')
     writeFileSync(globalConfig, '@other:registry=https://global-override.invalid/\nprefer-dedupe=true\n')
     const inherited: NodeJS.ProcessEnv = {
-      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toLowerCase().startsWith('npm_config_'))),
-      npm_config_userconfig: userConfig,
+      ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toLowerCase().startsWith('pnpm_config_'))),
+      pnpm_config_userconfig: userConfig,
       NPM_CONFIG_GLOBALCONFIG: globalConfig,
       NPM_CONFIG_INSTALL_STRATEGY: 'nested',
       NPM_CONFIG_OFFLINE: 'true',
@@ -180,6 +180,6 @@ describe('published npm dependency catalog', () => {
     })
     expect(settings['@other:registry']).toBeUndefined()
     expect(isolated['NPM_CONFIG_USER_AGENT']).toBeUndefined()
-    expect(inherited['npm_config_userconfig']).toBe(userConfig)
+    expect(inherited['pnpm_config_userconfig']).toBe(userConfig)
   })
 })

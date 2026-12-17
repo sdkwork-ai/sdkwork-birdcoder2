@@ -114,7 +114,7 @@ it.skipIf(!built)('installs the exported registry\'s local closure and switches 
   await writeFile(join(profile, 'pnpm-workspace.yaml'), 'packages:\n  - .\n\nnodeLinker: hoisted\nautoInstallPeers: false\n')
   const userConfig = join(temporary, 'empty.npmrc')
   await writeFile(userConfig, '')
-  environment.npm_config_userconfig = userConfig
+  environment.pnpm_config_userconfig = userConfig
   const observer = join(temporary, 'official-installer-observer.mjs')
   await writeFile(observer, await readFile(new URL('./fixtures/official-installer-observer.mjs', import.meta.url), 'utf8'))
   const patch = join(temporary, 'official-installer.patch.yml')

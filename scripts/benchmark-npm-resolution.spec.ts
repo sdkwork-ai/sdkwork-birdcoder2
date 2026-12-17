@@ -130,13 +130,13 @@ describe('npm resolution benchmark', () => {
     const userConfig = join(root, 'user.npmrc')
     writeFileSync(userConfig, '@deepseek-ai:registry=http://127.0.0.1:1/\nlegacy-peer-deps=true\nomit=peer\n')
     const previous = {
-      userConfig: process.env.npm_config_userconfig,
-      legacyPeerDeps: process.env.npm_config_legacy_peer_deps,
-      omit: process.env.npm_config_omit,
+      userConfig: process.env.pnpm_config_userconfig,
+      legacyPeerDeps: process.env.pnpm_config_legacy_peer_deps,
+      omit: process.env.pnpm_config_omit,
     }
-    process.env.npm_config_userconfig = userConfig
-    process.env.npm_config_legacy_peer_deps = 'true'
-    process.env.npm_config_omit = 'peer'
+    process.env.pnpm_config_userconfig = userConfig
+    process.env.pnpm_config_legacy_peer_deps = 'true'
+    process.env.pnpm_config_omit = 'peer'
     try {
       const index: RegistryIndex = new Map([
         ['@deepseek-ai/dsh', new Map([['0.1.0', {
@@ -155,12 +155,12 @@ describe('npm resolution benchmark', () => {
       expect(result.archiveRequests).toBe(0)
       expect(result.packageLock.packages['node_modules/@deepseek-ai/dsh-peer']?.version).toBe('1.0.0')
     } finally {
-      if (previous.userConfig === undefined) delete process.env.npm_config_userconfig
-      else process.env.npm_config_userconfig = previous.userConfig
-      if (previous.legacyPeerDeps === undefined) delete process.env.npm_config_legacy_peer_deps
-      else process.env.npm_config_legacy_peer_deps = previous.legacyPeerDeps
-      if (previous.omit === undefined) delete process.env.npm_config_omit
-      else process.env.npm_config_omit = previous.omit
+      if (previous.userConfig === undefined) delete process.env.pnpm_config_userconfig
+      else process.env.pnpm_config_userconfig = previous.userConfig
+      if (previous.legacyPeerDeps === undefined) delete process.env.pnpm_config_legacy_peer_deps
+      else process.env.pnpm_config_legacy_peer_deps = previous.legacyPeerDeps
+      if (previous.omit === undefined) delete process.env.pnpm_config_omit
+      else process.env.pnpm_config_omit = previous.omit
     }
   })
 

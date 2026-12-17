@@ -192,7 +192,7 @@ describe('Node compatibility self-hosted routing', () => {
         const output = readFileSync(envFile, 'utf8')
         expect(output).toBe([
           'NODE_COMPILE_CACHE=' + temp + '/node-compile-cache',
-          'npm_config_devdir=' + temp + '/node-gyp',
+          'pnpm_config_devdir=' + temp + '/node-gyp',
           'PNPM_CONFIG_STORE_DIR=' + join(root, 'shared home') + '/.local/share/pnpm/store',
           '',
         ].join('\n'))
