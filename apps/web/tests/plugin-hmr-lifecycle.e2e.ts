@@ -18,8 +18,8 @@ const NAME = 'e2e-hmr-addon'
 function isolatedPnpm(scratch: string) {
   return {
     command: 'pnpm', args: [],
-    // pnpm 11 reads settings from ppnpm_config_* variables.
-    env: { ppnpm_config_store_dir: join(scratch, 'pnpm-store'), ppnpm_config_cache_dir: join(scratch, 'pnpm-cache'), ppnpm_config_offline: 'true' },
+    // pnpm 11 reads settings from pnpm_config_* variables.
+    env: { pnpm_config_store_dir: join(scratch, 'pnpm-store'), pnpm_config_cache_dir: join(scratch, 'pnpm-cache'), pnpm_config_offline: 'true' },
   }
 }
 

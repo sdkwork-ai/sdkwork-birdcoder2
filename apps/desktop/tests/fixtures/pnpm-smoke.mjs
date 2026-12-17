@@ -45,14 +45,14 @@ console.log('desktop-node-script-ok')
     const systemBin = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32') : '/usr/bin:/bin'
     const run = args => execFileSync(process.execPath, ['--expose-internals', pnpm, ...args], {
       cwd: scratch, encoding: 'utf8', timeout: 45_000, windowsHide: true,
-      env: { ...environment, ppnpm_config_verify_deps_before_run: 'false',
+      env: { ...environment, pnpm_config_verify_deps_before_run: 'false',
         ELECTRON_RUN_AS_NODE: '1', DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
         PATH: `${join(resourcesRuntime, 'bin')}${delimiter}${systemBin}`,
         HOME: scratch, USERPROFILE: scratch, TMP: scratch, TEMP: scratch, TMPDIR: scratch,
         XDG_CONFIG_HOME: scratch, XDG_CACHE_HOME: scratch, XDG_STATE_HOME: scratch,
-        pnpm_config_userconfig: join(scratch, 'npmrc'), pnpm_config_globalconfig: join(scratch, 'npmrc'),
-        pnpm_config_store_dir: join(scratch, 'store'), pnpm_config_enable_global_virtual_store: 'false',
-        pnpm_config_update_notifier: 'false' },
+        npm_config_userconfig: join(scratch, 'npmrc'), npm_config_globalconfig: join(scratch, 'npmrc'),
+        npm_config_store_dir: join(scratch, 'store'), npm_config_enable_global_virtual_store: 'false',
+        npm_config_update_notifier: 'false' },
     })
     assert.equal(run(['--version']).trim(), versions.pnpm)
     run(['install', '--offline', '--ignore-scripts'])

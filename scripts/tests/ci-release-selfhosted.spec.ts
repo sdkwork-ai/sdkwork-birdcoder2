@@ -125,14 +125,14 @@ for (const [file, jobIds] of [['release.yml', ['dependencies', 'pack']], ['relea
           expect(cacheIndex).toBeGreaterThan(0)
           expect(cacheIndex).toBeLessThan(pnpmIndex)
           expect(job.steps[cacheIndex]?.run).toContain('echo "NODE_COMPILE_CACHE=${{ runner.temp }}/node-compile-cache" >> "$GITHUB_ENV"')
-          expect(job.steps[cacheIndex]?.run).toContain('echo "pnpm_config_devdir=${{ runner.temp }}/node-gyp" >> "$GITHUB_ENV"')
+          expect(job.steps[cacheIndex]?.run).toContain('echo "npm_config_devdir=${{ runner.temp }}/node-gyp" >> "$GITHUB_ENV"')
           expect(job.steps[cacheIndex]?.run).toContain('echo "TMPDIR=${{ runner.temp }}" >> "$GITHUB_ENV"')
           expect(job.steps.find(step => step.uses === 'pnpm/action-setup@v5.0.0')?.with?.dest)
             .toBe('${{ runner.temp }}/setup-pnpm-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}')
           expect(job.steps.find(step => step.name === 'Install (immutable)')?.run).toBe('pnpm install --frozen-lockfile')
         })
         it('retains the configured shared npm cache', () => {
-          expect(JSON.stringify(release)).not.toMatch(/pnpm_config_cache/i)
+          expect(JSON.stringify(release)).not.toMatch(/npm_config_cache/i)
         })
         it.each(['', 'store_root="${RUNNER_TEMP%/*}/pnpm-store"', 'store_root="$RUNNER_TEMP/pnpm-store"'])(
           'rejects missing, runner-private, or job-temporary store placement: %s', (replacement) => {

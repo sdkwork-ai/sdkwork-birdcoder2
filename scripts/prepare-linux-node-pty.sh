@@ -9,7 +9,7 @@ case "$(uname -m)" in
 esac
 addon_dir="$(realpath packages/subprocess/subprocess-local/node_modules/node-pty)"
 pnpm_setup_root="$(realpath "$(dirname "$(dirname "$PNPM_HOME")")")"
-(cd "$addon_dir" && pnpm_config_build_from_source=true pnpm run install)
+(cd "$addon_dir" && npm_config_build_from_source=true pnpm run install)
 addon="$addon_dir/build/Release/pty.node"
 test -f "$addon_dir/build/Makefile"
 docker run --rm \

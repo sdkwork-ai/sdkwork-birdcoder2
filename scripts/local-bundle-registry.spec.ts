@@ -490,7 +490,7 @@ describe('package cache freshness', () => {
     const userConfig = join(temporary, 'empty.npmrc')
     writeFileSync(userConfig, '')
     // A retained store, metadata cache, and npm configuration, so the second installation cannot pass by starting empty.
-    const environment = { ...process.env, pnpm_config_userconfig: userConfig }
+    const environment = { ...process.env, npm_config_userconfig: userConfig }
 
     const install = async (run: string, source: string): Promise<{ payload: string; settings: string }> => {
       const destination = join(temporary, run, 'artifacts')
@@ -529,7 +529,7 @@ describe('same-version iteration', () => {
     const store = join(temporary, 'store')
     const userConfig = join(temporary, 'empty.npmrc')
     writeFileSync(userConfig, '')
-    const environment = { ...process.env, pnpm_config_userconfig: userConfig }
+    const environment = { ...process.env, npm_config_userconfig: userConfig }
     const consumer = consumerDirectory(temporary, 'profile')
     const serve = async (tag: string, payload: string) => {
       const destination = join(temporary, tag)

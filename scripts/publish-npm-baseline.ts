@@ -893,7 +893,7 @@ function normalizeRegistry(value: string): string {
 
 function npmClientEnvironment(): NodeJS.ProcessEnv {
   const environment = { ...process.env }
-  delete environment.pnpm_config_user_agent
+  delete environment.npm_config_user_agent
   delete environment.NPM_CONFIG_USER_AGENT
   return environment
 }

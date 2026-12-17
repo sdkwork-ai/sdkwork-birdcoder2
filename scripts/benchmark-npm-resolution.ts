@@ -588,7 +588,7 @@ async function runNpm(
   writeFileSync(npmrc, `registry=${registry}\n@deepseek-ai:registry=${registry}\n`)
   writeFileSync(globalNpmrc, '')
   const inheritedEnvironment = Object.fromEntries(Object.entries(process.env)
-    .filter(([name]) => !name.toLowerCase().startsWith('pnpm_config_')))
+    .filter(([name]) => !name.toLowerCase().startsWith('npm_config_')))
   const npm = npmCommand()
   const result = await runCommandWithTimeout(npm.command, [
     ...npm.args,
@@ -606,10 +606,10 @@ async function runNpm(
     cwd,
     env: {
       ...inheritedEnvironment,
-      pnpm_config_cache: join(cwd, '.npm-cache'),
-      pnpm_config_globalconfig: globalNpmrc,
-      pnpm_config_userconfig: npmrc,
-      pnpm_config_update_notifier: 'false',
+      npm_config_cache: join(cwd, '.npm-cache'),
+      npm_config_globalconfig: globalNpmrc,
+      npm_config_userconfig: npmrc,
+      npm_config_update_notifier: 'false',
     },
     timeoutMs,
     shell: npm.shell,

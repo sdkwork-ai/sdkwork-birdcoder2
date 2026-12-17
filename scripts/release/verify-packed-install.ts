@@ -35,7 +35,7 @@ import { verifyInstalledProductIsolation } from './installed-product-isolation.t
  */
 function consumerEnvironment(consumerRoot: string): NodeJS.ProcessEnv {
   const environment = { ...process.env }
-  delete environment.pnpm_config_user_agent
+  delete environment.npm_config_user_agent
   delete environment.NPM_CONFIG_USER_AGENT
   delete environment.NODE_OPTIONS
   delete environment.NODE_PATH

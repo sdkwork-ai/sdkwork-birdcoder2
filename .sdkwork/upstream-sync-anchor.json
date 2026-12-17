@@ -142,6 +142,18 @@
     {
       "path": "apps/desktop-host/tests/office-engine.spec.ts",
       "reason": "Spec of the kept fork Office engine; it covers apps/desktop-host/src/office-engine.ts."
+    },
+    {
+      "path": "packages/experimental/client-ui-connectors/src/client/ConnectorPage.tsx",
+      "reason": "Fork built-in Connectors page kept after upstream deleted the standalone page in the Installed Plugins workspace redesign (1cb475cb40); mount.ts still renders it behind the fork's connectors.builtin slot."
+    },
+    {
+      "path": "packages/experimental/client-ui-connectors/src/client/ConnectorsTab.tsx",
+      "reason": "Fork built-in Connectors tab surface kept after upstream replaced the tab with the plugin-manager Connectors section; rewritten over the new controllers while retaining the fork's built-in view, custom-server rows and overlay openers."
+    },
+    {
+      "path": "packages/experimental/client-ui-connectors/src/client/ConnectorsTab.module.css",
+      "reason": "Stylesheet of the fork-kept ConnectorsTab.tsx built-in surface; upstream deleted it together with the tab."
     }
   ],
   "deletedByFork": [
@@ -294,6 +306,18 @@
     {
       "path": "packages/extensions/ui-cordis/README.i18n.yaml",
       "reason": "Pairing record re-recorded against the fork's own section text: the fork extends the \"How the panel stays current\" paragraph with its failed-read retry, so the section hashes legitimately differ from upstream's."
+    },
+    {
+      "path": "packages/context/file-reference/tsconfig.client.json",
+      "reason": "Fork compiler-leniency override (noCheck and relaxed strict flags) injected into upstream's split Client project config; the fork keeps noCheck on packages whose types still need convergence after upstream sync."
+    },
+    {
+      "path": "packages/context/file-reference/tsconfig.host.json",
+      "reason": "Fork compiler-leniency override (noCheck and relaxed strict flags) injected into upstream's split Host project config for the same reason as the Client project."
+    },
+    {
+      "path": "packages/client/ui-settings-account/tsconfig.client.json",
+      "reason": "Fork compiler-leniency override (noCheck and relaxed strict flags) applied to this upstream Client project config so fork-side account UI edits typecheck through the repo's tsc-compat gate."
     }
   ]
 }

@@ -223,11 +223,11 @@ export function createNpmResolutionEnvironment(
   writeFileSync(globalConfig, '')
   writeFileSync(join(temporary, '.npmrc'), `registry=${REGISTRY}\n@deepseek-ai:registry=${REGISTRY}\ninstall-strategy=hoisted\n`)
   return {
-    ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !name.toLowerCase().startsWith('pnpm_config_'))),
-    pnpm_config_userconfig: userConfig,
-    pnpm_config_globalconfig: globalConfig,
-    pnpm_config_cache: join(temporary, '.npm-cache'),
-    pnpm_config_update_notifier: 'false',
+    ...Object.fromEntries(Object.entries(inherited).filter(([name]) => !name.toLowerCase().startsWith('npm_config_'))),
+    npm_config_userconfig: userConfig,
+    npm_config_globalconfig: globalConfig,
+    npm_config_cache: join(temporary, '.npm-cache'),
+    npm_config_update_notifier: 'false',
   }
 }
 
