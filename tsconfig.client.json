@@ -168,7 +168,7 @@
     { "path": "./packages/client/web" },
     // Shared grammar/types only; the Host file-reference service stays in its Host leaf.
     { "path": "./packages/context/file-reference/tsconfig.client.json" },
-    { "path": "./apps/web" }
+    { "path": "./apps/web" },
     { "path": "./tsconfig.desktop-keyboard-tests.json" },
     { "path": "./packages/client/sdkwork-office" },
     { "path": "./packages/client/runtime" },
