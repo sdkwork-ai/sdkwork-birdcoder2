@@ -154,14 +154,6 @@
       "reason": "Part of the removed npm/vendor publication chain."
     },
     {
-      "path": "scripts/release/publish.ts",
-      "reason": "Part of the removed npm publication chain."
-    },
-    {
-      "path": "scripts/release/publish.spec.ts",
-      "reason": "Part of the removed npm publication chain."
-    },
-    {
       "path": "apps/desktop/cli/dsh",
       "reason": "Replaced by the packaged Electron application identity instead of a CLI shim (ff7c96d869)."
     },
