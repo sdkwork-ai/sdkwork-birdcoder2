@@ -489,6 +489,7 @@ minimumReleaseAgeExclude:
   - electron@44.11.5
   # Stagehand 4.4.0 carries the reviewed zod 4.6.6 pin; install it without the release-age wait.
   - '@browserbasehq/stagehand@4.4.0'
+  - react-router@7.18.8
 patchedDependencies:
   electron-updater@6.8.9: patches/electron-updater@6.8.9.patch
   '@botiverse/oar@0.67.0': patches/@botiverse__oar@0.67.0.patch
