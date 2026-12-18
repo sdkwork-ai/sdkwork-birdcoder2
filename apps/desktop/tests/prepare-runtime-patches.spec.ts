@@ -74,6 +74,18 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
     .toThrow('@earendil-works/pi-ai@1.3.0 has no matching patch')
 })
 
+it('reads pnpm 12 lockfiles written as multiple YAML documents', () => {
+  const { source, project } = fixture()
+  const hash = createHash('sha256').update(patch).digest('hex')
+  const packageManagerDocument = '---\nlockfileVersion: \'9.0\'\nimporters:\n  .:\n    packageManagerDependencies:\n      pnpm:\n        specifier: 12.29.0\n        version: 12.29.0\npackages:\n  \'@pnpm/exe.win32-x64@12.29.0\':\n    resolution: {integrity: sha512-fixture}\n'
+  const workspaceDocument = `---\nlockfileVersion: '9.0'\npatchedDependencies:\n  'fixture@1.0.0': ${hash}\npackages:\n  fixture@1.0.0: {}\n`
+  writeFileSync(join(source, 'pnpm-lock.yaml'), packageManagerDocument + workspaceDocument)
+  const plan = prepareRuntimePatches(project, source, { 'fixture@1.0.0': shared }, {})
+  expect(plan.patches.map(entry => entry.spec)).toEqual(['fixture@1.0.0'])
+  writeFileSync(join(project, 'pnpm-lock.yaml'), packageManagerDocument + workspaceDocument)
+  expect(() => { verifyRuntimePatches(project, plan) }).not.toThrow()
+})
+
 it('does not infer version overrides from selected patches', () => {
   const { source, project } = fixture()
   const before = readFileSync(join(source, 'pnpm-workspace.yaml'))

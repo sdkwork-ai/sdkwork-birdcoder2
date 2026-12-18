@@ -118,7 +118,7 @@ function main(): void {
   assert(dockerfile.includes('127.0.0.1:4080'), 'Dockerfile healthcheck must use 4080')
   assert(dockerfile.includes('USER 10001:10001'), 'Dockerfile must run as the non-root runtime user')
   assert(dockerfile.includes('bubblewrap'), 'Dockerfile must install bubblewrap for the default sandbox')
-  assert(dockerfile.includes('npm install --global --no-audit --no-fund pnpm@11.7.0'), 'Dockerfile must install the plugin manager in the runtime image')
+  assert(dockerfile.includes('npm install --global --no-audit --no-fund pnpm@12.29.0'), 'Dockerfile must install the plugin manager in the runtime image')
   assert(dockerfile.includes('XDG_CACHE_HOME=/data/.cache'), 'Dockerfile must keep runtime package-manager caches on the writable data volume')
   assert(dockerfile.includes('ELECTRON_SKIP_BINARY_DOWNLOAD=1'), 'Dockerfile must not download the desktop Electron runtime for the Web image')
   assert(dockerfile.includes('NARB_DISABLE_NATIVE_CACHE=1'), 'Dockerfile must load the Node-internals helper from its installed path because Compose /tmp is noexec')

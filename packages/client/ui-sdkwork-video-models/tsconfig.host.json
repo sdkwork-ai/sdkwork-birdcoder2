@@ -23,7 +23,7 @@
       "path": "../../settings/settings"
     },
     {
-      "path": "../../host/webserver"
+      "path": "../../host/webserver/tsconfig.host.json"
     }
   ]
 }

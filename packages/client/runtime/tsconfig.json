@@ -36,7 +36,7 @@
       "path": "../../core/tools"
     },
     {
-      "path": "../../compaction/compaction"
+      "path": "../../compaction/compaction/tsconfig.client.json"
     },
     {
       "path": "../../session/session-projection"

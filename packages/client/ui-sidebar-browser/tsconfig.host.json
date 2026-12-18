@@ -13,6 +13,6 @@
   "references": [
     { "path": "../../../vendor/cordis" },
     { "path": "../../util/brand" },
-    { "path": "../../host/webserver" }
+    { "path": "../../host/webserver/tsconfig.host.json" }
   ]
 }

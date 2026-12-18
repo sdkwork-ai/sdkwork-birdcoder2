@@ -114,6 +114,7 @@ function setup(options: { mobile?: boolean; drill?: boolean } = {}) {
     return slotOptions?.fallback ?? null
   }
   render(<ModelSelect {...responsiveHooks({ mobile: options.mobile ?? false })} locked={false} available
+    useProjection={(_key: string, selector?: (value: undefined) => unknown) => selector?.(undefined)}
     directory={directory()} load={vi.fn()} resolveText={text => typeof text === 'string' ? text : text.en}
     select={vi.fn()} t={t} renderSlot={renderSlot} />)
   fireEvent.click(screen.getByRole('button', { name: /^Select model/ }))

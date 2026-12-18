@@ -38,6 +38,27 @@ function patchHash(bytes: Buffer): string {
 }
 
 /**
+ * Read a lockfile as one mapping, folding every YAML document into a single view.
+ * pnpm 12 writes the package-manager dependency state as a leading document ahead
+ * of the workspace lockfile; pnpm 11 wrote one document and a freshly resolved
+ * Desktop project lockfile may still be one, so both shapes map to the same data.
+ */
+function loadLockfile(path: string): Record<string, unknown> {
+  const lock: Record<string, unknown> = {}
+  yaml.loadAll(readFileSync(path, 'utf8'), (document: unknown) => {
+    if (document === null || typeof document !== 'object' || Array.isArray(document)) return
+    for (const [key, value] of Object.entries(document as Record<string, unknown>)) {
+      const current = lock[key]
+      const mergeable = (candidate: unknown): candidate is Record<string, unknown> => (
+        candidate !== null && typeof candidate === 'object' && !Array.isArray(candidate)
+      )
+      lock[key] = mergeable(current) && mergeable(value) ? { ...current, ...value } : value
+    }
+  })
+  return lock
+}
+
+/**
  * Stage selected patches and explicit overrides before Desktop resolves its temporary lockfile.
  * Every root patch must be classified; shared bytes must match the root lockfile's pnpm 11 hash.
  * @param projectRoot Disposable project containing pnpm-workspace.yaml, outside the repository root itself.
@@ -55,7 +76,7 @@ export function prepareRuntimePatches(
   const source = yaml.load(readFileSync(join(repositoryRoot, 'pnpm-workspace.yaml'), 'utf8')) as {
     patchedDependencies: Record<string, string>
   }
-  const sourceLock = yaml.load(readFileSync(join(repositoryRoot, 'pnpm-lock.yaml'), 'utf8')) as {
+  const sourceLock = loadLockfile(join(repositoryRoot, 'pnpm-lock.yaml')) as {
     patchedDependencies: Record<string, string>
   }
   for (const spec of Object.keys(source.patchedDependencies)) {
@@ -103,7 +124,7 @@ export function prepareRuntimePatches(
  * @param plan Expected identities and exclusions returned by patch preparation.
  */
 export function verifyRuntimePatches(projectRoot: string, plan: PreparedRuntimePatches): void {
-  const lock = yaml.load(readFileSync(join(projectRoot, 'pnpm-lock.yaml'), 'utf8')) as {
+  const lock = loadLockfile(join(projectRoot, 'pnpm-lock.yaml')) as {
     patchedDependencies?: Record<string, string>
     packages?: Record<string, { version?: string }>
   }

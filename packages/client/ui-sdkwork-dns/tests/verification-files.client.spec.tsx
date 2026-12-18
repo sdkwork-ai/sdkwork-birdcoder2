@@ -56,6 +56,7 @@ function fileRow(overrides: Partial<DomainVerificationFileResponse> = {}): Domai
   return {
     id: 'file-1',
     zoneId: 'zone-1',
+    hostname: 'example.com',
     platform: 'WECHAT_OFFICIAL_ACCOUNT',
     fileName: 'MP_verify_abc.txt',
     content: 'wechat-token',

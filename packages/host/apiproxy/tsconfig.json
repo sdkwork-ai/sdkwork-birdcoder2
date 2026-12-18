@@ -111,7 +111,7 @@
       "path": "../../api/session-controller/tsconfig.host.json"
     },
     {
-      "path": "../../context/file-reference"
+      "path": "../../context/file-reference/tsconfig.host.json"
     }
   ]
 }
