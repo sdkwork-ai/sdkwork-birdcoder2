@@ -10,3 +10,16 @@
   box-sizing: border-box;
   background: var(--dsw-alias-bg-base);
 }
+
+/* The Drive file preview (image, video and the other detail kinds) sizes its
+   modal with Tailwind's `w-screen`/`h-screen` (100vw/100vh). On Desktop the
+   frame gives the embedded surface layout containment, so the modal's
+   containing block is the surface box: it already starts after the mode rail
+   and sidebar, and a full-viewport width then pushes its right edge past the
+   window edge by the rail-plus-sidebar width. `inset-0` alone stretches the
+   fixed box to its containing block (the surface box on Desktop, the viewport
+   in a plain browser), so drop the viewport sizing and keep auto. */
+.page :global(#file-detail-modal) {
+  width: auto;
+  height: auto;
+}
