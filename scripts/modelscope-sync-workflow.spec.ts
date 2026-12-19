@@ -114,6 +114,7 @@ describe('ModelScope mirror', () => {
       dataset: { required: false, type: 'string' },
       'dry-run': { required: false, type: 'boolean', default: false },
     })
+    expect(Object.keys(workflowCall(workflow, 'secrets'))).toEqual(['MODELSCOPE_API_TOKEN'])
     expect(workflowCall(workflow, 'secrets')).toMatchObject({ MODELSCOPE_API_TOKEN: { required: false } })
   })
 
@@ -125,9 +126,16 @@ describe('ModelScope mirror', () => {
     expect(sync['timeout-minutes']).toBe(120)
     const steps = sync.steps ?? []
     const pinned = steps.flatMap(step => (step.uses === undefined ? [] : [step.uses]))
-    for (const pin of ['actions/checkout@v7.0.1', 'pnpm/action-setup@v5.0.0', 'actions/setup-node@v7.0.0']) {
+    for (const pin of ['actions/checkout@v7.0.1', 'actions/setup-node@v7.0.0']) {
       expect(pinned, pin).toContain(pin)
     }
+    expect(steps.find(step => step.name === 'Clone SDKWork ecosystem siblings')).toBeUndefined()
+    const install = steps.find(step => step.name === 'Install the release tooling')
+    expect(install?.run).toContain('npm install')
+    expect(install?.run).toContain('tsx@4.23.13')
+    expect(install?.run).toContain('semver@7.8.5')
+    expect(install?.run).toContain('js-yaml@4.3.2')
+    expect(install?.run).not.toContain('pnpm install')
     const upload = steps.find(step => step.name === 'Upload to the ModelScope dataset')
     expect(upload?.if).toBe("steps.plan.outputs.dry-run != 'true'")
     expect(upload?.run).toContain('modelscope-hub==0.6.1')
@@ -137,6 +145,7 @@ describe('ModelScope mirror', () => {
     const stage = steps.find(step => step.name === 'Stage the mirror tree')
     expect(stage?.run).toContain('scripts/release/stage-release-mirror.ts')
     expect(stage?.run).toContain('--provider modelscope')
+    expect(stage?.run).toContain('modelscope-mirror-tools/node_modules/.bin/tsx')
     expect(verify?.run).toContain('scripts/release/verify-release-mirror.mjs')
     // A partial selection stages for inspection; publishing it would refresh some
     // catalog names beside a checksum file listing others.

@@ -41,9 +41,6 @@ on:
       MODELSCOPE_API_TOKEN:
         description: ModelScope token with write access to the dataset.
         required: false
-      SDKWORK_GITHUB_TOKEN:
-        description: GitHub token with read access to the sdkwork-* siblings.
-        required: false
   workflow_dispatch:
     inputs:
       version:
@@ -96,30 +93,28 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
           clean: true
-
-      # --frozen-lockfile resolves the sdkwork-* workspace members from the
-      # committed manifest; without the siblings and plugin submodules the
-      # lockfile records importers whose package.json is missing on the runner.
-      - name: Clone SDKWork ecosystem siblings
-        uses: ./.github/actions/setup-sdkwork-siblings
-        with:
-          token: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
-
-      - uses: pnpm/action-setup@v5.0.0
 
       - uses: actions/setup-node@v7.0.0
         with:
           node-version: '^24.22.3'
-          cache: pnpm
 
+      # This workflow needs only the staging script and its two runtime imports.
+      # Installing the full workspace made a Release mirror depend on every
+      # submodule pointer and SDKWork sibling staying lockfile-compatible.
       - name: Install the release tooling
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/modelscope-mirror-tools"
+          mkdir -p "$tools"
+          npm install --prefix "$tools" --no-package-lock --no-audit --no-fund --ignore-scripts \
+            tsx@4.23.13 semver@7.8.5 js-yaml@4.3.2
+          ln -s "$tools/node_modules" node_modules
 
-      # The tag and its Release are the authority on what exists; package.json only
-      # supplies a version for a dispatch that leaves the input empty. The channel
+      # The tag and its Release are the authority on what exists; a dispatch that
+      # leaves version empty selects the latest published Release. The channel
       # follows the version's prerelease suffix in one place — the staging script —
       # so this step derives it only to name the release the run downloads.
       - name: Resolve version, channel and targets
@@ -217,7 +212,8 @@ jobs:
           TARGETS: ${{ steps.plan.outputs.targets }}
         run: |
           set -euo pipefail
-          pnpm exec tsx scripts/release/stage-release-mirror.ts \
+          "$RUNNER_TEMP/modelscope-mirror-tools/node_modules/.bin/tsx" \
+            scripts/release/stage-release-mirror.ts \
             --provider modelscope \
             --source release-assets \
             --output mirror \

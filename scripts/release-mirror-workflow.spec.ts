@@ -133,7 +133,6 @@ describe('Release mirror workflow', () => {
     })
     expect(modelscope.secrets).toEqual({
       MODELSCOPE_API_TOKEN: '${{ secrets.MODELSCOPE_API_TOKEN }}',
-      SDKWORK_GITHUB_TOKEN: '${{ secrets.SDKWORK_GITHUB_TOKEN }}',
     })
     expect(modelscope.permissions).toEqual({ contents: 'read' })
   })

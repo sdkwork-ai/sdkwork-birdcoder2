@@ -63,7 +63,6 @@ jobs:
       dry-run: ${{ inputs.dry-run }}
     secrets:
       MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_API_TOKEN }}
-      SDKWORK_GITHUB_TOKEN: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
     permissions:
       contents: read
 
