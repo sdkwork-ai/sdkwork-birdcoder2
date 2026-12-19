@@ -221,7 +221,7 @@ describe('Release mirror workflow', () => {
     expect(providerBaseUrl('modelscope', 'a/b')).toBe('https://www.modelscope.cn/datasets/a/b/resolve/master')
   })
 
-  it('verifies links from both hubs, including a SHA-256 carried on a redirect', async () => {
+  it('verifies links from both hubs, including a redirect hash and ModelScope metadata fallback', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'release-mirror-verify-'))
     temporaryRoots.push(directory)
     const content = Buffer.from('installer-bytes')
@@ -251,13 +251,29 @@ describe('Release mirror workflow', () => {
         return
       }
       if (url.pathname === '/resolve/master/BirdCoder-win-x64.exe') {
-        // ModelScope: the linked SHA-256 is on the final response itself.
+        // ModelScope: some CDN points omit X-Linked-ETag; metadata must still prove the object.
         response.writeHead(200, {
           'Content-Length': String(content.length),
-          'X-Linked-ETag': `"${sha256}"`,
+          ETag: `"${'0'.repeat(64)}-2"`,
           'Accept-Ranges': 'bytes',
         })
         response.end(request.method === 'HEAD' ? undefined : content)
+        return
+      }
+      if (url.pathname === '/api/v1/datasets/sdkwork/birdcoder/repo/tree'
+        && url.searchParams.get('Revision') === 'master'
+        && url.searchParams.get('Root') === '') {
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({
+          Code: 200,
+          Data: {
+            Files: [{
+              Path: 'BirdCoder-win-x64.exe',
+              Size: content.length,
+              Sha256: sha256,
+            }],
+          },
+        }))
         return
       }
       response.writeHead(404)
@@ -299,6 +315,7 @@ describe('Release mirror workflow', () => {
         ])
         expect(result.status, result.stderr).toBe(0)
         expect(result.stdout).toContain('1 links serve the staged bytes')
+        expect(result.stdout).toContain(provider === 'huggingface' ? 'CDN SHA-256 header' : 'dataset metadata SHA-256')
         expect(readFileSync(summaryPath, 'utf8')).toContain(provider === 'huggingface' ? 'Hugging Face' : 'ModelScope')
       }
     } finally {

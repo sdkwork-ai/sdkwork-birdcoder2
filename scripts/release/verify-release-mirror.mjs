@@ -3,12 +3,13 @@
  * Verify the dataset download links one mirror run published.
  *
  * A dataset file answers its raw resolve URL with a redirect to the hub's CDN.
- * ModelScope puts the object's SHA-256 in `X-Linked-ETag` on the final response;
- * Hugging Face puts it (with `X-Linked-Size`) on the redirect that leaves
- * huggingface.co, while the final CDN response only carries the length and an
- * unrelated `ETag`. Following the redirects by hand and collecting the headers
- * of every hop lets one check prove three things for both hubs: HTTP status,
- * byte length, and the SHA-256 of the bytes the staged manifest recorded.
+ * ModelScope normally puts the object's SHA-256 in `X-Linked-ETag`, but some CDN
+ * points omit it and serve only an unrelated multipart `ETag`. Its dataset tree
+ * API still records the committed LFS object's size and SHA-256, so that metadata
+ * is the fallback proof for ModelScope links. Hugging Face puts the hash (with
+ * `X-Linked-Size`) on the redirect that leaves huggingface.co. Following the
+ * redirects by hand and collecting every hop lets the check require HTTP status,
+ * byte length, and a SHA-256-backed identity for both hubs.
  *
  * Usage:
  *   node scripts/release/verify-release-mirror.mjs \
@@ -29,6 +30,33 @@ function fail(message) {
 
 function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`
+}
+
+/**
+ * Read the committed file metadata a public ModelScope dataset exposes.
+ * @param origin - URL origin serving the raw dataset files.
+ * @param dataset - dataset repository in owner/name form.
+ * @param directory - dataset-relative directory to list.
+ * @returns Map of dataset-relative path to the file's committed size and SHA-256.
+ */
+async function loadModelscopeFileMetadata(origin, dataset, directory) {
+  const repo = dataset.split('/').map(encodeURIComponent).join('/')
+  const url = `${origin}/api/v1/datasets/${repo}/repo/tree?Revision=master&Root=${encodeURIComponent(directory)}`
+  const response = await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) })
+  if (!response.ok) fail(`${url} answered ${String(response.status)} while reading dataset metadata`)
+  const body = await response.json()
+  if (body === null || typeof body !== 'object' || body.Code !== 200
+    || body.Data === null || typeof body.Data !== 'object' || !Array.isArray(body.Data.Files)) {
+    fail(`${url} did not return a ModelScope dataset file listing`)
+  }
+  const files = new Map()
+  for (const entry of body.Data.Files) {
+    if (entry !== null && typeof entry === 'object' && typeof entry.Path === 'string'
+      && typeof entry.Sha256 === 'string' && typeof entry.Size === 'number') {
+      files.set(entry.Path, { sha256: entry.Sha256.toLowerCase(), size: entry.Size })
+    }
+  }
+  return files
 }
 
 function sleep(milliseconds) {
@@ -162,7 +190,7 @@ async function probe(url) {
 }
 
 /** Compare one published link against the staged bytes until it matches or runs out of attempts. */
-async function verifyFile(root, file, attempts, delayMs) {
+async function verifyFile(root, file, attempts, delayMs, committedMetadata) {
   const local = join(root, file.path)
   if (!existsSync(local)) fail(`the staged tree has no ${file.path}`)
   const size = statSync(local).size
@@ -174,11 +202,24 @@ async function verifyFile(root, file, attempts, delayMs) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
       const result = await probe(file.url)
-      if (result.status === 200 && result.size === file.size && result.sha256 === sha256) {
-        return { file, ok: true, attempt, detail: `${formatBytes(file.size)}${result.acceptRanges ? '' : ' (no Range support)'}` }
+      const linkServesSize = result.status === 200 && result.size === file.size
+      const headerMatches = result.sha256 === sha256
+      const metadataMatches = committedMetadata !== undefined
+        && committedMetadata.size === file.size && committedMetadata.sha256 === sha256
+      if (linkServesSize && (headerMatches || metadataMatches)) {
+        const proof = headerMatches ? 'CDN SHA-256 header' : 'dataset metadata SHA-256'
+        return {
+          file,
+          ok: true,
+          attempt,
+          detail: `${formatBytes(file.size)} (${proof})${result.acceptRanges ? '' : ' (no Range support)'}`,
+        }
       }
+      const metadata = committedMetadata === undefined
+        ? 'metadata (none)'
+        : `metadata ${metadataMatches ? 'sha256 matches' : `size ${String(committedMetadata.size)}, sha256 ${committedMetadata.sha256}`}`
       last = `status ${result.status}, ${result.size === null ? 'no length' : formatBytes(result.size)}, ` +
-        `etag ${result.sha256 === '' ? '(none)' : result.sha256}`
+        `etag ${result.sha256 === '' ? '(none)' : result.sha256}, ${metadata}`
     } catch (error) {
       last = error instanceof Error ? error.message : String(error)
     }
@@ -218,8 +259,23 @@ async function main() {
   console.log(`release mirror verify: ${manifest.version} (${manifest.channel}) from ${providerName} ${manifest.dataset}`)
 
   const results = []
+  const modelscopeMetadata = new Map()
+  const metadataOrigin = new URL(manifest.files[0].url).origin
   for (const file of manifest.files) {
-    const result = await verifyFile(root, file, attempts, delayMs)
+    let committed
+    if (provider === 'modelscope') {
+      const directory = file.path.includes('/') ? file.path.slice(0, file.path.lastIndexOf('/')) : ''
+      if (!modelscopeMetadata.has(directory)) {
+        try {
+          modelscopeMetadata.set(directory, await loadModelscopeFileMetadata(metadataOrigin, manifest.dataset, directory))
+        } catch (error) {
+          console.log(`  warning: ${error instanceof Error ? error.message : String(error)}`)
+          modelscopeMetadata.set(directory, new Map())
+        }
+      }
+      committed = modelscopeMetadata.get(directory)?.get(file.path)
+    }
+    const result = await verifyFile(root, file, attempts, delayMs, committed)
     results.push(result)
     console.log(`  ${result.ok ? 'ok  ' : 'FAIL'} ${file.path}  ${result.detail}`)
   }

@@ -43,7 +43,7 @@ The supplied token becomes the repository secret, so later triggers can omit `--
 | `SHA256SUMS`, `mirror.json` | checksums and provenance for the version-free installers | stable versions only |
 | `latest-<channel>.json`, `README.md` | provenance for the latest mirrored version of each channel and the dataset card | every mirrored version |
 
-Only a stable version overwrites the version-free installer names, so a release candidate never reaches a download link. Every mirrored release checks itself: the sync job follows the dataset redirect to the CDN and compares HTTP status, byte length, and `X-Linked-ETag` against the staged SHA-256. ModelScope carries that tag on the final response; Hugging Face carries it on the resolve redirect, so the check collects the headers of every hop.
+Only a stable version overwrites the version-free installer names, so a release candidate never reaches a download link. Every mirrored release checks itself: the sync job follows the dataset redirect to the CDN and compares HTTP status, byte length, and the staged SHA-256. ModelScope uses the CDN's `X-Linked-ETag` when present and otherwise checks the committed file's SHA-256 and size through the dataset tree API, because some CDN points omit the hash header; Hugging Face carries the hash on the resolve redirect, so the check collects the headers of every hop.
 
 The updater feeds (`feeds/<target>/<channel>.yml`) are published to COS by `Publish Desktop · COS`, not to this dataset — the mirror serves installers.
 
