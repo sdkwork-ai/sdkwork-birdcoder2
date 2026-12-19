@@ -77,7 +77,7 @@ describe('ModelScope dispatch helper', () => {
 
   it('dispatches with the existing secret when no token is supplied', () => {
     const { calls, gh } = recordingGh()
-    const result = dispatchModelscopeSync(options({ dryRun: true, version: undefined, dataset: undefined }), gh)
+    const result = dispatchModelscopeSync({ repo: REPO, ref: 'main', dryRun: true }, gh)
 
     expect(result.secretUpdated).toBe(false)
     expect(calls).toHaveLength(1)
