@@ -830,17 +830,17 @@ describe('the shipped Web composition', () => {
       // The host (global) view carries the deployment-level providers alone:
       // local discovery moved behind the presets with `skill-filesystem`.
       // What remains is the badge skill, the fork's bundled scene-skill
-      // root, whose 35 `birdcoder-*` entries are the ones the composer tag
+      // root, whose 29 `birdcoder-*` entries are the ones the composer tag
       // strip inserts by name, plus upstream's `office` skill and the two
       // recommendation skills the web-app preset enables by default.
       const global = (await ctx.skills.list({ cwd: proj })).map(skill => skill.name)
       expect(global).toContain('dsh-badge')
-      expect(global).toContain('birdcoder-video')
+      expect(global).toContain('multimodal-generations')
       expect(global).toContain('office')
       expect(global).toContain('official-plugins')
       expect(global).toContain('personalized-pages')
-      expect(global.filter(name => name.startsWith('birdcoder-'))).toHaveLength(35)
-      expect(global).toHaveLength(39)
+      expect(global.filter(name => name.startsWith('birdcoder-'))).toHaveLength(29)
+      expect(global).toHaveLength(34)
 
       // The standard agent's view merges the global layer with its preset's
       // own local discovery over the session cwd.
@@ -868,11 +868,11 @@ describe('the shipped Web composition', () => {
     // is a reference only while this catalog answers for the name, and
     // clickable only because the entry carries the packaged absolute path.
     const listed = await ctx.skills.list()
-    const video = listed.find(skill => skill.name === 'birdcoder-video')
-    expect(video?.source).toBe('bundled')
-    expect(video?.invocation).toEqual({ modelInvocable: true, userInvocable: true })
-    expect(video?.path?.endsWith(join('assets', 'skills', 'birdcoder-video', 'SKILL.md'))).toBe(true)
-    expect((await ctx.skills.get('birdcoder-video'))?.content).toContain('# Video Generation')
+    const generation = listed.find(skill => skill.name === 'multimodal-generations')
+    expect(generation?.source).toBe('bundled')
+    expect(generation?.invocation).toEqual({ modelInvocable: true, userInvocable: true })
+    expect(generation?.path?.endsWith(join('assets', 'skills', 'multimodal-generations', 'SKILL.md'))).toBe(true)
+    expect((await ctx.skills.get('multimodal-generations'))?.content).toContain('# Multimodal Generations')
   })
 
   it('shows a minimal agent the global layer but no loader tool', async () => {

@@ -313,3 +313,5 @@ build/
 
 # Throwaway narrow tsconfig authored for a single local typecheck run.
 /tsconfig.tmp-*.json
+# Local pnpm/closure probe transcripts captured by scripts/ debugging runs.
+/scripts/.pc-*.txt

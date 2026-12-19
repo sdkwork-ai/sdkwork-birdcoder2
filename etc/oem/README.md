@@ -39,27 +39,31 @@ tier instead of crossing to the deployed one.
 ```bash
 pnpm check:oem-binding          # catalog, every binding, and the resolved profiles
 pnpm check:brand-domains        # the domain family and the binding stay inside it
-node ../sdkwork-specs/tools/materialize-topology-env.mjs --root . --oem birdcoder
-SDKWORK_OEM=birdcoder pnpm workflow:materialize-client-env
+node ../sdkwork-specs/tools/materialize-topology-env.mjs --root . --oem-domain birdcoder.com
+SDKWORK_OEM_DOMAIN=birdcoder.com pnpm workflow:materialize-client-env
 ```
 
 `materialize-topology-env` composes the binding as the highest-precedence layer over
 `etc/topology/`, so an OEM-owned key (`SDKWORK_OEM*`, `SDKWORK_DEPLOY_APPLICATION_*`) belongs in the
-binding and nowhere else — a shared layer that still carries one fails the materializer.
+binding and nowhere else — a shared layer that still carries one fails the materializer. In the
+resolved profile, `SDKWORK_OEM` is only the selected binding's provenance key, never a selection
+input.
 
 ## Adding a customer, server, or domain
 
 1. **A new customer deployment** — `pnpm workflow:oem:new --key <key> --label "<Name>"
    --primary-domain <base> --tenant <tenant> --org 0` scaffolds a staged binding; register that
    customer's deploy applications, record the returned anchors, then set `release.enabled: true`
-   and materialize with `--oem <key>`. The new base domain must already be registered in
-   `sdkwork-specs` (`APP_RUNTIME_TOPOLOGY_NAMING.md` §9.3 and `host-registry.mjs`), because the web
-   server and certificate registry resolve it.
+   and materialize with `--oem-domain <primary-domain>`. The new base domain must already be
+   registered in `sdkwork-specs` (`APP_RUNTIME_TOPOLOGY_NAMING.md` §9.3 and `host-registry.mjs`),
+   because the web server and certificate registry resolve it.
 2. **A new server for the shipped brand** — edit the lifecycle origins in
    `birdcoder/oem.json` and re-materialize; no generated file is edited by hand.
 3. **A new brand domain** — add the base to `bases` in `../brand-domains.json` (order = fallback
    preference, own brand first) and run `pnpm workflow:align-brand-domains`, which reorders the
    deployment index and topology families.
 
-A build selects exactly one binding; switching `SDKWORK_OEM` re-materializes the canonical carrier
-paths and therefore the shipped token. Archive one customer's artifact before selecting another.
+A build selects exactly one binding by its `brand.primaryDomain` (`--oem-domain <domain>` or
+`SDKWORK_OEM_DOMAIN`), never by key; `SDKWORK_OEM` records the resolved binding key as provenance
+only. Switching domains re-materializes the canonical carrier paths and therefore the shipped
+token. Archive one customer's artifact before selecting another.

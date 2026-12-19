@@ -65,14 +65,16 @@ export function ModelPriceGroupRow(props: ModelPriceGroupRowProps) {
       }}
     >
       <span className={css.summaryLabel}>{props.t('row.label')}</span>
-      <span className={css.summaryValue}>{currentGroupLabel(state, model, props.t)}</span>
-      {multiplier === null ? null : (
-        // Named, so a pointer user gets the explanation on hover while the
-        // row's own name stays "模型价格分组 · 高级池" for assistive technology.
-        <span className={css.summaryMultiplier} aria-label={`${props.t('row.multiplier')} ${multiplier}`}>
-          {multiplier}
-        </span>
-      )}
+      <span className={css.summaryValue}>
+        <span className={css.summaryGroup}>{currentGroupLabel(state, model, props.t)}</span>
+        {multiplier === null ? null : (
+          // Named, so a pointer user gets the explanation on hover while the
+          // row's own name stays "模型价格分组 · 高级池" for assistive technology.
+          <span className={css.summaryMultiplier} aria-label={`${props.t('row.multiplier')} ${multiplier}`}>
+            {multiplier}
+          </span>
+        )}
+      </span>
       <IconChevronRightOutlineRegular className={css.chevron} aria-hidden="true" />
     </button>
   )

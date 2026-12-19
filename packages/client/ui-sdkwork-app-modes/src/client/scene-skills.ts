@@ -43,13 +43,6 @@ export const SCENE_SKILLS: Record<HeroScene, readonly SceneSkillTag[]> = {
   ],
   video: [
     { skill: 'multimodal-generations', labelKey: 'heroTag.multimodalGenerations' },
-    { skill: 'birdcoder-short-video', labelKey: 'heroTag.shortVideo' },
-    { skill: 'birdcoder-video', labelKey: 'heroTag.video' },
-    { skill: 'birdcoder-image', labelKey: 'heroTag.image' },
-    { skill: 'birdcoder-music', labelKey: 'heroTag.music' },
-    { skill: 'birdcoder-sound-effect', labelKey: 'heroTag.soundEffect' },
-    { skill: 'birdcoder-tts', labelKey: 'heroTag.tts' },
-    { skill: 'birdcoder-poster', labelKey: 'heroTag.poster' },
   ],
   document: [
     { skill: 'birdcoder-lesson-plan', labelKey: 'heroTag.lessonPlan' },
@@ -57,8 +50,6 @@ export const SCENE_SKILLS: Record<HeroScene, readonly SceneSkillTag[]> = {
     { skill: 'birdcoder-business-plan', labelKey: 'heroTag.businessPlan' },
     { skill: 'birdcoder-product-ppt', labelKey: 'heroTag.productPpt' },
     { skill: 'birdcoder-ppt-design', labelKey: 'heroTag.pptDesign' },
-    { skill: 'birdcoder-visual-poster', labelKey: 'heroTag.visualPoster' },
-    { skill: 'birdcoder-marketing-poster', labelKey: 'heroTag.marketingPoster' },
     { skill: 'birdcoder-meeting-notes', labelKey: 'heroTag.meetingNotes' },
     { skill: 'birdcoder-knowledge-article', labelKey: 'heroTag.knowledgeArticle' },
     { skill: 'birdcoder-content-publish', labelKey: 'heroTag.contentPublish' },

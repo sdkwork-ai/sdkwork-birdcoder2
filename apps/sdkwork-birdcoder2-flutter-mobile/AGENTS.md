@@ -100,9 +100,13 @@ this block is out of date.
 ## OEM Deployment And Release (Progressive Loading)
 
 An OEM/white-label build selects exactly one binding from `etc/oem/oem.catalog.json` and
-`etc/oem/<key>/oem.json`. Load the following authority sections only when the current task
-touches OEM binding, domain selection, release/packaging, access-token generation, operator
-credentials, or deployment. Do not eagerly load them for unrelated work.
+`etc/oem/<key>/oem.json` by its registrable domain. `--oem-domain <domain>` and
+`SDKWORK_OEM_DOMAIN` are the only OEM selection inputs on every user-facing entrypoint
+(authoring, development, build, registration, gates, and deployment). The binding key and the
+recorded `SDKWORK_OEM` value are provenance, never selectors; there is no `--oem <key>` alias.
+Load the following authority sections only when the current task touches OEM binding, domain
+selection, release/packaging, access-token generation, operator credentials, or deployment.
+Do not eagerly load them for unrelated work.
 
 1. `../../../sdkwork-specs/OEM_DEPLOYMENT_SPEC.md` §2-§9 — catalog/binding, selection, lifecycle origins,
    surface anchors and set validation.
@@ -118,8 +122,11 @@ credentials, or deployment. Do not eagerly load them for unrelated work.
 
 Rules (the linked specs remain authoritative):
 
-- Release, package, and public-token generation MUST pass `--oem-domain <domain>` or
-  `SDKWORK_OEM_DOMAIN`; the catalog default is never a release input.
+- Every OEM-resolving entrypoint MUST accept `--oem-domain <domain>` or
+  `SDKWORK_OEM_DOMAIN` and MUST NOT accept a binding key as a selection (no `--oem <key>`
+  compatibility alias and no selection from a recorded `SDKWORK_OEM` value). Release, package,
+  and public-token generation MUST pass the domain explicitly; the catalog default is never a
+  release input.
 - Before building, packaging, creating an image/installer, or deploying, materialize/verify the
   selected domain's build context:
   `node ../../../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain <domain>`

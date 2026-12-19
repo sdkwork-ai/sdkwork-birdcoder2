@@ -188,11 +188,7 @@ describe('SceneSkillTags', () => {
     act(() => { scene.set('video') })
     expect(view.container.querySelector('[data-scene-skills="video"]')).not.toBeNull()
     const tags = [...view.container.querySelectorAll('[data-scene-skills="video"] button')]
-    expect(tags.map(tag => tag.getAttribute('title'))).toEqual([
-      '/multimodal-generations',
-      '/birdcoder-short-video', '/birdcoder-video', '/birdcoder-image', '/birdcoder-music',
-      '/birdcoder-sound-effect', '/birdcoder-tts', '/birdcoder-poster',
-    ])
+    expect(tags.map(tag => tag.getAttribute('title'))).toEqual(['/multimodal-generations'])
   })
 
   it('renders nothing once the conversation has started', () => {
@@ -204,13 +200,13 @@ describe('SceneSkillTags', () => {
     expect(engaging.view.container.querySelector('[data-scene-skills]')).toBeNull()
   })
 
-  it('the document scene leads with the four generation skills', () => {
+  it('keeps poster direction in the multimodal entry without duplicate document tags', () => {
     const { view, scene } = mount()
     act(() => { scene.set('document') })
     const tags = [...view.container.querySelectorAll('[data-scene-skills="document"] button')]
     expect(tags.map(tag => tag.getAttribute('title'))).toEqual([
       '/birdcoder-lesson-plan', '/birdcoder-courseware', '/birdcoder-business-plan', '/birdcoder-product-ppt',
-      '/birdcoder-ppt-design', '/birdcoder-visual-poster', '/birdcoder-marketing-poster', '/birdcoder-meeting-notes',
+      '/birdcoder-ppt-design', '/birdcoder-meeting-notes',
       '/birdcoder-knowledge-article', '/birdcoder-content-publish',
     ])
   })
@@ -277,11 +273,7 @@ describe('HeroSceneSkillTags (cold start, no session)', () => {
     const { view, scene } = mountColdStart()
     act(() => { scene.set('video') })
     const tags = [...view.container.querySelectorAll<HTMLButtonElement>('[data-scene-skills="video"] button')]
-    expect(tags.map(tag => tag.getAttribute('title'))).toEqual([
-      '/multimodal-generations',
-      '/birdcoder-short-video', '/birdcoder-video', '/birdcoder-image', '/birdcoder-music',
-      '/birdcoder-sound-effect', '/birdcoder-tts', '/birdcoder-poster',
-    ])
+    expect(tags.map(tag => tag.getAttribute('title'))).toEqual(['/multimodal-generations'])
     expect(tags.every(tag => tag.disabled)).toBe(true)
   })
 

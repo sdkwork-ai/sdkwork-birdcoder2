@@ -49,7 +49,7 @@
     {
       "name": "sdkwork-cloudrouter",
       "url": "https://github.com/sdkwork-ai/sdkwork-cloudrouter.git",
-      "commit": "4a81606a2aff610a68ce1e8c6ba59809e4c5f932"
+      "commit": "86c84c5e190eaf3fffb821789cd8f1d6161be21e"
     },
     {
       "name": "sdkwork-models",

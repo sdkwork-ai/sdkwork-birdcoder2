@@ -11,15 +11,21 @@ description. Preserve lyrics as supplied; do not silently rewrite their language
 ## Sound Effects
 
 `soundEffect.generate` creates one short effect from a concrete description: source, action, space,
-and character of the sound. Keep duration within the requested value; a longer request is not a
-reason to create several sounds. `responseFormat` is used only when the user or a consuming system
+and character of the sound. Keep one source per effect, generate layers separately and combine them
+only when requested. Mark ambience as a loop where appropriate, review clarity in the first second,
+and keep duration within the requested value; a longer request is not a reason to create several
+sounds. `responseFormat` is used only when the user or a consuming system
 needs a specific format. Return the actual audio URL; do not describe a sound that was not returned.
 
 ## Speech
 
 `speech.generate` turns text into speech. Preserve the spoken text, language, names, and punctuation
 unless the user asks for an edit. Use `voice` and `speed` only when supplied or required by the
-destination. Do not invent a voice id; let the service choose its default when unspecified.
+destination. Do not invent a voice id; let the service choose its default when unspecified. Show
+the speakable script before or with audio, review pronunciation, and report the voice/settings so
+the user can adjust them. Expand symbols and numbers into speakable forms, and split unusually
+long copy at paragraph boundaries when the user requested and available execution tools can
+assemble the chunks; do not claim automatic chunking or pitch/pause controls the service lacks.
 
 ## Audio Analysis
 

@@ -33,14 +33,21 @@ function fakeClient() {
       videos: {
         textToVideo: ok('textToVideo'),
         imageToVideo: ok('imageToVideo'),
+        videoExtend: ok('videoExtend'),
         avatar: ok('avatar'),
         motionMimicry: ok('motionMimicry'),
       },
       music: { textToMusic: ok('textToMusic'), lyricsToMusic: ok('lyricsToMusic') },
       soundEffects: { create: ok('soundEffects.create') },
       voice: { speech: ok('speech'), transcription: ok('transcription'), translation: ok('translation') },
+      list: ok('list'),
       retrieve: ok('retrieve'),
-      results: { list: ok('results.list') },
+      cancel: ok('cancel'),
+      retry: ok('retry'),
+      favorite: ok('favorite'),
+      timeline: { list: ok('timeline.list') },
+      pricing: { estimate: ok('pricing.estimate') },
+      results: { list: ok('results.list'), saveToAssets: ok('results.saveToAssets') },
     },
   }
   return { client: client as unknown as SdkworkGenerationsAppClient, calls, raw: client }
@@ -68,26 +75,46 @@ describe('generation capability client bridge', () => {
 
   it('dispatches image, video, audio, and read operations through the generated SDK', async () => {
     const { client, calls, raw } = fakeClient()
+    const noBackgroundRetry = expect.objectContaining({
+      retry: { maxRetries: 0 },
+      timeout: 120000,
+    })
     const d = deps(client)
     const image = await runGenerationCapability(
       request('generations.images.textToImage', { body: { prompt: 'A lighthouse' } }, 'key-image'),
       d,
     )
     assertOk(image)
-    expect(raw.generations.images.textToImage).toHaveBeenCalledWith(
+    expect(raw.generations.images.textToImage).toHaveBeenCalledTimes(1)
+    expect(raw.generations.images.textToImage.mock.calls[0]).toEqual([
       { prompt: 'A lighthouse' },
       { idempotencyKey: 'key-image' },
-    )
+      noBackgroundRetry,
+    ])
 
     const video = await runGenerationCapability(
       request('generations.videos.imageToVideo', { body: { prompt: 'A slow push' } }, 'key-video'),
       d,
     )
     assertOk(video)
-    expect(raw.generations.videos.imageToVideo).toHaveBeenCalledWith(
+    expect(raw.generations.videos.imageToVideo).toHaveBeenCalledTimes(1)
+    expect(raw.generations.videos.imageToVideo.mock.calls[0]).toEqual([
       { prompt: 'A slow push' },
       { idempotencyKey: 'key-video' },
+      noBackgroundRetry,
+    ])
+
+    const extended = await runGenerationCapability(
+      request('generations.videos.videoExtend', { body: { prompt: 'Continue the scene' } }, 'key-extend'),
+      d,
     )
+    assertOk(extended)
+    expect(raw.generations.videos.videoExtend).toHaveBeenCalledTimes(1)
+    expect(raw.generations.videos.videoExtend.mock.calls[0]).toEqual([
+      { prompt: 'Continue the scene' },
+      { idempotencyKey: 'key-extend' },
+      noBackgroundRetry,
+    ])
 
     const audio = await runGenerationCapability(
       request('generations.voice.transcription', { body: { prompt: '' } }, 'key-audio'),
@@ -115,6 +142,71 @@ describe('generation capability client bridge', () => {
       cursor: 'cursor-1',
       pageSize: 100,
     })
+    const listed = await runGenerationCapability(
+      request('generations.list', { query: { status: 'failed', modality: 'video', pageSize: 20, operationType: 'video_extend', q: 'lighthouse', conversationId: 'conversation-1' } }),
+      d,
+    )
+    assertOk(listed)
+    expect(raw.generations.list).toHaveBeenCalledWith({
+      pageSize: 20,
+      status: 'failed',
+      modality: 'video',
+      operationType: 'video_extend',
+      q: 'lighthouse',
+      conversationId: 'conversation-1',
+    })
+    const timeline = await runGenerationCapability(
+      request('generations.timeline.list', { path: { generationId: 'generation-1' }, query: { pageSize: 10, cursor: 'cursor-2' } }),
+      d,
+    )
+    assertOk(timeline)
+    expect(raw.generations.timeline.list).toHaveBeenCalledWith('generation-1', { cursor: 'cursor-2', pageSize: 10 })
+    const cancelled = await runGenerationCapability(
+      request('generations.cancel', { path: { generationId: 'generation-1' }, body: { reason: 'No longer needed' } }, 'key-cancel'),
+      d,
+    )
+    assertOk(cancelled)
+    expect(raw.generations.cancel).toHaveBeenCalledWith(
+      'generation-1',
+      { idempotencyKey: 'key-cancel' },
+      { reason: 'No longer needed' },
+    )
+    const retried = await runGenerationCapability(
+      request('generations.retry', { path: { generationId: 'generation-1' } }, 'key-retry'),
+      d,
+    )
+    assertOk(retried)
+    expect(raw.generations.retry).toHaveBeenCalledWith('generation-1', { idempotencyKey: 'key-retry' }, undefined)
+    const favorited = await runGenerationCapability(
+      request('generations.favorite', { path: { generationId: 'generation-1' }, body: { favorite: true } }, 'key-favorite'),
+      d,
+    )
+    assertOk(favorited)
+    expect(raw.generations.favorite).toHaveBeenCalledWith(
+      'generation-1',
+      { favorite: true },
+      { idempotencyKey: 'key-favorite' },
+    )
+    const saved = await runGenerationCapability(
+      request('generations.results.saveToAssets', {
+        path: { generationId: 'generation-1', resultId: 'result-1' },
+        body: { collectionId: 'collection-1', title: 'Poster', tags: ['launch'] },
+      }, 'key-save'),
+      d,
+    )
+    assertOk(saved)
+    expect(raw.generations.results.saveToAssets).toHaveBeenCalledWith(
+      'generation-1',
+      'result-1',
+      { collectionId: 'collection-1', title: 'Poster', tags: ['launch'] },
+      { idempotencyKey: 'key-save' },
+    )
+    const estimate = await runGenerationCapability(
+      request('generations.pricing.estimate', { body: { modality: 'image', model: 'gpt-image-2', prompt: 'A lighthouse' } }),
+      d,
+    )
+    assertOk(estimate)
+    expect(raw.generations.pricing.estimate).toHaveBeenCalledWith({ modality: 'image', model: 'gpt-image-2', prompt: 'A lighthouse' })
     expect(calls.map(entry => entry.method)).toContain('textToImage')
   })
 
@@ -122,7 +214,7 @@ describe('generation capability client bridge', () => {
     const { client } = fakeClient()
     const d = deps(client)
     const unknown = await runGenerationCapability(
-      request('generations.pricing.estimate', { body: {} }, 'key-1'),
+      request('generations.analytics.unknown', { body: {} }, 'key-1'),
       d,
     )
     expect(unknown).toMatchObject({ status: 'invalid-input', error: { code: 'generation.invalid_input' } })

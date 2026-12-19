@@ -5,6 +5,8 @@ Use `image.generate` for a new image and `image.edit` when supplied image URLs a
 ## Boundaries
 
 - An app icon is a square, single-focus system asset; a matching UI icon set is a different task.
+- For a finished poster, campaign/operations poster, or visual poster design, read `poster.md` first.
+  Its design-only route needs no generation call; a finished image runs through `image.generate`.
 - A photo enhancement, text removal, crop, upscale, or matte is pixel-preserving processing, not
   this generative workflow.
 - A product detail image, carousel hero image, and listing copy are different deliverables.
@@ -18,9 +20,12 @@ Use `image.generate` for a new image and `image.edit` when supplied image URLs a
 
 Describe the subject, action or state, environment, visual style, lighting, composition, color,
 mood, and rendering detail. Keep the description complete; do not silently alter an attribute the
-user fixed. With references, describe what changes; state each reference's role when the roles
-differ. Keep on-image copy short, in the requested language, and free of design notes, parameter
-names, or dimensions.
+user fixed. When describing a new image, state an explicit light direction and a deliberate primary
+focus, composition, and controlled background. Pass a complete detailed brief through verbatim.
+With references, describe what changes and state each reference's role when the roles differ. Keep
+on-image copy short, with the exact requested language, punctuation, case, and placement. Avoid
+field labels, font names, color codes, size annotations, guide lines, and technical notes in the
+picture; put the target size in the tool request rather than the prompt text.
 
 ## Format And Fidelity
 

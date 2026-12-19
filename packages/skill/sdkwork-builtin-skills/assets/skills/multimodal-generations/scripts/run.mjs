@@ -18,14 +18,15 @@ const BASE = ['action', 'model', 'conversationId', 'idempotencyKey', 'poll']
 const FIELDS = {
   'image.generate': [...BASE, 'prompt', 'vendor', 'size', 'aspectRatio', 'imageCount', 'quality', 'seed'],
   'image.edit': [...BASE, 'prompt', 'referenceImages', 'vendor', 'size', 'aspectRatio', 'imageCount', 'quality', 'seed'],
-  'video.generate': [...BASE, 'prompt', 'referenceImages', 'lastFrame', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'seed', 'negativePrompt', 'mode', 'cfgScale'],
+  'video.generate': [...BASE, 'prompt', 'referenceImages', 'lastFrame', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
+  'video.extend': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
   'video.avatar': [...BASE, 'prompt', 'referenceImages', 'audioUrl', 'language', 'vendor'],
-  'video.motion': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'vendor'],
+  'video.motion': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'referenceAssets', 'vendor'],
   'music.generate': [...BASE, 'prompt', 'lyrics', 'vendor', 'tags', 'title', 'durationSeconds', 'negativeTags', 'isInstrumental', 'lyricsOptimizer'],
-  'soundEffect.generate': [...BASE, 'prompt', 'vendor', 'durationSeconds', 'responseFormat'],
-  'speech.generate': [...BASE, 'text', 'voice', 'responseFormat', 'speed'],
-  'audio.transcribe': [...BASE, 'audioUrl', 'language', 'prompt'],
-  'audio.translate': [...BASE, 'audioUrl', 'language', 'prompt'],
+  'soundEffect.generate': [...BASE, 'prompt', 'vendor', 'durationSeconds', 'responseFormat', 'loop', 'promptInfluence'],
+  'speech.generate': [...BASE, 'model', 'text', 'voice', 'voiceId', 'responseFormat', 'speed'],
+  'audio.transcribe': [...BASE, 'audioUrl', 'language', 'prompt', 'responseFormat'],
+  'audio.translate': [...BASE, 'audioUrl', 'language', 'prompt', 'responseFormat'],
 }
 const ALL_FIELDS = [...new Set(Object.values(FIELDS).flat())]
 
@@ -93,6 +94,15 @@ function buildVideo(input) {
   const prompt = requiredText(input, 'prompt', 'video.prompt_required')
   const references = optionalTextArray(input, 'referenceImages')
   const lastFrame = optionalText(input, 'lastFrame')
+  const assets = optionalTextArray(input, 'referenceAssets')
+  if (assets.length % 2 !== 0) throw new InputError('multimodal.invalid_field', 'Use [role, url] pairs in referenceAssets.', { field: 'referenceAssets' })
+  const allowedRoles = new Set(['audio', 'video', 'first_frame', 'start_frame', 'last_frame'])
+  const tagged = []
+  for (let index = 0; index < assets.length; index += 2) {
+    const role = assets[index].toLowerCase().replaceAll('-', '_').replaceAll(' ', '_')
+    if (!allowedRoles.has(role)) throw new InputError('multimodal.invalid_field', 'referenceAssets requires audio, video, first_frame, or last_frame roles.', { field: 'referenceAssets' })
+    tagged.push({ role, url: assets[index + 1] })
+  }
   if (lastFrame !== undefined && references.length === 0) {
     throw new InputError('video.first_frame_required', 'lastFrame requires at least one first-frame reference image.', { field: 'lastFrame' })
   }
@@ -102,9 +112,18 @@ function buildVideo(input) {
   set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
   set(parameters, 'negativePrompt', optionalText(input, 'negativePrompt'))
   set(parameters, 'mode', optionalText(input, 'mode'))
+  set(parameters, 'generationMode', optionalText(input, 'generationMode'))
+  set(parameters, 'audio', optionalBoolean(input, 'audio'))
   set(parameters, 'cfgScale', optionalNumber(input, 'cfgScale', { minimum: 0 }))
   if (references.length > 0) parameters.referenceImages = references.map((url) => ({ url }))
   set(parameters, 'imageTail', lastFrame)
+  if (tagged.length > 0) {
+    parameters.referenceAssets = tagged
+    if (lastFrame === undefined) {
+      const tail = tagged.find(asset => asset.role === 'last_frame')
+      if (tail !== undefined) parameters.imageTail = tail.url
+    }
+  }
   const generationConfig = {}
   set(generationConfig, 'durationSeconds', optionalNumber(input, 'durationSeconds', { integer: true, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
   set(generationConfig, 'aspectRatio', optionalText(input, 'aspectRatio'))
@@ -115,6 +134,39 @@ function buildVideo(input) {
     operationId: references.length > 0 ? 'generations.videos.imageToVideo' : 'generations.videos.textToVideo',
     body,
   }
+}
+
+function buildVideoExtend(input) {
+  const prompt = requiredText(input, 'prompt', 'video.prompt_required')
+  const references = optionalTextArray(input, 'referenceImages')
+  const videos = requiredReferences(input, 'referenceVideos', 'video.reference_videos_required')
+  const assets = optionalTextArray(input, 'referenceAssets')
+  if (assets.length % 2 !== 0) throw new InputError('multimodal.invalid_field', 'Use [role, url] pairs in referenceAssets.', { field: 'referenceAssets' })
+  const allowedRoles = new Set(['audio', 'video', 'first_frame', 'start_frame', 'last_frame'])
+  const tagged = []
+  for (let index = 0; index < assets.length; index += 2) {
+    const role = assets[index].toLowerCase().replaceAll('-', '_').replaceAll(' ', '_')
+    if (!allowedRoles.has(role)) throw new InputError('multimodal.invalid_field', 'referenceAssets requires audio, video, first_frame, or last_frame roles.', { field: 'referenceAssets' })
+    tagged.push({ role, url: assets[index + 1] })
+  }
+  const body = commonBody(input, prompt)
+  const parameters = { referenceVideos: videos.map((url) => ({ url })) }
+  set(parameters, 'vendor', optionalText(input, 'vendor'))
+  set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
+  set(parameters, 'negativePrompt', optionalText(input, 'negativePrompt'))
+  set(parameters, 'mode', optionalText(input, 'mode'))
+  set(parameters, 'generationMode', optionalText(input, 'generationMode'))
+  set(parameters, 'audio', optionalBoolean(input, 'audio'))
+  set(parameters, 'cfgScale', optionalNumber(input, 'cfgScale', { minimum: 0 }))
+  if (references.length > 0) parameters.referenceImages = references.map((url) => ({ url }))
+  if (tagged.length > 0) parameters.referenceAssets = tagged
+  const generationConfig = {}
+  set(generationConfig, 'durationSeconds', optionalNumber(input, 'durationSeconds', { integer: true, minimum: 1, maximum: Number.MAX_SAFE_INTEGER }))
+  set(generationConfig, 'aspectRatio', optionalText(input, 'aspectRatio'))
+  set(generationConfig, 'resolution', optionalText(input, 'resolution'))
+  if (Object.keys(generationConfig).length > 0) parameters.generationConfig = generationConfig
+  body.parameters = parameters
+  return { operationId: 'generations.videos.videoExtend', body }
 }
 
 function buildAvatar(input) {
@@ -139,10 +191,19 @@ function buildAvatar(input) {
 function buildMotion(input) {
   const references = requiredReferences(input, 'referenceImages', 'video.reference_images_required')
   const videos = requiredReferences(input, 'referenceVideos', 'video.reference_videos_required')
+  const assets = optionalTextArray(input, 'referenceAssets')
+  if (assets.length % 2 !== 0) throw new InputError('multimodal.invalid_field', 'Use [role, url] pairs in referenceAssets.', { field: 'referenceAssets' })
+  const tagged = []
+  for (let index = 0; index < assets.length; index += 2) {
+    const role = assets[index].toLowerCase().replaceAll('-', '_').replaceAll(' ', '_')
+    if (!['audio', 'video', 'first_frame', 'start_frame', 'last_frame'].includes(role)) throw new InputError('multimodal.invalid_field', 'referenceAssets requires audio, video, first_frame, or last_frame roles.', { field: 'referenceAssets' })
+    tagged.push({ role, url: assets[index + 1] })
+  }
   const body = commonBody(input, optionalText(input, 'prompt') ?? '')
   const parameters = { referenceImages: references.map((url) => ({ url })) }
   set(parameters, 'vendor', optionalText(input, 'vendor'))
   parameters.referenceVideos = videos.map((url) => ({ url }))
+  if (tagged.length > 0) parameters.referenceAssets = tagged
   body.parameters = parameters
   return { operationId: 'generations.videos.motionMimicry', body }
 }
@@ -176,8 +237,12 @@ function buildSoundEffect(input) {
   const body = commonBody(input, prompt)
   const parameters = {}
   set(parameters, 'vendor', optionalText(input, 'vendor'))
-  set(parameters, 'durationSeconds', optionalNumber(input, 'durationSeconds', { minimum: 0.1 }))
   set(parameters, 'responseFormat', optionalText(input, 'responseFormat'))
+  const generationConfig = {}
+  set(generationConfig, 'durationSeconds', optionalNumber(input, 'durationSeconds', { minimum: 0.1 }))
+  set(generationConfig, 'loop', optionalBoolean(input, 'loop'))
+  set(generationConfig, 'promptInfluence', optionalNumber(input, 'promptInfluence', { minimum: 0 }))
+  if (Object.keys(generationConfig).length > 0) parameters.generationConfig = generationConfig
   if (Object.keys(parameters).length > 0) body.parameters = parameters
   return { operationId: 'generations.soundEffects.create', body }
 }
@@ -186,6 +251,7 @@ function buildSpeech(input) {
   const body = commonBody(input, requiredText(input, 'text', 'speech.text_required'))
   const parameters = {}
   set(parameters, 'voice', optionalText(input, 'voice'))
+  set(parameters, 'voiceId', optionalText(input, 'voiceId'))
   set(parameters, 'responseFormat', optionalText(input, 'responseFormat'))
   set(parameters, 'speed', optionalNumber(input, 'speed', { minimum: 0.1 }))
   if (Object.keys(parameters).length > 0) body.parameters = parameters
@@ -197,6 +263,7 @@ function buildAudioAnalysis(input, operationId) {
   const body = commonBody(input, optionalText(input, 'prompt') ?? '')
   const parameters = { audioUrl }
   set(parameters, 'language', optionalText(input, 'language'))
+  set(parameters, 'responseFormat', optionalText(input, 'responseFormat'))
   body.parameters = parameters
   return { operationId, body }
 }
@@ -207,6 +274,7 @@ function buildOperation(input) {
     case 'image.generate': return buildImage(input, false)
     case 'image.edit': return buildImage(input, true)
     case 'video.generate': return buildVideo(input)
+    case 'video.extend': return buildVideoExtend(input)
     case 'video.avatar': return buildAvatar(input)
     case 'video.motion': return buildMotion(input)
     case 'music.generate': return buildMusic(input)
@@ -223,7 +291,7 @@ async function main() {
     process.stdout.write([
       'Multimodal generation through the owning Generations app-api.',
       'Reads one JSON object on stdin with an action and its fields; see references/request-contract.md.',
-      'Actions: image.generate, image.edit, video.generate, video.avatar, video.motion, music.generate, soundEffect.generate, speech.generate, audio.transcribe, audio.translate.',
+      'Actions: image.generate, image.edit, video.generate, video.extend, video.avatar, video.motion, music.generate, soundEffect.generate, speech.generate, audio.transcribe, audio.translate.',
       '',
     ].join('\n'))
     return
@@ -247,7 +315,7 @@ async function main() {
     }
     const { operationId, body } = buildOperation(input)
     const idempotencyKey = optionalText(input, 'idempotencyKey') ?? randomUUID()
-    if (idempotencyKey.length > 256) throw new InputError('multimodal.invalid_idempotency_key', 'idempotencyKey is too long.')
+    if (idempotencyKey.length > 128) throw new InputError('multimodal.invalid_idempotency_key', 'idempotencyKey is too long.')
     const response = await createAndWait({
       operationId,
       body,

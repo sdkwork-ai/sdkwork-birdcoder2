@@ -23,6 +23,7 @@ const CREATION_OPERATIONS = new Set([
   'generations.images.imageEdit',
   'generations.videos.textToVideo',
   'generations.videos.imageToVideo',
+  'generations.videos.videoExtend',
   'generations.videos.avatar',
   'generations.videos.motionMimicry',
   'generations.music.textToMusic',
@@ -32,7 +33,19 @@ const CREATION_OPERATIONS = new Set([
   'generations.voice.transcription',
   'generations.voice.translation',
 ])
-const READ_OPERATIONS = new Set(['generations.retrieve', 'generations.results.list'])
+const MUTATION_OPERATIONS = new Set([
+  'generations.cancel',
+  'generations.retry',
+  'generations.favorite',
+  'generations.results.saveToAssets',
+])
+const READ_OPERATIONS = new Set([
+  'generations.list',
+  'generations.retrieve',
+  'generations.results.list',
+  'generations.timeline.list',
+  'generations.pricing.estimate',
+])
 
 function isRecord(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -196,39 +209,66 @@ function mapError(error) {
 
 async function dispatchGeneration(client, request) {
   const { operationId } = request.target
-  const path = request.input.path ?? {}
-  const query = request.input.query ?? {}
-  const create = (call) => {
-    if (!isRecord(request.input.body)) return undefined
-    if (typeof request.idempotencyKey !== 'string' || request.idempotencyKey.trim() === '') return undefined
-    return call(request.input.body, { idempotencyKey: request.idempotencyKey.trim() })
+  const path = isRecord(request.input.path) ? request.input.path : {}
+  const query = isRecord(request.input.query) ? request.input.query : {}
+  const body = isRecord(request.input.body) ? request.input.body : undefined
+  const key = typeof request.idempotencyKey === 'string' ? request.idempotencyKey.trim() : ''
+  const generationId = typeof path.generationId === 'string' && path.generationId !== '' ? path.generationId : undefined
+  const page = () => ({
+    ...(typeof query.cursor === 'string' && query.cursor !== '' ? { cursor: query.cursor } : {}),
+    ...(Number.isInteger(query.pageSize) ? { pageSize: query.pageSize } : {}),
+  })
+  if (CREATION_OPERATIONS.has(operationId)) {
+    if (body === undefined || key === '') return undefined
+    const creators = {
+      'generations.images.textToImage': c => c.generations.images,
+      'generations.images.imageEdit': c => c.generations.images,
+      'generations.videos.textToVideo': c => c.generations.videos,
+      'generations.videos.imageToVideo': c => c.generations.videos,
+      'generations.videos.videoExtend': c => c.generations.videos,
+      'generations.videos.avatar': c => c.generations.videos,
+      'generations.videos.motionMimicry': c => c.generations.videos,
+      'generations.music.textToMusic': c => c.generations.music,
+      'generations.music.lyricsToMusic': c => c.generations.music,
+      'generations.soundEffects.create': c => c.generations.soundEffects,
+      'generations.voice.speech': c => c.generations.voice,
+      'generations.voice.transcription': c => c.generations.voice,
+      'generations.voice.translation': c => c.generations.voice,
+    }
+    const receiver = creators[operationId]
+    if (receiver === undefined) return undefined
+    const method = operationId.split('.').at(-1)
+    // The generated SDK owns replay semantics only when it accepts the request
+    // options; an older transport cannot apply maxRetries and must not be used
+    // to silently resend a paid create.
+    const action = receiver(client)[method](body, { idempotencyKey: key }, { retry: { maxRetries: 0 }, timeout: 120_000 })
+    return action && typeof action.then === 'function' ? action : undefined
   }
-  const readers = {
-    'generations.retrieve': () => typeof path.generationId === 'string' && path.generationId !== ''
-      ? client.generations.retrieve(path.generationId) : undefined,
-    'generations.results.list': () => typeof path.generationId === 'string' && path.generationId !== ''
-      ? client.generations.results.list(path.generationId, {
-        ...(typeof query.cursor === 'string' && query.cursor !== '' ? { cursor: query.cursor } : {}),
-        ...(Number.isInteger(query.pageSize) ? { pageSize: query.pageSize } : {}),
-      }) : undefined,
+  if (MUTATION_OPERATIONS.has(operationId)) {
+    if (generationId === undefined || key === '') return undefined
+    const params = { idempotencyKey: key }
+    if (operationId === 'generations.cancel') return client.generations.cancel(generationId, params, body)
+    if (operationId === 'generations.retry') return client.generations.retry(generationId, params, body)
+    if (operationId === 'generations.favorite') return body === undefined ? undefined : client.generations.favorite(generationId, body, params)
+    const resultId = typeof path.resultId === 'string' && path.resultId !== '' ? path.resultId : undefined
+    return resultId === undefined || body === undefined ? undefined
+      : client.generations.results.saveToAssets(generationId, resultId, body, params)
   }
-  if (READ_OPERATIONS.has(operationId)) return readers[operationId]?.()
-  const creators = {
-    'generations.images.textToImage': c => c.generations.images.textToImage,
-    'generations.images.imageEdit': c => c.generations.images.imageEdit,
-    'generations.videos.textToVideo': c => c.generations.videos.textToVideo,
-    'generations.videos.imageToVideo': c => c.generations.videos.imageToVideo,
-    'generations.videos.avatar': c => c.generations.videos.avatar,
-    'generations.videos.motionMimicry': c => c.generations.videos.motionMimicry,
-    'generations.music.textToMusic': c => c.generations.music.textToMusic,
-    'generations.music.lyricsToMusic': c => c.generations.music.lyricsToMusic,
-    'generations.soundEffects.create': c => c.generations.soundEffects.create,
-    'generations.voice.speech': c => c.generations.voice.speech,
-    'generations.voice.transcription': c => c.generations.voice.transcription,
-    'generations.voice.translation': c => c.generations.voice.translation,
+  if (operationId === 'generations.retrieve') return generationId === undefined ? undefined : client.generations.retrieve(generationId)
+  if (operationId === 'generations.results.list') return generationId === undefined ? undefined : client.generations.results.list(generationId, page())
+  if (operationId === 'generations.timeline.list') return generationId === undefined ? undefined : client.generations.timeline.list(generationId, page())
+  if (operationId === 'generations.list') {
+    return client.generations.list({
+      ...page(),
+      ...(typeof query.status === 'string' && query.status !== '' ? { status: query.status } : {}),
+      ...(typeof query.modality === 'string' && query.modality !== '' ? { modality: query.modality } : {}),
+      ...(typeof query.operationType === 'string' && query.operationType !== '' ? { operationType: query.operationType } : {}),
+      ...(typeof query.q === 'string' && query.q !== '' ? { q: query.q } : {}),
+      ...(typeof query.conversationId === 'string' && query.conversationId !== '' ? { conversationId: query.conversationId } : {}),
+    })
   }
-  const method = creators[operationId]
-  return method === undefined ? undefined : create((body, params) => method(client)(body, params))
+  if (operationId === 'generations.pricing.estimate') return body === undefined ? undefined : client.generations.pricing.estimate(body)
+  return undefined
 }
 
 async function invoke(request) {
@@ -240,7 +280,7 @@ async function invoke(request) {
     return fail('invalid-input', 'generation.invalid_target', 'The target is not an SDKWork Generations app operation.', requestId)
   }
   const operationId = request.target.operationId
-  if (!CREATION_OPERATIONS.has(operationId) && !READ_OPERATIONS.has(operationId)) {
+  if (!CREATION_OPERATIONS.has(operationId) && !MUTATION_OPERATIONS.has(operationId) && !READ_OPERATIONS.has(operationId)) {
     return fail('invalid-input', 'generation.invalid_operation', 'This operation is not registered for SDKWork Skills.', requestId)
   }
   if (!isRecord(request.input)) {
@@ -265,7 +305,7 @@ async function invoke(request) {
   try {
     const result = await dispatchGeneration(client, request)
     if (result === undefined) {
-      return fail('invalid-input', 'generation.invalid_input', 'The read requires generationId; a create requires body and idempotencyKey.', requestId)
+      return fail('invalid-input', 'generation.invalid_input', 'The operation requires its documented path, body, and idempotencyKey inputs.', requestId)
     }
     return { protocolVersion: PROTOCOL_VERSION, requestId: requestId ?? '', status: 'ok', result }
   } catch (error) {

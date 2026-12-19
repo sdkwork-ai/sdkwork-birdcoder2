@@ -90,6 +90,13 @@ it('reports its flyout as expanded while the panel shows it', () => {
   expect(screen.getByRole('menuitem').getAttribute('aria-expanded')).toBe('true')
 })
 
+it('keeps the multiplier inside the value cell so the chevron has room', () => {
+  render(<ModelPriceGroupRow {...rowProps()} />)
+  const row = screen.getByRole('menuitem', { name: /模型价格分组/ })
+  expect(within(screen.getByText('经济池').parentElement!).getByText('×1.0')).toBeTruthy()
+  expect(row.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
+})
+
 it('shows the pinned group and its 倍率, and blocks the picker while locked', () => {
   const props = rowProps({ ...READY, pinned: 'premium' })
   const view = render(<ModelPriceGroupRow {...props} />)

@@ -146,3 +146,43 @@ runs:
           fi
           echo "sdkwork sibling $repo @ ${commit:0:12}"
         done <<< "$manifest_rows"
+
+        # sdkwork-specs is the tool sibling the packaging and release gates read
+        # (OEM build context, binding checks). It is neither a pnpm workspace
+        # member nor a Cargo path dependency, so the source manifest does not pin
+        # it; materialize the commit the local layout resolves here as well.
+        specs_commit="e0a7869c7c4ace39ecd3806a50d215dc781d3250"
+        specs_url="https://github.com/sdkwork-ai/sdkwork-specs.git"
+        specs_dest="$target_dir/sdkwork-specs"
+        if [[ -e "$specs_dest" ]]; then
+          if [[ ! -d "$specs_dest/.git" ]]; then
+            echo "setup-sdkwork-siblings: $specs_dest exists but is not a Git checkout" >&2
+            exit 1
+          fi
+          specs_actual_url="$(git -C "$specs_dest" remote get-url origin)"
+          if [[ "$(normalize_url "$specs_actual_url")" != "$(normalize_url "$specs_url")" ]]; then
+            echo "setup-sdkwork-siblings: sdkwork-specs origin does not match its pinned repository" >&2
+            exit 1
+          fi
+          git -C "$specs_dest" remote set-url origin "$specs_url"
+          specs_actual_commit="$(git -C "$specs_dest" rev-parse HEAD)"
+          if [[ "$specs_actual_commit" != "$specs_commit" ]]; then
+            echo "setup-sdkwork-siblings: sdkwork-specs HEAD $specs_actual_commit does not match $specs_commit" >&2
+            exit 1
+          fi
+          if [[ -n "$(git -C "$specs_dest" status --porcelain --ignored)" ]]; then
+            echo "setup-sdkwork-siblings: sdkwork-specs has uncommitted, untracked, or ignored files" >&2
+            exit 1
+          fi
+        else
+          specs_checkout="$(mktemp -d "$target_dir/.sdkwork-specs.XXXXXX")"
+          if ! git init -q "$specs_checkout" \
+            || ! git -C "$specs_checkout" remote add origin "$specs_url" \
+            || ! git -c "http.https://github.com/.extraheader=$auth_header" -C "$specs_checkout" fetch -q --depth 1 origin "$specs_commit" \
+            || ! git -C "$specs_checkout" checkout -q --detach FETCH_HEAD; then
+            rm -rf "$specs_checkout"
+            exit 1
+          fi
+          mv "$specs_checkout" "$specs_dest"
+        fi
+        echo "sdkwork sibling sdkwork-specs @ ${specs_commit:0:12}"

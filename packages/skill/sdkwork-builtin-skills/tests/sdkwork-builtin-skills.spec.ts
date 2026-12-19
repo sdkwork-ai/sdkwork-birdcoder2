@@ -54,26 +54,17 @@ const SHIPPED_SKILLS = [
   'birdcoder-flutter-app',
   'birdcoder-harmonyos',
   'birdcoder-html-web',
-  'birdcoder-image',
   'birdcoder-ios-app',
   'birdcoder-knowledge-article',
   'birdcoder-lesson-plan',
-  'birdcoder-marketing-poster',
   'birdcoder-meeting-notes',
   'birdcoder-miniprogram',
-  'birdcoder-music',
-  'birdcoder-poster',
   'birdcoder-ppt-design',
   'birdcoder-product-ppt',
   'birdcoder-react-web',
-  'birdcoder-short-video',
   'birdcoder-skill-dev',
-  'birdcoder-sound-effect',
-  'birdcoder-tts',
   'birdcoder-uniapp',
   'birdcoder-unity-app',
-  'birdcoder-video',
-  'birdcoder-visual-poster',
   'birdcoder-vue-web',
   'birdcoder-web-dev',
   'birdcoder-workbuddy-app',
@@ -126,9 +117,9 @@ describe('dsh-sdkwork-builtin-skills', () => {
     await ctx.plugin(SkillRegistry)
     const fiber = await ctx.plugin(BuiltinSkills)
 
-    const loaded = await ctx.skills.get('birdcoder-video')
-    expect(loaded?.content).toContain('# Video Generation')
-    expect(loaded?.path).toBe(join(BuiltinSkills.BUNDLED_SKILLS_DIR, 'birdcoder-video', 'SKILL.md'))
+    const loaded = await ctx.skills.get('multimodal-generations')
+    expect(loaded?.content).toContain('# Multimodal Generations')
+    expect(loaded?.path).toBe(join(BuiltinSkills.BUNDLED_SKILLS_DIR, 'multimodal-generations', 'SKILL.md'))
 
     await fiber.dispose()
   })
@@ -151,6 +142,37 @@ describe('dsh-sdkwork-builtin-skills', () => {
     for (const name of SHIPPED_SKILLS) {
       if (BOUND_SKILLS.has(name)) continue
       expect(defaults).not.toContain(name)
+    }
+  })
+
+  it('routes every multimodal request through one skill and loads modality guidance on demand', async () => {
+    const ctx = new Context()
+    await ctx.plugin(SkillRegistry)
+    const fiber = await ctx.plugin(BuiltinSkills)
+    try {
+      const loaded = await ctx.skills.get('multimodal-generations')
+      expect(loaded?.content).toContain('references/audio.md')
+      const prefix = loaded?.resourceBase?.kind === 'directory' ? loaded.resourceBase.path : ''
+      expect(await readFile(join(prefix, 'SKILL.md'), 'utf8')).toContain('references/poster.md')
+      const poster = await readFile(join(prefix, 'references/poster.md'), 'utf8')
+      expect(poster).toContain('image.edit')
+      expect(poster).toContain('CTA')
+      expect(poster).toContain('layout spec')
+      expect(poster).toContain('copy per block')
+      expect(poster).toContain('text may be unreliable')
+      const image = await readFile(join(prefix, 'references/image.md'), 'utf8')
+      expect(image).toContain('`poster.md`')
+      expect(image).toContain('specification text')
+      const video = await readFile(join(prefix, 'references/video.md'), 'utf8')
+      expect(video).toContain('video/short-video.md')
+      expect(video).toContain('assembled edit')
+      const audio = await readFile(join(prefix, 'references/audio.md'), 'utf8')
+      expect(audio).toContain('voice/settings')
+      expect(audio).toContain('one source per effect')
+      expect(await ctx.skills.get('birdcoder-tts')).toBeUndefined()
+      expect(await ctx.skills.get('birdcoder-marketing-poster')).toBeUndefined()
+    } finally {
+      await fiber.dispose()
     }
   })
 

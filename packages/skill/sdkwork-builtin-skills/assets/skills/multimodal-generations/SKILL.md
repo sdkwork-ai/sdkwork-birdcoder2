@@ -1,6 +1,6 @@
 ---
 name: multimodal-generations
-description: "Use when the user asks to generate or transform images, video, music, sound effects, speech, or audio transcripts through SDKWork Generations."
+description: "Use when the user asks to generate, transform, inspect, or manage images, video, music, sound effects, speech, audio transcripts, or generation costs through SDKWork Generations."
 owner: "sdkwork-generations"
 module: "sdkwork-generations"
 standards: AGENT_SKILLS_SPEC.md, SKILL_CAPABILITY_PROTOCOL_SPEC.md, MEDIA_RESOURCE_SPEC.md, PRIVACY_SPEC.md
@@ -10,19 +10,24 @@ standards: AGENT_SKILLS_SPEC.md, SKILL_CAPABILITY_PROTOCOL_SPEC.md, MEDIA_RESOUR
 
 One product entry for the `sdkwork-generations` application API. Route the request to one action,
 use the matching reference for creative decisions, run the owning script, and report only what the
-service returned. Images, video, music, sound effects, speech, transcription, and translation share
-the same capability protocol, polling flow, idempotency rules, and failure semantics.
+service returned. Images, video, music, sound effects, speech, transcription, translation, and
+existing-generation management share the same capability protocol, idempotency rules, and failure
+semantics.
 
 ## When to use
 
 Use this skill when the user asks for:
 
-- a new image, an edit of supplied images, or a consistent image series;
+- a new image, an edit of supplied images, or a consistent image series, or a finished poster image;
+- poster visual direction, campaign/operations copy and layout, or an editable design spec;
 - a brand logo, mascot or IP character, full visual identity package, or IP merchandise set;
-- a new video from text or a supplied first frame, a digital-human video, or motion transfer;
+- a new video from text or a supplied first frame, an extension of a supplied video, a
+  digital-human video, or motion transfer;
 - a short vertical product or social-media video;
 - music from a description or lyrics, a sound effect, or synthesized speech;
 - a transcript or English translation of an audio URL.
+- listing or inspecting an existing generation, its results or timeline; cancelling, retrying, or
+  favoriting it; saving a result to the asset catalog; estimating the cost of a planned generation.
 
 Do not use this skill for:
 
@@ -31,8 +36,8 @@ Do not use this skill for:
   effects; this service does not expose those templates;
 - pixel-preserving image processing such as cropping, denoising, upscaling, restoration, or
   background removal without regenerating the picture;
-- trimming, extending, or editing an existing video — only the sampled video actions below are
-  bound;
+- video editing or subtitle burning; a finished edit requires execution tools outside the
+  generation actions below. Those actions may create one clip or extend a supported clip;
 - searching, uploading, or managing Drive files, or editing a knowledge-base article.
 
 ## Inputs
@@ -41,11 +46,15 @@ Do not use this skill for:
   roles.
 - The action table below and `references/request-contract.md` for the exact JSON input, operation
   binding, polling, and output.
-- `references/image.md` for image work; `references/video.md` for video; `references/audio.md` for
-  music, sound, speech, and audio analysis.
+- `references/image.md` for image work, including posters; `references/poster.md` for visual
+  direction, campaign copy, layout, or finished poster images; `references/video.md` for video and
+  `references/audio.md` for music, sound, speech, and audio analysis.
+- `references/operations.md` for existing-generation list, timeline, cancel, retry, favorite,
+  save-to-assets, and cost estimate actions.
 - `references/brand-design.md` for logo, mascot/IP, full brand package, or IP merchandise work;
   `references/video/short-video.md` for short vertical product or social-media videos.
-- `scripts/run.mjs` to create and wait; `scripts/retrieve.mjs` to continue an existing generation.
+- `scripts/run.mjs` to create and wait; `scripts/retrieve.mjs` to continue an existing generation;
+  `scripts/manage.mjs` to list, inspect, or act on existing generations and estimate cost.
 - The runtime capability bridge supplied by the signed-in application; otherwise
   `sdkwork-capability` or the executable named by `SDKWORK_CAPABILITY_BIN`.
 
@@ -53,13 +62,16 @@ Do not use this skill for:
 
 1. Classify the request using the routing table. If the request mixes independent outcomes, handle
    them as separate actions rather than pretending one result contains both.
-2. Read the matching modality reference. For image series or e-commerce modules, also read
+2. Read the matching reference, not every modality guide. For an existing generation read
+   `references/operations.md`. For a poster, read `references/image.md`
+   and `references/poster.md`. For image series or e-commerce modules, also read
    `references/image/series-consistency.md` or `references/image/ecommerce-detail.md`. Read
    `references/brand-design.md` before brand asset work and `references/video/short-video.md`
    before a short vertical video.
 3. Ask once only when a required material or a material scope choice is missing. For a multi-asset
    or expensive batch, confirm the deliverable set and fixed specs before starting; a clear simple
-   request proceeds with its stated values.
+   request proceeds with its stated values. For a copy sheet, storyboard, or design-only request,
+   deliver that artifact without calling a media-generation action.
 4. Build the JSON input for `scripts/run.mjs`. Use only fields supported by that action; omit
    unspecified optional fields. Preserve all supplied reference URLs and their user-given order.
 5. Run `node scripts/run.mjs` with the JSON object on standard input. Keep the returned or supplied
@@ -79,9 +91,10 @@ Do not use this skill for:
 
 | User intent | `action` | Owning operation |
 |---|---|---|
-| New image from text | `image.generate` | `generations.images.textToImage` |
+| New image or finished poster from text | `image.generate` | `generations.images.textToImage` |
 | Edit or derive an image from references | `image.edit` | `generations.images.imageEdit` |
 | Video from text or an image | `video.generate` | `generations.videos.textToVideo` or `generations.videos.imageToVideo` |
+| Extend a supplied video | `video.extend` | `generations.videos.videoExtend` |
 | Digital-human video from a portrait | `video.avatar` | `generations.videos.avatar` |
 | Transfer motion from a reference video | `video.motion` | `generations.videos.motionMimicry` |
 | Music from text or lyrics | `music.generate` | `generations.music.textToMusic` or `generations.music.lyricsToMusic` |
@@ -90,6 +103,10 @@ Do not use this skill for:
 | Audio transcription | `audio.transcribe` | `generations.voice.transcription` |
 | Audio translation to English | `audio.translate` | `generations.voice.translation` |
 
+Existing-generation actions (`generation.list`, `generation.timeline`, `generation.cancel`,
+`generation.retry`, `generation.favorite`, `generation.saveToAssets`) and `pricing.estimate` are
+documented in `references/operations.md` and run through `scripts/manage.mjs`.
+
 ## Rules
 
 - Follow `SKILL_CAPABILITY_PROTOCOL_SPEC.md`: use only the owning app-api operations through the
@@ -97,9 +114,14 @@ Do not use this skill for:
   skill or its scripts.
 - Use one action per invocation. Do not use an image action for video/audio work or invent an
   unbound operation. Do not switch endpoints, providers, or modalities after a failure.
+- A poster design brief supplies art direction; only `image.generate` or `image.edit` returns a
+  generated image. A short-video plan plus generated clips is not an assembled edit. Do not silently
+  substitute a fictional generation action for a missing editing or rendering capability.
 - A new logical action gets a new idempotency key. A retry, resumed wait, or post-refresh replay of
   the same action reuses the original key. A timeout or unknown create outcome is reported, never
   submitted again as a fresh creation.
+- For an existing generation, read or act on its returned id instead of creating a replacement.
+  Cancelling, favoriting, or saving to assets is a management action, never a second generation.
 - Reference materials are constraints. Pass every supplied reference; never silently drop,
   reorder, sample, or substitute a text description for missing image/video/audio material. State
   each reference's role when they serve different purposes.
@@ -118,12 +140,7 @@ Do not use this skill for:
 
 ## Verification
 
-Repository maintenance, from the repository root:
-
-```bash
-node ../sdkwork-specs/tools/check-agent-skills.mjs --root .
-```
-
+Repository maintenance follows the sdkwork-generations checkout's validation workflow.
 A completed invocation satisfies all of these:
 
 - the response has matching `protocolVersion` and `requestId`;

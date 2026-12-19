@@ -13,11 +13,11 @@
       "files": [
         {
           "path": "SKILL.md",
-          "sha256": "d57831a8a9806584dca19f5b5977448e5d9f192150bb4c33028aa572dd153b29"
+          "sha256": "945bab795675b151f2c93b371d864e60ba8ff90c89be1f446281d66c8bdc9613"
         },
         {
           "path": "references/audio.md",
-          "sha256": "ea5aa3e1ce94fbb6a7646b128f5767696732274713e563af915c44ae99b901d0"
+          "sha256": "618ef85613e571ce29fd754f0ea51a37bc57c0105c3a0a8ef62798d4f5d27a71"
         },
         {
           "path": "references/brand-design.md",
@@ -41,7 +41,7 @@
         },
         {
           "path": "references/image.md",
-          "sha256": "35118da4b11c25049fd3ba235cf35e2f5c0d738a5281f21a3404069fc6498381"
+          "sha256": "755b22b68877efac282018a4caf3b8a4fbd51f97f892a914946bb8dcd5ff1657"
         },
         {
           "path": "references/image/ecommerce-detail.md",
@@ -52,12 +52,20 @@
           "sha256": "2beb32e7270c961dde397c772362496417f08120dd7944a84fbe8ff761119b37"
         },
         {
+          "path": "references/operations.md",
+          "sha256": "6a0de5ff4e32a361ae525422dc796bf7bc238acb474139d56c7d1f34389e805c"
+        },
+        {
+          "path": "references/poster.md",
+          "sha256": "a8ae7a0518852a456591263390e68bdfc9af12f866f5d23ff7e69ee7768a92cc"
+        },
+        {
           "path": "references/request-contract.md",
-          "sha256": "1edeb01a5ee31ffcfce0f9dcc8bf0f34d662cbeb400f6d5505f368752037a5f6"
+          "sha256": "372c759e9aa0043a9b485ef6aabe78bf4eee4b7e452af6a407ce2c1822823734"
         },
         {
           "path": "references/video.md",
-          "sha256": "31497d0e1fab74f9672d1cc5dad742e545cefaa884485793be06965cb8d477a3"
+          "sha256": "5de1a1b628861485f31a6646a4d9c17b6ee39487002621b9be23b20df123052d"
         },
         {
           "path": "references/video/short-video.md",
@@ -65,11 +73,15 @@
         },
         {
           "path": "scripts/lib/capability-bridge.mjs",
-          "sha256": "0de8ada4c2426d2ab252e2bc8627148f319ea50c6756c394e8403602e843bc72"
+          "sha256": "5ee5d768e825fc9dcf8d9fcead8e9a1bdcffc7c0ed58f6fd248c910b13a9bab3"
         },
         {
           "path": "scripts/lib/generation-flow.mjs",
-          "sha256": "b5a818ec71e11c77b52ae7ad31a1a5da093157a64209c447a98e878dc7722989"
+          "sha256": "96dabf229bf29d7515ae503a5ef62936ebb530322f14560dac70b5a018b56686"
+        },
+        {
+          "path": "scripts/manage.mjs",
+          "sha256": "0c8e8272024f796e7c24c6ed1bc2a5d5233621e6bf43fa5df8801044de6b243c"
         },
         {
           "path": "scripts/retrieve.mjs",
@@ -77,10 +89,14 @@
         },
         {
           "path": "scripts/run.mjs",
-          "sha256": "d0749a1487b7a0406b896b396ec6937a5ef21db97ca6e9cb85e9b9ff5b982615"
+          "sha256": "e7255f71002351387165d0d02fafd9314cd3df88c10f374f29bc5db21231885b"
+        },
+        {
+          "path": "skill.manifest.json",
+          "sha256": "fe3be5cb73c8369ee11d4d9c11de6998cd949e9440c62a7b5c6738935eb00924"
         }
       ],
-      "digest": "59fb31d45fb25002132a28454a8d55cb5e6a2c15c5ab02c693203ae56f14045d"
+      "digest": "66e0d14b8ed36019d347bb566363836d5c8a7bfe0ca1cdd8a88814da1829ded8"
     }
   ]
 }

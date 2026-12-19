@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-点击 BirdCoder 标签条会把 `/birdcoder-…` 名称写入输入框，而这些名称只有在技能目录能应答它们时才表现得像技能。启用这个根之后，全部 39 个场景技能在桌面端与浏览器端 profile 中都能解析：每个令牌都会装饰成引用、在右侧边栏打开其指令文件、并在提示以它开头时注入该正文。自带同名技能的工作区仍然优先。若部署需要自己的名称，请改为新增技能目录。
+点击 BirdCoder 标签条会把 `/birdcoder-…` 名称写入输入框，而这些名称只有在技能目录能应答它们时才表现得像技能。启用这个根之后，全部 30 个内置技能在桌面端与浏览器端 profile 中都能解析：每个令牌都会装饰成引用、在右侧边栏打开其指令文件、并在提示以它开头时注入该正文。自带同名技能的工作区仍然优先。若部署需要自己的名称，请改为新增技能目录。
 
 ## 目录
 
@@ -29,7 +29,7 @@ kind: "package-reference"
 
 ### 随包根提供什么
 
-- **39 个场景技能。** `birdcoder-agent-app`、`birdcoder-android-app`、`birdcoder-app-deploy`、`birdcoder-business-plan`、`birdcoder-cicd`、`birdcoder-codex-plugin`、`birdcoder-content-publish`、`birdcoder-courseware`、`birdcoder-daily-dev`、`birdcoder-docs`、`birdcoder-dsh-plugin`、`birdcoder-flutter-app`、`birdcoder-harmonyos`、`birdcoder-html-web`、`birdcoder-image`、`birdcoder-ios-app`、`birdcoder-knowledge-article`、`birdcoder-lesson-plan`、`birdcoder-marketing-poster`、`birdcoder-meeting-notes`、`birdcoder-miniprogram`、`birdcoder-music`、`birdcoder-poster`、`birdcoder-ppt-design`、`birdcoder-product-ppt`、`birdcoder-react-web`、`birdcoder-short-video`、`birdcoder-skill-dev`、`birdcoder-sound-effect`、`birdcoder-tts`、`birdcoder-uniapp`、`birdcoder-unity-app`、`birdcoder-video`、`birdcoder-visual-poster`、`birdcoder-vue-web`、`birdcoder-web-dev`、`birdcoder-workbuddy-app`、`birdcoder-workbuddy-plugin`、`multimodal-generations`。每个技能是一个目录，内含带 `name` 与 `description` 前置元数据的 `SKILL.md`；`birdcoder-app-deploy` 另带 `references/`、`scripts/` 与 `skill.manifest.json`。
+- **30 个内置技能。** `birdcoder-agent-app`、`birdcoder-android-app`、`birdcoder-app-deploy`、`birdcoder-business-plan`、`birdcoder-cicd`、`birdcoder-codex-plugin`、`birdcoder-content-publish`、`birdcoder-courseware`、`birdcoder-daily-dev`、`birdcoder-docs`、`birdcoder-dsh-plugin`、`birdcoder-flutter-app`、`birdcoder-harmonyos`、`birdcoder-html-web`、`birdcoder-ios-app`、`birdcoder-knowledge-article`、`birdcoder-lesson-plan`、`birdcoder-meeting-notes`、`birdcoder-miniprogram`、`birdcoder-ppt-design`、`birdcoder-product-ppt`、`birdcoder-react-web`、`birdcoder-skill-dev`、`birdcoder-uniapp`、`birdcoder-unity-app`、`birdcoder-vue-web`、`birdcoder-web-dev`、`birdcoder-workbuddy-app`、`birdcoder-workbuddy-plugin`、`multimodal-generations`。每个技能是一个目录，内含带 `name` 与 `description` 前置元数据的 `SKILL.md`；`birdcoder-app-deploy` 另带 `references/`、`scripts/` 与 `skill.manifest.json`。`multimodal-generations` 是图片、海报、视频、音乐、音效、语音和音频分析的统一入口，先读取路由表，再按需读取匹配的参考或脚本。它的随包快照服从负责方 `sdkwork-generations` 的技能，不在 `.agents/skills/` 另存编辑副本。
 - **每个技能的绝对指令路径。** 目录会把随包的 `SKILL.md` 路径转发给客户端，输入框据此在右侧边栏预览该技能的指令。
 
 ### 可观察的成功与失败

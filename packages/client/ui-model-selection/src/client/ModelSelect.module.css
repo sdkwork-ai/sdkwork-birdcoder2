@@ -498,8 +498,7 @@
 }
 
 /* The row above a pick keeps the menu's 34px rhythm. */
-.detailActions .summary {
-  display: flex;
+.detailActions [data-model-flyout] {
   width: 100%;
 }
 

@@ -5,7 +5,14 @@ digital-human clip driven by text or audio, and `video.motion` for motion transf
 video. Each is a separate action.
 
 For a vertical product-selling or social-media short video, also read `video/short-video.md`
-before writing prompts and planning the shots.
+before writing prompts and planning the shots. The plan, prompt, and returned footage are distinct
+deliverables: a shot plan does not mean a video was assembled, and generated clips are not an
+assembled edit. Assemble clips only when the user
+requests that outcome and execution tools are available. Link optional music, effects, speech, or
+designed overlays to the same `multimodal-generations` skill with their separate actions; do not
+invoke a second music/video skill or claim that `video.generate` produces a finished edit.
+Use `generationMode` to explicitly choose a supported first/last-frame or reference mode; use
+`referenceAssets` `[role, url]` pairs for an audio/reference-video source that must retain its role.
 
 ## Prompt And Shot
 

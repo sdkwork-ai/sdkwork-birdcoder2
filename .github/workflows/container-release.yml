@@ -53,6 +53,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      oem-domain: ${{ steps.version.outputs.oem-domain }}
       repair: ${{ steps.version.outputs.repair }}
       repair-desktop-run-id: ${{ steps.version.outputs.repair-desktop-run-id }}
     steps:
@@ -72,10 +73,17 @@ jobs:
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
         run: |
           set -euo pipefail
+          # A tag push carries no dispatch inputs, so the repository's own
+          # catalog default binding names the release domain; an explicit
+          # dispatch input must still be present for every other event.
+          if [[ -z "$OEM_DOMAIN" && "$GITHUB_EVENT_NAME" == push ]]; then
+            OEM_DOMAIN="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const catalog = JSON.parse(readFileSync('etc/oem/oem.catalog.json', 'utf8')); const binding = JSON.parse(readFileSync('etc/oem/' + catalog.oems[catalog.default].binding, 'utf8')); process.stdout.write(String(binding.brand?.primaryDomain ?? ''))")"
+          fi
           if [[ -z "$OEM_DOMAIN" ]]; then
             echo "oem_domain input is required for an OEM-hosting release lane; pass the selected OEM domain explicitly" >&2
             exit 1
           fi
+          echo "oem-domain=$OEM_DOMAIN" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version="${GITHUB_REF_NAME#birdcoder-v}"
             test "$GITHUB_REF_NAME" = "birdcoder-v$version"
@@ -137,7 +145,7 @@ jobs:
     uses: ./.github/workflows/desktop-release.yml
     with:
       version: ${{ needs.resolve.outputs.version }}
-      oem_domain: ${{ inputs.oem_domain }}
+      oem_domain: ${{ needs.resolve.outputs.oem-domain }}
       # A tag publishes every target: the assembly rejects a missing asset, so a
       # partial selection belongs to a diagnostic dispatch, not to publication.
       targets: all

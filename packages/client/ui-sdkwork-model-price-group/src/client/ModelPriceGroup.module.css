@@ -31,7 +31,7 @@
 }
 
 .summaryLabel {
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   white-space: nowrap;
@@ -39,27 +39,34 @@
 }
 
 .summaryValue {
-  flex: none;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
   max-width: 60%;
-  overflow: hidden;
   color: var(--dsw-alias-label-tertiary);
-  white-space: nowrap;
-  text-align: end;
+}
+
+.summaryGroup {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* The 倍率 rides directly behind the group name, as a lighter trailing token:
    it qualifies that name rather than competing with it. */
 .summaryMultiplier {
   flex: none;
-  color: var(--dsw-alias-label-tertiary);
+  color: inherit;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .chevron {
-  flex: none;
+  flex: 0 0 12px;
   width: 12px;
   height: 12px;
   color: var(--dsw-alias-label-tertiary);
