@@ -46,7 +46,13 @@ import {
   verifyPackagedApplicationIdentity,
   writePackagedUpdaterCacheDir,
 } from './desktop-application-identity.mjs'
-import { DEFAULT_BRAND_KEY, brandManifestPath, resolveBrand } from './brand-manifest.mjs'
+import {
+  DEFAULT_BRAND_KEY,
+  brandManifestPath,
+  releaseRepositoryFields,
+  resolveBrand,
+  validateBrandOemProfile,
+} from './brand-manifest.mjs'
 import {
   resolveMacOSAppUpdateFeed,
   verifyMacOSAppUpdateConfig,
@@ -54,15 +60,29 @@ import {
 } from './macos-app-update-config.mjs'
 
 /**
- * The fork's GitHub Release repository.
+ * Write the app-root `brands/` manifest that legacy packaged shells read.
  *
- * electron-builder writes the updater metadata (`latest.yml` and its per-platform
- * siblings) only when a publish provider is configured, and the release contract
- * requires those files beside the installers. Packaging always runs with
- * `--publish never`, so the provider is never contacted during packaging.
+ * Packaged shells from 0.2.3-alpha.2 through 0.3.0-rc.6 resolved the welcome
+ * footer manifest with `new URL('../../../brands/', import.meta.url)` from
+ * `resources/app.asar/lib/main.js`, i.e. `<app root>/brands/<key>.json`. That
+ * path exists in a checkout but not in an installed application, so those
+ * builds crashed in the welcome window whenever it opened. Shipping the
+ * selected manifest beside `resources/` keeps an old installation launchable
+ * after an in-place install or downgrade; new shells read
+ * `resources/brand.json` first and only use this file as a fallback.
+ * @param {string} resourcesDir - Packaged `resources/` directory.
+ * @param {string} brandManifest - Absolute path of the selected `brands/<key>.json`.
+ * @param {string} brandKey - Selected brand key.
+ * @returns {void}
  */
-const GITHUB_RELEASE_OWNER = 'sdkwork-ai'
-const GITHUB_RELEASE_REPO = 'sdkwork-birdcoder2'
+export function writeLegacyBrandManifest(resourcesDir, brandManifest, brandKey) {
+  const directory = join(resourcesDir, '..', 'brands')
+  mkdirSync(directory, { recursive: true })
+  const manifest = readFileSync(brandManifest)
+  // Old shells default to the `birdcoder` key regardless of the packaged brand.
+  writeFileSync(join(directory, `${DEFAULT_BRAND_KEY}.json`), manifest)
+  if (brandKey !== DEFAULT_BRAND_KEY) writeFileSync(join(directory, `${brandKey}.json`), manifest)
+}
 
 /**
  * Write the NSIS wrapper include that binds `INSTALLER_BUILD_DIR` to this run's
@@ -155,8 +175,30 @@ export function createElectronBuilderConfig(
   // shipped brand.
   const brand = resolveBrand(env)
   const brandManifest = brandManifestPath(env)
-  const shippedOemProfile = brandManifest.replace(/\.json$/u, '.oem.json')
-  const appId = resolveDesktopAppId({ ...env, DSH_DESKTOP_APP_ID: env.DSH_DESKTOP_APP_ID ?? brand.desktop.appId })
+  const shippedOemProfile = validateBrandOemProfile(brand, brandManifest)
+  const releaseRepository = releaseRepositoryFields(brand, brandManifest)
+  const githubRepository = env.GITHUB_REPOSITORY?.trim()
+  if (githubRepository !== undefined && githubRepository !== '') {
+    const expectedRepository = `${releaseRepository.owner}/${releaseRepository.repo}`
+    if (githubRepository.toLowerCase() !== expectedRepository.toLowerCase()) {
+      throw new Error(
+        `desktop package: GITHUB_REPOSITORY ${JSON.stringify(githubRepository)} differs from brand ${JSON.stringify(brand.key)} `
+        + `releaseRepository ${JSON.stringify(expectedRepository)} in ${brandManifest}`,
+      )
+    }
+  }
+  // The manifest owns the installed identity once a brand is selected; a
+  // packaging input that names another product's application id is refused
+  // instead of silently shipping that product's installer GUID.
+  const selectedBrandInput = (env.DSH_BRAND ?? '').trim() !== '' || (env.DSH_BRAND_CONFIG ?? '').trim() !== ''
+  const configuredAppId = env.DSH_DESKTOP_APP_ID?.trim()
+  if (selectedBrandInput && configuredAppId !== undefined && configuredAppId !== '' && configuredAppId !== brand.desktop.appId) {
+    throw new Error(
+      `desktop package: DSH_DESKTOP_APP_ID ${JSON.stringify(configuredAppId)} differs from brand ${JSON.stringify(brand.key)} `
+      + `appId ${JSON.stringify(brand.desktop.appId)} in ${brandManifest}; the brand manifest owns the application id`,
+    )
+  }
+  const appId = resolveDesktopAppId({ ...env, DSH_DESKTOP_APP_ID: configuredAppId || brand.desktop.appId })
   const targetPlatform = env.DSH_DESKTOP_TARGET_PLATFORM
   const resolvedPlatform = targetPlatform ?? hostPlatform
   const resolvedArch = env.DSH_DESKTOP_TARGET_ARCH ?? hostArch
@@ -448,7 +490,7 @@ export function createElectronBuilderConfig(
       { from: brandManifest, to: 'brand.json' },
       // Optional deployment profile beside the manifest: `brands/<key>.oem.json`
       // ships as `resources/oem.json` and becomes the default `DSH_OEM_CONFIG`.
-      ...existsSync(shippedOemProfile) ? [{ from: shippedOemProfile, to: 'oem.json' }] : [],
+      ...shippedOemProfile === undefined ? [] : [{ from: shippedOemProfile, to: 'oem.json' }],
       // FORK DIVERGENCE: `src/main.ts` reads the About-panel icon from
       // `process.resourcesPath/icon.png` in a packaged app. Upstream dropped that
       // copy when it renamed the artwork, so the About panel fell back to no icon
@@ -463,7 +505,7 @@ export function createElectronBuilderConfig(
       // macOS matches the application locale against this bundle, not Electron Framework resources.
       extendInfo: {
         CFBundleLocalizations: ['en', 'zh_CN', 'ja', 'es', 'fr', 'de', 'ru', 'pt'],
-        NSMicrophoneUsageDescription: 'BirdCoder uses your microphone to transcribe speech into message drafts.',
+        NSMicrophoneUsageDescription: `${brand.displayName} uses your microphone to transcribe speech into message drafts.`,
       },
       // Ad-hoc signing keeps the modified Electron executable runnable without a Developer ID.
       identity: unsigned ? '-' : macOSSigning?.signingIdentity,
@@ -509,6 +551,9 @@ export function createElectronBuilderConfig(
     afterPack: async context => {
       const { verifyDesktopRuntime } = await import('../lib/types/runtime-tree.js')
       const resourcesDir = context.packager.getResourcesDir(context.appOutDir)
+      // Unit-test fixtures pass placeholder paths; a real packaged tree always
+      // has `resources/` once electron-builder reaches afterPack.
+      if (existsSync(resourcesDir)) writeLegacyBrandManifest(resourcesDir, brandManifest, brand.key)
       // FORK DIVERGENCE (AGENTS.md, "Desktop application identity"): the identity is
       // verified on the artifact — the packaged manifest is what Electron reads, and
       // the packaged app-update.yml is what electron-updater reads — rather than on
@@ -594,8 +639,8 @@ export function createElectronBuilderConfig(
       // the three that also carry updater metadata.
       target: ['AppImage', 'deb', 'rpm', 'tar.gz'],
     },
-    deb: { packageName: 'birdcoder' },
-    rpm: { packageName: 'birdcoder' },
+    deb: { packageName: brand.desktop.executableName },
+    rpm: { packageName: brand.desktop.executableName },
     nsis: {
       uninstallDisplayName: '${productName}',
       installerSidebar: join(buildPaths.root, 'installer-ui', 'uninstaller-sidebar.bmp'),
@@ -628,7 +673,7 @@ export function createElectronBuilderConfig(
     // always runs with `--publish never`, so the provider is never contacted.
     // Leaving `channel` unset keeps the `latest` names the contract asserts.
     publish: update === undefined
-      ? [{ provider: 'github', owner: GITHUB_RELEASE_OWNER, repo: GITHUB_RELEASE_REPO }]
+      ? [{ provider: 'github', ...releaseRepository }]
       : [{ provider: 'generic', url: update.publicUrl }],
     // The static AppImage toolset carries native runtimes for every
     // architecture; the legacy 0.0.0 toolset falls back to its x64 runtime when

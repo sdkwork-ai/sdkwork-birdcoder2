@@ -31,6 +31,10 @@ on:
         description: Run id providing replacement dsh-desktop-* artifacts for all six desktop lanes
         required: false
         type: string
+      oem_domain:
+        description: Explicit OEM domain selected for this release build (required; never a catalog default)
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -62,11 +66,16 @@ jobs:
         shell: bash
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
+          OEM_DOMAIN: ${{ inputs.oem_domain }}
           REPAIR_BASE_RUN: ${{ inputs.repair-base-run }}
           REPAIR_MAC_X64_RUN: ${{ inputs.repair-mac-x64-run }}
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
         run: |
           set -euo pipefail
+          if [[ -z "$OEM_DOMAIN" ]]; then
+            echo "oem_domain input is required for an OEM-hosting release lane; pass the selected OEM domain explicitly" >&2
+            exit 1
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             version="${GITHUB_REF_NAME#birdcoder-v}"
             test "$GITHUB_REF_NAME" = "birdcoder-v$version"
@@ -128,6 +137,7 @@ jobs:
     uses: ./.github/workflows/desktop-release.yml
     with:
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
       # A tag publishes every target: the assembly rejects a missing asset, so a
       # partial selection belongs to a diagnostic dispatch, not to publication.
       targets: all

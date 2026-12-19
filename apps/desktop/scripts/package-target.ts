@@ -30,6 +30,12 @@ import { requireDesktopToolchain } from './desktop-toolchain-preflight.ts'
 import { nativeBuildEnvironment } from './native-package-builds.mjs'
 import { withMacOSNotarizationProxy } from './macos-notarization-proxy.ts'
 import { resolveMacOSBundleDirectory } from './desktop-application-identity.mjs'
+import { resolveBrand } from './brand-manifest.mjs'
+import {
+  oemHostingEnabled,
+  prepareOemBuildContext,
+  resolveOemPackagingSelection,
+} from './oem-packaging-context.mjs'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
@@ -129,6 +135,26 @@ export function withoutWindowsSigningEnvironment(environment: NodeJS.ProcessEnv)
  * @param unsigned - Whether to create a local artifact without release signing or notarization.
  * @returns Packaging environment without certificate inputs for unsigned builds.
  */
+function compactWindowsPathEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (process.platform !== 'win32') return environment
+  const pathEntries = Object.entries(environment)
+    .filter(([name]) => name.toUpperCase() === 'PATH')
+    .flatMap(([, value]) => (value ?? '').split(';'))
+    .filter(entry => entry !== '' && existsSync(entry))
+  const seen = new Set<string>()
+  const compacted: string[] = []
+  for (const entry of [dirname(process.execPath), ...pathEntries]) {
+    const key = entry.replaceAll('/', '\\').replace(/\\+$/u, '').toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    compacted.push(entry)
+  }
+  return {
+    ...Object.fromEntries(Object.entries(environment).filter(([name]) => name.toUpperCase() !== 'PATH')),
+    Path: compacted.join(';'),
+  }
+}
+
 export function desktopElectronBuilderEnvironment(environment: NodeJS.ProcessEnv, unsigned: boolean): NodeJS.ProcessEnv {
   const selected: NodeJS.ProcessEnv = { ...environment, DSH_DESKTOP_UNSIGNED: unsigned ? '1' : '0' }
   // The bundled NSIS decoder cannot extract 7-Zip's automatic ARM64-filtered entries.
@@ -258,6 +284,8 @@ interface DesktopPackageInvocation {
   readonly unsigned: boolean
   readonly skipNotarization: boolean
   readonly check: boolean
+  /** Explicit OEM domain selection for an OEM-hosting repository. */
+  readonly oemDomain: string | undefined
   /** Build identifier to publish under, when this build does not publish the product version. */
   readonly requestedBuildVersion: string | undefined
 }
@@ -291,6 +319,7 @@ export function parseDesktopPackageInvocation(
       unsigned: { type: 'boolean', default: false },
       'skip-notarization': { type: 'boolean', default: false },
       check: { type: 'boolean', default: false },
+      'oem-domain': { type: 'string' },
       'build-version': { type: 'string' },
     },
   })
@@ -307,6 +336,10 @@ export function parseDesktopPackageInvocation(
   if (values['build-version'] !== undefined && (requestedBuildVersion === undefined || requestedBuildVersion === '')) {
     throw new Error('desktop package: --build-version requires a value')
   }
+  const oemDomain = values['oem-domain']?.trim()
+  if (values['oem-domain'] !== undefined && (oemDomain === undefined || oemDomain === '')) {
+    throw new Error('desktop package: --oem-domain requires a value')
+  }
   return {
     target: resolveDesktopPackageTarget(name, hostPlatform, hostArch),
     directory: values.dir,
@@ -314,6 +347,7 @@ export function parseDesktopPackageInvocation(
     unsigned: values.unsigned,
     skipNotarization: values['skip-notarization'],
     check: values.check,
+    oemDomain,
     requestedBuildVersion,
   }
 }
@@ -449,11 +483,30 @@ export function selectDesktopPackagingEnvironment(
 async function main(): Promise<void> {
   const invocation = parseDesktopPackageInvocation(process.argv.slice(2))
   const { target } = invocation
+  const requestedOemDomain = invocation.oemDomain ?? process.env.SDKWORK_OEM_DOMAIN?.trim()
+  let oemSelection: ReturnType<typeof resolveOemPackagingSelection> | undefined
+  if (oemHostingEnabled(REPOSITORY_ROOT)) {
+    oemSelection = resolveOemPackagingSelection({
+      root: REPOSITORY_ROOT,
+      env: process.env,
+      domain: requestedOemDomain ?? '',
+    })
+  } else if (requestedOemDomain !== undefined && requestedOemDomain !== '') {
+    throw new Error('desktop package: --oem-domain requires etc/oem/oem.catalog.json; this repository hosts no OEM bindings')
+  }
   if (invocation.skipNotarization) {
     process.stdout.write('desktop package: skipping notarization and stapling; internal debugging only, not qualified for distribution or update publishing\n')
   }
   const configured = selectDesktopPackagingEnvironment(target, invocation, process.env)
   const environment: Record<string, string | undefined> = configured ?? { ...process.env }
+  if (oemSelection !== undefined) {
+    environment.SDKWORK_OEM_DOMAIN = oemSelection.domain
+    environment.DSH_BRAND = oemSelection.brandKey
+    process.stdout.write(
+      `desktop package: OEM domain ${oemSelection.domain} selects binding ${oemSelection.key} and brand ${oemSelection.brandKey} `
+      + `(${oemSelection.brandManifest})\n`,
+    )
+  }
   // FORK DIVERGENCE: a deployment whose HTTPS hosts serve self-signed
   // certificates opts into the same trust the installed application uses.
   // Child processes receive the variable through their own environment below;
@@ -494,6 +547,11 @@ async function main(): Promise<void> {
   process.env.DSH_DESKTOP_PACKAGING_RUN_DIR = run.directory
   let success = false
   try {
+    if (oemSelection !== undefined) {
+      await packagingStep(run.directory, 'oem-build-context', async () => {
+        prepareOemBuildContext({ root: REPOSITORY_ROOT, domain: oemSelection.domain })
+      }, secrets)
+    }
     if (configured !== undefined) {
       await packagingStep(run.directory, 'configuration', async () => { validateDesktopPackageEnvironment(configured, target as { platform: 'darwin' | 'win32'; arch: string }, invocation) }, secrets)
       await packagingStep(run.directory, 'toolchain', () => requireDesktopToolchain(target.platform as 'darwin' | 'win32', environment, { installerToolchain: invocation.directory !== true }), secrets)
@@ -529,7 +587,8 @@ async function main(): Promise<void> {
     // their output directory alone. The directory follows the selected mode, so
     // `--skip-notarization` reads its own.
     const output = desktopArtifactOutput(paths, invocation)
-    console.log(`DMG: ${join(output.directory, `BirdCoder-${buildVersion}-mac-${target.arch}.dmg`)}`)
+    const brand = resolveBrand(environment)
+    console.log(`DMG: ${join(output.directory, `${brand.desktop.artifactPrefix}-${buildVersion}-mac-${target.arch}.dmg`)}`)
   }
 }
 
@@ -595,9 +654,10 @@ export async function packageTarget(
     rmSync(`${releaseRecordPath}.tmp`, { force: true })
   }
   const artifactsRoot = desktopArtifactOutput(buildPaths, invocation).directory
+  const packagingEnvironment = compactWindowsPathEnvironment(environment)
   const buildEnv = {
     ...withoutWindowsSigningEnvironment(withoutDesktopUploadCredentials(
-      desktopElectronBuilderEnvironment(environment, invocation.unsigned))),
+      desktopElectronBuilderEnvironment(packagingEnvironment, invocation.unsigned))),
     // FORK DIVERGENCE: the packaging subprocesses — pnpm for the runtime install,
     // electron-builder for the Electron distribution and its assets — inherit the
     // same trust decision as the application the run ships.

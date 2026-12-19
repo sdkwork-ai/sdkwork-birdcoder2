@@ -36,8 +36,13 @@ vi.mock('node:fs/promises', async importOriginal => ({
 describe('installer preparation preserves application dependencies', () => {
   it('stages a local Linux AppImage with a named executable and no publish provider', async () => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
-    const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.harness', DSH_DESKTOP_UNSIGNED: '1' }, 'linux', 'x64')
-    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, linux: { syncDesktopName: true, target: ['AppImage'], executableName: 'deepseek-harness', executableArgs: [] }, publish: null })
+    const config = createElectronBuilderConfig({ DSH_DESKTOP_UNSIGNED: '1' }, 'linux', 'x64')
+    expect(config).toMatchObject({
+      appId: 'com.sdkwork.birdcoder',
+      toolsets: { appimage: '1.0.3' },
+      linux: { syncDesktopName: true, target: ['AppImage', 'deb', 'rpm', 'tar.gz'] },
+      publish: [{ provider: 'github', owner: 'sdkwork-ai', repo: 'sdkwork-birdcoder2' }],
+    })
     expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh' }))
     expect(config.files).toContainEqual(expect.objectContaining({ to: 'dsh/node_modules' }))
     expect(config.extraResources).not.toContainEqual(expect.objectContaining({ to: 'dsh' }))
@@ -64,11 +69,12 @@ describe('installer preparation preserves application dependencies', () => {
 
   it.each(['stable', 'develop', 'nightly'])('embeds the production %s feed in the Linux AppImage', async (channel) => {
     const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
-    const config = createElectronBuilderConfig({ DSH_DESKTOP_APP_ID: 'com.deepseek.dsh',
+    const config = createElectronBuilderConfig({
       DSH_DESKTOP_AUTO_UPDATE_ENV: 'production', DSH_DESKTOP_UPDATE_CHANNEL: channel,
-      DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com' }, 'linux', 'x64')
-    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, appId: 'com.deepseek.dsh', extraMetadata: { dshDesktopUpdateChannel: channel },
-      publish: [{ provider: 'generic', url: 'https://download.deepseek.com/dsh-desk/feeds/linux-x64/', channel }] })
+      DSH_DESKTOP_MANDATORY_UPDATE_PROD_ORIGIN: 'https://policy.example.com',
+    }, 'linux', 'x64')
+    expect(config).toMatchObject({ toolsets: { appimage: '1.0.3' }, appId: 'com.sdkwork.birdcoder', extraMetadata: { dshDesktopUpdateChannel: channel },
+      publish: [{ provider: 'generic', url: 'https://download.deepseek.com/dsh-desk/feeds/linux-x64/' }] })
   })
 
   it.each(['win32', 'darwin'] as const)('rejects a missing production policy before signing on %s', async (platform) => {
@@ -98,7 +104,7 @@ describe('installer preparation preserves application dependencies', () => {
     try {
       const { createElectronBuilderConfig } = await import('../electron-builder.config.mjs')
       const config = createElectronBuilderConfig(env, platform, 'x64')
-      expect(config).not.toHaveProperty('toolsets')
+      expect(config.toolsets).toEqual({ appimage: '1.0.3' })
       const metadataPackager = new Packager({ projectDir: tmpdir() })
       const metadata: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
       Object.defineProperties(metadataPackager, {

@@ -26,6 +26,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
+import { resolveBrand } from './brand-manifest.mjs'
 
 const APP_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const SOURCE_MARK = join(APP_ROOT, '..', 'web', 'public', 'favicon.png')
@@ -46,8 +47,22 @@ const SIDEBAR = { width: 164, height: 314, fill: '#F3F4F6', markSize: 96, fontSi
  * build host without it still renders words rather than empty boxes.
  */
 const WORDMARK_FONT = "'Segoe UI', 'Segoe UI Semibold', Arial, 'Microsoft YaHei UI', sans-serif"
-/** The product name as it appears in the wordmark (matches `productName`). */
-const WORDMARK_TEXT = 'BirdCoder'
+/** The display name as it appears in the wordmark, taken from the selected brand manifest. */
+const WORDMARK_TEXT = resolveBrand(process.env).displayName
+
+/**
+ * Escape text inserted into installer SVG artwork.
+ * @param {string} text - Raw display copy.
+ * @returns {string} XML-safe text.
+ */
+function escapeXml(text) {
+  return text
+    .replace(/&/gu, '&amp;')
+    .replace(/</gu, '&lt;')
+    .replace(/>/gu, '&gt;')
+    .replace(/"/gu, '&quot;')
+    .replace(/'/gu, '&apos;')
+}
 
 /**
  * Render the canonical product mark as a trimmed, transparent square PNG.
@@ -78,7 +93,7 @@ function wordmarkSvg(scale, fill, width, height, fontSize, baselineY) {
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">`
     + `<text x="${width / 2}" y="${baselineY * scale}" text-anchor="middle" `
     + `font-family="${WORDMARK_FONT}" font-size="${fontSize * scale}" font-weight="600" `
-    + `letter-spacing="${WORDMARK.letterSpacing * scale}" fill="${fill}">${WORDMARK_TEXT}</text>`
+    + `letter-spacing="${WORDMARK.letterSpacing * scale}" fill="${fill}">${escapeXml(WORDMARK_TEXT)}</text>`
     + '</svg>')
 }
 

@@ -63,6 +63,8 @@ export interface DesktopBrand {
   readonly key: string
   readonly displayName: string
   readonly companyName: string
+  /** GitHub `<owner>/<repository>` the packaged update feed resolves against. */
+  readonly releaseRepository?: string
   /** Product links; absent keeps the shipped brand's pages. */
   readonly links?: DesktopBrandLinks
   readonly home: DesktopBrandHome
@@ -102,8 +104,33 @@ export function readBrandManifest(filename: string): DesktopBrand
  */
 export function resolveBrand(env?: Record<string, string | undefined>, directory?: string): DesktopBrand
 
+/** Shipped BirdCoder manifest embedded for packaged shells without a checkout `brands/` directory. */
+export const EMBEDDED_SHIPPED_MANIFEST: Readonly<Record<string, unknown>>
+
 /**
- * The repository's shipped brand, read once.
+ * The repository's shipped brand, read once; falls back to {@link EMBEDDED_SHIPPED_MANIFEST} when the checkout file is absent.
  * @returns Frozen manifest of `brands/birdcoder.json`.
  */
 export function shippedBrand(): DesktopBrand
+
+/**
+ * Resolve the GitHub owner/repository the packaged update feed points at.
+ * @param brand - Selected brand manifest.
+ * @param source - Manifest file or label used in the error.
+ * @throws Error when the manifest omits `releaseRepository`.
+ */
+export function releaseRepositoryFields(brand: DesktopBrand, source?: string): { readonly owner: string, readonly repo: string }
+
+/**
+ * Path of the optional deployment profile that ships beside a brand manifest.
+ * @param manifestPath - Absolute path of `brands/<key>.json`.
+ */
+export function brandOemProfilePath(manifestPath: string): string
+
+/**
+ * Resolve and validate the deployment profile a non-shipped brand must ship.
+ * @param brand - Selected brand manifest.
+ * @param manifestPath - Absolute path of the brand manifest file.
+ * @throws Error when a non-shipped brand lacks the profile or the profile names another brand.
+ */
+export function validateBrandOemProfile(brand: DesktopBrand, manifestPath: string): string | undefined

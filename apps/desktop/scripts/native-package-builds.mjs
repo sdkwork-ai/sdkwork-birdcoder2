@@ -214,7 +214,31 @@ export function parseDeveloperEnvironment(output) {
  */
 export function nativeBuildEnvironment(arch, environment = process.env) {
   const headers = dirname(createRequire(import.meta.url).resolve('node-api-headers/package.json'))
-  return { ...toolchainEnvironment(arch, environment), DSH_NODE_API_HEADERS: headers }
+  const prepared = toolchainEnvironment(arch, environment)
+  if (process.platform !== 'win32') return { ...prepared, DSH_NODE_API_HEADERS: headers }
+  // The MSVC developer environment arrives with a `Path` key while lifecycle
+  // environments may carry `PATH`; collapse case variants, drop missing
+  // directories, and put the running Node first so package scripts can invoke
+  // `node` without exceeding cmd.exe's 8191-character environment limit.
+  const nodeDirectory = dirname(process.execPath)
+  const pathEntries = Object.entries(prepared)
+    .filter(([name]) => name.toUpperCase() === 'PATH')
+    .flatMap(([, value]) => (value ?? '').split(';'))
+    .filter(entry => entry !== '' && existsSync(entry))
+  const seen = new Set()
+  const mergedPath = []
+  for (const entry of [nodeDirectory, ...pathEntries]) {
+    const key = entry.replaceAll('/', '\\').replace(/\\+$/u, '').toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    mergedPath.push(entry)
+  }
+  const rest = Object.fromEntries(Object.entries(prepared).filter(([name]) => name.toUpperCase() !== 'PATH'))
+  return {
+    ...rest,
+    Path: mergedPath.join(';'),
+    DSH_NODE_API_HEADERS: headers,
+  }
 }
 
 /**

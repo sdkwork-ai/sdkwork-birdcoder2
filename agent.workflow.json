@@ -4,14 +4,14 @@
   "workflowRole": "fork-upstream",
   "app": {
     "id": "sdkwork-birdcoder2",
-    "name": "SDKWork BirdCoder Harness",
-    "repository": "deepseek-ai/deepseek-harness",
+    "name": "BirdCoder",
+    "repository": "sdkwork-ai/sdkwork-birdcoder2",
     "sourcePath": ".",
     "configPath": "agent.app.config.json"
   },
   "release": {
-    "artifactPrefix": "sdkwork-birdcoder2",
-    "defaultVersion": "0.1.0-rc.21",
+    "artifactPrefix": "BirdCoder",
+    "defaultVersion": "0.3.0-rc.6",
     "changelog": {
       "source": "auto",
       "maxCommitSubjects": 50

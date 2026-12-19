@@ -109,6 +109,18 @@ it('keeps the brand home when it cannot be created, and reports it', () => {
   expect(warnings[0]).toContain('could not create')
 })
 
+it('falls back to the shipped brand when no packaged or checkout manifest is readable', () => {
+  const home = operatingSystemHome()
+  const warnings: string[] = []
+  const brand = resolveRuntimeBrand({
+    resourcesPath: join(home, 'resources'),
+    env: { DSH_BRAND_CONFIG: join(home, 'missing-brand.json') },
+    warn: (line) => { warnings.push(line) },
+  })
+  expect(brand.key).toBe('birdcoder')
+  expect(warnings.length).toBeGreaterThanOrEqual(2)
+})
+
 it('leaves the home alone outside an installed application or the development launcher', () => {
   const home = operatingSystemHome()
   const env: Record<string, string | undefined> = {}

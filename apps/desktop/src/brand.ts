@@ -135,8 +135,10 @@ export interface RuntimeBrandOptions {
  *
  * A packaged application reads `resources/brand.json`, the file packaging wrote
  * from the selected `brands/<key>.json`. A source launch reads the checkout's
- * manifest for `DSH_BRAND`, and a repository without one falls back to the
- * shipped brand. Nothing here writes user data.
+ * manifest for `DSH_BRAND`, and when neither location is readable — an installed
+ * shell has no `brands/` checkout, and a stripped install may lack the packaged
+ * file — the shipped brand falls back to its embedded manifest instead of
+ * failing startup. Nothing here writes user data.
  * @param options - Application paths and launch environment.
  * @returns the brand manifest this launch runs as.
  */
