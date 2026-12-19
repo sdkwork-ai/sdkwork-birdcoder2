@@ -92,6 +92,19 @@ describe('ModelScope mirror', () => {
   it('is callable from the tag pipeline and dispatchable on its own', () => {
     const workflow = loadWorkflow(SYNC_WORKFLOW)
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
+    const dispatch = (workflow.on?.workflow_dispatch ?? {}) as {
+      readonly inputs?: Record<string, Record<string, unknown>>
+    }
+    expect(dispatch.inputs).toMatchObject({
+      version: { required: false, type: 'string' },
+      channel: { required: false, type: 'string', default: '' },
+      targets: { required: false, type: 'string', default: 'all' },
+      dataset: { required: false, type: 'string' },
+      'dry-run': { required: false, type: 'boolean', default: false },
+    })
+    // This repository is public: dispatch inputs are retained in its run event.
+    // A prompt-supplied token must go through the secret-storing helper instead.
+    expect(dispatch.inputs).not.toHaveProperty('token')
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.concurrency).toEqual({ group: 'modelscope-sync', 'cancel-in-progress': false })
     expect(workflowCall(workflow, 'inputs')).toMatchObject({
@@ -101,6 +114,7 @@ describe('ModelScope mirror', () => {
       dataset: { required: false, type: 'string' },
       'dry-run': { required: false, type: 'boolean', default: false },
     })
+    expect(Object.keys(workflowCall(workflow, 'secrets'))).toEqual(['MODELSCOPE_API_TOKEN'])
     expect(workflowCall(workflow, 'secrets')).toMatchObject({ MODELSCOPE_API_TOKEN: { required: false } })
   })
 
@@ -112,9 +126,16 @@ describe('ModelScope mirror', () => {
     expect(sync['timeout-minutes']).toBe(120)
     const steps = sync.steps ?? []
     const pinned = steps.flatMap(step => (step.uses === undefined ? [] : [step.uses]))
-    for (const pin of ['actions/checkout@v7.0.1', 'pnpm/action-setup@v5.0.0', 'actions/setup-node@v7.0.0']) {
+    for (const pin of ['actions/checkout@v7.0.1', 'actions/setup-node@v7.0.0']) {
       expect(pinned, pin).toContain(pin)
     }
+    expect(steps.find(step => step.name === 'Clone SDKWork ecosystem siblings')).toBeUndefined()
+    const install = steps.find(step => step.name === 'Install the release tooling')
+    expect(install?.run).toContain('npm install')
+    expect(install?.run).toContain('tsx@4.23.13')
+    expect(install?.run).toContain('semver@7.8.5')
+    expect(install?.run).toContain('js-yaml@4.3.2')
+    expect(install?.run).not.toContain('pnpm install')
     const upload = steps.find(step => step.name === 'Upload to the ModelScope dataset')
     expect(upload?.if).toBe("steps.plan.outputs.dry-run != 'true'")
     expect(upload?.run).toContain('modelscope-hub==0.6.1')
@@ -124,10 +145,17 @@ describe('ModelScope mirror', () => {
     const stage = steps.find(step => step.name === 'Stage the mirror tree')
     expect(stage?.run).toContain('scripts/release/stage-release-mirror.ts')
     expect(stage?.run).toContain('--provider modelscope')
+    expect(stage?.run).toContain('modelscope-mirror-tools/node_modules/.bin/tsx')
     expect(verify?.run).toContain('scripts/release/verify-release-mirror.mjs')
     // A partial selection stages for inspection; publishing it would refresh some
     // catalog names beside a checksum file listing others.
     const plan = steps.find(step => step.id === 'plan')
+    expect(plan?.env?.GH_TOKEN).toBe('${{ github.token }}')
+    expect(plan?.run).toContain('gh release list')
+    expect(plan?.run).toContain('--exclude-drafts')
+    expect(plan?.run).toContain('birdcoder-v*')
+    expect(plan?.run).not.toContain("require('./package.json').version")
+    expect(plan?.run).toContain('invalid ModelScope dataset')
     expect(plan?.run).toContain('a partial target selection cannot update')
     expect(plan?.run).toContain('dry-run')
   })
@@ -171,5 +199,13 @@ describe('ModelScope mirror', () => {
     for (const target of MIRROR_TARGETS) {
       expect(documentation, target.target).toContain(`BirdCoder-${target.os}-${target.arch}.${target.extension}`)
     }
+  })
+
+  it('documents the prompt-safe dispatch helper', () => {
+    const documentation = readFileSync(resolve(root, DOCUMENTATION), 'utf8')
+    expect(documentation).toContain('dispatch-modelscope-sync.ts')
+    expect(documentation).toContain('--token-stdin')
+    expect(documentation).toContain('repository secret')
+    expect(documentation).toContain('latest published')
   })
 })

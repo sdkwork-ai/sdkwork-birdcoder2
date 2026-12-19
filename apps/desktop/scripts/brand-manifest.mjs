@@ -16,7 +16,7 @@
  * @module brand-manifest
  */
 
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -52,6 +52,8 @@ const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u
 const BRAND_LINK_PATTERN = /^https:\/\/[^\s/?#]+(?:\/[^\s?#]*)?$/u
 /** Documentation origin: absolute HTTPS with no path, query or fragment. */
 const BRAND_ORIGIN_PATTERN = /^https:\/\/[^\s/?#]+$/u
+/** GitHub release repository the packaged update feed resolves against. */
+const RELEASE_REPOSITORY_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\/[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?$/u
 
 /**
  * @typedef {object} DesktopBrandHome
@@ -276,12 +278,17 @@ export function parseBrandManifest(raw, source = 'brand manifest') {
   }
 
   const updateAllowedHosts = optionalStringList(desktop, 'updateAllowedHosts', 'desktop.updateAllowedHosts')
+  const releaseRepository = optionalString(root, 'releaseRepository', 'releaseRepository')
+  if (releaseRepository !== undefined) {
+    matches(releaseRepository, RELEASE_REPOSITORY_PATTERN, 'releaseRepository', 'an "<owner>/<repository>" GitHub repository')
+  }
 
   return Object.freeze({
     schemaVersion: /** @type {1} */ (1),
     key,
     displayName: requiredString(root, 'displayName', 'displayName'),
     companyName: requiredString(root, 'companyName', 'companyName'),
+    ...(releaseRepository === undefined ? {} : { releaseRepository }),
     ...optionalLinks(root),
     home: Object.freeze({ dirName }),
     desktop: Object.freeze({
@@ -336,13 +343,127 @@ export function resolveBrand(env = process.env, directory = BRAND_DIRECTORY) {
   return readBrandManifest(brandManifestPath(env, directory))
 }
 
+/**
+ * Shipped BirdCoder manifest embedded in the bundle.
+ *
+ * The packaged shell inlines this module into `app.asar/lib/main.js`, where the
+ * checkout path `../../../brands/` does not exist. When neither the packaged
+ * `resources/brand.json` nor a shipped `brands/<key>.json` can be read, the
+ * launch still resolves this manifest instead of failing to start.
+ * `tests/brand-manifest.spec.ts` asserts it stays identical to
+ * `brands/birdcoder.json`.
+ */
+export const EMBEDDED_SHIPPED_MANIFEST = Object.freeze({
+  schemaVersion: 1,
+  key: DEFAULT_BRAND_KEY,
+  displayName: 'BirdCoder',
+  companyName: 'SDKWork',
+  releaseRepository: 'sdkwork-ai/sdkwork-birdcoder2',
+  links: Object.freeze({
+    privacy: 'https://sdkwork.com/privacy',
+    terms: 'https://sdkwork.com/terms',
+    docs: 'https://docs.sdkwork.com',
+  }),
+  home: Object.freeze({ dirName: '.birdcoder' }),
+  desktop: Object.freeze({
+    appId: 'com.sdkwork.birdcoder',
+    productName: 'BirdCoder',
+    executableName: 'birdcoder',
+    protocol: 'birdcoder',
+    commandName: 'birdcoder',
+    registryKey: 'BirdCoder',
+    updaterCacheDirName: 'birdcoder-updater',
+    artifactPrefix: 'BirdCoder',
+    updateProductKey: 'birdcoder-desktop',
+    updateConfigUrl: 'https://api.birdcoder.com/app/v3/api/updates/config',
+    updateAllowedHosts: Object.freeze(['api.birdcoder.com', 'download.deepseek.com']),
+  }),
+})
+
 /** @type {DesktopBrand | undefined} */
 let shipped
 
 /**
  * The repository's shipped brand, read once.
+ *
+ * A source checkout reads `brands/birdcoder.json`; an installed application has
+ * no checkout, so a missing file falls back to the embedded manifest.
  * @returns {DesktopBrand} Frozen manifest of `brands/birdcoder.json`.
  */
 export function shippedBrand() {
-  return shipped ??= readBrandManifest(join(BRAND_DIRECTORY, `${DEFAULT_BRAND_KEY}.json`))
+  if (shipped !== undefined) return shipped
+  const filename = join(BRAND_DIRECTORY, `${DEFAULT_BRAND_KEY}.json`)
+  shipped = existsSync(filename)
+    ? readBrandManifest(filename)
+    : parseBrandManifest(EMBEDDED_SHIPPED_MANIFEST, 'embedded shipped brand')
+  return shipped
+}
+
+/**
+ * Resolve the GitHub owner/repository the packaged update feed points at.
+ * @param {DesktopBrand} brand - Selected brand manifest.
+ * @param {string} source - Manifest file or label used in the error.
+ * @returns {{ owner: string, repo: string }} GitHub repository coordinates.
+ * @throws {Error} when the manifest omits `releaseRepository`.
+ */
+export function releaseRepositoryFields(brand, source = 'brand manifest') {
+  const repository = brand.releaseRepository
+  if (repository === undefined) {
+    throw new Error(`brand: ${source} must declare releaseRepository ("<owner>/<repository>") so the update feed names this brand's repository`)
+  }
+  const [owner, repo] = repository.split('/')
+  return { owner, repo }
+}
+
+/**
+ * Path of the optional deployment profile that ships beside a brand manifest.
+ * @param {string} manifestPath - Absolute path of `brands/<key>.json`.
+ * @returns {string} Absolute path of `brands/<key>.oem.json`.
+ */
+export function brandOemProfilePath(manifestPath) {
+  return manifestPath.replace(/\.json$/u, '.oem.json')
+}
+
+/**
+ * Resolve and validate the deployment profile a non-shipped brand must ship.
+ *
+ * Every brand other than the shipped one carries `brands/<key>.oem.json` as
+ * `resources/oem.json`; the profile must name the brand's own display name and
+ * an IAM client/callback on one of the brand's own schemes.
+ * @param {DesktopBrand} brand - Selected brand manifest.
+ * @param {string} manifestPath - Absolute path of the brand manifest file.
+ * @returns {string | undefined} Absolute profile path, or undefined for the shipped brand without one.
+ * @throws {Error} when a non-shipped brand lacks the profile or the profile names another brand.
+ */
+export function validateBrandOemProfile(brand, manifestPath) {
+  const profilePath = brandOemProfilePath(manifestPath)
+  if (!existsSync(profilePath)) {
+    if (brand.key === DEFAULT_BRAND_KEY) return undefined
+    throw new Error(`brand: ${brand.key} must ship its deployment profile ${profilePath} (brand.name "${brand.displayName}", IAM callback on scheme "${brand.desktop.protocol}")`)
+  }
+  let profile
+  try {
+    profile = JSON.parse(readFileSync(profilePath, 'utf8').replace(/^\uFEFF/u, ''))
+  } catch (error) {
+    throw new Error(`brand: ${profilePath} is not valid JSON`, { cause: error })
+  }
+  const root = typeof profile === 'object' && profile !== null && !Array.isArray(profile) ? profile : {}
+  const brandSection = typeof root.brand === 'object' && root.brand !== null && !Array.isArray(root.brand) ? root.brand : {}
+  const name = typeof brandSection.name === 'string' ? brandSection.name.trim() : ''
+  if (name !== brand.displayName) {
+    throw new Error(`brand: ${profilePath} brand.name must equal the manifest displayName ${JSON.stringify(brand.displayName)}; found ${JSON.stringify(name)}`)
+  }
+  const sdkwork = typeof root.sdkwork === 'object' && root.sdkwork !== null && !Array.isArray(root.sdkwork) ? root.sdkwork : {}
+  const clientId = typeof sdkwork.iamClientId === 'string' ? sdkwork.iamClientId.trim() : undefined
+  if (clientId !== undefined && clientId !== brand.desktop.protocol) {
+    throw new Error(`brand: ${profilePath} sdkwork.iamClientId must equal the brand protocol ${JSON.stringify(brand.desktop.protocol)}; found ${JSON.stringify(clientId)}`)
+  }
+  const redirect = typeof sdkwork.iamRedirectUri === 'string' ? sdkwork.iamRedirectUri.trim() : undefined
+  if (redirect !== undefined) {
+    const scheme = redirect.split(':')[0]
+    if (scheme !== brand.desktop.protocol && scheme !== brand.desktop.appId) {
+      throw new Error(`brand: ${profilePath} sdkwork.iamRedirectUri must use the brand protocol ${JSON.stringify(brand.desktop.protocol)} or appId ${JSON.stringify(brand.desktop.appId)}; found ${JSON.stringify(redirect)}`)
+    }
+  }
+  return profilePath
 }

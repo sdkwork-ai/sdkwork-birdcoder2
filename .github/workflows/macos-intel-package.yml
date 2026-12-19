@@ -47,6 +47,10 @@ on:
         type: boolean
         default: false
         required: true
+      oem_domain:
+        description: 'OEM 域名（必填，例如 birdcoder.com）：由 etc/oem 绑定选择发布品牌与域名配置，不使用目录默认值'
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -80,6 +84,7 @@ jobs:
       PACKAGE_MACOS_ZIP_COMPRESSION_LEVEL: ${{ inputs.compression_level }}
       PACKAGE_SKIP_NOTARIZATION: ${{ inputs.skip_notarization }}
       PACKAGE_SOURCE_REF: ${{ inputs.source_ref }}
+      SDKWORK_OEM_DOMAIN: ${{ inputs.oem_domain }}
       # TODO: Remove this legacy source_ref mode mapping on 2027-01-04 with the parser aliases.
       PACKAGE_VERSION_MODE: ${{ inputs.version_mode == 'follow-dsh' && 'product' || inputs.version_mode == 'build-number' && 'auto' || inputs.version_mode }}
       DSH_DESKTOP_UPDATE_CHANNEL: ${{ inputs.update_channel }}

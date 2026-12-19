@@ -4,13 +4,15 @@
  * updater cache and artifact spelling.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it, onTestFinished } from 'vitest'
 import {
   BRAND_DIRECTORY,
   brandManifestPath,
+  EMBEDDED_SHIPPED_MANIFEST,
   parseBrandManifest,
   readBrandManifest,
   resolveBrand,
@@ -23,6 +25,7 @@ const ACME = Object.freeze({
   key: 'acme',
   displayName: 'Acme Harness',
   companyName: 'Acme',
+  releaseRepository: 'acme/harness',
   home: { dirName: '.acme' },
   desktop: {
     appId: 'com.acme.harness',
@@ -51,6 +54,7 @@ function temporaryDirectory(): string {
 it('ships the BirdCoder brand the fork builds today', () => {
   const brand = shippedBrand()
   expect(brand.key).toBe('birdcoder')
+  expect(brand.releaseRepository).toBe('sdkwork-ai/sdkwork-birdcoder2')
   expect(brand.home).toEqual({ dirName: '.birdcoder' })
   expect(brand.desktop).toEqual({
     appId: 'com.sdkwork.birdcoder',
@@ -69,6 +73,34 @@ it('ships the BirdCoder brand the fork builds today', () => {
     updateAllowedHosts: ['api.birdcoder.com', 'download.deepseek.com'],
   })
   expect(readBrandManifest(join(BRAND_DIRECTORY, 'birdcoder.json'))).toEqual(brand)
+  // The embedded fallback packaged shells use without a checkout must track the file.
+  expect(parseBrandManifest(EMBEDDED_SHIPPED_MANIFEST, 'embedded')).toEqual(brand)
+})
+
+it('keeps the shipped brand readable without a checkout brands directory', async () => {
+  const root = temporaryDirectory()
+  const scripts = join(root, 'apps', 'desktop', 'scripts')
+  mkdirSync(scripts, { recursive: true })
+  const copy = join(scripts, 'brand-manifest.mjs')
+  copyFileSync(fileURLToPath(new URL('../scripts/brand-manifest.mjs', import.meta.url)), copy)
+  // Nothing exists at `<root>/brands/`, matching an installed application.
+  const isolated = await import(pathToFileURL(copy).href) as typeof import('../scripts/brand-manifest.mjs')
+  expect(isolated.shippedBrand().key).toBe('birdcoder')
+  expect(isolated.shippedBrand().desktop).toEqual(shippedBrand().desktop)
+})
+
+it('writes the selected manifest where legacy packaged shells look for it', async () => {
+  const { writeLegacyBrandManifest } = await import('../scripts/electron-builder-config.mjs')
+  const root = temporaryDirectory()
+  const resources = join(root, 'resources')
+  mkdirSync(resources)
+  const manifest = join(root, 'acme.json')
+  writeFileSync(manifest, JSON.stringify(ACME))
+  writeLegacyBrandManifest(resources, manifest, 'acme')
+  const expected = JSON.stringify(ACME)
+  // Old shells default to the birdcoder key; an OEM build also gets its own key file.
+  expect(readFileSync(join(root, 'brands', 'birdcoder.json'), 'utf8')).toBe(expected)
+  expect(readFileSync(join(root, 'brands', 'acme.json'), 'utf8')).toBe(expected)
 })
 
 it('accepts a second brand with its own home and desktop identity', () => {
@@ -117,6 +149,7 @@ it('rejects malformed fields instead of falling back', () => {
     ['desktop.protocol', (manifest) => { (manifest.desktop as Record<string, unknown>).protocol = 'Acme Scheme' }],
     ['desktop.productName', (manifest) => { (manifest.desktop as Record<string, unknown>).productName = 'Acme/Harness' }],
     ['displayName', (manifest) => { manifest.displayName = 'Acme\u0000' }],
+    ['releaseRepository', (manifest) => { manifest.releaseRepository = 'not-a-repository' }],
     ['desktop', (manifest) => { delete manifest.desktop }],
   ]
   for (const [field, corrupt] of bad) {
@@ -133,10 +166,15 @@ it('ignores a home key the schema no longer reads', () => {
   expect(parseBrandManifest(manifest).home).toEqual({ dirName: '.acme' })
 })
 
-it('packages a second brand with its own identity and ships its manifest', async () => {
+it('packages a second brand with its own identity and ships its manifest and deployment profile', async () => {
   const directory = temporaryDirectory()
   const manifest = join(directory, 'acme.json')
+  const profile = join(directory, 'acme.oem.json')
   writeFileSync(manifest, JSON.stringify(ACME))
+  writeFileSync(profile, JSON.stringify({
+    brand: { name: 'Acme Harness' },
+    sdkwork: { iamClientId: 'acme', iamRedirectUri: 'acme://auth/callback' },
+  }))
   const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
   const config = createElectronBuilderConfig({
     DSH_BRAND_CONFIG: manifest,
@@ -150,9 +188,63 @@ it('packages a second brand with its own identity and ships its manifest', async
   expect(config.executableName).toBe('acme')
   expect(config.protocols).toEqual([{ name: 'Acme Harness', schemes: ['acme', 'com.acme.harness'] }])
   expect(config.artifactName).toContain('Acme-Harness-')
+  expect(config.publish).toEqual([{ provider: 'github', owner: 'acme', repo: 'harness' }])
+  expect(config.deb.packageName).toBe('acme')
+  expect(config.rpm.packageName).toBe('acme')
+  expect(config.mac.extendInfo.NSMicrophoneUsageDescription).toContain('Acme Harness')
   // Electron names the application after the packaged manifest, which electron-builder fills from extraMetadata.
   expect(config.extraMetadata.productName).toBe('Acme Harness')
   expect(config.extraMetadata.dshDesktopAppId).toBe('com.acme.harness')
-  // The shell reads this file at start to resolve its brand home.
+  // The shell reads these files at start to resolve its brand home and deployment profile.
   expect(config.extraResources).toContainEqual({ from: manifest, to: 'brand.json' })
+  expect(config.extraResources).toContainEqual({ from: profile, to: 'oem.json' })
+})
+
+it('refuses a non-shipped brand without a matching deployment profile or release repository', async () => {
+  const directory = temporaryDirectory()
+  const manifest = join(directory, 'acme.json')
+  writeFileSync(manifest, JSON.stringify(ACME))
+  const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+  expect(() => createElectronBuilderConfig({
+    DSH_BRAND_CONFIG: manifest,
+    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+  }, 'win32', 'x64')).toThrow(/acme\.oem\.json/u)
+
+  writeFileSync(join(directory, 'acme.oem.json'), JSON.stringify({ brand: { name: 'Other Product' } }))
+  expect(() => createElectronBuilderConfig({
+    DSH_BRAND_CONFIG: manifest,
+    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+  }, 'win32', 'x64')).toThrow(/brand\.name/u)
+
+  writeFileSync(join(directory, 'acme.oem.json'), JSON.stringify({ brand: { name: 'Acme Harness' } }))
+  const withoutRepository = acme()
+  delete withoutRepository.releaseRepository
+  writeFileSync(manifest, JSON.stringify(withoutRepository))
+  expect(() => createElectronBuilderConfig({
+    DSH_BRAND_CONFIG: manifest,
+    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+  }, 'win32', 'x64')).toThrow(/releaseRepository/u)
+
+  writeFileSync(manifest, JSON.stringify(ACME))
+  expect(() => createElectronBuilderConfig({
+    DSH_BRAND_CONFIG: manifest,
+    DSH_DESKTOP_UNSIGNED: '1',
+    GITHUB_REPOSITORY: 'other/repository',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+  }, 'win32', 'x64')).toThrow(/GITHUB_REPOSITORY/u)
+
+  expect(() => createElectronBuilderConfig({
+    DSH_BRAND_CONFIG: manifest,
+    DSH_DESKTOP_APP_ID: 'com.other.installer',
+    DSH_DESKTOP_UNSIGNED: '1',
+    DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+    DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+  }, 'win32', 'x64')).toThrow(/DSH_DESKTOP_APP_ID/u)
 })

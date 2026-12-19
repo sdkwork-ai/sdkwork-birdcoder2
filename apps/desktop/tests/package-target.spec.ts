@@ -88,6 +88,16 @@ describe('desktop package target', () => {
       .toThrow(/--build-version requires a value/u)
   })
 
+  it('parses an explicit OEM domain, including the separator a pnpm run script forwards', () => {
+    expect(parseDesktopPackageInvocation(['mac-arm64'], 'darwin', 'arm64').oemDomain).toBeUndefined()
+    expect(parseDesktopPackageInvocation(['mac-arm64', '--oem-domain', 'acme.example'], 'darwin', 'arm64').oemDomain)
+      .toBe('acme.example')
+    expect(parseDesktopPackageInvocation(['mac-arm64', '--', '--oem-domain', 'acme.example'], 'darwin', 'arm64'))
+      .toMatchObject({ oemDomain: 'acme.example', target: { name: 'mac-arm64' } })
+    expect(() => parseDesktopPackageInvocation(['mac-arm64', '--oem-domain', ' '], 'darwin', 'arm64'))
+      .toThrow(/--oem-domain requires a value/u)
+  })
+
   it('keeps electron-builder publishing disabled for the separate validated upload', () => {
     const target = resolveDesktopPackageTarget('mac-arm64', 'darwin', 'arm64')
     expect(desktopElectronBuilderArguments(target, false)).toEqual([

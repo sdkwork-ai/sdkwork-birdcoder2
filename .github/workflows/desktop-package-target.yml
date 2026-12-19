@@ -52,6 +52,10 @@ on:
         description: Version that this Desktop package must carry
         required: true
         type: string
+      oem_domain:
+        description: Explicit OEM domain selected for this packaging lane (required; never a catalog default)
+        required: true
+        type: string
       timeout-minutes:
         description: Job ceiling for this target; the caller raises it for a lane whose hardware is slower than the default
         required: false
@@ -76,9 +80,6 @@ env:
   # check, so the lanes disable that guard for their own `pnpm` children; the
   # container image already does the same through `--config.verify-deps-before-run`.
   PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: 'false'
-  # The desktop shell's application identity. Packaging fails without it, and
-  # electron-builder names the bundled application from it.
-  DSH_DESKTOP_APP_ID: com.sdkwork.birdcoder
   # The linux lane has no platform dotenv — its packaging preflight is skipped —
   # so the electron-builder policy embed reads its mandatory-update origin from
   # the environment. The win/mac dotenv lanes never read ambient values.
@@ -107,6 +108,10 @@ jobs:
   package:
     name: Package ${{ inputs.target }}
     runs-on: ${{ inputs.runner }}
+    env:
+      # The selected OEM binding decides the release brand manifest, the
+      # packaged app id, and the materialized surface configs for this lane.
+      SDKWORK_OEM_DOMAIN: ${{ inputs.oem_domain }}
     # The ceiling is a per-target input because the same work costs very
     # different wall-clock time per runner: on 2026-11-16 the Intel macOS lane
     # spent 9m installing, 51m to the Office smoke and 20m more inside
@@ -186,7 +191,6 @@ jobs:
         shell: bash
         run: |
           cat >> "apps/desktop/${{ inputs.env-file }}" <<'SETTINGS'
-          DSH_DESKTOP_APP_ID=com.sdkwork.birdcoder
           DSH_DESKTOP_AUTO_UPDATE_ENV=test
           DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN=https://harness-test.deepseek.com
           DSH_DESKTOP_MANDATORY_UPDATE_CONFIG={"allowedAuthOrigins":["https://login.example.com"]}

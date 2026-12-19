@@ -40,6 +40,10 @@ on:
         description: '仅检查 runner 和可用内存，跳过打包'
         type: boolean
         default: false
+      oem_domain:
+        description: 'OEM 域名（必填，例如 birdcoder.com）：由 etc/oem 绑定选择发布品牌与域名配置，不使用目录默认值'
+        type: string
+        required: true
 
 permissions: {}
 
@@ -87,6 +91,7 @@ jobs:
       PACKAGE_BUILD_VERSION: ${{ inputs.build_version }}
       PACKAGE_SOURCE_REF: ${{ inputs.source_ref }}
       PACKAGE_TEST_RELEASE_ID: ${{ inputs.test_release_id }}
+      SDKWORK_OEM_DOMAIN: ${{ inputs.oem_domain }}
     steps:
       - uses: actions/checkout@v7.0.1
         id: checkout

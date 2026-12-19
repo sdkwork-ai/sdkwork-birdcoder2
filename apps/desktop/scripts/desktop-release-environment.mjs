@@ -1,5 +1,7 @@
 /** Resolve public release identifiers supplied by the packaging environment. */
 
+import { resolveBrand } from './brand-manifest.mjs'
+
 /** Environment variable that supplies the Electron application identifier. */
 export const DESKTOP_APP_ID_ENV = 'DSH_DESKTOP_APP_ID'
 
@@ -79,9 +81,20 @@ export function resolveDesktopInsecureTls(env) {
  * @returns {string} Reverse-DNS application identifier.
  */
 export function resolveDesktopAppId(env) {
-  const appId = requireEnvironmentValue(env, DESKTOP_APP_ID_ENV)
+  const configured = env[DESKTOP_APP_ID_ENV]?.trim()
+  // The brand manifest owns the installed identifier; a packaging lane must not
+  // require the caller to supply it. An explicit value still wins for legacy
+  // release lanes, and the manifest loader validates the brand's own value.
+  const brand = resolveBrand(env)
+  const appId = configured === undefined || configured === '' ? brand.desktop.appId : configured
   if (!/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/u.test(appId)) {
     throw new Error(`desktop release environment: ${DESKTOP_APP_ID_ENV} must be a reverse-DNS identifier`)
+  }
+  if (/^(?:com\.)?deepseek\.(?:harness|dsh)$/iu.test(appId)) {
+    throw new Error(
+      `desktop release environment: ${DESKTOP_APP_ID_ENV} ${JSON.stringify(appId)} belongs to the upstream application; `
+      + `brand ${JSON.stringify(brand.key)} owns ${JSON.stringify(brand.desktop.appId)}`,
+    )
   }
   return appId
 }

@@ -5,11 +5,12 @@
 # tree and uploads it through huggingface_hub. Desktop installers, their updater
 # metadata and SHA256SUMS are mirrored; container archives stay on GitHub.
 #
-# Login is the `token` dispatch input, or the repository secret named by the
-# chosen hub (MODELSCOPE_API_TOKEN / HF_TOKEN) when the input is empty. Dispatch
-# inputs are stored in the workflow-run event payload, which readers of this
-# repository can inspect: prefer the secret, and only type a token into a
-# private repository.
+# Login comes only from the repository secret for the chosen hub
+# (MODELSCOPE_API_TOKEN / HF_TOKEN). Dispatch inputs are stored in the public
+# workflow-run event payload, so this workflow deliberately has no token input.
+# To supply a ModelScope token from a prompt, use
+# scripts/release/dispatch-modelscope-sync.ts, which sends it over stdin, stores
+# it as a repository secret, and then triggers the standalone sync workflow.
 name: Mirror release to ModelScope or Hugging Face
 
 on:
@@ -24,17 +25,12 @@ on:
           - modelscope
           - huggingface
       version:
-        description: '发布版本（不带 birdcoder-v 前缀），留空取 package.json'
+        description: '发布版本（不带 birdcoder-v 前缀）；留空取最新已发布（非草稿）Release'
         required: false
         type: string
         default: ''
       repo:
         description: '目标数据集（owner/name）；留空用该平台的仓库变量或 sdkwork/birdcoder'
-        required: false
-        type: string
-        default: ''
-      token:
-        description: '平台写入令牌（ModelScope API Token / Hugging Face access token）；留空用仓库 Secret'
         required: false
         type: string
         default: ''
@@ -66,10 +62,7 @@ jobs:
       dataset: ${{ inputs.repo }}
       dry-run: ${{ inputs.dry-run }}
     secrets:
-      # A token typed into the dispatch form enters the reusable workflow as a
-      # secret, so the runner masks it in the log exactly like a stored one.
-      MODELSCOPE_API_TOKEN: ${{ inputs.token || secrets.MODELSCOPE_API_TOKEN }}
-      SDKWORK_GITHUB_TOKEN: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
+      MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_API_TOKEN }}
     permissions:
       contents: read
 
@@ -79,20 +72,9 @@ jobs:
     runs-on: ${{ vars.RELEASE_MIRROR_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 120
     env:
-      HF_TOKEN: ${{ inputs.token || secrets.HF_TOKEN }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
       HUGGINGFACE_DATASET: ${{ inputs.repo || vars.HUGGINGFACE_DATASET || 'sdkwork/birdcoder' }}
     steps:
-      - name: Mask the provided credentials
-        shell: bash
-        env:
-          INPUT_TOKEN: ${{ inputs.token }}
-          STORED_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          set -euo pipefail
-          for value in "$INPUT_TOKEN" "$STORED_TOKEN"; do
-            if [[ -n "$value" ]]; then echo "::add-mask::$value"; fi
-          done
-
       - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
@@ -118,11 +100,30 @@ jobs:
         id: plan
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           DISPATCH_VERSION: ${{ inputs.version }}
           DISPATCH_DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail
-          version="${DISPATCH_VERSION:-$(node -p "require('./package.json').version")}"
+          version="${DISPATCH_VERSION:-}"
+          if [[ -z "$version" ]]; then
+            tags="$(gh release list \
+              --repo "$GITHUB_REPOSITORY" \
+              --exclude-drafts \
+              --limit 100 \
+              --json tagName \
+              --jq '.[].tagName')"
+            while IFS= read -r tag; do
+              if [[ "$tag" == birdcoder-v* ]]; then
+                version="${tag#birdcoder-v}"
+                break
+              fi
+            done <<< "$tags"
+            test -n "$version" || {
+              echo "no published birdcoder-v* Release exists in $GITHUB_REPOSITORY; publish one or pass version explicitly" >&2
+              exit 1
+            }
+          fi
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
             echo "invalid release version $version" >&2
             exit 1
@@ -136,7 +137,7 @@ jobs:
             exit 1
           }
           if [[ "${DISPATCH_DRY_RUN:-false}" != 'true' && -z "${HF_TOKEN:-}" ]]; then
-            echo "HF_TOKEN is empty: fill the token input or add an HF_TOKEN repository secret" >&2
+            echo "HF_TOKEN is empty: add an HF_TOKEN repository secret" >&2
             exit 1
           fi
           {

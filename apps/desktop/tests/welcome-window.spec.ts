@@ -151,6 +151,26 @@ describe('desktop welcome window', () => {
     }
   })
 
+  it('opens with the shipped brand when no packaged or checkout manifest is readable', async () => {
+    const resources = mkdtempSync(join(tmpdir(), 'dsh-welcome-empty-'))
+    const previousResourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+    const previousConfig = process.env.DSH_BRAND_CONFIG
+    try {
+      process.env.DSH_BRAND_CONFIG = join(resources, 'missing-brand.json')
+      Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true, writable: true })
+      const window = createWindow()
+      electron.create.mockReturnValue(window)
+      await openWelcomeWindow(resolveDesktopLocale('en'), operations)
+      expect(window.show).toHaveBeenCalledOnce()
+    } finally {
+      if (previousConfig === undefined) delete process.env.DSH_BRAND_CONFIG
+      else process.env.DSH_BRAND_CONFIG = previousConfig
+      if (previousResourcesPath === undefined) Reflect.deleteProperty(process, 'resourcesPath')
+      else Object.defineProperty(process, 'resourcesPath', previousResourcesPath)
+      rmSync(resources, { recursive: true, force: true })
+    }
+  })
+
   it.each(['darwin', 'win32', 'linux'] as const)('removes the shared menu bar from the framed window only on linux (%s)', async (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     const window = createWindow()

@@ -3,6 +3,7 @@
   "key": "birdcoder",
   "displayName": "BirdCoder",
   "companyName": "SDKWork",
+  "releaseRepository": "sdkwork-ai/sdkwork-birdcoder2",
   "links": {
     "privacy": "https://sdkwork.com/privacy",
     "terms": "https://sdkwork.com/terms",

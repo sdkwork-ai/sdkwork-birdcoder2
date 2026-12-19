@@ -19,18 +19,31 @@ One row per packaged target. A `birdcoder-v<version>` tag packages every target,
 
 `.github/workflows/container-release.yml` calls `.github/workflows/modelscope-sync.yml` once its Release is published; the mirror step is `scripts/release/stage-release-mirror.ts` and the download check is `scripts/release/verify-release-mirror.mjs`. The stage script takes `--provider modelscope|huggingface` (default `modelscope`) and the verifier reads the provider the manifest records. The job needs the `MODELSCOPE_API_TOKEN` repository secret (write level) and reads `vars.MODELSCOPE_DATASET`, defaulting to `sdkwork/birdcoder`; `vars.MODELSCOPE_SYNC_ENABLED=false` turns it off, and `vars.MODELSCOPE_SYNC_RUNNER` moves it to a self-hosted runner when the upload from a hosted runner is too slow.
 
-Dispatch `Mirror release to ModelScope` to repair one version (`version`), to rehearse against a scratch dataset (`dataset`), or to stage the tree without uploading (`dry-run: true`). A `targets` selection stages a subset for inspection and is refused for an upload: refreshing some catalog names beside a checksum file listing others is worse than either. The upload is one commit, so a failed run leaves the dataset exactly as it was.
+Dispatch `Mirror release to ModelScope` to repair one version (`version`), to rehearse against a scratch dataset (`dataset`), or to stage the tree without uploading (`dry-run: true`). Leaving `version` empty selects the latest published (non-draft) `birdcoder-v*` Release; it does not assume that `package.json` has already been released. A `targets` selection stages a subset for inspection and is refused for an upload: refreshing some catalog names beside a checksum file listing others is worse than either. The upload is one commit, so a failed run leaves the dataset exactly as it was.
 
-`.github/workflows/release-mirror.yml` is the manual entry point for both hubs. Dispatch `Mirror release to ModelScope or Hugging Face`, choose `provider` (`modelscope` by default, or `huggingface`), and optionally set `version`, `repo`, the platform write token in `token`, and `dry-run`. When `token` is empty the job reads the `MODELSCOPE_API_TOKEN` or `HF_TOKEN` repository secret instead. Dispatch inputs are stored in the workflow-run event payload, so prefer the secret and only type a token into a private repository. `repo` overrides the destination dataset (`vars.MODELSCOPE_DATASET` / `vars.HUGGINGFACE_DATASET`, both defaulting to `sdkwork/birdcoder`). The ModelScope branch reuses the reusable workflow above; the Hugging Face branch stages the same tree and uploads it with the pinned `huggingface_hub` CLI into a dataset repo (created if missing) on `main`, at `https://huggingface.co/datasets/<repo>/resolve/main/<path>?download=true`. `vars.RELEASE_MIRROR_RUNNER` moves the Hugging Face job to a self-hosted runner.
+`.github/workflows/release-mirror.yml` is the manual entry point for both hubs. Dispatch `Mirror release to ModelScope or Hugging Face`, choose `provider` (`modelscope` by default, or `huggingface`), and optionally set `version`, `repo`, and `dry-run`. Leaving `version` empty selects the latest published (non-draft) Release, as in the standalone workflow. The job reads only the `MODELSCOPE_API_TOKEN` or `HF_TOKEN` repository secret: this workflow has no token input, because this public repository stores dispatch inputs in the readable workflow-run event payload. `repo` overrides the destination dataset (`vars.MODELSCOPE_DATASET` / `vars.HUGGINGFACE_DATASET`, both defaulting to `sdkwork/birdcoder`). The ModelScope branch reuses the reusable workflow above; the Hugging Face branch stages the same tree and uploads it with the pinned `huggingface_hub` CLI into a dataset repo (created if missing) on `main`, at `https://huggingface.co/datasets/<repo>/resolve/main/<path>?download=true`. `vars.RELEASE_MIRROR_RUNNER` moves the Hugging Face job to a self-hosted runner.
+
+### Triggering from a prompt with a ModelScope token
+
+`scripts/release/dispatch-modelscope-sync.ts` lets an agent start the standalone workflow when the user supplies a ModelScope token in its prompt. Pipe the token on stdin; the helper sends it to `gh secret set MODELSCOPE_API_TOKEN` through stdin, then dispatches `modelscope-sync.yml` without any token input:
+
+```bash
+# Provide the token on stdin; do not put it in an argument, file, or workflow input.
+pnpm run release:mirror:modelscope -- \
+  --version 0.3.0-rc.3 --dataset sdkwork/birdcoder --token-stdin
+```
+
+The supplied token becomes the repository secret, so later triggers can omit `--token-stdin` and use the stored credential. Without stdin, the helper reads `MODELSCOPE_API_TOKEN` from its own environment when present; with neither source it dispatches using the existing repository secret. The helper validates the version, dataset, channel, targets, and ref before changing the secret, and requires a `gh` login allowed to set repository secrets and run workflows. Omit `--version` to let the workflow select the latest published Release. Never add a token as a workflow dispatch input: on a public repository the run event retains it.
 
 | Dataset path | Contents | Written by |
 | --- | --- | --- |
 | `BirdCoder-<os>-<arch>.<ext>` | the installers the download catalog links | stable versions only |
 | `nightly/BirdCoder-<os>-<arch>.<ext>` | the same names | prereleases only |
 | `releases/<v>/` | every Desktop release asset, `SHA256SUMS.github`, `mirror.json` | every mirrored version |
-| `SHA256SUMS`, `mirror.json`, `latest-<channel>.json`, `README.md` | checksums, provenance, dataset card | every mirrored version |
+| `SHA256SUMS`, `mirror.json` | checksums and provenance for the version-free installers | stable versions only |
+| `latest-<channel>.json`, `README.md` | provenance for the latest mirrored version of each channel and the dataset card | every mirrored version |
 
-Only a stable version overwrites the version-free installer names, so a release candidate never reaches a download link. Every mirrored release checks itself: the sync job follows the dataset redirect to the CDN and compares HTTP status, byte length, and `X-Linked-ETag` against the staged SHA-256. ModelScope carries that tag on the final response; Hugging Face carries it on the resolve redirect, so the check collects the headers of every hop.
+Only a stable version overwrites the version-free installer names, so a release candidate never reaches a download link. Every mirrored release checks itself: the sync job follows the dataset redirect to the CDN and compares HTTP status, byte length, and the staged SHA-256. ModelScope uses the CDN's `X-Linked-ETag` when present and otherwise checks the committed file's SHA-256 and size through the dataset tree API, because some CDN points omit the hash header; Hugging Face carries the hash on the resolve redirect, so the check collects the headers of every hop.
 
 The updater feeds (`feeds/<target>/<channel>.yml`) are published to COS by `Publish Desktop · COS`, not to this dataset — the mirror serves installers.
 

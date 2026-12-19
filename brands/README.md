@@ -41,10 +41,11 @@ it exists. At runtime the shell reads `resources/brand.json`; a source checkout
 | `key` | Lower-case brand key; names the file and appears in logs | `birdcoder` |
 | `displayName` | Product name for surfaces that read the manifest directly | `BirdCoder` |
 | `companyName` | Vendor name for packaging metadata | `SDKWork` |
+| `releaseRepository` | GitHub `<owner>/<repository>` the packaged update feed points at; packaging fails when `GITHUB_REPOSITORY` names another repository | `sdkwork-ai/sdkwork-birdcoder2` |
 | `links.privacy` / `links.terms` | Product pages the signed-out welcome footer opens, and nothing else may be opened | `https://sdkwork.com/privacy` |
 | `links.docs` | Documentation origin (no trailing slash) serving the network-proxy guide | `https://docs.sdkwork.com` |
 | `home.dirName` | Harness home directory under the user's home; dot-prefixed and lower case so two brands cannot collide on a case-insensitive filesystem | `.birdcoder` |
-| `desktop.appId` | Reverse-DNS identifier; `DSH_DESKTOP_APP_ID` still wins for release lanes | `com.sdkwork.birdcoder` |
+| `desktop.appId` | Reverse-DNS identifier owned by the brand manifest; a packaging input naming another id is refused when a brand is selected | `com.sdkwork.birdcoder` |
 | `desktop.productName` | Electron product name; names userData, the single-instance lock and logs | `BirdCoder` |
 | `desktop.executableName` | Installed executable and macOS `MacOS/<name>` | `birdcoder` |
 | `desktop.protocol` | Custom URL scheme the shell registers | `birdcoder` |
@@ -90,16 +91,23 @@ read-only and a user can still override them from `~/.<brand>/oem.json`.
 ## Adding a brand
 
 1. Copy `brands/birdcoder.json` to `brands/<key>.json` and change `key`,
-   `displayName`, `companyName`, `links` and every `desktop` value.
+   `displayName`, `companyName`, `releaseRepository`, `links` and every
+   `desktop` value.
 2. Replace the build-time rasters for that brand: `build/icon.{ico,icns,png}`,
    `resources/icon{,-windows,-macos}.png`, the installer brand images
    (`pnpm --dir apps/desktop run generate-icons` and
    `generate-installer-brand` regenerate the shipped set), and the welcome
    lockup. The runtime never swaps images.
-3. Build with `DSH_BRAND=<key>` (and the lane's `DSH_DESKTOP_APP_ID`,
-   `DSH_DESKTOP_UNSIGNED`, signing variables) using the `package:*` scripts.
-4. Verify: `pnpm exec vitest run apps/desktop/tests/brand-manifest.spec.ts
-   apps/desktop/tests/brand-home.spec.ts apps/desktop/tests/desktop-application-identity.spec.ts`,
+3. Ship the deployment profile `brands/<key>.oem.json` beside the manifest; it
+   must name the brand's own `brand.name` and an SDKWork IAM client/callback on
+   the brand's own scheme. Packaging refuses a non-shipped brand without it.
+4. Build with `DSH_BRAND=<key>` (and the lane's `DSH_DESKTOP_UNSIGNED`, signing
+   variables) using the `package:*` scripts. An OEM-hosting repository instead
+   selects the binding explicitly with `--oem-domain <domain>` (or
+   `SDKWORK_OEM_DOMAIN`); packaging resolves the binding, brand manifest and
+   deployment profile, then materializes the domain's surface configuration.
+5. Verify: `pnpm exec vitest run apps/desktop/tests/brand-manifest.spec.ts
+   apps/desktop/tests/brand-home.spec.ts apps/desktop/tests/desktop-application-identity.spec.ts apps/desktop/tests/oem-packaging-context.spec.ts`,
    then install both brands and confirm two homes (`~/.birdcoder`, `~/.<key>`),
    two userData directories, two URL schemes and two commands.
 

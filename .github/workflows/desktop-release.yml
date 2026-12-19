@@ -22,6 +22,10 @@ on:
         required: false
         type: string
         default: all
+      oem_domain:
+        description: Explicit OEM domain selected for every packaging lane (required; never a catalog default)
+        required: true
+        type: string
     secrets:
       # Every target clones the pinned SDKWork siblings before packaging. A
       # reusable workflow receives no secrets unless the caller names them, so
@@ -40,6 +44,10 @@ on:
         required: false
         type: string
         default: all
+      oem_domain:
+        description: 本次打包选择的 OEM 域名（必填，例如 birdcoder.com；不使用目录默认值）
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -62,7 +70,13 @@ jobs:
         env:
           EXPECTED_VERSION: ${{ inputs.version }}
           REQUESTED_TARGETS: ${{ inputs.targets }}
-        run: node apps/desktop/scripts/resolve-desktop-release-selection.mjs
+          OEM_DOMAIN: ${{ inputs.oem_domain }}
+        run: |
+          if [ -z "$OEM_DOMAIN" ]; then
+            echo "oem_domain input is required for an OEM-hosting packaging lane" >&2
+            exit 1
+          fi
+          node apps/desktop/scripts/resolve-desktop-release-selection.mjs
 
       # The tag release needs all six targets: `assemble-github-release.ts`
       # rejects a missing or extra asset, so a partial run is a repackaging and
@@ -116,6 +130,7 @@ jobs:
       artifacts-dir: D:/b/targets/win-x64/unsigned-artifacts
       env-file: packaging/windows.env
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
     secrets: inherit
     permissions:
       contents: read
@@ -134,6 +149,7 @@ jobs:
       artifacts-dir: C:/b/targets/win-arm64/unsigned-artifacts
       env-file: packaging/windows.env
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
     secrets: inherit
     permissions:
       contents: read
@@ -150,6 +166,7 @@ jobs:
       script: package:mac:x64:unsigned
       artifacts-dir: apps/desktop/.desktop-build/targets/mac-x64/unsigned-artifacts
       env-file: packaging/macos.env
+      oem_domain: ${{ inputs.oem_domain }}
       version: ${{ needs.resolve.outputs.version }}
       # The Intel macOS runner is the slowest lane by more than 2x: the same
       # tree packages in 25m on linux-x64 and 35m on mac-arm64, while this one
@@ -175,6 +192,7 @@ jobs:
       artifacts-dir: apps/desktop/.desktop-build/targets/mac-arm64/unsigned-artifacts
       env-file: packaging/macos.env
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
     secrets: inherit
     permissions:
       contents: read
@@ -191,6 +209,7 @@ jobs:
       script: package:linux:x64:unsigned
       artifacts-dir: apps/desktop/.desktop-build/targets/linux-x64/unsigned-artifacts
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
     secrets: inherit
     permissions:
       contents: read
@@ -207,6 +226,7 @@ jobs:
       script: package:linux:arm64:unsigned
       artifacts-dir: apps/desktop/.desktop-build/targets/linux-arm64/unsigned-artifacts
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ inputs.oem_domain }}
     secrets: inherit
     permissions:
       contents: read

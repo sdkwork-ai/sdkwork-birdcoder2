@@ -11,6 +11,7 @@ import {
   resolveMacOSNotarizationEnvironment,
   resolveMacOSSigningEnvironment,
 } from '../scripts/desktop-release-environment.mjs'
+import { shippedBrand } from '../scripts/brand-manifest.mjs'
 import { notarizeMacOSDiskImageArtifact } from '../scripts/notarize-macos-disk-images.mjs'
 import {
   assertMacOSRuntimeSignatureDetails,
@@ -62,9 +63,11 @@ describe('desktop macOS release signature', () => {
       'com.apple.security.cs.disable-library-validation', 'com.apple.security.device.audio-input']) {
       expect(entitlements).toContain(`<key>${key}</key>\n    <true/>`)
     }
-    expect(config.extraResources).toHaveLength(2)
+    expect(config.extraResources).toHaveLength(3)
     expect(config.extraResources[0]?.to).toBe('runtime')
     expect(portablePath(config.extraResources[0]?.from ?? '')).toContain('/.desktop-build/targets/mac-arm64/runtime')
+    const brandResource = config.extraResources.find(entry => entry.to === 'brand.json')
+    expect(portablePath(brandResource?.from ?? '')).toContain('/brands/birdcoder.json')
     // FORK DIVERGENCE: the fork appends its externalised-runtime patch mappings after
     // these two, so the dsh entries are located by destination rather than by position.
     const dshFiles = config.files.find(entry => typeof entry !== 'string' && entry.to === 'dsh')
@@ -304,8 +307,9 @@ describe('desktop macOS release signature', () => {
     }).toThrow(`TeamIdentifier=${expected.teamId}`)
   })
 
-  it('rejects missing and malformed release identifiers', () => {
-    expect(() => resolveDesktopAppId({})).toThrow(/DSH_DESKTOP_APP_ID/u)
+  it('rejects malformed release identifiers and resolves the missing identifier from the brand manifest', () => {
+    expect(resolveDesktopAppId({})).toBe(shippedBrand().desktop.appId)
+    expect(resolveDesktopAppId({ DSH_BRAND: 'birdcoder' })).toBe(shippedBrand().desktop.appId)
     expect(() => resolveDesktopAppId({ DSH_DESKTOP_APP_ID: 'not-a-bundle-id' })).toThrow(/reverse-DNS/u)
     expect(() => resolveMacOSSigningEnvironment({})).toThrow(/DSH_DESKTOP_MACOS_SIGNING_IDENTITY/u)
     expect(() => resolveMacOSSigningEnvironment({

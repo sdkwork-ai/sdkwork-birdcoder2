@@ -112,7 +112,7 @@ describe('Release mirror workflow', () => {
     expect(inputs.provider?.options).toEqual(['modelscope', 'huggingface'])
     expect(inputs.version).toMatchObject({ type: 'string', required: false })
     expect(inputs.repo).toMatchObject({ type: 'string', required: false })
-    expect(inputs.token).toMatchObject({ type: 'string', required: false })
+    expect(inputs).not.toHaveProperty('token')
     expect(inputs['dry-run']).toMatchObject({ type: 'boolean', default: false })
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.concurrency).toEqual({
@@ -132,8 +132,7 @@ describe('Release mirror workflow', () => {
       'dry-run': '${{ inputs.dry-run }}',
     })
     expect(modelscope.secrets).toEqual({
-      MODELSCOPE_API_TOKEN: '${{ inputs.token || secrets.MODELSCOPE_API_TOKEN }}',
-      SDKWORK_GITHUB_TOKEN: '${{ secrets.SDKWORK_GITHUB_TOKEN }}',
+      MODELSCOPE_API_TOKEN: '${{ secrets.MODELSCOPE_API_TOKEN }}',
     })
     expect(modelscope.permissions).toEqual({ contents: 'read' })
   })
@@ -145,7 +144,7 @@ describe('Release mirror workflow', () => {
     expect(huggingface['runs-on']).toContain('RELEASE_MIRROR_RUNNER')
     expect(huggingface['timeout-minutes']).toBe(120)
     expect(huggingface.env).toEqual({
-      HF_TOKEN: '${{ inputs.token || secrets.HF_TOKEN }}',
+      HF_TOKEN: '${{ secrets.HF_TOKEN }}',
       HUGGINGFACE_DATASET: "${{ inputs.repo || vars.HUGGINGFACE_DATASET || 'sdkwork/birdcoder' }}",
     })
     const steps = huggingface.steps ?? []
@@ -153,12 +152,13 @@ describe('Release mirror workflow', () => {
     for (const pin of ['actions/checkout@v7.0.1', 'pnpm/action-setup@v5.0.0', 'actions/setup-node@v7.0.0']) {
       expect(pinned, pin).toContain(pin)
     }
-    const mask = steps.find(step => step.name === 'Mask the provided credentials')
-    expect(mask?.run).toContain('::add-mask::')
     const plan = steps.find(step => step.id === 'plan')
     expect(plan?.run).toContain('HF_TOKEN is empty')
+    expect(plan?.run).toContain('gh release list')
+    expect(plan?.run).toContain('--exclude-drafts')
     expect(plan?.run).toContain('invalid Hugging Face dataset')
     expect(plan?.run).toContain('DISPATCH_DRY_RUN')
+    expect(plan?.env?.GH_TOKEN).toBe('${{ github.token }}')
     const stage = steps.find(step => step.name === 'Stage the mirror tree')
     expect(stage?.run).toContain('scripts/release/stage-release-mirror.ts')
     expect(stage?.run).toContain('--provider huggingface')
@@ -221,7 +221,7 @@ describe('Release mirror workflow', () => {
     expect(providerBaseUrl('modelscope', 'a/b')).toBe('https://www.modelscope.cn/datasets/a/b/resolve/master')
   })
 
-  it('verifies links from both hubs, including a SHA-256 carried on a redirect', async () => {
+  it('verifies links from both hubs, including a redirect hash and ModelScope metadata fallback', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'release-mirror-verify-'))
     temporaryRoots.push(directory)
     const content = Buffer.from('installer-bytes')
@@ -251,13 +251,29 @@ describe('Release mirror workflow', () => {
         return
       }
       if (url.pathname === '/resolve/master/BirdCoder-win-x64.exe') {
-        // ModelScope: the linked SHA-256 is on the final response itself.
+        // ModelScope: some CDN points omit X-Linked-ETag; metadata must still prove the object.
         response.writeHead(200, {
           'Content-Length': String(content.length),
-          'X-Linked-ETag': `"${sha256}"`,
+          ETag: `"${'0'.repeat(64)}-2"`,
           'Accept-Ranges': 'bytes',
         })
         response.end(request.method === 'HEAD' ? undefined : content)
+        return
+      }
+      if (url.pathname === '/api/v1/datasets/sdkwork/birdcoder/repo/tree'
+        && url.searchParams.get('Revision') === 'master'
+        && url.searchParams.get('Root') === '') {
+        response.writeHead(200, { 'Content-Type': 'application/json' })
+        response.end(JSON.stringify({
+          Code: 200,
+          Data: {
+            Files: [{
+              Path: 'BirdCoder-win-x64.exe',
+              Size: content.length,
+              Sha256: sha256,
+            }],
+          },
+        }))
         return
       }
       response.writeHead(404)
@@ -299,6 +315,7 @@ describe('Release mirror workflow', () => {
         ])
         expect(result.status, result.stderr).toBe(0)
         expect(result.stdout).toContain('1 links serve the staged bytes')
+        expect(result.stdout).toContain(provider === 'huggingface' ? 'CDN SHA-256 header' : 'dataset metadata SHA-256')
         expect(readFileSync(summaryPath, 'utf8')).toContain(provider === 'huggingface' ? 'Hugging Face' : 'ModelScope')
       }
     } finally {
