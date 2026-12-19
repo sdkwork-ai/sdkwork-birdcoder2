@@ -92,6 +92,19 @@ describe('ModelScope mirror', () => {
   it('is callable from the tag pipeline and dispatchable on its own', () => {
     const workflow = loadWorkflow(SYNC_WORKFLOW)
     expect(Object.keys(workflow.on ?? {}).sort()).toEqual(['workflow_call', 'workflow_dispatch'])
+    const dispatch = (workflow.on?.workflow_dispatch ?? {}) as {
+      readonly inputs?: Record<string, Record<string, unknown>>
+    }
+    expect(dispatch.inputs).toMatchObject({
+      version: { required: false, type: 'string' },
+      channel: { required: false, type: 'string', default: '' },
+      targets: { required: false, type: 'string', default: 'all' },
+      dataset: { required: false, type: 'string' },
+      'dry-run': { required: false, type: 'boolean', default: false },
+    })
+    // This repository is public: dispatch inputs are retained in its run event.
+    // A prompt-supplied token must go through the secret-storing helper instead.
+    expect(dispatch.inputs).not.toHaveProperty('token')
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.concurrency).toEqual({ group: 'modelscope-sync', 'cancel-in-progress': false })
     expect(workflowCall(workflow, 'inputs')).toMatchObject({
@@ -128,6 +141,12 @@ describe('ModelScope mirror', () => {
     // A partial selection stages for inspection; publishing it would refresh some
     // catalog names beside a checksum file listing others.
     const plan = steps.find(step => step.id === 'plan')
+    expect(plan?.env?.GH_TOKEN).toBe('${{ github.token }}')
+    expect(plan?.run).toContain('gh release list')
+    expect(plan?.run).toContain('--exclude-drafts')
+    expect(plan?.run).toContain('birdcoder-v*')
+    expect(plan?.run).not.toContain("require('./package.json').version")
+    expect(plan?.run).toContain('invalid ModelScope dataset')
     expect(plan?.run).toContain('a partial target selection cannot update')
     expect(plan?.run).toContain('dry-run')
   })
@@ -171,5 +190,13 @@ describe('ModelScope mirror', () => {
     for (const target of MIRROR_TARGETS) {
       expect(documentation, target.target).toContain(`BirdCoder-${target.os}-${target.arch}.${target.extension}`)
     }
+  })
+
+  it('documents the prompt-safe dispatch helper', () => {
+    const documentation = readFileSync(resolve(root, DOCUMENTATION), 'utf8')
+    expect(documentation).toContain('dispatch-modelscope-sync.ts')
+    expect(documentation).toContain('--token-stdin')
+    expect(documentation).toContain('repository secret')
+    expect(documentation).toContain('latest published')
   })
 })
