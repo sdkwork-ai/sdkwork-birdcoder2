@@ -9,6 +9,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   dispatchModelscopeSync,
+  githubRepositoryFromRemote,
   resolveDefaultBranch,
   validateDispatchOptions,
   type DispatchOptions,
@@ -50,6 +51,20 @@ function options(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
 }
 
 describe('ModelScope dispatch helper', () => {
+  it('derives the target from origin rather than the upstream remote gh may select', () => {
+    for (const remote of [
+      'https://github.com/sdkwork-ai/sdkwork-birdcoder2.git',
+      'git@github.com:sdkwork-ai/sdkwork-birdcoder2.git',
+      'ssh://git@github.com/sdkwork-ai/sdkwork-birdcoder2.git',
+    ]) {
+      expect(githubRepositoryFromRemote(remote)).toBe(REPO)
+    }
+    expect(githubRepositoryFromRemote('https://github.com/deepseek-ai/deepseek-harness.git'))
+      .toBe('deepseek-ai/deepseek-harness')
+    expect(githubRepositoryFromRemote('https://gitlab.com/sdkwork-ai/sdkwork-birdcoder2.git')).toBeUndefined()
+    expect(githubRepositoryFromRemote('C:\\checkouts\\sdkwork-birdcoder2')).toBeUndefined()
+  })
+
   it('stores a prompt-supplied token through stdin and never dispatches it as an input', () => {
     const { calls, gh } = recordingGh()
     const result = dispatchModelscopeSync({ ...options(), token: TOKEN }, gh)

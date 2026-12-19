@@ -87,6 +87,36 @@ function isRepositoryId(value: string): boolean {
   return REPO_PATTERN.test(value) && !value.split('/').some(part => part === '.' || part === '..')
 }
 
+/**
+ * Parse one GitHub remote URL into the owner/name both gh commands require.
+ * @param remote - HTTPS, SSH, or scp-style GitHub remote URL.
+ * @returns Repository in owner/name form, or undefined for another host or shape.
+ */
+export function githubRepositoryFromRemote(remote: string): string | undefined {
+  const scp = /^(?:[^@\s]+@)?github\.com:(.+)$/iu.exec(remote.trim())
+  let remotePath: string | undefined
+  if (scp !== null) {
+    remotePath = scp[1]
+  } else {
+    try {
+      const parsed = new URL(remote.trim())
+      if (parsed.hostname.toLowerCase() === 'github.com') remotePath = parsed.pathname
+    } catch {
+      return undefined
+    }
+  }
+  if (remotePath === undefined) return undefined
+  const repository = remotePath.replace(/^\/+/u, '').replace(/\/+$/u, '').replace(/\.git$/u, '')
+  return isRepositoryId(repository) ? repository : undefined
+}
+
+function originRemote(): string | undefined {
+  const result = spawnSync('git', ['remote', 'get-url', 'origin'], { encoding: 'utf8' })
+  if (result.error !== undefined || result.status !== 0) return undefined
+  const remote = result.stdout.trim()
+  return remote === '' ? undefined : remote
+}
+
 /** Validate every dispatch input before mutating the repository secret. */
 export function validateDispatchOptions(options: DispatchOptions): void {
   if (!isRepositoryId(options.repo)) fail(`invalid repository ${options.repo}; expected owner/name`)
@@ -113,13 +143,20 @@ export function validateDispatchOptions(options: DispatchOptions): void {
 }
 
 /**
- * Resolve the repository from GITHUB_REPOSITORY or the gh-authenticated checkout.
+ * Resolve the repository from GITHUB_REPOSITORY, the checkout's origin remote, or gh.
+ *
+ * This checkout also has an `upstream` remote for deepseek-ai/deepseek-harness,
+ * which `gh repo view` can select by default. Prefer origin so a prompt-triggered
+ * dispatch cannot mutate the upstream repository by accident.
  * @param gh - command runner.
  * @returns Repository in owner/name form.
  */
 export function resolveRepository(gh: GhRunner = runGh): string {
   const fromEnvironment = process.env.GITHUB_REPOSITORY?.trim()
   if (fromEnvironment !== undefined && fromEnvironment !== '') return fromEnvironment
+  const remote = originRemote()
+  const fromOrigin = remote === undefined ? undefined : githubRepositoryFromRemote(remote)
+  if (fromOrigin !== undefined) return fromOrigin
   const result = gh(['repo', 'view', '--json', 'nameWithOwner', '--jq', '.nameWithOwner'])
   ensureOk(result, 'resolving the GitHub repository')
   return result.stdout.trim()
