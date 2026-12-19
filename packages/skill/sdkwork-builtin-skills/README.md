@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Clicks on the BirdCoder tag strip land `/birdcoder-…` names in the composer, and those names only behave like skills when a catalog answers for them. Enabling this root makes all 38 scene skills resolve everywhere, in the desktop and browser profiles alike: each token decorates as a reference, opens its instruction file in the right Sidebar, and injects that body when a prompt leads with it. Workspaces that carry their own same-named skill still win. Add a skill directory instead when a deployment needs names of its own.
+Clicks on the BirdCoder tag strip land `/birdcoder-…` names in the composer, and those names only behave like skills when a catalog answers for them. Enabling this root makes all 39 built-in skills resolve everywhere, in the desktop and browser profiles alike: each token decorates as a reference, opens its instruction file in the right Sidebar, and injects that body when a prompt leads with it. Workspaces that carry their own same-named skill still win. Add a skill directory instead when a deployment needs names of its own.
 
 ## Table of Contents
 
@@ -29,7 +29,7 @@ The plugin takes no configuration. The shipped `dsh-web-app` bundle patch insert
 
 ### What the shipped root provides
 
-- **38 scene skills.** `birdcoder-agent-app`, `birdcoder-android-app`, `birdcoder-app-deploy`, `birdcoder-business-plan`, `birdcoder-cicd`, `birdcoder-codex-plugin`, `birdcoder-content-publish`, `birdcoder-courseware`, `birdcoder-daily-dev`, `birdcoder-docs`, `birdcoder-dsh-plugin`, `birdcoder-flutter-app`, `birdcoder-harmonyos`, `birdcoder-html-web`, `birdcoder-image`, `birdcoder-ios-app`, `birdcoder-knowledge-article`, `birdcoder-lesson-plan`, `birdcoder-marketing-poster`, `birdcoder-meeting-notes`, `birdcoder-miniprogram`, `birdcoder-music`, `birdcoder-poster`, `birdcoder-ppt-design`, `birdcoder-product-ppt`, `birdcoder-react-web`, `birdcoder-short-video`, `birdcoder-skill-dev`, `birdcoder-sound-effect`, `birdcoder-tts`, `birdcoder-uniapp`, `birdcoder-unity-app`, `birdcoder-video`, `birdcoder-visual-poster`, `birdcoder-vue-web`, `birdcoder-web-dev`, `birdcoder-workbuddy-app`, `birdcoder-workbuddy-plugin`. Each is one directory holding a `SKILL.md` with `name` and `description` frontmatter; `birdcoder-app-deploy` also ships its `references/`, `scripts/` and a `skill.manifest.json`.
+- **39 built-in skills.** `birdcoder-agent-app`, `birdcoder-android-app`, `birdcoder-app-deploy`, `birdcoder-business-plan`, `birdcoder-cicd`, `birdcoder-codex-plugin`, `birdcoder-content-publish`, `birdcoder-courseware`, `birdcoder-daily-dev`, `birdcoder-docs`, `birdcoder-dsh-plugin`, `birdcoder-flutter-app`, `birdcoder-harmonyos`, `birdcoder-html-web`, `birdcoder-image`, `birdcoder-ios-app`, `birdcoder-knowledge-article`, `birdcoder-lesson-plan`, `birdcoder-marketing-poster`, `birdcoder-meeting-notes`, `birdcoder-miniprogram`, `birdcoder-music`, `birdcoder-poster`, `birdcoder-ppt-design`, `birdcoder-product-ppt`, `birdcoder-react-web`, `birdcoder-short-video`, `birdcoder-skill-dev`, `birdcoder-sound-effect`, `birdcoder-tts`, `birdcoder-uniapp`, `birdcoder-unity-app`, `birdcoder-video`, `birdcoder-visual-poster`, `birdcoder-vue-web`, `birdcoder-web-dev`, `birdcoder-workbuddy-app`, `birdcoder-workbuddy-plugin`, `multimodal-generations`. Each is one directory holding a `SKILL.md` with `name` and `description` frontmatter; `birdcoder-app-deploy` also ships its `references/`, `scripts/` and a `skill.manifest.json`.
 - **An absolute instruction path per skill.** The catalog forwards the packaged `SKILL.md` path, which the composer uses to preview the skill's instructions in the right Sidebar.
 
 ### Observable success and failures
@@ -104,3 +104,9 @@ These limits define what the bundled root does not do. They are current package 
 Adding a scene skill is four edits: author `.agents/skills/<name>/SKILL.md`, copy it to `assets/skills/<name>/`, add the tag to `SCENE_SKILLS` and its label to the locales in `packages/client/ui-sdkwork-app-modes`, and add the name to `SHIPPED_SKILLS` in this package's spec. The tag strip renders only blank-stage sessions, so a session that already has turns never shows the tags at all.
 
 </details>
+
+-----
+
+## Domain-owned built-in skills
+
+`multimodal-generations` is packaged from the owning `sdkwork-generations` repository as the default aggregate media skill. `builtin-skills.lock.json` records its source path, exact file hashes, and snapshot digest; the built-in tests verify the packaged snapshot and the default catalog. The granular image and video skills from the owner repository are intentionally not part of the default built-in set.

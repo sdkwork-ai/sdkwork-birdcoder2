@@ -24,7 +24,7 @@
     {
       "name": "sdkwork-ui",
       "url": "https://github.com/sdkwork-ai/sdkwork-ui.git",
-      "commit": "7a65a6d9a718545fa2fe97cde10f8e670c278bc7"
+      "commit": "892a2751ea300d2f7d4c482ee765957767259677"
     },
     {
       "name": "sdkwork-core",
@@ -59,7 +59,7 @@
     {
       "name": "sdkwork-order",
       "url": "https://github.com/sdkwork-ai/sdkwork-order.git",
-      "commit": "cd271c0c620c621b710c360eebef21e00d134e80"
+      "commit": "2d45761853a5487271d7773b362b8e03606169e8"
     },
     {
       "name": "sdkwork-promotion",
@@ -109,7 +109,7 @@
     {
       "name": "sdkwork-community",
       "url": "https://github.com/sdkwork-ai/sdkwork-community.git",
-      "commit": "7148769dd33b6557f6ca15e4c2173713de5e10dd"
+      "commit": "145851a4f456a87d3ee9027793b209d7d01ac6e5"
     },
     {
       "name": "sdkwork-company",

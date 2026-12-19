@@ -12,7 +12,9 @@ WORKDIR /src
 RUN apt-get update \
   && apt-get install --no-install-recommends --yes g++ make python3 git \
   && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
+# pnpm 12's package carries a native launcher instead of `bin/pnpm.cjs`, so
+# corepack's generated shim cannot run it; install the package manager with npm.
+RUN npm install --global --no-audit --no-fund pnpm@12.29.0
 
 # SDKWork ecosystem siblings are pnpm workspace members (pnpm-workspace.yaml)
 # consumed as raw source. CI provides them through the sdkwork-ecosystem

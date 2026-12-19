@@ -189,6 +189,7 @@ describe('SceneSkillTags', () => {
     expect(view.container.querySelector('[data-scene-skills="video"]')).not.toBeNull()
     const tags = [...view.container.querySelectorAll('[data-scene-skills="video"] button')]
     expect(tags.map(tag => tag.getAttribute('title'))).toEqual([
+      '/multimodal-generations',
       '/birdcoder-short-video', '/birdcoder-video', '/birdcoder-image', '/birdcoder-music',
       '/birdcoder-sound-effect', '/birdcoder-tts', '/birdcoder-poster',
     ])
@@ -277,6 +278,7 @@ describe('HeroSceneSkillTags (cold start, no session)', () => {
     act(() => { scene.set('video') })
     const tags = [...view.container.querySelectorAll<HTMLButtonElement>('[data-scene-skills="video"] button')]
     expect(tags.map(tag => tag.getAttribute('title'))).toEqual([
+      '/multimodal-generations',
       '/birdcoder-short-video', '/birdcoder-video', '/birdcoder-image', '/birdcoder-music',
       '/birdcoder-sound-effect', '/birdcoder-tts', '/birdcoder-poster',
     ])

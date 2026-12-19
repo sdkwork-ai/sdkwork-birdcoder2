@@ -42,6 +42,7 @@ export const SCENE_SKILLS: Record<HeroScene, readonly SceneSkillTag[]> = {
     { skill: 'birdcoder-workbuddy-app', labelKey: 'heroTag.workbuddyApp' },
   ],
   video: [
+    { skill: 'multimodal-generations', labelKey: 'heroTag.multimodalGenerations' },
     { skill: 'birdcoder-short-video', labelKey: 'heroTag.shortVideo' },
     { skill: 'birdcoder-video', labelKey: 'heroTag.video' },
     { skill: 'birdcoder-image', labelKey: 'heroTag.image' },

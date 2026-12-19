@@ -70,6 +70,12 @@ permissions:
 
 env:
   NODE_VERSION: '24'
+  # The explicit `pnpm install --frozen-lockfile` step below is this lane's only
+  # dependency install. pnpm's implicit install before a script misreads a fresh
+  # Windows checkout as a changed workspace structure and then fails the frozen
+  # check, so the lanes disable that guard for their own `pnpm` children; the
+  # container image already does the same through `--config.verify-deps-before-run`.
+  PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN: 'false'
   # The desktop shell's application identity. Packaging fails without it, and
   # electron-builder names the bundled application from it.
   DSH_DESKTOP_APP_ID: com.sdkwork.birdcoder

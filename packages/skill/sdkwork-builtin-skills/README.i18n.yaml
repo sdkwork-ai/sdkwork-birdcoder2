@@ -9,8 +9,8 @@
   en: bff8f7e3c7db98af
   zh: 887160dfea24ae48
 /deepseek-ai-dsh-sdkwork-builtin-skills/summary:
-  en: 5bad828a0ee71b5c
-  zh: d4e19af2402b3735
+  en: 7862502ad0f6eab0
+  zh: 10cb0b806da16687
 /deepseek-ai-dsh-sdkwork-builtin-skills/table-of-contents:
   en: d152484eb41ac6b4
   zh: 09388d293f9be9cb
@@ -18,8 +18,8 @@
   en: 5fbd7aea00423437
   zh: 649ff9e10bfd0f0e
 /deepseek-ai-dsh-sdkwork-builtin-skills/use-this-package/what-the-shipped-root-provides:
-  en: 2d65cdf8e36dd5c8
-  zh: c21a9cc355c09451
+  en: fdb185df02a72a3d
+  zh: 0c4b898342ff3341
 /deepseek-ai-dsh-sdkwork-builtin-skills/use-this-package/observable-success-and-failures:
   en: 14b7cfb0ff6bcbae
   zh: 2a425a187cb6ad13
@@ -40,10 +40,13 @@
   zh: c88140af9a34378b
 /deepseek-ai-dsh-sdkwork-builtin-skills/model-experience/kv-cache-effect:
   en: 70f100ee7d363962
-  zh: d56cde6c682762e8
+  zh: b5ff85831409becc
 /deepseek-ai-dsh-sdkwork-builtin-skills/known-limitations-and-deferred-work:
   en: c96b688a91ce762b
   zh: c777c5eb30f6b5ea
 /deepseek-ai-dsh-sdkwork-builtin-skills/known-limitations-and-deferred-work/dev-note:
-  en: 10bc9c95f6638b07
-  zh: 497b8f0e8754d6ab
+  en: 4556ca810a0c6f52
+  zh: 67d127b217e6f20b
+/deepseek-ai-dsh-sdkwork-builtin-skills/domain-owned-built-in-skills:
+  en: 980f418373cc4eef
+  zh: 0459954858e115d8

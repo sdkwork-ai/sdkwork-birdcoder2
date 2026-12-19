@@ -20,7 +20,10 @@ RUN apt-get update \
   && apt-get install --no-install-recommends --yes \
     g++ make python3 git curl ca-certificates tar gzip \
   && rm -rf /var/lib/apt/lists/*
-RUN corepack enable && corepack prepare pnpm@12.29.0 --activate
+# pnpm 12's package carries a native launcher instead of `bin/pnpm.cjs`, so
+# corepack's generated shim cannot run it; install the package manager with npm
+# the way the runtime stage does.
+RUN npm install --global --no-audit --no-fund pnpm@12.29.0
 # node:22 ships npm 10, whose arborist crashes resolving this peer-heavy
 # root tarball set ("Cannot read properties of null (reading 'edgesOut')");
 # npm 11 builds the same tree (verified against the packed set on Linux).

@@ -67,6 +67,7 @@ export const SKILL_SCENES: Readonly<Partial<Record<string, SkillScene>>> = {
   'birdcoder-workbuddy-plugin': { group: 'code', labelKey: 'skill.workbuddyPlugin' },
   'birdcoder-codex-plugin': { group: 'code', labelKey: 'skill.codexPlugin' },
   'birdcoder-workbuddy-app': { group: 'code', labelKey: 'skill.workbuddyApp' },
+  'multimodal-generations': { group: 'media', labelKey: 'skill.multimodalGenerations' },
   'birdcoder-short-video': { group: 'media', labelKey: 'skill.shortVideo' },
   'birdcoder-video': { group: 'media', labelKey: 'skill.video' },
   'birdcoder-image': { group: 'media', labelKey: 'skill.image' },
