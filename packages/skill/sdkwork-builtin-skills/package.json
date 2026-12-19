@@ -23,7 +23,6 @@
   "files": [
     "lib/index.js",
     "assets",
-    "builtin-skills.lock.json",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

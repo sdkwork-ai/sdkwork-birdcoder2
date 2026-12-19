@@ -75,6 +75,9 @@
       "path": "../../interaction/tool-sdkwork-knowledge"
     },
     {
+      "path": "../../host/sdkwork-capability-bridge"
+    },
+    {
       "path": "../session-controller/tsconfig.host.json"
     },
     {

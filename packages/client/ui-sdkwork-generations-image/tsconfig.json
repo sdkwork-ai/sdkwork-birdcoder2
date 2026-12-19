@@ -19,5 +19,6 @@
     { "path": "../ui-layout" },
     { "path": "../ui-primitives" },
     { "path": "../ui-slots" },
+    { "path": "../../host/sdkwork-capability-bridge" },
     { "path": "../../../vendor/cordis" }]
 }

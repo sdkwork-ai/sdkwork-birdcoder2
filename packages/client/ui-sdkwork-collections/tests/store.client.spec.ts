@@ -14,6 +14,7 @@ import {
 import type {
   CollectionItemPage,
   CollectionItemView,
+  CollectionTagCountView,
   CollectionsPort,
   CreateCollectionItemInput,
   ListCollectionItemsQuery,
@@ -30,6 +31,7 @@ function item(overrides: Partial<CollectionItemView> = {}): CollectionItemView {
     kind: 'prompt',
     title: 'Summarize the diff',
     textContent: 'Summarize the diff',
+    tags: [],
     source: 'manual',
     version: 1,
     createdAt: 1_700_000_000_000,
@@ -47,8 +49,12 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
   calls: {
     list: ListCollectionItemsQuery[]
     created: CreateCollectionItemInput[]
-    updated: { collectionId: string; patch: { title?: string; textContent?: string; expectedVersion?: number } }[]
+    updated: {
+      collectionId: string
+      patch: { title?: string; textContent?: string; tags?: string[]; expectedVersion?: number }
+    }[]
     removed: string[]
+    listTags: number
   }
 } {
   const calls = {
@@ -56,18 +62,27 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
     created: [] as CreateCollectionItemInput[],
     updated: [] as {
       collectionId: string
-      patch: { title?: string; textContent?: string; expectedVersion?: number }
+      patch: { title?: string; textContent?: string; tags?: string[]; expectedVersion?: number }
     }[],
     removed: [] as string[],
+    listTags: 0,
   }
   let items = [...seed]
 
-  const page = (query: ListCollectionItemsQuery): CollectionItemPage => ({
-    items: items.filter(candidate => query.kind === undefined || candidate.kind === query.kind),
-    page: query.page ?? 1,
-    pageSize: query.pageSize ?? 20,
-    hasMore: false,
-  })
+  const page = (query: ListCollectionItemsQuery): CollectionItemPage => {
+    const needle = query.q?.trim().toLowerCase() ?? ''
+    return {
+      items: items.filter(candidate =>
+        (query.kind === undefined || candidate.kind === query.kind)
+        && (query.tags === undefined || query.tags.every(tag => candidate.tags.includes(tag)))
+        && (needle === ''
+          || candidate.title.toLowerCase().includes(needle)
+          || (candidate.textContent?.toLowerCase().includes(needle) ?? false))),
+      page: query.page ?? 1,
+      pageSize: query.pageSize ?? 20,
+      hasMore: false,
+    }
+  }
 
   return {
     calls,
@@ -89,6 +104,7 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
         kind: input.kind,
         title: input.title ?? input.textContent ?? '',
         textContent: input.textContent,
+        tags: input.tags ?? [],
         source: input.source,
         sourceMessageId: input.sourceMessageId,
       })
@@ -98,7 +114,7 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
     retrieve: vi.fn(async (collectionId: string) => items.find(entry => entry.id === collectionId) ?? item()),
     update: vi.fn(async (
       collectionId: string,
-      patch: { title?: string; textContent?: string; expectedVersion?: number },
+      patch: { title?: string; textContent?: string; tags?: string[]; expectedVersion?: number },
     ) => {
       calls.updated.push({ collectionId, patch })
       const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
@@ -106,11 +122,22 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
         ...current,
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
+        ...(patch.tags === undefined ? {} : { tags: patch.tags }),
         version: current.version + 1,
         updatedAt: current.updatedAt + 1_000,
       }
       items = items.map(entry => (entry.id === collectionId ? updated : entry))
       return updated
+    }),
+    listTags: vi.fn(async (): Promise<CollectionTagCountView[]> => {
+      calls.listTags += 1
+      const counts = new Map<string, number>()
+      for (const entry of items) {
+        for (const tag of entry.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1)
+      }
+      return [...counts.entries()]
+        .map(([tag, count]) => ({ tag, count }))
+        .sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag))
     }),
     remove: vi.fn(async (collectionId: string) => {
       calls.removed.push(collectionId)
@@ -324,5 +351,127 @@ describe('collections store', () => {
     expect(store.getSnapshot()).not.toBe(before)
 
     unsubscribe()
+  })
+
+  it('loads tag counts with usage order and keeps them when a refresh fails', async () => {
+    const port = fakePort([
+      item({ id: 'clc_1', tags: ['react', 'ai'] }),
+      item({ id: 'clc_2', tags: ['react'] }),
+    ])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    expect(store.getSnapshot().availableTags).toEqual([
+      { tag: 'react', count: 2 },
+      { tag: 'ai', count: 1 },
+    ])
+
+    port.listTags = vi.fn(async () => { throw new Error('tags unavailable') })
+    await store.actions.reload()
+    expect(store.getSnapshot().availableTags).toEqual([
+      { tag: 'react', count: 2 },
+      { tag: 'ai', count: 1 },
+    ])
+  })
+
+  it('filters by every normalized selected tag and clears the open item', async () => {
+    const port = fakePort([
+      item({ id: 'clc_1', tags: ['react', 'ai'] }),
+      item({ id: 'clc_2', tags: ['react'] }),
+      item({ id: 'clc_3', tags: ['ai'] }),
+    ])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+
+    await store.actions.setSelectedTags([' React ', 'react', '', 'AI'])
+
+    expect(store.getSnapshot().selectedTags).toEqual(['react', 'ai'])
+    expect(port.calls.list.at(-1)?.tags).toEqual(['react', 'ai'])
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1'])
+    expect(store.getSnapshot().openId).toBeUndefined()
+
+    await store.actions.clearTags()
+    expect(store.getSnapshot().selectedTags).toEqual([])
+    expect(port.calls.list.at(-1)?.tags).toBeUndefined()
+    expect(store.getSnapshot().items).toHaveLength(3)
+  })
+
+  it('saves normalized tags and drops a row that leaves the active group', async () => {
+    const port = fakePort([
+      item({ id: 'clc_1', tags: ['react'] }),
+      item({ id: 'clc_2', tags: ['ai'] }),
+    ])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    await store.actions.toggleTag('react')
+
+    const updated = await store.actions.updateItem('clc_1', {
+      title: 'Moved',
+      tags: [' Angular ', 'angular'],
+    })
+
+    expect(port.calls.updated.at(-1)?.patch.tags).toEqual(['angular'])
+    expect(updated.tags).toEqual(['angular'])
+    expect(store.getSnapshot().items).toHaveLength(0)
+    expect(store.getSnapshot().availableTags).toEqual([
+      { tag: 'ai', count: 1 },
+      { tag: 'angular', count: 1 },
+    ])
+  })
+
+  it('creates a tagged item and refreshes the tag catalog before resolving', async () => {
+    const port = fakePort()
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    const created = await store.actions.createItem({
+      kind: 'link',
+      title: 'Docs',
+      url: 'https://example.com/docs',
+      tags: [' Docs ', 'docs', 'New'],
+    })
+
+    expect(port.calls.created[0]?.tags).toEqual(['docs', 'new'])
+    expect(store.getSnapshot().items[0]?.id).toBe(created.id)
+    expect(store.getSnapshot().availableTags).toEqual([
+      { tag: 'docs', count: 1 },
+      { tag: 'new', count: 1 },
+    ])
+  })
+
+  it('ignores a slower response from a superseded filter', async () => {
+    const port = fakePort()
+    const pending: ((page: CollectionItemPage) => void)[] = []
+    port.list = vi.fn((query: ListCollectionItemsQuery) => {
+      port.calls.list.push(query)
+      return new Promise<CollectionItemPage>((resolve) => { pending.push(resolve) })
+    })
+    const store = createCollectionsStore({ port })
+
+    const first = store.actions.setSelectedTags(['react'])
+    const second = store.actions.toggleTag('ai')
+    expect(pending).toHaveLength(2)
+
+    pending[1]?.({
+      items: [item({ id: 'clc_latest', tags: ['react', 'ai'] })],
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    })
+    await second
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_latest'])
+
+    pending[0]?.({
+      items: [item({ id: 'clc_stale', tags: ['react'] })],
+      page: 1,
+      pageSize: 20,
+      hasMore: false,
+    })
+    await first
+
+    expect(store.getSnapshot().selectedTags).toEqual(['react', 'ai'])
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_latest'])
+    expect(store.getSnapshot().loading).toBe(false)
   })
 })

@@ -12,9 +12,14 @@
  */
 import { useState, type KeyboardEvent, type ReactNode } from 'react'
 import { clsx } from 'clsx'
-import { useClipboardCopy } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import {
+  Menu,
+  Tooltip,
+  useClipboardCopy,
+  type MenuEntry,
+} from '@deepseek-ai/dsh-client-ui-primitives/client'
 
-import type { CollectionItemView } from './collectionsPort.ts'
+import type { CollectionItemView, CollectionTagCountView } from './collectionsPort.ts'
 import type {
   CollectionFacet,
   CollectionsActions,
@@ -24,7 +29,13 @@ import type {
 } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { NewItemDialog } from './NewItemDialog.tsx'
-import { CollectionsAddIcon } from './icons.tsx'
+import { TagEditor } from './TagEditor.tsx'
+import {
+  CollectionsAddIcon,
+  CollectionsCloseIcon,
+  CollectionsTagIcon,
+} from './icons.tsx'
+import { normalizeTagToken } from './tagModel.ts'
 import css from './CollectionsPage.module.css'
 
 /** Props rendered by the collections page. */
@@ -117,6 +128,16 @@ function CollectionRow({
       {item.textContent !== undefined && (
         <div className={css.rowExcerpt}>{firstLine(item.textContent)}</div>
       )}
+      {item.tags.length > 0 && (
+        <div className={css.rowTags}>
+          {item.tags.slice(0, 3).map(tag => (
+            <span key={tag} className={css.tagChip} title={tag}>{tag}</span>
+          ))}
+          {item.tags.length > 3 && (
+            <span className={css.tagChipMore}>+{item.tags.length - 3}</span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -135,17 +156,138 @@ function firstLine(text: string): string {
 }
 
 /**
+ * Tag filter popover anchored to the button at the right of the search
+ * field. Selecting tags narrows the list server-side to items carrying
+ * every selected tag; the popover stays open while selecting so several
+ * tags can be combined, and closes on outside click or Escape.
+ * @param props - tag catalog, active selection, toggle/clear callbacks and copy.
+ * @returns the popover anchor and panel.
+ */
+function TagFilterPopover({
+  availableTags,
+  selectedTags,
+  onToggle,
+  onClear,
+  t,
+}: {
+  availableTags: readonly CollectionTagCountView[]
+  selectedTags: readonly string[]
+  onToggle: (tag: string) => void
+  onClear: () => void
+  t: (key: CollectionsKey) => string
+}): ReactNode {
+  const [open, setOpen] = useState(false)
+  const [filter, setFilter] = useState('')
+  const needle = normalizeTagToken(filter)
+  const visible = availableTags.filter(
+    entry => needle === '' || normalizeTagToken(entry.tag).includes(needle),
+  )
+  const selectedIds = selectedTags.map(tag => `tag:${tag}`)
+  const items: MenuEntry[] = availableTags.length === 0
+    ? [{ type: 'label', id: 'empty-tags', text: t('noTags') }]
+    : visible.map((entry) => {
+      const selected = selectedTags.includes(entry.tag)
+      return {
+        id: `tag:${entry.tag}`,
+        label: (
+          <span className={css.tagFilterLabel}>
+            <span className={css.tagFilterName} title={entry.tag}>{entry.tag}</span>
+            <span className={css.tagFilterCount} aria-hidden="true">{entry.count}</span>
+            {selected && <span className={css.srOnly}>, {t('selected')}</span>}
+          </span>
+        ),
+      }
+    })
+  const footer: readonly MenuEntry[] | undefined = selectedTags.length === 0
+    ? undefined
+    : [{ id: 'clear-filters', label: t('clearFilters') }]
+
+  /** Close the menu and drop its search text for the next opening. */
+  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the popover owns this callback.
+  const close = (): void => {
+    setOpen(false)
+    setFilter('')
+  }
+
+  /** Toggle one tag, or clear every filter from the footer row. */
+  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the popover owns this callback.
+  const select = (id: string): void => {
+    if (id === 'clear-filters') {
+      onClear()
+      return
+    }
+    onToggle(id.slice('tag:'.length))
+  }
+
+  return (
+    <Menu
+      open={open}
+      className={css.tagFilterWrap}
+      anchor={(
+        <Tooltip label={t('tagFilter')} side="bottom" delayMs={400} portal>
+          <button
+            type="button"
+            className={clsx(css.tagFilterBtn, selectedTags.length > 0 && css.tagFilterBtnActive)}
+            aria-label={selectedTags.length > 0
+              ? `${t('tagFilter')}, ${selectedTags.length} ${t('selected')}`
+              : t('tagFilter')}
+            aria-haspopup="menu"
+            aria-expanded={open}
+            onClick={() => {
+              if (open) close()
+              else {
+                setFilter('')
+                setOpen(true)
+              }
+            }}
+          >
+            <CollectionsTagIcon size={15} />
+            {selectedTags.length > 0 && (
+              <span className={css.tagFilterBadge} aria-hidden="true">
+                {selectedTags.length > 99 ? '99+' : selectedTags.length}
+              </span>
+            )}
+          </button>
+        </Tooltip>
+      )}
+      items={items}
+      selectedIds={selectedIds}
+      onSelect={select}
+      onClose={close}
+      footer={footer}
+      align="end"
+      portal
+      maxVisibleRows={8}
+      listClassName={css.tagFilterPanel}
+      search={availableTags.length === 0
+        ? undefined
+        : {
+          label: t('tagSearchPlaceholder'),
+          clearLabel: t('clearTags'),
+          value: filter,
+          onChange: setFilter,
+          emptyMessage: t('noMatchingTags'),
+        }}
+    />
+  )
+}
+
+/**
  * Render the detail pane for the open item.
  * @param props - open item and localized copy.
  * @returns the detail element.
  */
 function CollectionDetail({
   item,
+  availableTags,
+  onSaveTags,
   t,
   onRemove,
   onEdit,
 }: {
   item: CollectionItemView
+  availableTags: readonly CollectionTagCountView[]
+  onSaveTags: (tags: string[]) => Promise<void>
   t: (key: CollectionsKey) => string
   onRemove: () => void
   onEdit: () => void
@@ -156,6 +298,32 @@ function CollectionDetail({
   // their body. Binary kinds carry neither, so they offer no copy control.
   const copyText = item.url ?? item.textContent ?? ''
   const { copied, onCopy } = useClipboardCopy(copyText)
+  const [tagsOpen, setTagsOpen] = useState(false)
+  const [draftTags, setDraftTags] = useState<string[]>(item.tags)
+  const [tagsBusy, setTagsBusy] = useState(false)
+  const [tagsError, setTagsError] = useState<string | undefined>(undefined)
+
+  /** Open the tag panel seeded from the item's stored tags. */
+  const openTags = (): void => {
+    setDraftTags(item.tags)
+    setTagsError(undefined)
+    setTagsOpen(true)
+  }
+
+  /** Save the tag panel; a failure keeps it open with the draft intact. */
+  const submitTags = async (): Promise<void> => {
+    if (tagsBusy) return
+    setTagsBusy(true)
+    setTagsError(undefined)
+    try {
+      await onSaveTags(draftTags)
+      setTagsOpen(false)
+    } catch (cause) {
+      setTagsError(cause instanceof Error && cause.message !== '' ? cause.message : t('editFailed'))
+    } finally {
+      setTagsBusy(false)
+    }
+  }
   return (
     <div className={css.detail}>
       <div className={css.detailHead}>
@@ -186,6 +354,48 @@ function CollectionDetail({
         <span>{formatCapturedAt(item.createdAt)}</span>
         <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
       </div>
+      <div className={css.detailTags}>
+        <span className={css.detailTagsLabel}>{t('tags')}</span>
+        {item.tags.map(tag => (
+          <span key={tag} className={css.detailTagChip} title={tag}>
+            {tag}
+          </span>
+        ))}
+        <button type="button" className={css.detailAction} onClick={openTags}>
+          {item.tags.length === 0 ? t('setTags') : t('editTags')}
+        </button>
+      </div>
+      {tagsOpen && (
+        <div className={css.tagEditPanel}>
+          <TagEditor
+            value={draftTags}
+            suggestions={availableTags}
+            // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the draft lives in this pane.
+            onChange={(next) => { setDraftTags(next) }}
+            t={t}
+            autoFocus
+          />
+          {tagsError !== undefined && <div className={css.editError} role="alert">{tagsError}</div>}
+          <div className={css.editActions}>
+            <button
+              type="button"
+              className={css.editSecondary}
+              disabled={tagsBusy}
+              onClick={() => { setTagsOpen(false) }}
+            >
+              {t('cancel')}
+            </button>
+            <button
+              type="button"
+              className={css.editPrimary}
+              disabled={tagsBusy}
+              onClick={() => { void submitTags() }}
+            >
+              {tagsBusy ? t('editSaving') : t('done')}
+            </button>
+          </div>
+        </div>
+      )}
       {editable && <div className={css.editHint}>{t('editHint')}</div>}
       {item.textContent !== undefined && (
         <pre
@@ -220,17 +430,20 @@ function CollectionDetail({
  */
 function CollectionEditor({
   item,
+  availableTags,
   t,
   save,
   onCancel,
 }: {
   item: CollectionItemView
+  availableTags: readonly CollectionTagCountView[]
   t: (key: CollectionsKey) => string
   save: (patch: UpdateItemPatch) => Promise<void>
   onCancel: () => void
 }): ReactNode {
   const [title, setTitle] = useState(item.title)
   const [body, setBody] = useState(item.textContent ?? '')
+  const [tags, setTags] = useState<string[]>(item.tags)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
@@ -240,7 +453,7 @@ function CollectionEditor({
     setBusy(true)
     setError(undefined)
     try {
-      await save({ title: title.trim(), textContent: body })
+      await save({ title: title.trim(), textContent: body, tags })
     } catch (cause) {
       setError(cause instanceof Error && cause.message !== '' ? cause.message : t('editFailed'))
     } finally {
@@ -287,6 +500,16 @@ function CollectionEditor({
         <span>{formatCapturedAt(item.createdAt)}</span>
         <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
       </div>
+      <div className={css.fieldBlock}>
+        <span className={css.detailTagsLabel}>{t('tags')}</span>
+        <TagEditor
+          value={tags}
+          suggestions={availableTags}
+          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the draft lives in this form.
+          onChange={(next) => { setTags(next) }}
+          t={t}
+        />
+      </div>
       <textarea
         className={css.editText}
         aria-label={t('fieldText')}
@@ -321,6 +544,7 @@ function CollectionEditor({
 export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPageProps): ReactNode {
   const openItem = snapshot.items.find(item => item.id === snapshot.openId)
   const [composing, setComposing] = useState(false)
+  const filtering = snapshot.query.trim() !== '' || snapshot.selectedTags.length > 0
   /**
    * Item whose detail pane is in edit mode. A row selection that lands on a
    * different item ends the session, so a draft never attaches to the wrong
@@ -356,14 +580,49 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
             </span>
             {t('addEntry')}
           </button>
-          <input
-            className={css.search}
-            type="search"
-            placeholder={t('searchPlaceholder')}
-            aria-label={t('searchPlaceholder')}
-            value={snapshot.query}
-            onChange={(event) => { void actions.setQuery(event.currentTarget.value) }}
-          />
+          <div className={css.searchRow}>
+            <input
+              className={css.search}
+              type="search"
+              placeholder={t('searchPlaceholder')}
+              aria-label={t('searchPlaceholder')}
+              value={snapshot.query}
+              onChange={(event) => { void actions.setQuery(event.currentTarget.value) }}
+            />
+            <TagFilterPopover
+              availableTags={snapshot.availableTags}
+              selectedTags={snapshot.selectedTags}
+              // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the toggle is the store action.
+              onToggle={(tag) => { void actions.toggleTag(tag) }}
+              // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the clear is the store action.
+              onClear={() => { void actions.clearTags() }}
+              t={t}
+            />
+          </div>
+          {snapshot.selectedTags.length > 0 && (
+            <div className={css.activeFilters}>
+              {snapshot.selectedTags.map(tag => (
+                <span key={tag} className={css.activeChip}>
+                  <span className={css.activeChipText} title={tag}>{tag}</span>
+                  <button
+                    type="button"
+                    className={css.activeChipRemove}
+                    aria-label={`${t('removeTag')}: ${tag}`}
+                    onClick={() => { void actions.toggleTag(tag) }}
+                  >
+                    <CollectionsCloseIcon size={11} />
+                  </button>
+                </span>
+              ))}
+              <button
+                type="button"
+                className={css.clearFiltersBtn}
+                onClick={() => { void actions.clearTags() }}
+              >
+                {t('clearFilters')}
+              </button>
+            </div>
+          )}
         </div>
 
         {snapshot.loading && <div className={css.state}>{t('loading')}</div>}
@@ -379,8 +638,8 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
 
         {!snapshot.loading && snapshot.error === undefined && snapshot.items.length === 0 && (
           <div className={css.state}>
-            <div>{t('empty')}</div>
-            <div className={css.stateHint}>{t('emptyHint')}</div>
+            <div>{filtering ? t('emptyFiltered') : t('empty')}</div>
+            {!filtering && <div className={css.stateHint}>{t('emptyHint')}</div>}
           </div>
         )}
 
@@ -428,6 +687,7 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
               <CollectionEditor
                 key={openItem.id}
                 item={openItem}
+                availableTags={snapshot.availableTags}
                 t={t}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the save target is the open item.
                 save={async (patch) => {
@@ -440,7 +700,13 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
             )
             : (
               <CollectionDetail
+                key={openItem.id}
                 item={openItem}
+                availableTags={snapshot.availableTags}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the save target is the open item.
+                onSaveTags={async (tags) => {
+                  await actions.updateItem(openItem.id, { title: openItem.title, tags })
+                }}
                 t={t}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the edit target is the open item.
                 onEdit={() => { setEditingId(openItem.id) }}
@@ -456,6 +722,7 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
       {composing && (
         <NewItemDialog
           create={create}
+          availableTags={snapshot.availableTags}
           // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- closing the sheet is local state.
           onClose={() => { setComposing(false) }}
           t={t}

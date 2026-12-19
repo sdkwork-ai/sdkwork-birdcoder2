@@ -13,6 +13,8 @@ service.
 | --- | --- | --- |
 | Collections page | `mode.page` (key `collections`) | Three-column browsing: category rail, item list, detail pane. |
 | Inline editor | the detail pane's Edit control, or a double-click on the title or body | Edits a prompt or document item's title and text in place and saves it through `collections.update` with the loaded `version`. |
+| Tag filter | the button at the right of the search field | Opens a searchable multi-select menu of the caller's tags with carrying-item counts. Selected tags narrow the list server-side to items carrying every tag; active filters stay visible as removable chips under the search field. |
+| Tag editor | the new-collection dialog, the inline editor, and the detail pane's tag control | Adds an existing tag from the suggestion list or creates a new one with Enter or comma. Both keyboards and pointer selection are supported; tags are trimmed, lower-cased and de-duplicated so casing variants stay one group. |
 | Detail header | the detail pane's Copy and Remove controls | Copies a link's address or a text item's body through the shared clipboard helper (the label confirms for one second), and removes the open item. |
 | New-collection dialog | the page's own `New` control | Creates any of the six kinds: prompt, link, file, image, video, document. |
 | Left-column row | `ctx.sdkworkSidebar.registerPage` | Opens the Collections mode. |
@@ -28,16 +30,24 @@ from `ctx.env` (`apiBaseUrl`, `accessToken`) and seeds the shared SDKWork token
 manager from `ctx.iam`, so the surface never mints an HTTP request or an auth
 header itself.
 
-The service API (`/app/v3/api/collections`) exposes `collections.list`,
-`collections.create`, `collections.retrieve`, `collections.update`,
-`collections.delete` and `collections.check`. A capture that repeats the same
-`sourceMessageId` returns the existing item, so a double-clicked save is
-idempotent.
+The service API (`/app/v3/api/collections`) exposes `collections.items.list`,
+`collections.items.create`, `collections.items.retrieve`,
+`collections.items.update`, `collections.items.delete`,
+`collections.items.check` and `collections.tags.list`. A capture that repeats
+the same `sourceMessageId` returns the existing item, so a double-clicked save
+is idempotent.
 
 The inline editor is limited to the two text kinds (`prompt` and `document`),
 whose body is the user's own copy. Its save carries `expectedVersion`, so an
 item changed on another device fails the write instead of overwriting the newer
 text. A failure keeps the draft on screen and reports beside it.
+
+Up to 20 tags of up to 32 characters each can be assigned to one item. The tag
+catalog is scoped to the caller's active items; the filter popover searches it
+locally, while tag filtering itself is applied by the service with conjunctive
+`tag` query parameters. A list request already in flight is discarded when a
+newer facet, query or tag filter starts, so fast changes never paint stale
+results.
 
 ## Hidden by default
 

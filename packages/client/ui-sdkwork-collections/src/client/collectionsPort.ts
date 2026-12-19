@@ -39,12 +39,22 @@ export interface CollectionItemView {
   sourceConversationId?: string
   /** Source message id. */
   sourceMessageId?: string
+  /** User-assigned grouping tags (normalized by the service). */
+  tags: string[]
   /** Optimistic-concurrency version. */
   version: number
   /** Capture instant in epoch milliseconds. */
   createdAt: number
   /** Last mutation instant in epoch milliseconds. */
   updatedAt: number
+}
+
+/** One tag and how many of the caller's items carry it. */
+export interface CollectionTagCountView {
+  /** Normalized tag token. */
+  tag: string
+  /** Active items carrying the tag. */
+  count: number
 }
 
 /** Page of collection items plus availability. */
@@ -83,12 +93,16 @@ export interface CreateCollectionItemInput {
   sourceConversationId?: string
   /** Source message id, which makes a repeat capture idempotent. */
   sourceMessageId?: string
+  /** User-assigned grouping tags, normalized by the service. */
+  tags?: string[]
 }
 
 /** List query forwarded to the service. */
 export interface ListCollectionItemsQuery {
   /** Optional kind filter. */
   kind?: CollectionKind
+  /** Optional tag filter; listed items must carry every tag. */
+  tags?: string[]
   /** Optional free-text query. */
   q?: string
   /** One-based page number. */
@@ -108,9 +122,17 @@ export interface CollectionsPort {
   /** Update one item's editable metadata. */
   update(
     collectionId: string,
-    patch: { title?: string; textContent?: string; url?: string; expectedVersion?: number },
+    patch: {
+      title?: string
+      textContent?: string
+      url?: string
+      tags?: string[]
+      expectedVersion?: number
+    },
     signal?: AbortSignal,
   ): Promise<CollectionItemView>
+  /** List the caller's tags with usage counts, most used first. */
+  listTags(signal?: AbortSignal): Promise<CollectionTagCountView[]>
   /** Remove one item; repeating the call succeeds. */
   remove(collectionId: string, signal?: AbortSignal): Promise<void>
   /** Report which candidate ids are collected. */
@@ -172,6 +194,13 @@ function toItemView(record: Record<string, unknown>): CollectionItemView {
     const value = record[key]
     return typeof value === 'string' ? value : fallback
   }
+  /** Read a string-array field, tolerating an older service without it. */
+  const readStringArray = (key: string): string[] => {
+    const value = record[key]
+    return Array.isArray(value)
+      ? value.filter((entry): entry is string => typeof entry === 'string')
+      : []
+  }
   return {
     id: readString('id', ''),
     kind: readString('kind', 'prompt') as CollectionKind,
@@ -187,6 +216,7 @@ function toItemView(record: Record<string, unknown>): CollectionItemView {
       typeof record.sourceConversationId === 'string' ? record.sourceConversationId : undefined,
     sourceMessageId:
       typeof record.sourceMessageId === 'string' ? record.sourceMessageId : undefined,
+    tags: readStringArray('tags'),
     version: readInt64(record.version) ?? 1,
     createdAt: readInt64(record.createdAt) ?? 0,
     updatedAt: readInt64(record.updatedAt) ?? 0,
@@ -234,6 +264,7 @@ export class RemoteCollectionsPort implements CollectionsPort {
     const response = await client.collection.list(
       {
         ...(query.kind === undefined ? {} : { kind: query.kind }),
+        ...(query.tags === undefined || query.tags.length === 0 ? {} : { tag: [...query.tags] }),
         ...(query.q === undefined || query.q === '' ? {} : { q: query.q }),
         ...(query.page === undefined ? {} : { page: query.page }),
         ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
@@ -274,6 +305,7 @@ export class RemoteCollectionsPort implements CollectionsPort {
         ...(input.sourceMessageId === undefined
           ? {}
           : { sourceMessageId: input.sourceMessageId }),
+        ...(input.tags === undefined || input.tags.length === 0 ? {} : { tags: [...input.tags] }),
       },
       signal === undefined ? undefined : { signal },
     )
@@ -291,7 +323,13 @@ export class RemoteCollectionsPort implements CollectionsPort {
 
   async update(
     collectionId: string,
-    patch: { title?: string; textContent?: string; url?: string; expectedVersion?: number },
+    patch: {
+      title?: string
+      textContent?: string
+      url?: string
+      tags?: string[]
+      expectedVersion?: number
+    },
     signal?: AbortSignal,
   ): Promise<CollectionItemView> {
     const client = this.readClient()
@@ -301,6 +339,7 @@ export class RemoteCollectionsPort implements CollectionsPort {
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
         ...(patch.url === undefined ? {} : { url: patch.url }),
+        ...(patch.tags === undefined ? {} : { tags: [...patch.tags] }),
         ...(patch.expectedVersion === undefined
           ? {}
           : { expectedVersion: String(patch.expectedVersion) }),
@@ -308,6 +347,19 @@ export class RemoteCollectionsPort implements CollectionsPort {
       signal === undefined ? undefined : { signal },
     )
     return toItemView(record as unknown as Record<string, unknown>)
+  }
+
+  async listTags(signal?: AbortSignal): Promise<CollectionTagCountView[]> {
+    const client = this.readClient()
+    const data = await client.collection.tags.list(
+      signal === undefined ? undefined : { signal },
+    )
+    const tags =
+      (data as unknown as { tags?: Record<string, unknown>[] }).tags ?? []
+    return tags.flatMap((record) => {
+      const tag = typeof record.tag === 'string' ? record.tag : ''
+      return tag === '' ? [] : [{ tag, count: readInt64(record.count) ?? 0 }]
+    })
   }
 
   async remove(collectionId: string, signal?: AbortSignal): Promise<void> {

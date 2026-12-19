@@ -112,6 +112,45 @@ describe('desktop welcome window', () => {
     }
   })
 
+  it('reads the footer links from the packaged brand manifest', async () => {
+    const resources = mkdtempSync(join(tmpdir(), 'dsh-welcome-resources-'))
+    const previousResourcesPath = Object.getOwnPropertyDescriptor(process, 'resourcesPath')
+    try {
+      writeFileSync(join(resources, 'brand.json'), JSON.stringify({
+        schemaVersion: 1,
+        key: 'acme',
+        displayName: 'Acme',
+        companyName: 'Acme',
+        links: {
+          privacy: 'https://acme.example/privacy',
+          terms: 'https://acme.example/terms',
+          docs: 'https://docs.acme.example',
+        },
+        home: { dirName: '.acme' },
+        desktop: {
+          appId: 'com.acme.harness', productName: 'Acme Harness', executableName: 'acme', protocol: 'acme',
+          commandName: 'acme', registryKey: 'Acme', updaterCacheDirName: 'acme-updater', artifactPrefix: 'Acme',
+        },
+      }))
+      Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true, writable: true })
+      const window = createWindow()
+      electron.create.mockReturnValue(window)
+      await openWelcomeWindow(resolveDesktopLocale('en'), operations)
+      const options = electron.create.mock.calls.at(-1)![0] as { webPreferences?: { additionalArguments?: string[] } }
+      const argument = options.webPreferences?.additionalArguments?.find(value => value.startsWith('--dsh-welcome-links='))
+      expect(argument).toBeDefined()
+      expect(JSON.parse(decodeURIComponent(argument!.slice('--dsh-welcome-links='.length)))).toEqual({
+        privacy: 'https://acme.example/privacy',
+        terms: 'https://acme.example/terms',
+        docs: 'https://docs.acme.example',
+      })
+    } finally {
+      if (previousResourcesPath === undefined) Reflect.deleteProperty(process, 'resourcesPath')
+      else Object.defineProperty(process, 'resourcesPath', previousResourcesPath)
+      rmSync(resources, { recursive: true, force: true })
+    }
+  })
+
   it.each(['darwin', 'win32', 'linux'] as const)('removes the shared menu bar from the framed window only on linux (%s)', async (platform) => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue(platform)
     const window = createWindow()

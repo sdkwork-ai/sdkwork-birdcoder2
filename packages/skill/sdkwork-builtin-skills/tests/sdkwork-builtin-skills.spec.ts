@@ -21,7 +21,7 @@ const PACKAGE_ROOT_PATH = fileURLToPath(PACKAGE_ROOT)
 
 /** Authoring home of the same skills; the packaged copies must match it. */
 const AUTHORING_SKILLS_DIR = new URL('../../../../.agents/skills/', import.meta.url)
-const BUILTIN_LOCK = JSON.parse(readFileSync(join(PACKAGE_ROOT_PATH, 'builtin-skills.lock.json'), 'utf8')) as {
+const BUILTIN_LOCK = JSON.parse(readFileSync(join(PACKAGE_ROOT_PATH, 'assets', 'builtin-skills.lock.json'), 'utf8')) as {
   schemaVersion: number
   kind: string
   bindings: Array<{

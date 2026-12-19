@@ -30,6 +30,8 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     items: [],
     facet: 'all',
     query: '',
+    selectedTags: [],
+    availableTags: [],
     loading: false,
     loadingMore: false,
     hasMore: false,
@@ -114,5 +116,6 @@ function unreachablePort() {
     update: reject,
     remove: reject,
     check: reject,
+    listTags: reject,
   }
 }

@@ -22,11 +22,14 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
+import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { ThemeRuntime } from '@deepseek-ai/dsh-client-ui-theme/client'
+import { getGenerationsAppSdkClient } from '@sdkwork/agents-pc-core/sdk/generationsAppSdkClient'
 import { injectAuthenticatedModePage } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type { CreativeHostIam } from './creativeHost.ts'
 import { configureCreativeHost } from './creativeHost.ts'
+import { runGenerationCapability } from './generationCapabilityBridge.ts'
 import { ImageGenerationsPage, type ImageGenerationsPageInjected } from './GenerationsPage.tsx'
 import { ImageGenerationsRailEntry, type ImageGenerationsRailEntryInjected } from './RailEntry.tsx'
 import { en, zh, type ImageGenerationsKey } from './locales.ts'
@@ -60,7 +63,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'generationsImage'
 
 /** Services required by the image generation mode plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'remote', 'sdkworkTokenManager']
 
 /**
  * Register the creative host adapter, rail entry, and page.
@@ -79,6 +82,11 @@ export function apply(ctx: ClientContext): void {
     tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-generations-image: SDKWork creative host adapter')
+
+  ctx.effect(() => ctx.remote.$on('sdkwork-capability/request', request => runGenerationCapability(request, {
+    isSignedIn: () => (ctx.get('iam') as CreativeHostIam).controller.getState().session !== null,
+    getClient: () => getGenerationsAppSdkClient(),
+  })), 'ui-sdkwork-generations-image: Skill capability bridge')
 
   ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
     name: 'mode.rail.entry',

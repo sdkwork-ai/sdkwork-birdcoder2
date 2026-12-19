@@ -116,7 +116,11 @@ export async function openWelcomeWindow(
 ): Promise<BrowserWindow> {
   // The footer links belong to the deployment: resolve them from the manifest
   // this launch runs as, so an OEM build both renders and admits its own pages.
-  const destinations = welcomeLinkDestinations(resolveRuntimeBrand())
+  const destinations = welcomeLinkDestinations(resolveRuntimeBrand({
+    appPath: app.getAppPath(),
+    resourcesPath: process.resourcesPath,
+    env: process.env,
+  }))
   const options = welcomeWindowOptions(process.platform, locale, iamSignIn, showApiKeyEntry, continueAvailable, destinations)
   // The Welcome window is the first surface a launch shows, so it must carry
   // the product icon itself rather than inherit whatever the host executable

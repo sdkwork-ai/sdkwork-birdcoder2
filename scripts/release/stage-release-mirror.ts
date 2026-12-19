@@ -1,5 +1,6 @@
 /**
- * Stage one published GitHub Release as the ModelScope dataset mirror.
+ * Stage one published GitHub Release as a model-hub dataset mirror (ModelScope or
+ * Hugging Face).
  *
  * The download catalog and the Desktop docs link version-free installer names at
  * the dataset root (`BirdCoder-win-x64.exe`), while the GitHub Release publishes
@@ -18,10 +19,13 @@
  * therefore follows the version's prerelease suffix, and `--channel` can only
  * confirm it.
  *
+ * The tree is identical for both providers; only the download links, the
+ * dataset card wording and the hosting URL in the manifest differ.
+ *
  * Usage:
- *   tsx scripts/release/stage-modelscope-mirror.ts \
+ *   tsx scripts/release/stage-release-mirror.ts \
  *     --source release-assets --output mirror --version 0.2.3 \
- *     --targets all --dataset sdkwork/birdcoder
+ *     --targets all --dataset sdkwork/birdcoder [--provider modelscope|huggingface]
  */
 
 import { createHash } from 'node:crypto'
@@ -48,6 +52,9 @@ type DesktopArch = 'x64' | 'arm64'
 
 /** Which dataset area a version may write to. */
 export type MirrorChannel = 'nightly' | 'stable'
+
+/** The model hubs a release mirror can be uploaded to. */
+export type MirrorProvider = 'modelscope' | 'huggingface'
 
 /** One packaged Desktop target and the name the download catalog links. */
 export interface MirrorTarget {
@@ -97,8 +104,14 @@ const EXTENSIONS: readonly string[] = [
   'yml',
 ]
 
-/** Stable download links add this query so a browser downloads instead of previewing. */
-const DOWNLOAD_QUERY = '?view=false'
+/**
+ * Stable download links add a query so a browser downloads instead of previewing
+ * the file inline. Each hub spells that query differently.
+ */
+const DOWNLOAD_QUERY: Readonly<Record<MirrorProvider, string>> = {
+  modelscope: '?view=false',
+  huggingface: '?download=true',
+}
 
 const HASH_BUFFER_SIZE = 1024 * 1024
 
@@ -128,6 +141,7 @@ export interface MirrorFile {
 
 /** Provenance for one mirrored release, stored beside it and at the dataset root. */
 export interface MirrorManifest {
+  readonly provider: MirrorProvider
   readonly dataset: string
   readonly version: string
   readonly channel: MirrorChannel
@@ -153,7 +167,9 @@ export interface StageMirrorOptions {
   readonly version: string
   /** Target names, or `all`. */
   readonly targets: readonly string[] | 'all'
-  /** ModelScope dataset id, for example `sdkwork/birdcoder`. */
+  /** Destination hub; defaults to `modelscope`. */
+  readonly provider?: MirrorProvider
+  /** Dataset repo id on the destination hub, for example `sdkwork/birdcoder`. */
   readonly dataset: string
   /** GitHub repository the release came from. */
   readonly repository?: string
@@ -161,7 +177,7 @@ export interface StageMirrorOptions {
   readonly runId?: string
   /** Release tag; defaults to `birdcoder-v<version>`. */
   readonly tag?: string
-  /** Dataset raw base URL; defaults to the dataset's `resolve/master`. */
+  /** Dataset raw base URL; defaults to the provider's `resolve` branch. */
   readonly baseUrl?: string
   /** Channel to confirm against the version; the version decides it. */
   readonly channel?: MirrorChannel
@@ -177,7 +193,7 @@ export interface StagedMirror {
 }
 
 function fail(message: string): never {
-  throw new Error(`modelscope mirror: ${message}`)
+  throw new Error(`release mirror: ${message}`)
 }
 
 function assert(condition: boolean, message: string): asserts condition {
@@ -191,6 +207,40 @@ function assert(condition: boolean, message: string): asserts condition {
  */
 export function channelForVersion(version: string): MirrorChannel {
   return version.includes('-') ? 'nightly' : 'stable'
+}
+
+/**
+ * The hub a mirror manifest names, defaulting for manifests written before the
+ * mirror supported more than ModelScope.
+ * @param manifest - parsed mirror manifest.
+ * @returns The provider the manifest belongs to.
+ */
+export function manifestProvider(manifest: { readonly provider?: MirrorProvider }): MirrorProvider {
+  return manifest.provider === 'huggingface' ? 'huggingface' : 'modelscope'
+}
+
+/** Human label for one provider, used in the dataset card and run summaries. */
+export function providerLabel(provider: MirrorProvider): string {
+  return provider === 'huggingface' ? 'Hugging Face' : 'ModelScope'
+}
+
+/**
+ * The raw download base URL of a provider's dataset.
+ * @param provider - destination hub.
+ * @param dataset - dataset repo id (`owner/name`).
+ * @returns Base URL that resolves files in the dataset.
+ */
+export function providerBaseUrl(provider: MirrorProvider, dataset: string): string {
+  return provider === 'huggingface'
+    ? `https://huggingface.co/datasets/${dataset}/resolve/main`
+    : `https://www.modelscope.cn/datasets/${dataset}/resolve/master`
+}
+
+/** The page a person opens to browse the dataset files. */
+export function providerFilesUrl(provider: MirrorProvider, dataset: string): string {
+  return provider === 'huggingface'
+    ? `https://huggingface.co/datasets/${dataset}/tree/main`
+    : `https://www.modelscope.cn/datasets/${dataset}/files`
 }
 
 /**
@@ -286,17 +336,19 @@ function formatBytes(bytes: number): string {
 
 /** Render the dataset card from the manifest this run publishes. */
 export function datasetCard(manifest: MirrorManifest): string {
+  const provider = manifestProvider(manifest)
   const rows = manifest.files.map(file =>
     `| ${file.label} | \`${file.path}\` | ${formatBytes(file.size)} | [下载](${file.url}) |`)
   const channelNote = manifest.channel === 'stable'
     ? '根目录的免版本名安装包已更新为本次发布。'
     : '本次是预发布版本：安装包位于 `nightly/`，根目录的正式版安装包保持不变。'
   return [
-    '# BirdCoder 桌面端下载镜像',
+    `# BirdCoder 桌面端下载镜像（${providerLabel(provider)}）`,
     '',
-    '本仓库镜像 BirdCoder 桌面端的 GitHub Release 产物，便于中国大陆直接下载。' +
-      '文件由 CI 在每次发布后自动同步，请勿手工修改。',
+    `本仓库镜像 BirdCoder 桌面端的 GitHub Release 产物，便于从 ${providerLabel(provider)} 直接下载。` +
+      '文件由 CI 同步，请勿手工修改。',
     '',
+    `- 托管平台：${providerLabel(provider)}`,
     `- 当前镜像版本：\`${manifest.version}\`（${manifest.channel}）`,
     `- 同步来源：\`${manifest.repository}\` 的 \`${manifest.tag}\`（run ${manifest.runId}）`,
     `- 历史版本：\`${manifest.archive}/\``,
@@ -327,15 +379,15 @@ export function datasetCard(manifest: MirrorManifest): string {
  * @param options - source assets, destination, version and provenance.
  * @returns The manifest and how many bytes the run wrote.
  */
-export function stageModelscopeMirror(options: StageMirrorOptions): StagedMirror {
+export function stageReleaseMirror(options: StageMirrorOptions): StagedMirror {
   const version = options.version
   assert(valid(version) !== null, `version ${version} is not a semantic version`)
   const channel = channelForVersion(version)
   if (options.channel !== undefined) {
     assert(options.channel === channel, `version ${version} is ${channel}, not ${options.channel}`)
   }
-  const baseUrl = (options.baseUrl?.trim()
-    ?? `https://www.modelscope.cn/datasets/${options.dataset}/resolve/master`).replace(/\/+$/u, '')
+  const provider = options.provider ?? 'modelscope'
+  const baseUrl = (options.baseUrl?.trim() ?? providerBaseUrl(provider, options.dataset)).replace(/\/+$/u, '')
   const tag = options.tag?.trim() ?? `birdcoder-v${version}`
   const source = resolve(options.source)
   const output = resolve(options.output)
@@ -399,7 +451,7 @@ export function stageModelscopeMirror(options: StageMirrorOptions): StagedMirror
       label: target.label,
       sha256,
       size,
-      url: `${baseUrl}/${path}${DOWNLOAD_QUERY}`,
+      url: `${baseUrl}/${path}${DOWNLOAD_QUERY[provider]}`,
     }
   })
 
@@ -407,6 +459,7 @@ export function stageModelscopeMirror(options: StageMirrorOptions): StagedMirror
   writeFileSync(join(publishedDir, 'SHA256SUMS'), `${publishedSums.join('\n')}\n`, 'utf8')
 
   const manifest: MirrorManifest = {
+    provider,
     dataset: options.dataset,
     version,
     channel,
@@ -425,7 +478,7 @@ export function stageModelscopeMirror(options: StageMirrorOptions): StagedMirror
   writeFileSync(join(output, `latest-${channel}.json`), manifestText, 'utf8')
   writeFileSync(join(output, 'README.md'), datasetCard(manifest), 'utf8')
 
-  console.log(`modelscope mirror: staged ${version} (${channel}) in ${output}`)
+  console.log(`release mirror: staged ${version} (${channel}) for ${providerLabel(provider)} in ${output}`)
   console.log(`  published ${String(files.length)} installers under ${channel === 'stable' ? '/' : '/nightly'}, ` +
     `archived ${String(available.length)} assets in ${manifest.archive}`)
   for (const file of files) {
@@ -437,8 +490,9 @@ export function stageModelscopeMirror(options: StageMirrorOptions): StagedMirror
 
 function usage(): string {
   return [
-    'Usage: stage-modelscope-mirror.ts --source <release assets> --output <mirror dir> --version <x.y.z>',
-    '    --dataset <owner/name> [--targets all|win-x64,mac-arm64,...] [--repository <owner/repo>]',
+    'Usage: stage-release-mirror.ts --source <release assets> --output <mirror dir> --version <x.y.z>',
+    '    --dataset <owner/name> [--provider modelscope|huggingface] [--targets all|win-x64,mac-arm64,...]',
+    '    [--repository <owner/repo>]',
     '    [--run-id <actions run id>] [--tag birdcoder-v<x.y.z>] [--base-url <dataset raw base>]',
     '    [--channel nightly|stable] [--published-at <ISO timestamp>]',
   ].join('\n')
@@ -451,6 +505,7 @@ function runCli(): void {
       output: { type: 'string' },
       version: { type: 'string' },
       targets: { type: 'string', default: 'all' },
+      provider: { type: 'string', default: 'modelscope' },
       dataset: { type: 'string' },
       repository: { type: 'string', default: process.env.GITHUB_REPOSITORY ?? '' },
       'run-id': { type: 'string', default: process.env.GITHUB_RUN_ID ?? '' },
@@ -472,12 +527,15 @@ function runCli(): void {
   assert(source !== undefined && output !== undefined && version !== undefined && dataset !== undefined, usage())
   const { channel } = values
   assert(channel === undefined || channel === 'nightly' || channel === 'stable', '--channel must be nightly or stable')
+  const { provider } = values
+  assert(provider === 'modelscope' || provider === 'huggingface', '--provider must be modelscope or huggingface')
   const selection = values.targets.trim()
   const targets = selection === 'all' ? 'all' : selection.split(',').map(name => name.trim()).filter(name => name !== '')
-  stageModelscopeMirror({
+  stageReleaseMirror({
     source,
     output,
     version,
+    provider,
     dataset,
     targets,
     ...(values.repository === '' ? {} : { repository: values.repository }),

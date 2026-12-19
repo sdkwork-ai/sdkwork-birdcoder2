@@ -12,7 +12,7 @@ on:
     inputs:
       version:
         description: Release version without the birdcoder-v prefix
-        required: true
+        required: false
         type: string
       channel:
         description: 'nightly or stable; confirmed against the version when given'
@@ -191,7 +191,8 @@ jobs:
           TARGETS: ${{ steps.plan.outputs.targets }}
         run: |
           set -euo pipefail
-          pnpm exec tsx scripts/release/stage-modelscope-mirror.ts \
+          pnpm exec tsx scripts/release/stage-release-mirror.ts \
+            --provider modelscope \
             --source release-assets \
             --output mirror \
             --version "$VERSION" \
@@ -239,7 +240,7 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           set -euo pipefail
-          node scripts/release/verify-modelscope-mirror.mjs \
+          node scripts/release/verify-release-mirror.mjs \
             --root mirror \
             --manifest "mirror/releases/$VERSION/mirror.json"
 

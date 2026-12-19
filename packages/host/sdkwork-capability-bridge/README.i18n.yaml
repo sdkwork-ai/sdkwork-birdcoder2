@@ -1,0 +1,28 @@
+# Bilingual-pair consistency record for README.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write packages/host/sdkwork-capability-bridge/README.md
+/:
+  en: 990337efa1492546
+  zh: 7608c2904954c976
+/deepseek-ai-dsh-sdkwork-capability-bridge:
+  en: a08fb521c1ee804d
+  zh: 8b4769dffa060c46
+/deepseek-ai-dsh-sdkwork-capability-bridge/summary:
+  en: 700dd52c5c6a03cf
+  zh: 3215df0d19a78c89
+/deepseek-ai-dsh-sdkwork-capability-bridge/use-this-package:
+  en: 1c5930bd0c954f25
+  zh: 6f32d88800f573ab
+/deepseek-ai-dsh-sdkwork-capability-bridge/verification:
+  en: 4552f2bcd990e72e
+  zh: addd13e045f47577
+/deepseek-ai-dsh-sdkwork-capability-bridge/model-experience:
+  en: 2eb48351180fa767
+  zh: 06316c28ded0b9c6
+/deepseek-ai-dsh-sdkwork-capability-bridge/model-experience/kv-cache-effect:
+  en: ca75c51c89c2c9b0
+  zh: 477b768cc9dcda1a
+/deepseek-ai-dsh-sdkwork-capability-bridge/known-limitations-and-deferred-work:
+  en: 2709ff886661b368
+  zh: 8ab36ac9d7f6ddda

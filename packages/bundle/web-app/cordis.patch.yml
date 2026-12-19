@@ -376,6 +376,9 @@
     - id: sdkwork-api-gateway
       name: '@deepseek-ai/dsh-sdkwork-api-gateway'
 
+    - id: sdkwork-capability-bridge
+      name: '@deepseek-ai/dsh-sdkwork-capability-bridge'
+
     - id: apiproxy
       name: '@deepseek-ai/dsh-host-apiproxy'
 

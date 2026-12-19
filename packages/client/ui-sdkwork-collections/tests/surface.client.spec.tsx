@@ -39,6 +39,8 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     items: [],
     facet: 'all',
     query: '',
+    selectedTags: [],
+    availableTags: [],
     loading: false,
     loadingMore: false,
     hasMore: false,
@@ -89,6 +91,7 @@ describe('collections page', () => {
             kind: 'prompt',
             title: 'Kept prompt',
             textContent: 'the captured body',
+            tags: [],
             source: 'conversation',
             version: 1,
             createdAt: 1_700_000_000_000,
@@ -369,7 +372,7 @@ describe('new collection dialog', () => {
     // and carries no width-bounding wrapper of its own.
     const entry = view.getByRole('button', { name: en.addEntry })
     const search = view.getByRole('searchbox')
-    expect(entry.parentElement).toBe(search.parentElement)
+    expect(entry.parentElement).toBe(search.parentElement?.parentElement)
     expect(entry.compareDocumentPosition(search) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(entry.className).not.toBe('')
     expect(entry.querySelector('svg')).toBeTruthy()
@@ -476,6 +479,7 @@ function fakePort() {
     create: reject,
     retrieve: reject,
     update: reject,
+    listTags: reject,
     remove: reject,
     check: reject,
   }
@@ -514,6 +518,7 @@ function item(overrides: Partial<CollectionItemView> = {}): CollectionItemView {
     kind: 'prompt',
     title: 'Kept prompt',
     textContent: 'the captured body',
+    tags: [],
     source: 'conversation',
     version: 1,
     createdAt: 1_700_000_000_000,
@@ -538,6 +543,7 @@ function itemPort(
     list: async () => ({ items: [...seed], page: 1, pageSize: 20, hasMore: false }),
     create: reject,
     retrieve: reject,
+    listTags: async () => [],
     update: async (collectionId, patch) => {
       const current = seed.find(entry => entry.id === collectionId)
       if (current === undefined) throw new Error('missing')
@@ -545,6 +551,7 @@ function itemPort(
         ...current,
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
+        ...(patch.tags === undefined ? {} : { tags: patch.tags }),
         version: current.version + 1,
       }
     },

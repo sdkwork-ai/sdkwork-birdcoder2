@@ -21,6 +21,7 @@ vi.mock('@sdkwork/drive-app-sdk', () => ({
 }))
 vi.mock('@sdkwork/agents-pc-core/sdk/generationsAppSdkClient', () => ({
   configureGenerationsAppSdkClientProvider: vi.fn(),
+  getGenerationsAppSdkClient: vi.fn(),
 }))
 vi.mock('@sdkwork/agents-pc-core/sdk/driveAppSdkClient', () => ({
   configureDriveAppSdkClientProvider: vi.fn(),
@@ -70,6 +71,7 @@ async function bench(declare = true) {
   ctx.provide('iam', fakeIam())
   ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', fakeTheme())
+  ctx.provide('remote', { $on: () => () => {} })
   const slots = ctx.get('slots') as SlotRegistry
   if (declare) {
     slots.register({
@@ -89,7 +91,7 @@ async function bench(declare = true) {
 
 describe('ui-sdkwork-generations-image apply', () => {
   it('declares the environment and IAM services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'sdkworkTokenManager'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'remote', 'sdkworkTokenManager'])
   })
 
   it('registers the image generation rail entry and page by key', async () => {

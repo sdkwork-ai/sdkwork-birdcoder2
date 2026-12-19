@@ -8,9 +8,10 @@
  */
 import { useState, type ReactNode } from 'react'
 
-import type { CollectionKind } from './collectionsPort.ts'
+import type { CollectionKind, CollectionTagCountView } from './collectionsPort.ts'
 import type { CreateItemInput } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
+import { TagEditor } from './TagEditor.tsx'
 import css from './NewItemDialog.module.css'
 import { clsx } from 'clsx'
 
@@ -20,6 +21,8 @@ export interface NewItemDialogProps {
   create: (input: CreateItemInput) => Promise<void>
   /** Close the dialog. */
   onClose: () => void
+  /** The caller's existing tags with usage counts. */
+  availableTags: readonly CollectionTagCountView[]
   /** Localized copy seat. */
   t: (key: CollectionsKey) => string
 }
@@ -48,13 +51,19 @@ function needsDriveReference(kind: CollectionKind): boolean {
  * @param props - creation action, close callback and localized copy.
  * @returns the dialog element.
  */
-export function NewItemDialog({ create, onClose, t }: NewItemDialogProps): ReactNode {
+export function NewItemDialog({
+  create,
+  onClose,
+  availableTags,
+  t,
+}: NewItemDialogProps): ReactNode {
   const [kind, setKind] = useState<CollectionKind>('link')
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
   const [text, setText] = useState('')
   const [driveNodeId, setDriveNodeId] = useState('')
   const [driveSpaceId, setDriveSpaceId] = useState('')
+  const [tags, setTags] = useState<string[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
@@ -70,6 +79,7 @@ export function NewItemDialog({ create, onClose, t }: NewItemDialogProps): React
         ...(needsDriveReference(kind)
           ? { driveNodeId: driveNodeId.trim(), driveSpaceId: driveSpaceId.trim() }
           : {}),
+        tags,
       })
       onClose()
     } catch (cause) {
@@ -152,6 +162,17 @@ export function NewItemDialog({ create, onClose, t }: NewItemDialogProps): React
             </label>
           </>
         )}
+
+        <div className={css.field}>
+          <span className={css.label}>{t('tags')}</span>
+          <TagEditor
+            value={tags}
+            suggestions={availableTags}
+            // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the draft lives in this dialog.
+            onChange={(next) => { setTags(next) }}
+            t={t}
+          />
+        </div>
 
         {error !== undefined && <div className={css.error} role="alert">{error}</div>}
 

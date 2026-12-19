@@ -74,6 +74,11 @@ kind: "package-reference"
 
 -----
 
+<a id="领域内置技能"></a>
+## 领域内置技能
+
+`multimodal-generations` 作为默认聚合媒体技能，从能力拥有方 `sdkwork-generations` 仓库按快照打包。`assets/builtin-skills.lock.json` 记录其来源路径、逐文件哈希和快照摘要；内置测试会校验打包快照和默认目录。能力拥有方仓库中的细分图片、视频技能有意不进入默认内置集合。
+
 <a id="model-experience"></a>
 ## 模型体验
 
@@ -104,9 +109,3 @@ kind: "package-reference"
 新增一个场景技能共四处改动：撰写 `.agents/skills/<name>/SKILL.md`，复制到 `assets/skills/<name>/`，在 `packages/client/ui-sdkwork-app-modes` 的 `SCENE_SKILLS` 中加上标签及其文案，并把名称加入本包规格中的 `SHIPPED_SKILLS`。标签条只渲染空白阶段的会话，因此已有轮次的会话完全不会显示标签。
 
 </details>
-
------
-
-## 领域内置技能
-
-`multimodal-generations` 作为默认聚合媒体技能，从能力拥有方 `sdkwork-generations` 仓库按快照打包。`builtin-skills.lock.json` 记录其来源路径、逐文件哈希和快照摘要；内置测试会校验打包快照和默认目录。能力拥有方仓库中的细分图片、视频技能有意不进入默认内置集合。

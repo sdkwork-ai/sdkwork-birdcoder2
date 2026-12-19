@@ -1,0 +1,33 @@
+{
+  "name": "@sdkwork/capability-cli",
+  "description": "Host-neutral sdkwork-capability CLI for SDKWork Agent Skills: login, session reuse, and generated app-api invocation.",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "sdkwork-capability": "./dist/sdkwork-capability.mjs"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "build:portable": "node scripts/build-portable.mjs",
+    "test": "vitest run tests/*.spec.ts"
+  },
+  "files": [
+    "dist",
+    "src",
+    "install",
+    "scripts",
+    "README.md"
+  ],
+  "dependencies": {
+    "@sdkwork/generations-app-sdk": "workspace:^",
+    "@sdkwork/iam-app-sdk": "workspace:^",
+    "@sdkwork/sdk-common": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "tsdown": "^0.22.2",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.11"
+  }
+}

@@ -305,6 +305,7 @@
     "@deepseek-ai/dsh-sdkwork-directory-picker-auto": "workspace:*",
     "@deepseek-ai/dsh-sdkwork-directory-picker-composed": "workspace:*",
     "@deepseek-ai/dsh-sdkwork-api-gateway": "workspace:*",
+    "@deepseek-ai/dsh-sdkwork-capability-bridge": "workspace:*",
     "@deepseek-ai/dsh-sdkwork-skillhub": "workspace:*",
     "@deepseek-ai/dsh-sdkwork-app-build": "workspace:*",
     "@deepseek-ai/dsh-sdkwork-builtin-skills": "workspace:*",

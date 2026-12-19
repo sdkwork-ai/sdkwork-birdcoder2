@@ -74,6 +74,11 @@ Read these pages when the package-level contract is not enough. They move from t
 
 -----
 
+<a id="domain-owned-built-in-skills"></a>
+## Domain-owned built-in skills
+
+`multimodal-generations` is packaged from the owning `sdkwork-generations` repository as the default aggregate media skill. `assets/builtin-skills.lock.json` records its source path, exact file hashes, and snapshot digest; the built-in tests verify the packaged snapshot and the default catalog. The granular image and video skills from the owner repository are intentionally not part of the default built-in set.
+
 <a id="model-experience"></a>
 ## Model Experience
 
@@ -81,7 +86,7 @@ Indirectly, through `dsh-tool-skill`, which renders the provider's catalog entri
 
 #### KV Cache effect
 
-Enabled in the shipped Web and desktop compositions, so every session's request prefix carries the 36 catalog entries this root contributes; loading one inserts that skill's body at the point the tool result renders. Precedence means a same-named project, custom, or user skill replaces the packaged entry in the catalog and in the prefix, while the packaged entry itself changes only on a release.
+Enabled in the shipped Web and desktop compositions, so every session's request prefix carries the 39 catalog entries this root contributes; loading one inserts that skill's body at the point the tool result renders. Precedence means a same-named project, custom, or user skill replaces the packaged entry in the catalog and in the prefix, while the packaged entry itself changes only on a release.
 
 ## Known Limitations and Deferred Work
 
@@ -104,9 +109,3 @@ These limits define what the bundled root does not do. They are current package 
 Adding a scene skill is four edits: author `.agents/skills/<name>/SKILL.md`, copy it to `assets/skills/<name>/`, add the tag to `SCENE_SKILLS` and its label to the locales in `packages/client/ui-sdkwork-app-modes`, and add the name to `SHIPPED_SKILLS` in this package's spec. The tag strip renders only blank-stage sessions, so a session that already has turns never shows the tags at all.
 
 </details>
-
------
-
-## Domain-owned built-in skills
-
-`multimodal-generations` is packaged from the owning `sdkwork-generations` repository as the default aggregate media skill. `builtin-skills.lock.json` records its source path, exact file hashes, and snapshot digest; the built-in tests verify the packaged snapshot and the default catalog. The granular image and video skills from the owner repository are intentionally not part of the default built-in set.

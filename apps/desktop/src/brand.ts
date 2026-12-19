@@ -122,7 +122,7 @@ export function applyBrandHome(options: ApplyBrandHomeOptions): BrandHomeResult 
 export interface RuntimeBrandOptions {
   /** `app.getAppPath()`; a source checkout resolves `brands/<key>.json` from it. */
   readonly appPath?: string
-  /** `process.resourcesPath`; a packaged application carries `brand.json` here. */
+  /** `process.resourcesPath`; a packaged application carries `brand.json` here. Defaults to the runtime value. */
   readonly resourcesPath?: string
   /** Launch environment; read for `DSH_BRAND`, `DSH_BRAND_CONFIG`. */
   readonly env?: Record<string, string | undefined>
@@ -142,7 +142,7 @@ export interface RuntimeBrandOptions {
  */
 export function resolveRuntimeBrand(options: RuntimeBrandOptions = {}): DesktopBrand {
   const env = options.env ?? process.env
-  const resourcesPath = options.resourcesPath
+  const resourcesPath = options.resourcesPath ?? process.resourcesPath
   if (resourcesPath !== undefined && isAbsolute(resourcesPath)) {
     const shippedPath = join(resourcesPath, BRAND_FILENAME)
     if (existsSync(shippedPath)) return readBrandManifest(shippedPath)

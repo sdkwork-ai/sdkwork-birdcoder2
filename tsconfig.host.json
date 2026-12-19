@@ -491,6 +491,7 @@
     { "path": "./packages/host/sdkwork-directory-picker-composed" },
     { "path": "./packages/host/sdkwork-desktop-carrier" },
     { "path": "./packages/host/sdkwork-api-gateway" },
+    { "path": "./packages/host/sdkwork-capability-bridge" },
     { "path": "./packages/host/sdkwork-skillhub" },
     { "path": "./packages/host/apiproxy" },
   ]

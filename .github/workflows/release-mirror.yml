@@ -1,0 +1,225 @@
+# Mirror one published birdcoder-v* GitHub Release into a model-hub dataset.
+#
+# Manual entry point for both hubs: ModelScope (the default) reuses the same
+# reusable workflow the tag pipeline calls, while Hugging Face stages the same
+# tree and uploads it through huggingface_hub. Desktop installers, their updater
+# metadata and SHA256SUMS are mirrored; container archives stay on GitHub.
+#
+# Login is the `token` dispatch input, or the repository secret named by the
+# chosen hub (MODELSCOPE_API_TOKEN / HF_TOKEN) when the input is empty. Dispatch
+# inputs are stored in the workflow-run event payload, which readers of this
+# repository can inspect: prefer the secret, and only type a token into a
+# private repository.
+name: Mirror release to ModelScope or Hugging Face
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: '目标平台（默认 ModelScope）'
+        required: true
+        type: choice
+        default: modelscope
+        options:
+          - modelscope
+          - huggingface
+      version:
+        description: '发布版本（不带 birdcoder-v 前缀），留空取 package.json'
+        required: false
+        type: string
+        default: ''
+      repo:
+        description: '目标数据集（owner/name）；留空用该平台的仓库变量或 sdkwork/birdcoder'
+        required: false
+        type: string
+        default: ''
+      token:
+        description: '平台写入令牌（ModelScope API Token / Hugging Face access token）；留空用仓库 Secret'
+        required: false
+        type: string
+        default: ''
+      dry-run:
+        description: '只生成上传目录并打印文件列表，不上传'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  # Share the group with the tag-triggered ModelScope mirror so the two can
+  # never race for the same dataset head; one Hugging Face upload at a time.
+  group: ${{ inputs.provider == 'modelscope' && 'modelscope-sync' || 'huggingface-sync' }}
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+
+jobs:
+  modelscope:
+    name: Sync to ModelScope
+    if: inputs.provider == 'modelscope'
+    uses: ./.github/workflows/modelscope-sync.yml
+    with:
+      version: ${{ inputs.version }}
+      dataset: ${{ inputs.repo }}
+      dry-run: ${{ inputs.dry-run }}
+    secrets:
+      # A token typed into the dispatch form enters the reusable workflow as a
+      # secret, so the runner masks it in the log exactly like a stored one.
+      MODELSCOPE_API_TOKEN: ${{ inputs.token || secrets.MODELSCOPE_API_TOKEN }}
+      SDKWORK_GITHUB_TOKEN: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
+    permissions:
+      contents: read
+
+  huggingface:
+    name: Sync to Hugging Face
+    if: inputs.provider == 'huggingface'
+    runs-on: ${{ vars.RELEASE_MIRROR_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    env:
+      HF_TOKEN: ${{ inputs.token || secrets.HF_TOKEN }}
+      HUGGINGFACE_DATASET: ${{ inputs.repo || vars.HUGGINGFACE_DATASET || 'sdkwork/birdcoder' }}
+    steps:
+      - name: Mask the provided credentials
+        shell: bash
+        env:
+          INPUT_TOKEN: ${{ inputs.token }}
+          STORED_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          for value in "$INPUT_TOKEN" "$STORED_TOKEN"; do
+            if [[ -n "$value" ]]; then echo "::add-mask::$value"; fi
+          done
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+          clean: true
+
+      - name: Clone SDKWork ecosystem siblings
+        uses: ./.github/actions/setup-sdkwork-siblings
+        with:
+          token: ${{ secrets.SDKWORK_GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@v5.0.0
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '^24.22.3'
+          cache: pnpm
+
+      - name: Install the release tooling
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Resolve version, channel and dataset
+        id: plan
+        shell: bash
+        env:
+          DISPATCH_VERSION: ${{ inputs.version }}
+          DISPATCH_DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          set -euo pipefail
+          version="${DISPATCH_VERSION:-$(node -p "require('./package.json').version")}"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || {
+            echo "invalid release version $version" >&2
+            exit 1
+          }
+          case "$version" in
+            *-*) channel=nightly ;;
+            *) channel=stable ;;
+          esac
+          [[ "$HUGGINGFACE_DATASET" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]] || {
+            echo "invalid Hugging Face dataset $HUGGINGFACE_DATASET; expected owner/name" >&2
+            exit 1
+          }
+          if [[ "${DISPATCH_DRY_RUN:-false}" != 'true' && -z "${HF_TOKEN:-}" ]]; then
+            echo "HF_TOKEN is empty: fill the token input or add an HF_TOKEN repository secret" >&2
+            exit 1
+          fi
+          {
+            echo "version=$version"
+            echo "channel=$channel"
+            echo "dry-run=${DISPATCH_DRY_RUN:-false}"
+          } >> "$GITHUB_OUTPUT"
+          echo "mirroring birdcoder-v$version ($channel) to Hugging Face dataset $HUGGINGFACE_DATASET"
+
+      - name: Download the release assets
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release download "birdcoder-v$VERSION" --dir release-assets --clobber \
+            --pattern 'BirdCoder-*' --pattern 'latest*.yml' --pattern 'SHA256SUMS'
+
+      - name: Stage the mirror tree
+        shell: bash
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+        run: |
+          set -euo pipefail
+          pnpm exec tsx scripts/release/stage-release-mirror.ts \
+            --provider huggingface \
+            --source release-assets \
+            --output mirror \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --targets all \
+            --dataset "$HUGGINGFACE_DATASET" \
+            --repository "$GITHUB_REPOSITORY" \
+            --run-id "$GITHUB_RUN_ID"
+
+      - name: Report the staged tree
+        if: steps.plan.outputs.dry-run == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          find mirror -type f -printf '%10s  %p\n' | sort -k2
+          echo "dry run: staged the $HUGGINGFACE_DATASET upload tree and uploaded nothing"
+
+      - name: Upload to the Hugging Face dataset
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+        run: |
+          set -euo pipefail
+          venv="$RUNNER_TEMP/huggingface-hub"
+          python3 -m venv "$venv"
+          "$venv/bin/pip" install --quiet --disable-pip-version-check 'huggingface_hub==2.8.0'
+          # HF_TOKEN is read from the environment; keeping it out of argv means
+          # it never shows in a process listing on the runner.
+          "$venv/bin/hf" upload "$HUGGINGFACE_DATASET" mirror \
+            --repo-type dataset \
+            --commit-message "Mirror $VERSION ($CHANNEL) from GitHub run $GITHUB_RUN_ID"
+
+      - name: Verify the published links
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          set -euo pipefail
+          node scripts/release/verify-release-mirror.mjs \
+            --root mirror \
+            --manifest "mirror/releases/$VERSION/mirror.json"
+
+      - name: Summarize the mirror
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "### Release 镜像"
+            echo
+            echo "- 平台：Hugging Face"
+            echo "- 数据集：\`$HUGGINGFACE_DATASET\`"
+            echo "- 版本：\`${{ steps.plan.outputs.version }}\`（${{ steps.plan.outputs.channel }}）"
+            echo "- 文件列表：https://huggingface.co/datasets/$HUGGINGFACE_DATASET/tree/main"
+          } >> "$GITHUB_STEP_SUMMARY"
