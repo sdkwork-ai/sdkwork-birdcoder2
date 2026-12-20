@@ -82,7 +82,7 @@ describe('ModelScope dispatch helper', () => {
       'workflow', 'run', 'modelscope-sync.yml',
       '--repo', REPO,
       '--ref', 'main',
-      '-f', 'oem-domain=birdcoder.com',
+      '-f', 'oem_domain=birdcoder.com',
       '-f', 'version=0.3.0-rc.3',
       '-f', 'dataset=sdkwork/birdcoder',
     ])
@@ -102,7 +102,7 @@ describe('ModelScope dispatch helper', () => {
       'workflow', 'run', 'modelscope-sync.yml',
       '--repo', REPO,
       '--ref', 'main',
-      '-f', 'oem-domain=birdcoder.com',
+      '-f', 'oem_domain=birdcoder.com',
       '-f', 'dry-run=true',
     ])
   })

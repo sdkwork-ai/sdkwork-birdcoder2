@@ -230,7 +230,7 @@ function dispatchWorkflow(
     '--repo', options.repo,
     '--ref', options.ref,
   ]
-  args.push('-f', `oem-domain=${options.oemDomain}`)
+  args.push('-f', `oem_domain=${options.oemDomain}`)
   if (options.version !== undefined) args.push('-f', `version=${options.version}`)
   if (options.dataset !== undefined) args.push('-f', `dataset=${options.dataset}`)
   if (options.channel !== undefined) args.push('-f', `channel=${options.channel}`)
