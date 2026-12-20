@@ -2,6 +2,7 @@
 
 .summary {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   box-sizing: border-box;
@@ -38,9 +39,14 @@
   text-overflow: ellipsis;
 }
 
+/* The label grows into the free space, so this value cell and the chevron
+   after it sit at the row's trailing edge. The cell is capped at 60% of the
+   row and the group name inside it is the only part that shrinks, so a long
+   name ellipsizes on one line while the multiplier and chevron stay put. */
 .summaryValue {
   display: flex;
   flex: 0 1 auto;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   min-width: 0;

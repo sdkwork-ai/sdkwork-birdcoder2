@@ -474,4 +474,189 @@ describe('collections store', () => {
     expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_latest'])
     expect(store.getSnapshot().loading).toBe(false)
   })
+
+  it('appends the next page and records the new cursor', async () => {
+    const port = fakePort()
+    port.list = vi.fn(async (query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      return (query.page ?? 1) === 1
+        ? { items: [item({ id: 'clc_1' }), item({ id: 'clc_2' })], page: 1, pageSize: 20, hasMore: true }
+        : { items: [item({ id: 'clc_3' })], page: 2, pageSize: 20, hasMore: false }
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    expect(store.getSnapshot().hasMore).toBe(true)
+    expect(store.getSnapshot().loadingMore).toBe(false)
+    await store.actions.loadMore()
+
+    expect(port.calls.list.at(-1)).toEqual({ page: 2, pageSize: 20 })
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1', 'clc_2', 'clc_3'])
+    expect(store.getSnapshot().page).toBe(2)
+    expect(store.getSnapshot().hasMore).toBe(false)
+    expect(store.getSnapshot().loadingMore).toBe(false)
+    expect(store.getSnapshot().loadMoreError).toBeUndefined()
+
+    // Nothing further remains: a repeated call sends no request.
+    await store.actions.loadMore()
+    expect(port.calls.list).toHaveLength(2)
+  })
+
+  it('coalesces overlapping append calls and skips repeated rows', async () => {
+    let releasePage2: ((page: CollectionItemPage) => void) | undefined
+    const port = fakePort()
+    port.list = vi.fn((query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      if ((query.page ?? 1) === 1) {
+        return Promise.resolve({
+          items: [item({ id: 'clc_1' }), item({ id: 'clc_2' })],
+          page: 1,
+          pageSize: 20,
+          hasMore: true,
+        })
+      }
+      return new Promise<CollectionItemPage>((resolve) => { releasePage2 = resolve })
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    const first = store.actions.loadMore()
+    // The sentinel may observe twice before a render lands; the store must
+    // still send one request for that page.
+    const second = store.actions.loadMore()
+    expect(store.getSnapshot().loadingMore).toBe(true)
+    expect(port.calls.list).toHaveLength(2)
+
+    releasePage2?.({
+      items: [item({ id: 'clc_2' }), item({ id: 'clc_3' })],
+      page: 2,
+      pageSize: 20,
+      hasMore: true,
+    })
+    await Promise.all([first, second])
+
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1', 'clc_2', 'clc_3'])
+    expect(store.getSnapshot().page).toBe(2)
+    expect(store.getSnapshot().hasMore).toBe(true)
+    expect(store.getSnapshot().loadingMore).toBe(false)
+  })
+
+  it('stops paging when a page brings no new row', async () => {
+    const port = fakePort()
+    port.list = vi.fn(async (query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      return (query.page ?? 1) === 1
+        ? { items: [item({ id: 'clc_1' })], page: 1, pageSize: 20, hasMore: true }
+        : { items: [item({ id: 'clc_1' })], page: 2, pageSize: 20, hasMore: true }
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.loadMore()
+
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1'])
+    expect(store.getSnapshot().page).toBe(2)
+    // The server still claimed a successor, but repeating the same page cannot
+    // make progress, so the sentinel must not keep asking.
+    expect(store.getSnapshot().hasMore).toBe(false)
+  })
+
+  it('reports an append failure beside the loaded rows and retries that page', async () => {
+    let failNext = true
+    const port = fakePort()
+    port.list = vi.fn(async (query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      if ((query.page ?? 1) === 1) {
+        return { items: [item({ id: 'clc_1' })], page: 1, pageSize: 20, hasMore: true }
+      }
+      if (failNext) {
+        failNext = false
+        throw new Error('network down')
+      }
+      return { items: [item({ id: 'clc_2' })], page: 2, pageSize: 20, hasMore: false }
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.loadMore()
+
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1'])
+    expect(store.getSnapshot().error).toBeUndefined()
+    expect(store.getSnapshot().loadMoreError).toBe('network down')
+    expect(store.getSnapshot().hasMore).toBe(true)
+    expect(store.getSnapshot().loadingMore).toBe(false)
+
+    await store.actions.loadMore()
+
+    expect(port.calls.list.at(-1)?.page).toBe(2)
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1', 'clc_2'])
+    expect(store.getSnapshot().loadMoreError).toBeUndefined()
+    expect(store.getSnapshot().hasMore).toBe(false)
+  })
+
+  it('clears an append failure when the list is reloaded for another filter', async () => {
+    const port = fakePort()
+    port.list = vi.fn(async (query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      if ((query.page ?? 1) === 2) throw new Error('network down')
+      return {
+        items: [item({ id: 'clc_1', kind: query.kind === 'link' ? 'link' : 'prompt' })],
+        page: 1,
+        pageSize: 20,
+        hasMore: true,
+      }
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    await store.actions.loadMore()
+    expect(store.getSnapshot().loadMoreError).toBe('network down')
+
+    await store.actions.setFacet('link')
+
+    expect(store.getSnapshot().loadMoreError).toBeUndefined()
+    expect(store.getSnapshot().hasMore).toBe(true)
+  })
+
+  it('discards an append that resolves after a newer filter started', async () => {
+    let releaseStale: ((page: CollectionItemPage) => void) | undefined
+    const port = fakePort()
+    port.list = vi.fn((query: ListCollectionItemsQuery): Promise<CollectionItemPage> => {
+      port.calls.list.push(query)
+      if (query.kind === 'link') {
+        return Promise.resolve({
+          items: [item({ id: 'clc_link', kind: 'link' })],
+          page: 1,
+          pageSize: 20,
+          hasMore: false,
+        })
+      }
+      if ((query.page ?? 1) === 1) {
+        return Promise.resolve({
+          items: [item({ id: 'clc_1' })],
+          page: 1,
+          pageSize: 20,
+          hasMore: true,
+        })
+      }
+      return new Promise<CollectionItemPage>((resolve) => { releaseStale = resolve })
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    const staleAppend = store.actions.loadMore()
+
+    await store.actions.setFacet('link')
+    releaseStale?.({
+      items: [item({ id: 'clc_stale' })],
+      page: 2,
+      pageSize: 20,
+      hasMore: true,
+    })
+    await staleAppend
+
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_link'])
+    expect(store.getSnapshot().page).toBe(1)
+    expect(store.getSnapshot().hasMore).toBe(false)
+    expect(store.getSnapshot().loading).toBe(false)
+    expect(store.getSnapshot().loadingMore).toBe(false)
+  })
 })

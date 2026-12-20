@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { readFile } from 'node:fs/promises'
+import { resolve } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
@@ -95,6 +97,42 @@ it('keeps the multiplier inside the value cell so the chevron has room', () => {
   const row = screen.getByRole('menuitem', { name: /模型价格分组/ })
   expect(within(screen.getByText('经济池').parentElement!).getByText('×1.0')).toBeTruthy()
   expect(row.lastElementChild?.getAttribute('aria-hidden')).toBe('true')
+})
+
+it('keeps the selected group and the chevron on the row\'s single trailing line', async () => {
+  // jsdom has no layout, so the one-line contract is pinned on the stylesheet
+  // that lays the row out: no wrapping, the group name alone ellipsizes, and
+  // the chevron never shrinks away.
+  const sheet = await readFile(
+    resolve(process.cwd(), 'packages/client/ui-sdkwork-model-price-group/src/client/ModelPriceGroup.module.css'),
+    'utf8',
+  )
+  const bodyOf = (selector: string): string => {
+    const start = sheet.indexOf(`${selector} {`)
+    expect(start, selector).toBeGreaterThan(-1)
+    return sheet.slice(start, sheet.indexOf('}', start))
+  }
+  expect(bodyOf('.summary')).toContain('flex-wrap: nowrap')
+  expect(bodyOf('.summaryValue')).toContain('flex-wrap: nowrap')
+  const group = bodyOf('.summaryGroup')
+  expect(group).toContain('overflow: hidden')
+  expect(group).toContain('text-overflow: ellipsis')
+  expect(group).toContain('white-space: nowrap')
+  expect(bodyOf('.chevron')).toContain('flex: 0 0 12px')
+})
+
+it('carries a long group name in full as the ellipsized cell\'s title', () => {
+  const longName = '超级长的分组名称需要被省略为一行显示'
+  const state = {
+    ...READY,
+    groups: READY.groups.map(group => group.code === 'cheap' ? { ...group, name: longName } : group),
+  }
+  render(<ModelPriceGroupRow {...rowProps(state)} />)
+  const cell = screen.getByText(longName)
+  expect(cell.getAttribute('title')).toBe(longName)
+  // The full name stays in the row's text, so assistive technology and the
+  // pick the row opens both present it untruncated.
+  expect(screen.getByRole('menuitem', { name: /模型价格分组/ }).textContent).toContain(longName)
 })
 
 it('shows the pinned group and its 倍率, and blocks the picker while locked', () => {

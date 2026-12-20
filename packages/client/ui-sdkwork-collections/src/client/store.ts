@@ -42,6 +42,11 @@ export interface CollectionsSnapshot {
   page: number
   /** Load failure text, when the last load failed. */
   error: string | undefined
+  /**
+   * Append failure text, kept apart from `error` so a failed next page keeps
+   * the rows already on screen and offers a retry in the list footer.
+   */
+  loadMoreError: string | undefined
   /** Currently open item id. */
   openId: string | undefined
   /** Ids saved during this session, so the message action can paint saved state. */
@@ -224,6 +229,7 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     hasMore: false,
     page: 0,
     error: undefined,
+    loadMoreError: undefined,
     openId: undefined,
     savedIds: new Set(),
     showInComposer: readComposerPreference(),
@@ -299,7 +305,15 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
    */
   const loadFirstPage = async (signal?: AbortSignal): Promise<void> => {
     const generation = ++listGeneration
-    publish({ loading: true, loadingMore: false, error: undefined })
+    // A new filter makes the previous page cursor meaningless, so the footer
+    // disappears and any earlier append failure is cleared before the read.
+    publish({
+      loading: true,
+      loadingMore: false,
+      error: undefined,
+      loadMoreError: undefined,
+      hasMore: false,
+    })
     try {
       const page = await port.list(
         {
@@ -318,6 +332,7 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         hasMore: page.hasMore,
         loading: false,
         error: undefined,
+        loadMoreError: undefined,
       })
     } catch (error) {
       if (generation !== listGeneration) return
@@ -372,7 +387,7 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
       if (snapshot.loading || snapshot.loadingMore || !snapshot.hasMore) return
       const generation = listGeneration
       const nextPage = snapshot.page + 1
-      publish({ loadingMore: true })
+      publish({ loadingMore: true, loadMoreError: undefined })
       try {
         const page = await port.list({
           ...(kindOf(snapshot.facet) === undefined ? {} : { kind: kindOf(snapshot.facet) }),
@@ -382,15 +397,21 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
           pageSize: PAGE_SIZE,
         })
         if (generation !== listGeneration) return
+        // Offset paging can repeat rows when items are created or removed while
+        // the reader scrolls. Append only ids not already loaded, and stop when
+        // a page brings nothing new so the sentinel cannot request it forever.
+        const known = new Set(snapshot.items.map(item => item.id))
+        const fresh = page.items.filter(item => !known.has(item.id))
         publish({
-          items: [...snapshot.items, ...page.items],
+          items: fresh.length === 0 ? snapshot.items : [...snapshot.items, ...fresh],
           page: nextPage,
-          hasMore: page.hasMore,
+          hasMore: page.hasMore && fresh.length > 0,
           loadingMore: false,
+          loadMoreError: undefined,
         })
       } catch (error) {
         if (generation !== listGeneration) return
-        publish({ loadingMore: false, error: errorText(error) })
+        publish({ loadingMore: false, loadMoreError: errorText(error) })
       }
     },
 

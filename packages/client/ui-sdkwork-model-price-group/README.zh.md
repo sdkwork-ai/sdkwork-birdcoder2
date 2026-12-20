@@ -37,7 +37,7 @@ kind: "package-reference"
 - `src/client/index.ts` —— 注册词典、构造 app-api 适配器，并把详情行贡献到 `conversation.input.model.details`（id `model-price-group`）、把快捷选择贡献到 `conversation.input.model.detail.flyout`（key `model-price-group`）。两者拿到同一个注入面，因此行与选择器始终一致。
 - `src/client/model-price-groups.ts` —— 适配器与其快照存储。它用当前 `env` 网关源与共享 IAM 令牌管理器构造生成的 CloudRouter **open** 客户端（公开 `models.groups.list`）与 **app** 客户端（用户规则），并行读取分组与该用户的规则，解析列表头部的显式 `model` 规则，并经 app 客户端写入单元素列表（或用空列表清除）。读取带代数守卫：切换模型会丢弃上一个结果。
 - `src/client/selection.ts` —— 读取会话共享的 `modelSelection` 投影，只对 `birdcoder` 提供方作答。
-- `src/client/ModelPriceGroupRow.tsx` —— 详情面板中的行：自身带 `data-model-flyout`，指针停留其上即打开快捷选择；显示已固定的分组，否则显示 app-api 标记为 `selected` 的有效默认分组，再否则显示「默认」。只有在指针于该行停留后才读取分组，快速划过列表不会产生请求。
+- `src/client/ModelPriceGroupRow.tsx` —— 详情面板中的行：自身带 `data-model-flyout`，指针停留其上即打开快捷选择；显示已固定的分组，否则显示 app-api 标记为 `selected` 的有效默认分组，再否则显示「默认」。只有在指针于该行停留后才读取分组，快速划过列表不会产生请求。值单元格与箭头始终在一行中停靠在该行的右缘；分组名称超过单元格宽度时在那里省略，全名保留为单元格的 `title` 并在快捷选择中完整显示。
 - `src/client/ModelPriceGroupPane.tsx` —— 快捷选择：每一行都是 `menuitemradio`，因此沿用选择器的焦点处理；选择后先保存再关闭菜单，写入失败则保留列表并显示原因，同时通过菜单宿主的 toast 报告。
 
 CloudRouter 数据库把一个作用域存成有序列表（`ai_user_account_group_route`，`priority` 升序），所以一个模型可以对应多个分组用于故障转移；本插件的单选即该列表头部，清除时只删除 model 作用域的行。

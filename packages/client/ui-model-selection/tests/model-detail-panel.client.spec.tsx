@@ -267,6 +267,24 @@ it('gives the flyout the panel\'s width, so the two read as one column', async (
   expect(widthOf('.detailFlyout')).toBe(widthOf('.detail'))
 })
 
+it('gives the flyout opener the full width without forcing its display, so a contributor flex row keeps its trailing value on its line', async () => {
+  // The opener's own stylesheet owns its layout: a row that puts its current
+  // value and chevron at the trailing edge with flex wrapped them under its
+  // label while the panel forced `display: block` here. The panel may only
+  // claim the row's width; how the row lays out inside that width is the
+  // contributor's.
+  const sheet = await readFile(
+    resolve(process.cwd(), 'packages/client/ui-model-selection/src/client/ModelSelect.module.css'),
+    'utf8',
+  )
+  const bodies = [...sheet.matchAll(/\.detailActions \[data-model-flyout\] \{([^}]*)\}/g)]
+    .map(match => match[1])
+  expect(bodies.length).toBeGreaterThan(0)
+  const joined = bodies.join('\n')
+  expect(joined).toContain('width: 100%')
+  expect(joined).not.toContain('display: block')
+})
+
 it('keeps the flyout open while the pointer moves inside it', () => {
   setup()
   fireEvent.mouseEnter(screen.getByRole('menuitemradio', { name: 'Beta' }))

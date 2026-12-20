@@ -37,6 +37,7 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     hasMore: false,
     page: 1,
     error: undefined,
+    loadMoreError: undefined,
     openId: undefined,
     savedIds: new Set<string>(),
     showInComposer: false,
