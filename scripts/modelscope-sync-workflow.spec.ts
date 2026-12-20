@@ -43,6 +43,7 @@ interface Job {
   readonly permissions?: Record<string, unknown>
   readonly 'runs-on'?: string
   readonly 'timeout-minutes'?: number
+  readonly environment?: string
   readonly steps?: readonly Step[]
 }
 
@@ -83,7 +84,10 @@ describe('ModelScope mirror', () => {
     expect(mirror.needs).toEqual(['resolve', 'release'])
     // `secrets: inherit` is what carries MODELSCOPE_API_TOKEN into the reusable workflow.
     expect(mirror.secrets).toBe('inherit')
-    expect(mirror.with).toEqual({ version: '${{ needs.resolve.outputs.version }}' })
+    expect(mirror.with).toEqual({
+      version: '${{ needs.resolve.outputs.version }}',
+      oem_domain: '${{ needs.resolve.outputs.oem-domain }}',
+    })
     expect(mirror.if).toContain("needs.release.result == 'success'")
     expect(mirror.if).toContain("startsWith(github.ref, 'refs/tags/birdcoder-v')")
     expect(mirror.permissions).toEqual({ contents: 'read' })
@@ -96,6 +100,7 @@ describe('ModelScope mirror', () => {
       readonly inputs?: Record<string, Record<string, unknown>>
     }
     expect(dispatch.inputs).toMatchObject({
+      oem_domain: { required: true, type: 'string' },
       version: { required: false, type: 'string' },
       channel: { required: false, type: 'string', default: '' },
       targets: { required: false, type: 'string', default: 'all' },
@@ -108,20 +113,30 @@ describe('ModelScope mirror', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' })
     expect(workflow.concurrency).toEqual({ group: 'modelscope-sync', 'cancel-in-progress': false })
     expect(workflowCall(workflow, 'inputs')).toMatchObject({
+      oem_domain: { required: false, type: 'string' },
       version: { required: false, type: 'string' },
       channel: { required: false, type: 'string' },
       targets: { required: false, type: 'string', default: 'all' },
       dataset: { required: false, type: 'string' },
       'dry-run': { required: false, type: 'boolean', default: false },
     })
-    expect(Object.keys(workflowCall(workflow, 'secrets'))).toEqual(['MODELSCOPE_API_TOKEN'])
-    expect(workflowCall(workflow, 'secrets')).toMatchObject({ MODELSCOPE_API_TOKEN: { required: false } })
+    expect(Object.keys(workflowCall(workflow, 'secrets'))).toEqual([
+      'MODELSCOPE_API_TOKEN',
+      'SDKWORK_APP_PUBLISHER_USERNAME',
+      'SDKWORK_APP_PUBLISHER_PASSWORD',
+    ])
+    expect(workflowCall(workflow, 'secrets')).toMatchObject({
+      MODELSCOPE_API_TOKEN: { required: false },
+      SDKWORK_APP_PUBLISHER_USERNAME: { required: false },
+      SDKWORK_APP_PUBLISHER_PASSWORD: { required: false },
+    })
   })
 
   it('stages, uploads through the pinned client, then verifies the links', () => {
     const workflow = loadWorkflow(SYNC_WORKFLOW)
     const sync = job(workflow, 'sync')
     expect(sync.if).toBe("vars.MODELSCOPE_SYNC_ENABLED != 'false'")
+    expect(sync.environment).toBe('oem-${{ inputs.oem_domain }}')
     expect(sync['runs-on']).toContain('MODELSCOPE_SYNC_RUNNER')
     expect(sync['timeout-minutes']).toBe(120)
     const steps = sync.steps ?? []
@@ -143,6 +158,15 @@ describe('ModelScope mirror', () => {
     expect(upload?.run).toContain('"$MODELSCOPE_DATASET"')
     const verify = steps.find(step => step.name === 'Verify the published links')
     const stage = steps.find(step => step.name === 'Stage the mirror tree')
+    const publisherCredential = steps.find(step => step.name === 'Require the app publisher credential')
+    expect(publisherCredential?.env?.APP_PUBLISHER_PASSWORD).toBe('${{ secrets.SDKWORK_APP_PUBLISHER_PASSWORD }}')
+    const publish = steps.find(step => step.name === 'Publish the CloudRouter application downloads')
+    expect(publish?.if).toBe("steps.plan.outputs.dry-run != 'true'")
+    expect(publish?.env?.OEM_DOMAIN).toBe('${{ steps.plan.outputs.oem-domain }}')
+    expect(publish?.run).toContain('scripts/release/publish-download-catalog.ts')
+    expect(publish?.run).toContain('--oem-domain "$OEM_DOMAIN"')
+    expect(publish?.run).toContain('--password-stdin')
+    expect(publish?.run).not.toContain('--password ')
     expect(stage?.run).toContain('scripts/release/stage-release-mirror.ts')
     expect(stage?.run).toContain('--provider modelscope')
     expect(stage?.run).toContain('modelscope-mirror-tools/node_modules/.bin/tsx')
@@ -151,6 +175,9 @@ describe('ModelScope mirror', () => {
     // catalog names beside a checksum file listing others.
     const plan = steps.find(step => step.id === 'plan')
     expect(plan?.env?.GH_TOKEN).toBe('${{ github.token }}')
+    expect(plan?.env?.OEM_DOMAIN).toBe('${{ inputs.oem_domain }}')
+    expect(plan?.run).toContain('oem_domain is required')
+    expect(plan?.run).toContain('release?.enabled')
     expect(plan?.run).toContain('gh release list')
     expect(plan?.run).toContain('--exclude-drafts')
     expect(plan?.run).toContain('birdcoder-v*')

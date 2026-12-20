@@ -669,6 +669,7 @@ jobs:
     uses: ./.github/workflows/modelscope-sync.yml
     with:
       version: ${{ needs.resolve.outputs.version }}
+      oem_domain: ${{ needs.resolve.outputs.oem-domain }}
     # The mirror uploads with MODELSCOPE_API_TOKEN, a repository secret the called
     # workflow declares; a reusable workflow receives no secrets by default.
     secrets: inherit

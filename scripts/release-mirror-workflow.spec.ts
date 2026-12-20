@@ -110,6 +110,7 @@ describe('Release mirror workflow', () => {
     const inputs = dispatch.inputs ?? {}
     expect(inputs.provider).toMatchObject({ type: 'choice', required: true, default: 'modelscope' })
     expect(inputs.provider?.options).toEqual(['modelscope', 'huggingface'])
+    expect(inputs.oem_domain).toMatchObject({ type: 'string', required: false })
     expect(inputs.version).toMatchObject({ type: 'string', required: false })
     expect(inputs.repo).toMatchObject({ type: 'string', required: false })
     expect(inputs).not.toHaveProperty('token')
@@ -127,13 +128,12 @@ describe('Release mirror workflow', () => {
     expect(modelscope.if).toBe("inputs.provider == 'modelscope'")
     expect(modelscope.uses).toBe('./.github/workflows/modelscope-sync.yml')
     expect(modelscope.with).toEqual({
+      oem_domain: '${{ inputs.oem_domain }}',
       version: '${{ inputs.version }}',
       dataset: '${{ inputs.repo }}',
       'dry-run': '${{ inputs.dry-run }}',
     })
-    expect(modelscope.secrets).toEqual({
-      MODELSCOPE_API_TOKEN: '${{ secrets.MODELSCOPE_API_TOKEN }}',
-    })
+    expect(modelscope.secrets).toBe('inherit')
     expect(modelscope.permissions).toEqual({ contents: 'read' })
   })
 

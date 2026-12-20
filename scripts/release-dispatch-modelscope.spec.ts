@@ -43,6 +43,7 @@ function options(overrides: Partial<DispatchOptions> = {}): DispatchOptions {
   return {
     repo: REPO,
     ref: 'main',
+    oemDomain: 'birdcoder.com',
     version: '0.3.0-rc.3',
     dataset: 'sdkwork/birdcoder',
     dryRun: false,
@@ -81,6 +82,7 @@ describe('ModelScope dispatch helper', () => {
       'workflow', 'run', 'modelscope-sync.yml',
       '--repo', REPO,
       '--ref', 'main',
+      '-f', 'oem-domain=birdcoder.com',
       '-f', 'version=0.3.0-rc.3',
       '-f', 'dataset=sdkwork/birdcoder',
     ])
@@ -92,7 +94,7 @@ describe('ModelScope dispatch helper', () => {
 
   it('dispatches with the existing secret when no token is supplied', () => {
     const { calls, gh } = recordingGh()
-    const result = dispatchModelscopeSync({ repo: REPO, ref: 'main', dryRun: true }, gh)
+    const result = dispatchModelscopeSync({ repo: REPO, ref: 'main', oemDomain: 'birdcoder.com', dryRun: true }, gh)
 
     expect(result.secretUpdated).toBe(false)
     expect(calls).toHaveLength(1)
@@ -100,6 +102,7 @@ describe('ModelScope dispatch helper', () => {
       'workflow', 'run', 'modelscope-sync.yml',
       '--repo', REPO,
       '--ref', 'main',
+      '-f', 'oem-domain=birdcoder.com',
       '-f', 'dry-run=true',
     ])
   })
@@ -109,6 +112,8 @@ describe('ModelScope dispatch helper', () => {
     for (const invalid of [
       options({ repo: '../outside' }),
       options({ ref: '../main' }),
+      options({ oemDomain: 'https://birdcoder.com/path' }),
+      options({ oemDomain: 'BirdCoder.com' }),
       options({ version: 'v0.3.0' }),
       options({ dataset: 'sdkwork' }),
       options({ channel: 'beta' as 'nightly' }),
