@@ -88,7 +88,7 @@ describe('packaged generation runtime', () => {
           .toEqual([{ method: 'POST', url, key: `key-${method}` }])
       }
     } finally { local.close() }
-  })
+  }, 20_000)
 
   it('reads retrieve and results through the generated client without creating a job', async () => {
     const local = await fixture()

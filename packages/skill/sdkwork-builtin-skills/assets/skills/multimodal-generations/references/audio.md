@@ -7,6 +7,8 @@ tempo, instrumentation, and vocal intent when known. Use `lyrics` when the user 
 text; otherwise describe the track in `prompt`. `isInstrumental` removes vocals only when the user
 wants an instrumental. A title and tags are optional metadata, not a substitute for the musical
 description. Preserve lyrics as supplied; do not silently rewrite their language or meaning.
+When a consuming pipeline fixes the encoding, set `audioFormat`, `sampleRate`, or `audioBitrate`
+for vendors that expose those controls; otherwise use the vendor default.
 
 ## Sound Effects
 
@@ -26,6 +28,8 @@ the speakable script before or with audio, review pronunciation, and report the 
 the user can adjust them. Expand symbols and numbers into speakable forms, and split unusually
 long copy at paragraph boundaries when the user requested and available execution tools can
 assemble the chunks; do not claim automatic chunking or pitch/pause controls the service lacks.
+Use `stability`, `similarity`, and `style` only when a target vendor exposes voice tuning; they are
+vendor-specific settings, not universal quality controls.
 
 ## Audio Analysis
 

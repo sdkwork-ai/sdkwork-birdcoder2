@@ -41,6 +41,24 @@ editable overlay. Do not promise lettering or a finished overlay that was not pr
 supplied logo, brand, or product image with its role and preserve its visible shape, color, and
 marks unless changed by the user.
 
+## Format Presets
+
+Pick one placement and carry its ratio through the whole set; do not crop a generated poster into a
+different channel silently.
+
+| Placement | Request ratio / size | Copy priority |
+|---|---|---|
+| A4/A3 print notice | 2480×3508 (A4), 3508×4961 (A3); match print ratio | headline, date/place, action |
+| Feed square | 1:1, 1080×1080 | headline, visual hook, CTA |
+| Feed portrait | 4:5, 1080×1350 | headline, one proof point, CTA |
+| Story / short-video cover | 9:16, 1080×1920 | first-frame hook, short headline, action |
+| Web banner / hero | 16:9 or 3:2, 1920×1080 or 1536×1024 | message, brand, CTA |
+
+For a finished poster, first generate the visual anchor (or background art) at the target ratio,
+then add real editable text or use `image.edit` for a specific visual change; do not ask the model to
+render a long copy sheet. Use `imageCount` only for deliberate variants, and keep the same seed and
+reference roles when the set must read as one campaign.
+
 ## Check And Deliver
 
 Return what exists: the design and its asset requests, or the actual generated poster images, copy

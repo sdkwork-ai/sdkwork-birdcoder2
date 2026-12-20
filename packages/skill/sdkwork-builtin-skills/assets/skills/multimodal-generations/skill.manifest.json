@@ -12,7 +12,7 @@
   "files": [
     {
       "path": "references/audio.md",
-      "sha256": "618ef85613e571ce29fd754f0ea51a37bc57c0105c3a0a8ef62798d4f5d27a71"
+      "sha256": "89b94ab888a039aa7adc165654079e4cc7003e71c77207a9dfdd27062fca161c"
     },
     {
       "path": "references/brand-design.md",
@@ -36,7 +36,7 @@
     },
     {
       "path": "references/image.md",
-      "sha256": "755b22b68877efac282018a4caf3b8a4fbd51f97f892a914946bb8dcd5ff1657"
+      "sha256": "3ed1f710809cac81f9c1b4775adb98c61daf559cce3fa85367a1bbe40b414eb5"
     },
     {
       "path": "references/image/ecommerce-detail.md",
@@ -52,15 +52,15 @@
     },
     {
       "path": "references/poster.md",
-      "sha256": "a8ae7a0518852a456591263390e68bdfc9af12f866f5d23ff7e69ee7768a92cc"
+      "sha256": "fe55a21e985ce032b24e46a041dbf0ef786658a3805faeaeb68af01a64e4bcfe"
     },
     {
       "path": "references/request-contract.md",
-      "sha256": "372c759e9aa0043a9b485ef6aabe78bf4eee4b7e452af6a407ce2c1822823734"
+      "sha256": "92ea2cf56d307f0805b21a7d7297ab1503363f312825dfd5ac4a49f331cb6e7c"
     },
     {
       "path": "references/video.md",
-      "sha256": "5de1a1b628861485f31a6646a4d9c17b6ee39487002621b9be23b20df123052d"
+      "sha256": "f5278b191d10a96ead073d0cad35d5a346ac59a7372d45bf8257023362b7e11f"
     },
     {
       "path": "references/video/short-video.md",
@@ -76,15 +76,15 @@
     },
     {
       "path": "scripts/manage.mjs",
-      "sha256": "0c8e8272024f796e7c24c6ed1bc2a5d5233621e6bf43fa5df8801044de6b243c"
+      "sha256": "dad6517829006d4c95b457ab78b8388e934cb59a8db08dcdfdd7c26496003047"
     },
     {
       "path": "scripts/retrieve.mjs",
-      "sha256": "c5b609ce014069c7d3f23756d8c74fc41ab7ee86e529ae7017e9a558a1751d5e"
+      "sha256": "4826920855c98b6d996a315a889710bdea3c6b5207ff74aad8f0b75853f1b2fa"
     },
     {
       "path": "scripts/run.mjs",
-      "sha256": "e7255f71002351387165d0d02fafd9314cd3df88c10f374f29bc5db21231885b"
+      "sha256": "b47c017dcb9c174a7119ed2cdf5d7f0fb8b143eb3d719c76676ada2d2982d11a"
     },
     {
       "path": "SKILL.md",

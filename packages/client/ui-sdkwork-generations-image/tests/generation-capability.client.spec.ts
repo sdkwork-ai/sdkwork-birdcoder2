@@ -210,6 +210,37 @@ describe('generation capability client bridge', () => {
     expect(calls.map(entry => entry.method)).toContain('textToImage')
   })
 
+  it('dispatches every creation operation through its generated SDK method', async () => {
+    const { client, raw } = fakeClient()
+    const d = deps(client)
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['generations.images.textToImage', raw.generations.images],
+      ['generations.images.imageEdit', raw.generations.images],
+      ['generations.videos.textToVideo', raw.generations.videos],
+      ['generations.videos.imageToVideo', raw.generations.videos],
+      ['generations.videos.videoExtend', raw.generations.videos],
+      ['generations.videos.avatar', raw.generations.videos],
+      ['generations.videos.motionMimicry', raw.generations.videos],
+      ['generations.music.textToMusic', raw.generations.music],
+      ['generations.music.lyricsToMusic', raw.generations.music],
+      ['generations.soundEffects.create', raw.generations.soundEffects],
+      ['generations.voice.speech', raw.generations.voice],
+      ['generations.voice.transcription', raw.generations.voice],
+      ['generations.voice.translation', raw.generations.voice],
+    ]
+    for (const [operationId, owner] of cases) {
+      const method = owner[operationId.split('.').at(-1)!] as ReturnType<typeof vi.fn>
+      const response = await runGenerationCapability(
+        request(operationId, { body: { prompt: 'Create media' } }, `key-${operationId}`),
+        d,
+      )
+      assertOk(response)
+      expect(method).toHaveBeenCalledTimes(1)
+      expect(method.mock.calls[0]?.[0]).toEqual({ prompt: 'Create media' })
+      expect(method.mock.calls[0]?.[1]).toEqual({ idempotencyKey: `key-${operationId}` })
+    }
+  })
+
   it('rejects unregistered operations and create requests without an idempotency key', async () => {
     const { client } = fakeClient()
     const d = deps(client)

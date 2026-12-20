@@ -194,4 +194,8 @@ async function main() {
   }
 }
 
-main().catch(() => {})
+main().catch((error) => {
+  try {
+    emitResponse(localError('failed', 'multimodal.manage_failed', error instanceof Error && error.message ? error.message : 'The generation management script could not complete.'))
+  } catch { /* stdout unavailable */ }
+})

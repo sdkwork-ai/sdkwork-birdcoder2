@@ -16,15 +16,15 @@ import {
 
 const BASE = ['action', 'model', 'conversationId', 'idempotencyKey', 'poll']
 const FIELDS = {
-  'image.generate': [...BASE, 'prompt', 'vendor', 'size', 'aspectRatio', 'imageCount', 'quality', 'seed'],
-  'image.edit': [...BASE, 'prompt', 'referenceImages', 'vendor', 'size', 'aspectRatio', 'imageCount', 'quality', 'seed'],
-  'video.generate': [...BASE, 'prompt', 'referenceImages', 'lastFrame', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
-  'video.extend': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
+  'image.generate': [...BASE, 'prompt', 'vendor', 'size', 'aspectRatio', 'resolution', 'imageCount', 'quality', 'style', 'watermark', 'seed', 'negativePrompt', 'background', 'moderation', 'outputFormat', 'responseFormat'],
+  'image.edit': [...BASE, 'prompt', 'referenceImages', 'vendor', 'size', 'aspectRatio', 'resolution', 'imageCount', 'quality', 'seed', 'negativePrompt', 'mask', 'background', 'moderation', 'inputFidelity', 'outputFormat', 'responseFormat'],
+  'video.generate': [...BASE, 'prompt', 'referenceImages', 'lastFrame', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'watermark', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
+  'video.extend': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'referenceAssets', 'vendor', 'durationSeconds', 'aspectRatio', 'resolution', 'watermark', 'seed', 'negativePrompt', 'mode', 'generationMode', 'cfgScale', 'audio'],
   'video.avatar': [...BASE, 'prompt', 'referenceImages', 'audioUrl', 'language', 'vendor'],
   'video.motion': [...BASE, 'prompt', 'referenceImages', 'referenceVideos', 'referenceAssets', 'vendor'],
-  'music.generate': [...BASE, 'prompt', 'lyrics', 'vendor', 'tags', 'title', 'durationSeconds', 'negativeTags', 'isInstrumental', 'lyricsOptimizer'],
+  'music.generate': [...BASE, 'prompt', 'lyrics', 'audioUrl', 'vendor', 'tags', 'title', 'durationSeconds', 'negativeTags', 'isInstrumental', 'lyricsOptimizer', 'sampleRate', 'audioBitrate', 'audioFormat'],
   'soundEffect.generate': [...BASE, 'prompt', 'vendor', 'durationSeconds', 'responseFormat', 'loop', 'promptInfluence'],
-  'speech.generate': [...BASE, 'model', 'text', 'voice', 'voiceId', 'responseFormat', 'speed'],
+  'speech.generate': [...BASE, 'model', 'text', 'voice', 'voiceId', 'language', 'responseFormat', 'speed', 'stability', 'similarity', 'style', 'seed'],
   'audio.transcribe': [...BASE, 'audioUrl', 'language', 'prompt', 'responseFormat'],
   'audio.translate': [...BASE, 'audioUrl', 'language', 'prompt', 'responseFormat'],
 }
@@ -64,18 +64,33 @@ function addImageConfiguration(parameters, input) {
   const aspectRatio = optionalText(input, 'aspectRatio')
   const imageCount = optionalNumber(input, 'imageCount', { integer: true, minimum: 1, maximum: Number.MAX_SAFE_INTEGER })
   const quality = optionalText(input, 'quality')
+  const resolution = optionalText(input, 'resolution')
   const generationConfig = {}
   set(generationConfig, 'aspectRatio', aspectRatio)
+  set(generationConfig, 'resolution', resolution)
   set(generationConfig, 'imageCount', imageCount)
   set(generationConfig, 'quality', quality)
   if (Object.keys(generationConfig).length > 0) parameters.generationConfig = generationConfig
 }
 
-function imageParameters(input, references) {
+function imageParameters(input, references, edit) {
   const parameters = {}
   set(parameters, 'vendor', optionalText(input, 'vendor'))
   set(parameters, 'size', optionalText(input, 'size'))
   set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
+  set(parameters, 'negativePrompt', optionalText(input, 'negativePrompt'))
+  set(parameters, 'background', optionalText(input, 'background'))
+  set(parameters, 'moderation', optionalText(input, 'moderation'))
+  if (!edit) {
+    set(parameters, 'style', optionalText(input, 'style'))
+    set(parameters, 'watermark', optionalBoolean(input, 'watermark'))
+  }
+  set(parameters, 'outputFormat', optionalText(input, 'outputFormat'))
+  set(parameters, 'responseFormat', optionalText(input, 'responseFormat'))
+  if (edit) {
+    set(parameters, 'mask', optionalText(input, 'mask'))
+    set(parameters, 'inputFidelity', optionalText(input, 'inputFidelity'))
+  }
   if (references.length > 0) parameters.referenceImages = references.map((url) => ({ url }))
   addImageConfiguration(parameters, input)
   return parameters
@@ -85,7 +100,7 @@ function buildImage(input, edit) {
   const prompt = requiredText(input, 'prompt', 'image.prompt_required')
   const references = edit ? requiredReferences(input, 'referenceImages', 'image.reference_images_required') : []
   const body = commonBody(input, prompt)
-  const parameters = imageParameters(input, references)
+  const parameters = imageParameters(input, references, edit)
   if (Object.keys(parameters).length > 0) body.parameters = parameters
   return { operationId: edit ? 'generations.images.imageEdit' : 'generations.images.textToImage', body }
 }
@@ -103,13 +118,17 @@ function buildVideo(input) {
     if (!allowedRoles.has(role)) throw new InputError('multimodal.invalid_field', 'referenceAssets requires audio, video, first_frame, or last_frame roles.', { field: 'referenceAssets' })
     tagged.push({ role, url: assets[index + 1] })
   }
-  if (lastFrame !== undefined && references.length === 0) {
+  const hasFirstFrame = references.length > 0
+    || tagged.some((asset) => asset.role === 'first_frame' || asset.role === 'start_frame')
+  const hasLastFrame = lastFrame !== undefined || tagged.some((asset) => asset.role === 'last_frame')
+  if (hasLastFrame && !hasFirstFrame) {
     throw new InputError('video.first_frame_required', 'lastFrame requires at least one first-frame reference image.', { field: 'lastFrame' })
   }
   const body = commonBody(input, prompt)
   const parameters = {}
   set(parameters, 'vendor', optionalText(input, 'vendor'))
   set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
+  set(parameters, 'watermark', optionalBoolean(input, 'watermark'))
   set(parameters, 'negativePrompt', optionalText(input, 'negativePrompt'))
   set(parameters, 'mode', optionalText(input, 'mode'))
   set(parameters, 'generationMode', optionalText(input, 'generationMode'))
@@ -131,7 +150,7 @@ function buildVideo(input) {
   if (Object.keys(generationConfig).length > 0) parameters.generationConfig = generationConfig
   if (Object.keys(parameters).length > 0) body.parameters = parameters
   return {
-    operationId: references.length > 0 ? 'generations.videos.imageToVideo' : 'generations.videos.textToVideo',
+    operationId: hasFirstFrame ? 'generations.videos.imageToVideo' : 'generations.videos.textToVideo',
     body,
   }
 }
@@ -153,6 +172,7 @@ function buildVideoExtend(input) {
   const parameters = { referenceVideos: videos.map((url) => ({ url })) }
   set(parameters, 'vendor', optionalText(input, 'vendor'))
   set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
+  set(parameters, 'watermark', optionalBoolean(input, 'watermark'))
   set(parameters, 'negativePrompt', optionalText(input, 'negativePrompt'))
   set(parameters, 'mode', optionalText(input, 'mode'))
   set(parameters, 'generationMode', optionalText(input, 'generationMode'))
@@ -220,9 +240,13 @@ function buildMusic(input) {
   set(parameters, 'tags', optionalText(input, 'tags'))
   set(parameters, 'title', optionalText(input, 'title'))
   set(parameters, 'lyrics', lyrics)
+  set(parameters, 'audioUrl', optionalText(input, 'audioUrl'))
   set(parameters, 'negativeTags', optionalText(input, 'negativeTags'))
   set(parameters, 'isInstrumental', optionalBoolean(input, 'isInstrumental'))
   set(parameters, 'lyricsOptimizer', optionalBoolean(input, 'lyricsOptimizer'))
+  set(parameters, 'sampleRate', optionalNumber(input, 'sampleRate', { integer: true, minimum: 1 }))
+  set(parameters, 'audioBitrate', optionalNumber(input, 'audioBitrate', { integer: true, minimum: 1 }))
+  set(parameters, 'audioFormat', optionalText(input, 'audioFormat'))
   const durationSeconds = optionalNumber(input, 'durationSeconds', { minimum: 0.1 })
   if (durationSeconds !== undefined) parameters.generationConfig = { durationSeconds }
   if (Object.keys(parameters).length > 0) body.parameters = parameters
@@ -252,8 +276,13 @@ function buildSpeech(input) {
   const parameters = {}
   set(parameters, 'voice', optionalText(input, 'voice'))
   set(parameters, 'voiceId', optionalText(input, 'voiceId'))
+  set(parameters, 'language', optionalText(input, 'language'))
   set(parameters, 'responseFormat', optionalText(input, 'responseFormat'))
   set(parameters, 'speed', optionalNumber(input, 'speed', { minimum: 0.1 }))
+  set(parameters, 'stability', optionalNumber(input, 'stability', { minimum: 0, maximum: 1 }))
+  set(parameters, 'similarity', optionalNumber(input, 'similarity', { minimum: 0, maximum: 1 }))
+  set(parameters, 'style', optionalNumber(input, 'style', { minimum: 0, maximum: 1 }))
+  set(parameters, 'seed', optionalNumber(input, 'seed', { integer: true, minimum: Number.MIN_SAFE_INTEGER, maximum: Number.MAX_SAFE_INTEGER }))
   if (Object.keys(parameters).length > 0) body.parameters = parameters
   return { operationId: 'generations.voice.speech', body }
 }
@@ -333,4 +362,8 @@ async function main() {
   }
 }
 
-main().catch(() => {})
+main().catch((error) => {
+  try {
+    emitResponse(localError('failed', 'multimodal.script_failed', error instanceof Error && error.message ? error.message : 'The multimodal generation script could not complete.'))
+  } catch { /* stdout unavailable */ }
+})

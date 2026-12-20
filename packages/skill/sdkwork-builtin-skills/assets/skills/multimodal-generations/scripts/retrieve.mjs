@@ -37,4 +37,8 @@ async function main() {
   }
 }
 
-main().catch(() => {})
+main().catch((error) => {
+  try {
+    emitResponse(localError('failed', 'generation.retrieve_failed', error instanceof Error && error.message ? error.message : 'The generation retrieval script could not complete.'))
+  } catch { /* stdout unavailable */ }
+})

@@ -1,8 +1,9 @@
 # Video Guidance
 
-Use `video.generate` for a new clip from text or a supplied first frame, `video.avatar` for a
-digital-human clip driven by text or audio, and `video.motion` for motion transfer from a reference
-video. Each is a separate action.
+Use `video.generate` for a new clip from text or a supplied first frame, `video.extend` to continue
+a supplied source clip, `video.avatar` for a digital-human clip driven by text or audio, and
+`video.motion` for motion transfer from a reference video. Each is a separate action; a request to
+continue a clip is not a new text-to-video prompt.
 
 For a vertical product-selling or social-media short video, also read `video/short-video.md`
 before writing prompts and planning the shots. The plan, prompt, and returned footage are distinct
@@ -29,6 +30,9 @@ resolution only when fixed or meaningful for the use.
 - For an avatar, supply a portrait and exactly one driver: a non-empty text prompt or an audio URL.
 - For motion transfer, supply the character image and the reference video URL; do not substitute a
   text description for the motion source.
+- For `video.extend`, pass the supplied source video in `referenceVideos` and describe only how the
+  clip should continue in `prompt`. Keep the source video intact and do not pass `lastFrame`;
+  extension is not image-to-video or a new generation.
 
 ## Parameters And Limitations
 
