@@ -19,7 +19,13 @@ async function fixture() {
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = []
     for await (const chunk of request) chunks.push(Buffer.from(chunk))
-    calls.push({ url: request.url, method: request.method, key: request.headers['idempotency-key'], body: Buffer.concat(chunks).toString() })
+    const key = request.headers['idempotency-key']
+    calls.push({
+      ...(request.url === undefined ? {} : { url: request.url }),
+      ...(request.method === undefined ? {} : { method: request.method }),
+      ...(key === undefined ? {} : { key: Array.isArray(key) ? key.join(',') : key }),
+      body: Buffer.concat(chunks).toString(),
+    })
     const listing = request.method === 'GET' && (request.url?.includes('/results') || request.url?.includes('/timeline') || request.url?.split('?')[0]?.endsWith('/api/generations'))
     response.writeHead(request.method === 'POST' ? 202 : 200, { 'content-type': 'application/json' })
     response.end(JSON.stringify({ code: 0, traceId: 'trace-local', data: listing ? { items: [], pageInfo: { mode: 'cursor', hasMore: false } } : { item: record } }))
