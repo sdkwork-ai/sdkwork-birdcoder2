@@ -16,6 +16,11 @@ name: Mirror release to ModelScope or Hugging Face
 on:
   workflow_dispatch:
     inputs:
+      oem_domain:
+        description: 'OEM primary domain（例如 birdcoder.com）；ModelScope 发布时必填'
+        required: false
+        type: string
+        default: ''
       provider:
         description: '目标平台（默认 ModelScope）'
         required: true
@@ -58,11 +63,12 @@ jobs:
     if: inputs.provider == 'modelscope'
     uses: ./.github/workflows/modelscope-sync.yml
     with:
+      oem_domain: ${{ inputs.oem_domain }}
       version: ${{ inputs.version }}
       dataset: ${{ inputs.repo }}
       dry-run: ${{ inputs.dry-run }}
-    secrets:
-      MODELSCOPE_API_TOKEN: ${{ secrets.MODELSCOPE_API_TOKEN }}
+    # Environment secrets on the called job (oem-<domain>) resolve when inherited.
+    secrets: inherit
     permissions:
       contents: read
 

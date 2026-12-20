@@ -8,7 +8,7 @@
  *
  * Usage:
  *   pnpm exec tsx scripts/release/dispatch-modelscope-sync.ts \
- *     [--repo owner/name] [--ref main] [--version x.y.z] \
+ *     --oem-domain <domain> [--repo owner/name] [--ref main] [--version x.y.z] \
  *     [--dataset owner/name] [--channel nightly|stable] \
  *     [--targets all] [--dry-run] [--token-stdin]
  *
@@ -28,6 +28,16 @@ const REPO_PATTERN = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/u
 const VERSION_PATTERN = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/u
 const REF_PATTERN = /^[A-Za-z0-9._/-]+$/u
 const TARGET_PATTERN = /^[a-z0-9-]+(?:,[a-z0-9-]+)*$/u
+const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u
+
+/** Normalize the only supported OEM selector: an explicit DNS primary domain. */
+export function normalizeOemDomain(raw: string, source = '--oem-domain'): string {
+  const domain = raw.trim().toLowerCase()
+  if (!DOMAIN_PATTERN.test(domain)) {
+    fail(`${source} is not a valid OEM primary domain; expected a DNS hostname, not a URL, key, or catalog default`)
+  }
+  return domain
+}
 
 type GhResult = {
   readonly status: number | null
@@ -43,6 +53,7 @@ export type GhRunner = (args: readonly string[], input?: string) => GhResult
 export interface DispatchOptions {
   readonly repo: string
   readonly ref: string
+  readonly oemDomain: string
   readonly version?: string
   readonly dataset?: string
   readonly channel?: 'nightly' | 'stable'
@@ -122,6 +133,9 @@ export function validateDispatchOptions(options: DispatchOptions): void {
   if (!isRepositoryId(options.repo)) fail(`invalid repository ${options.repo}; expected owner/name`)
   if (!REF_PATTERN.test(options.ref) || options.ref.startsWith('/') || options.ref.includes('..')) {
     fail(`invalid workflow ref ${options.ref}`)
+  }
+  if (!DOMAIN_PATTERN.test(options.oemDomain) || options.oemDomain !== options.oemDomain.toLowerCase()) {
+    fail(`invalid OEM domain ${options.oemDomain}; expected a lowercase DNS hostname`)
   }
   if (options.version !== undefined && !VERSION_PATTERN.test(options.version)) {
     fail(`invalid release version ${options.version}; expected x.y.z or a prerelease of it`)
@@ -216,6 +230,7 @@ function dispatchWorkflow(
     '--repo', options.repo,
     '--ref', options.ref,
   ]
+  args.push('-f', `oem-domain=${options.oemDomain}`)
   if (options.version !== undefined) args.push('-f', `version=${options.version}`)
   if (options.dataset !== undefined) args.push('-f', `dataset=${options.dataset}`)
   if (options.channel !== undefined) args.push('-f', `channel=${options.channel}`)
@@ -249,6 +264,7 @@ function usage(): string {
     'Usage: tsx scripts/release/dispatch-modelscope-sync.ts [options]',
     '  --repo <owner/name>       GitHub repository (default: current gh repository)',
     '  --ref <branch>            Workflow ref (default: repository default branch)',
+    '  --oem-domain <domain>     OEM primary domain (or SDKWORK_OEM_DOMAIN); no catalog default',
     '  --version <x.y.z>         Release version; omit for the latest published Release',
     '  --dataset <owner/name>    ModelScope dataset; omit for the workflow default',
     '  --channel nightly|stable  Confirm the channel derived from the version',
@@ -264,6 +280,7 @@ function runCli(): void {
     options: {
       repo: { type: 'string' },
       ref: { type: 'string' },
+      'oem-domain': { type: 'string' },
       version: { type: 'string' },
       dataset: { type: 'string' },
       channel: { type: 'string' },
@@ -280,6 +297,11 @@ function runCli(): void {
   }
   const repo = (values.repo ?? resolveRepository()).trim()
   const ref = (values.ref ?? resolveDefaultBranch(repo)).trim()
+  const rawOemDomain = values['oem-domain'] ?? process.env.SDKWORK_OEM_DOMAIN ?? ''
+  if (rawOemDomain.trim() === '') {
+    fail('--oem-domain is required for release publication; pass the selected OEM domain or set SDKWORK_OEM_DOMAIN')
+  }
+  const oemDomain = normalizeOemDomain(rawOemDomain, values['oem-domain'] === undefined ? 'SDKWORK_OEM_DOMAIN' : '--oem-domain')
   const channel = values.channel
   if (channel !== undefined && channel !== 'nightly' && channel !== 'stable') {
     fail(`invalid channel ${channel}; expected nightly or stable`)
@@ -288,6 +310,7 @@ function runCli(): void {
   const options: DispatchOptions = {
     repo,
     ref,
+    oemDomain,
     ...(values.version === undefined ? {} : { version: values.version }),
     ...(values.dataset === undefined ? {} : { dataset: values.dataset }),
     ...(channel === undefined ? {} : { channel }),

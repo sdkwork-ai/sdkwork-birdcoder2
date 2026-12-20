@@ -257,6 +257,7 @@
     "release:pack-container": "tsx scripts/release/pack-container.ts",
     "release:verify-container-bundle": "tsx scripts/release/verify-container-bundle.ts",
     "release:mirror:modelscope": "tsx scripts/release/dispatch-modelscope-sync.ts",
+    "release:publish:downloads": "tsx scripts/release/publish-download-catalog.ts",
     "verify:container": "tsx scripts/release/verify-container.ts",
     "verify-generated-sdk-typescript": "tsx scripts/verify-generated-sdk-typescript.ts",
     "verify-react-types-convergence": "tsx scripts/verify-react-types-convergence.ts",

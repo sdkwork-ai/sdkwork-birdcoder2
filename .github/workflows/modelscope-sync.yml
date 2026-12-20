@@ -13,6 +13,11 @@ name: Mirror release to ModelScope
 on:
   workflow_call:
     inputs:
+      oem_domain:
+        description: 'OEM primary domain selected for this release; required for publication'
+        required: false
+        type: string
+        default: ''
       version:
         description: Release version without the birdcoder-v prefix
         required: false
@@ -41,8 +46,18 @@ on:
       MODELSCOPE_API_TOKEN:
         description: ModelScope token with write access to the dataset.
         required: false
+      SDKWORK_APP_PUBLISHER_USERNAME:
+        description: App publisher username in the selected OEM IAM (defaults to publisher).
+        required: false
+      SDKWORK_APP_PUBLISHER_PASSWORD:
+        description: App publisher password from the selected OEM environment.
+        required: false
   workflow_dispatch:
     inputs:
+      oem_domain:
+        description: 'OEM 主域名（必填，例如 birdcoder.com）；决定发布使用的独立 IAM/CloudRouter 与凭据'
+        required: true
+        type: string
       version:
         description: '发布版本（不带 birdcoder-v 前缀）；留空取最新已发布（非草稿）Release'
         required: false
@@ -85,6 +100,7 @@ jobs:
     name: Sync ${{ inputs.version }} to ModelScope
     if: vars.MODELSCOPE_SYNC_ENABLED != 'false'
     runs-on: ${{ vars.MODELSCOPE_SYNC_RUNNER || 'ubuntu-24.04' }}
+    environment: oem-${{ inputs.oem_domain }}
     timeout-minutes: 120
     env:
       # A dispatch may name another dataset (a scratch one for a rehearsal); the
@@ -122,12 +138,34 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          OEM_DOMAIN: ${{ inputs.oem_domain }}
           DISPATCH_VERSION: ${{ inputs.version }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
           DISPATCH_TARGETS: ${{ inputs.targets }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
           set -euo pipefail
+          oem_domain="${OEM_DOMAIN:-}"
+          [[ "$oem_domain" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$ ]] || {
+            echo "oem_domain is required and must be a DNS hostname; pass the selected OEM domain explicitly" >&2
+            exit 1
+          }
+          OEM_DOMAIN="$oem_domain" node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const domain = process.env.OEM_DOMAIN;
+            const catalog = JSON.parse(readFileSync("etc/oem/oem.catalog.json", "utf8"));
+            const bindings = Object.values(catalog.oems).map(({ binding }) =>
+              JSON.parse(readFileSync(`etc/oem/${binding}`, "utf8")));
+            const matches = bindings.filter(binding => binding.brand?.primaryDomain?.toLowerCase() === domain);
+            if (matches.length !== 1) {
+              console.error(`OEM domain ${domain} matches ${matches.length} bindings; expected exactly one`);
+              process.exit(1);
+            }
+            if (matches[0].release?.enabled !== true) {
+              console.error(`OEM binding for ${domain} is staged and cannot publish a release`);
+              process.exit(1);
+            }
+          '
           version="${DISPATCH_VERSION:-}"
           if [[ -z "$version" ]]; then
             tags="$(gh release list \
@@ -176,6 +214,7 @@ jobs:
             echo "version=$version"
             echo "channel=$derived"
             echo "targets=$targets"
+            echo "oem-domain=$oem_domain"
             echo "dry-run=${DRY_RUN:-false}"
           } >> "$GITHUB_OUTPUT"
           echo "mirroring birdcoder-v$version ($derived)"
@@ -189,6 +228,18 @@ jobs:
           set -euo pipefail
           test -n "${MODELSCOPE_API_TOKEN:-}" || {
             echo "MODELSCOPE_API_TOKEN is unset; store a write-level ModelScope token with the dispatch helper or as a repository secret" >&2
+            exit 1
+          }
+
+      - name: Require the app publisher credential
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          APP_PUBLISHER_PASSWORD: ${{ secrets.SDKWORK_APP_PUBLISHER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "${APP_PUBLISHER_PASSWORD:-}" || {
+            echo "SDKWORK_APP_PUBLISHER_PASSWORD is unset in the oem-${{ inputs.oem_domain }} environment; configure the per-OEM publisher credential" >&2
             exit 1
           }
 
@@ -265,6 +316,29 @@ jobs:
           node scripts/release/verify-release-mirror.mjs \
             --root mirror \
             --manifest "mirror/releases/$VERSION/mirror.json"
+
+      - name: Publish the CloudRouter application downloads
+        if: steps.plan.outputs.dry-run != 'true'
+        shell: bash
+        env:
+          OEM_DOMAIN: ${{ steps.plan.outputs.oem-domain }}
+          VERSION: ${{ steps.plan.outputs.version }}
+          CHANNEL: ${{ steps.plan.outputs.channel }}
+          DATASET: ${{ env.MODELSCOPE_DATASET }}
+          APP_PUBLISHER_USERNAME: ${{ secrets.SDKWORK_APP_PUBLISHER_USERNAME || 'publisher' }}
+          APP_PUBLISHER_PASSWORD: ${{ secrets.SDKWORK_APP_PUBLISHER_PASSWORD }}
+        run: |
+          set -euo pipefail
+          "$RUNNER_TEMP/modelscope-mirror-tools/node_modules/.bin/tsx" \
+            scripts/release/publish-download-catalog.ts \
+            --oem-domain "$OEM_DOMAIN" \
+            --environment production \
+            --version "$VERSION" \
+            --channel "$CHANNEL" \
+            --dataset "$DATASET" \
+            --manifest "mirror/releases/$VERSION/mirror.json" \
+            --username "$APP_PUBLISHER_USERNAME" \
+            --password-stdin <<< "$APP_PUBLISHER_PASSWORD"
 
       - name: Summarize the mirror
         if: always()
