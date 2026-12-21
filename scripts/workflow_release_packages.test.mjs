@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import { describe, it } from 'node:test'
+import {
+  classifyReleaseJobs,
+  normalizeOemDomain,
+  parseReleaseTag,
+  resolveOemBinding,
+} from './workflow_release_packages.mjs'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+
+describe('workflow_release_packages', () => {
+  it('parses canonical BirdCoder release tags', () => {
+    assert.equal(parseReleaseTag('birdcoder-v0.3.0-rc.6'), '0.3.0-rc.6')
+    assert.equal(parseReleaseTag('birdcoder-v1.2.3'), '1.2.3')
+  })
+
+  it('rejects legacy or malformed tags', () => {
+    assert.throws(() => parseReleaseTag('dsh-v0.3.0-rc.6'), /birdcoder-v/u)
+    assert.throws(() => parseReleaseTag('birdcoder-vlatest'), /valid version/u)
+  })
+
+  it('normalizes and validates the explicit OEM domain', () => {
+    assert.equal(normalizeOemDomain('  BirdCoder.COM '), 'birdcoder.com')
+    assert.throws(() => normalizeOemDomain('https://birdcoder.com'), /not a valid OEM primary domain/u)
+    assert.throws(() => normalizeOemDomain('birdcoder'), /not a valid OEM primary domain/u)
+  })
+
+  it('resolves the OEM binding that declares the domain', () => {
+    assert.equal(resolveOemBinding(ROOT, 'birdcoder.com'), 'birdcoder')
+    assert.throws(() => resolveOemBinding(ROOT, 'unknown.example'), /not declared/u)
+  })
+
+  it('classifies desktop target failures and container failures separately', () => {
+    const summary = classifyReleaseJobs([
+      { name: 'Resolve release version', conclusion: 'success' },
+      { name: 'Package Compose and Kubernetes bundle', conclusion: 'success' },
+      { name: 'Package container linux/amd64', conclusion: 'success' },
+      { name: 'Package Desktop targets / Resolve version and targets', conclusion: 'success' },
+      { name: 'Package Desktop targets / Package mac-x64 / Package mac-x64', conclusion: 'failure' },
+      { name: 'Package Desktop targets / Package win-x64 / Package win-x64', conclusion: 'success' },
+      { name: 'Publish one verified GitHub Release', conclusion: 'skipped' },
+      { name: 'Mirror release to ModelScope', conclusion: 'skipped' },
+    ])
+    assert.deepEqual(summary.desktopTargets, { 'mac-x64': 'failure', 'win-x64': 'success' })
+    assert.deepEqual(summary.desktopFailures, ['mac-x64'])
+    assert.deepEqual(summary.containerFailures, [])
+    assert.equal(summary.release?.conclusion, 'skipped')
+    assert.equal(summary.mirror?.conclusion, 'skipped')
+  })
+
+  it('reports a non-desktop failure instead of treating it as a desktop repair', () => {
+    const summary = classifyReleaseJobs([
+      { name: 'Package container linux/arm64', conclusion: 'failure' },
+      { name: 'Package Desktop targets / Package mac-x64 / Package mac-x64', conclusion: 'success' },
+    ])
+    assert.deepEqual(summary.desktopFailures, [])
+    assert.deepEqual(summary.containerFailures, ['Package container linux/arm64'])
+  })
+})

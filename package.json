@@ -254,6 +254,8 @@
     "env:token:resolve": "tsx packages/boot/sdkwork-env-bootstrap/src/bin.ts --resolve-only",
     "gen-sdkwork-paths": "node scripts/analyze-sdkwork-closure.mjs --rewrite",
     "release:gitdependencylocal": "node scripts/release-gitdependency-local.mjs",
+    "release:workflow": "node scripts/workflow_release_packages.mjs",
+    "test:workflow-release": "node --test scripts/workflow_release_packages.test.mjs",
     "release:pack-container": "tsx scripts/release/pack-container.ts",
     "release:verify-container-bundle": "tsx scripts/release/verify-container-bundle.ts",
     "release:mirror:modelscope": "tsx scripts/release/dispatch-modelscope-sync.ts",
