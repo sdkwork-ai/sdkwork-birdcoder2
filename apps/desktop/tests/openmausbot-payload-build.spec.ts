@@ -99,7 +99,7 @@ describe('buildOpenMausBotPayload', () => {
       commit: () => 'abc123',
     })
     expect(calls).toEqual([
-      'pnpm install --frozen-lockfile',
+      'pnpm install --frozen-lockfile --allow-build core-js --allow-build workerd',
       'pnpm run build',
       'pnpm run build:server',
     ])
