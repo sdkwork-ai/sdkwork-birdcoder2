@@ -152,6 +152,18 @@ export function classifyReleaseJobs(jobs) {
   return { desktopTargets, desktopFailures, containerFailures, release, mirror }
 }
 
+/**
+ * Name the jobs whose conclusion marks a run red.
+ * @param {{jobs?: readonly {name?: string, conclusion?: string | null}[]}} run
+ * @returns {string[]} Failed job names.
+ */
+export function failedJobNames(run) {
+  const jobs = Array.isArray(run.jobs) ? run.jobs : []
+  return jobs
+    .filter(job => FAILED_CONCLUSIONS.has(job.conclusion))
+    .map(job => typeof job.name === 'string' ? job.name : '(unnamed job)')
+}
+
 function spawn(command, args, options = {}) {
   const result = spawnSync(command, [...args], {
     cwd: ROOT,
@@ -561,6 +573,12 @@ async function main() {
     assertPublishedRelease(repo, tag)
     return
   }
+  const publishedAfterBase = releaseIsComplete(repo, tag)
+  if (publishedAfterBase.ok) {
+    log(`release ${tag} is published with ${publishedAfterBase.release.assets.length} assets and is GitHub Latest: ${publishedAfterBase.release.html_url}`)
+    log(`warning: run ${baseRun.id} still has failed post-release jobs: ${failedJobNames(baseRun).join(', ') || '(none)'}`)
+    return
+  }
 
   const summary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
   log(`failed desktop targets: ${summary.desktopFailures.join(', ') || '(none)'}; failed non-desktop jobs: ${summary.containerFailures.join(', ') || '(none)'}`)
@@ -624,6 +642,12 @@ async function main() {
   )
   const completedRepair = await watchRun(repo, repairRun.id, pollSeconds, timeoutMinutes, 'repair release')
   if (completedRepair.conclusion !== 'success') {
+    const publishedAfterRepair = releaseIsComplete(repo, tag)
+    if (publishedAfterRepair.ok) {
+      log(`release ${tag} is published with ${publishedAfterRepair.release.assets.length} assets and is GitHub Latest: ${publishedAfterRepair.release.html_url}`)
+      log(`warning: run ${repairRun.id} still has failed post-release jobs: ${failedJobNames(completedRepair).join(', ') || '(none)'}`)
+      return
+    }
     fail(`repair release run ${repairRun.id} concluded ${String(completedRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
   }
   assertPublishedRelease(repo, tag)

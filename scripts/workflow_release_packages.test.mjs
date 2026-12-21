@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 import {
   classifyReleaseJobs,
+  failedJobNames,
   normalizeOemDomain,
   parseReleaseTag,
   resolveOemBinding,
@@ -57,5 +58,15 @@ describe('workflow_release_packages', () => {
     ])
     assert.deepEqual(summary.desktopFailures, [])
     assert.deepEqual(summary.containerFailures, ['Package container linux/arm64'])
+  })
+
+  it('names the jobs that keep a published run red', () => {
+    assert.deepEqual(failedJobNames({
+      jobs: [
+        { name: 'Publish one verified GitHub Release', conclusion: 'success' },
+        { name: 'Mirror release to ModelScope / Sync 0.3.0-rc.6 to ModelScope', conclusion: 'failure' },
+        { name: 'Package Desktop targets', conclusion: 'skipped' },
+      ],
+    }), ['Mirror release to ModelScope / Sync 0.3.0-rc.6 to ModelScope'])
   })
 })
