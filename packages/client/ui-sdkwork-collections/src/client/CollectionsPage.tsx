@@ -10,7 +10,7 @@
  * Edit control, swaps in a form that saves through `actions.updateItem`. The
  * same header copies the open item's content.
  */
-import { useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import {
   Menu,
@@ -36,6 +36,7 @@ import {
   CollectionsTagIcon,
 } from './icons.tsx'
 import { normalizeTagToken } from './tagModel.ts'
+import { useAutoLoadMore } from './useAutoLoadMore.ts'
 import css from './CollectionsPage.module.css'
 
 /** Props rendered by the collections page. */
@@ -551,6 +552,27 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
    * item.
    */
   const [editingId, setEditingId] = useState<string | undefined>(undefined)
+  const listRef = useRef<HTMLDivElement>(null)
+  const sentinelRef = useRef<HTMLDivElement>(null)
+  // A new facet, query or tag selection reads a fresh list from its first
+  // page, so the list column returns to the top instead of keeping the old
+  // scroll offset and immediately asking for that list's next page.
+  const filterKey = `${snapshot.facet}\u0000${snapshot.query}\u0000${snapshot.selectedTags.join('\u0000')}`
+  const previousFilterKey = useRef(filterKey)
+  useEffect(() => {
+    if (previousFilterKey.current === filterKey) return
+    previousFilterKey.current = filterKey
+    if (listRef.current !== null) listRef.current.scrollTop = 0
+  }, [filterKey])
+  const loadMore = useCallback((): void => { void actions.loadMore() }, [actions])
+  useAutoLoadMore({
+    scrollRoot: listRef,
+    sentinel: sentinelRef,
+    hasMore: snapshot.hasMore,
+    loading: snapshot.loading || snapshot.loadingMore,
+    failed: snapshot.loadMoreError !== undefined,
+    onReach: loadMore,
+  })
 
   return (
     <div className={css.page}>
@@ -643,40 +665,63 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
           </div>
         )}
 
-        <div className={css.list} role="listbox" aria-label={t('title')}>
-          {snapshot.items.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="option"
-              aria-selected={item.id === snapshot.openId}
-              className={css.rowButton}
-              onClick={() => {
-                actions.open(item.id)
-                if (editingId !== undefined && editingId !== item.id) setEditingId(undefined)
-              }}
-              onDoubleClick={isTextItem(item)
-                ? () => {
+        <div className={css.list} ref={listRef}>
+          <div role="listbox" aria-label={t('title')}>
+            {snapshot.items.map(item => (
+              <button
+                key={item.id}
+                type="button"
+                role="option"
+                aria-selected={item.id === snapshot.openId}
+                className={css.rowButton}
+                onClick={() => {
                   actions.open(item.id)
-                  setEditingId(item.id)
-                }
-                : undefined}
-            >
-              <CollectionRow item={item} selected={item.id === snapshot.openId} t={t} />
-            </button>
-          ))}
-        </div>
+                  if (editingId !== undefined && editingId !== item.id) setEditingId(undefined)
+                }}
+                onDoubleClick={isTextItem(item)
+                  ? () => {
+                    actions.open(item.id)
+                    setEditingId(item.id)
+                  }
+                  : undefined}
+              >
+                <CollectionRow item={item} selected={item.id === snapshot.openId} t={t} />
+              </button>
+            ))}
+          </div>
 
-        {snapshot.hasMore && (
-          <button
-            type="button"
-            className={css.stateAction}
-            disabled={snapshot.loadingMore}
-            onClick={() => { void actions.loadMore() }}
-          >
-            {t('loadMore')}
-          </button>
-        )}
+          {/* The footer is the scroll sentinel; its button also serves
+              browsers without IntersectionObserver and retries a failed
+              append without dropping the rows already on screen. */}
+          {snapshot.hasMore && (
+            <div
+              className={css.loadMoreFooter}
+              ref={sentinelRef}
+              data-collections-sentinel=""
+            >
+              {snapshot.loadMoreError === undefined
+                ? (
+                  <button
+                    type="button"
+                    className={css.stateAction}
+                    disabled={snapshot.loadingMore}
+                    aria-busy={snapshot.loadingMore || undefined}
+                    onClick={loadMore}
+                  >
+                    {snapshot.loadingMore ? t('loadingMore') : t('loadMore')}
+                  </button>
+                )
+                : (
+                  <div className={css.loadMoreFailure} role="alert">
+                    <span>{t('loadMoreFailed')}</span>
+                    <button type="button" className={css.stateAction} onClick={loadMore}>
+                      {t('retry')}
+                    </button>
+                  </div>
+                )}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className={css.detailColumn}>

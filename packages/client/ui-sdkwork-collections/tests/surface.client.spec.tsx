@@ -4,7 +4,7 @@
  * composer entry stays absent until the user enables it.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 
 // Testing Library auto-cleanup needs a global afterEach, which this suite does
@@ -17,7 +17,11 @@ import { SaveMessageAction } from '../src/client/SaveMessageAction.tsx'
 import type { CollectionsSnapshot, CollectionsStore } from '../src/client/store.ts'
 import { en } from '../src/client/locales.ts'
 import { createCollectionsStore } from '../src/client/store.ts'
-import type { CollectionItemView, CollectionsPort } from '../src/client/collectionsPort.ts'
+import type {
+  CollectionItemView,
+  CollectionsPort,
+  ListCollectionItemsQuery,
+} from '../src/client/collectionsPort.ts'
 
 /** Creation action stub for the dialog the page owns. */
 const create = async (): Promise<void> => {}
@@ -46,6 +50,7 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     hasMore: false,
     page: 1,
     error: undefined,
+    loadMoreError: undefined,
     openId: undefined,
     savedIds: new Set<string>(),
     showInComposer: false,
@@ -468,6 +473,126 @@ describe('save message action', () => {
   })
 })
 
+/** jsdom has no IntersectionObserver; this stub lets a test scroll the footer into view. */
+class ObserverStub {
+  static instances: ObserverStub[] = []
+  readonly callback: IntersectionObserverCallback
+  readonly options: IntersectionObserverInit | undefined
+  constructor(callback: IntersectionObserverCallback, options?: IntersectionObserverInit) {
+    this.callback = callback
+    this.options = options
+    ObserverStub.instances.push(this)
+  }
+  observe = vi.fn()
+  unobserve = vi.fn()
+  disconnect = vi.fn()
+  takeRecords = (): IntersectionObserverEntry[] => []
+  intersect(): void {
+    this.callback(
+      [{ isIntersecting: true } as IntersectionObserverEntry],
+      this as unknown as IntersectionObserver,
+    )
+  }
+}
+
+describe('auto load more', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    ObserverStub.instances = []
+  })
+
+  it('appends the next page when the footer scrolls into view', async () => {
+    vi.stubGlobal('IntersectionObserver', ObserverStub)
+    const { port, calls } = pagedPort([
+      [item()],
+      [item({ id: 'clc_2', title: 'Second page item', textContent: 'second body' })],
+    ])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    const view = render(<LivePage store={store} t={t} />)
+
+    const observer = ObserverStub.instances[0]
+    expect(observer).toBeDefined()
+    // The observer roots on the list's own scroll viewport, not the window.
+    expect(observer?.options?.root).toBe(view.getByRole('listbox').parentElement)
+    expect(calls).toHaveLength(1)
+
+    act(() => { observer?.intersect() })
+
+    await waitFor(() => { expect(view.getByText('Second page item')).toBeTruthy() })
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual(['clc_1', 'clc_2'])
+    expect(calls.map(query => query.page)).toEqual([1, 2])
+  })
+
+  it('keeps the loaded rows and waits for a retry after an append failure', async () => {
+    vi.stubGlobal('IntersectionObserver', ObserverStub)
+    const { port } = pagedPort([
+      [item()],
+      [item({ id: 'clc_2', title: 'Second page item', textContent: 'second body' })],
+    ])
+    const baseList = port.list.bind(port)
+    let failOnce = true
+    const list = vi.fn(async (query: ListCollectionItemsQuery) => {
+      if ((query.page ?? 1) === 2 && failOnce) {
+        failOnce = false
+        throw new Error('network down')
+      }
+      return baseList(query)
+    })
+    port.list = list
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    const view = render(<LivePage store={store} t={t} />)
+
+    act(() => { ObserverStub.instances[0]?.intersect() })
+    const alert = await waitFor(() => view.getByRole('alert'))
+    expect(alert.textContent).toContain(en.loadMoreFailed)
+    // The first page stays on screen; the failure is reported in the footer.
+    expect(view.getByText('Kept prompt')).toBeTruthy()
+    expect(view.queryByRole('button', { name: en.loadMore })).toBeNull()
+    // No observer is armed while the append waits for the reader's retry.
+    expect(ObserverStub.instances).toHaveLength(1)
+
+    fireEvent.click(within(alert).getByRole('button', { name: en.retry }))
+
+    await waitFor(() => { expect(view.getByText('Second page item')).toBeTruthy() })
+    expect(view.queryByRole('alert')).toBeNull()
+    expect(list.mock.calls.filter(([query]) => query.page === 2)).toHaveLength(2)
+    expect(store.getSnapshot().loadMoreError).toBeUndefined()
+  })
+
+  it('keeps the explicit load-more button without IntersectionObserver', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined)
+    const { port, calls } = pagedPort([
+      [item()],
+      [item({ id: 'clc_2', title: 'Second page item', textContent: 'second body' })],
+    ])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    const view = render(<LivePage store={store} t={t} />)
+
+    const control = view.getByRole('button', { name: en.loadMore })
+    expect(view.getByRole('listbox').parentElement?.contains(control)).toBe(true)
+    fireEvent.click(control)
+
+    await waitFor(() => { expect(view.getByText('Second page item')).toBeTruthy() })
+    expect(calls.map(query => query.page)).toEqual([1, 2])
+  })
+
+  it('returns the list to the top when the active filter changes', async () => {
+    const { port } = pagedPort([[item()]])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    const view = render(<LivePage store={store} t={t} />)
+    const list = view.getByRole('listbox').parentElement as HTMLDivElement
+    list.scrollTop = 240
+
+    fireEvent.click(view.getByRole('button', { name: en.kindLink }))
+
+    await waitFor(() => { expect(list.scrollTop).toBe(0) })
+  })
+})
+
 /**
  * Minimal port for component specs that never call the remote surface.
  * @returns a port whose calls reject.
@@ -559,6 +684,30 @@ function itemPort(
     check: async () => new Set<string>(),
     ...overrides,
   }
+}
+
+/**
+ * Build a port that serves fixed pages, so the sentinel can advance the cursor.
+ * @param pages - one item array per page; pages before the last report more.
+ * @returns the port and its list-call log.
+ */
+function pagedPort(pages: readonly (readonly CollectionItemView[])[]): {
+  port: CollectionsPort
+  calls: ListCollectionItemsQuery[]
+} {
+  const calls: ListCollectionItemsQuery[] = []
+  const port = itemPort([])
+  port.list = vi.fn(async (query: ListCollectionItemsQuery) => {
+    calls.push(query)
+    const index = (query.page ?? 1) - 1
+    return {
+      items: [...(pages[index] ?? [])],
+      page: index + 1,
+      pageSize: 20,
+      hasMore: index < pages.length - 1,
+    }
+  })
+  return { port, calls }
 }
 
 /**

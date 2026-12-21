@@ -459,9 +459,12 @@
 
 /* The row a flyout contribution opens from. It no longer anchors the pick: the
    pick's place is measured against the panel (see `placePick`), so a pick never
-   depends on the browser resolving a name that the panel's own rules scope. */
+   depends on the browser resolving a name that the panel's own rules scope.
+   The panel gives the row the full width but not a display: a contributor that
+   lays a trailing value and chevron out with flex keeps them on the row's one
+   line instead of wrapping them under its label. */
 .detailActions [data-model-flyout] {
-  display: block;
+  width: 100%;
 }
 
 /* Docked beside the panel, or under/over it when the window leaves no room on
@@ -496,12 +499,6 @@
 .detailFlyout[data-pending] {
   visibility: hidden;
 }
-
-/* The row above a pick keeps the menu's 34px rhythm. */
-.detailActions [data-model-flyout] {
-  width: 100%;
-}
-
 
 @media (hover: hover) {
   .option:not(.modelOption):hover:not(:disabled) {

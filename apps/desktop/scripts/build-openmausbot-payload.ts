@@ -247,7 +247,10 @@ export function buildOpenMausBotPayload(
   }
   if (!tools.installed(checkout)) {
     console.log(`build-openmausbot-payload: installing ${checkout} dependencies`)
-    tools.run(['pnpm', 'install', '--frozen-lockfile'], checkout)
+    // pnpm 12 fails the install when a dependency with a build script is not in
+    // the checkout's allowBuilds list; approve the two toolchain-neutral ones
+    // here instead of editing the upstream submodule's workspace settings.
+    tools.run(['pnpm', 'install', '--frozen-lockfile', '--allow-build', 'core-js', '--allow-build', 'workerd'], checkout)
   }
   console.log(`build-openmausbot-payload: building ${checkout}`)
   tools.run(['pnpm', 'run', 'build'], checkout)

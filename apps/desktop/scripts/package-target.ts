@@ -772,7 +772,10 @@ export async function packageTarget(
       if (relative(REPOSITORY_ROOT, directory) === unmountedApplication) continue
       normalizePackedPluginShebangs(directory)
       await executePreparation(
-        ['--dir', dirname(manifest), 'pack', '--pack-destination', buildPaths.packedDsh],
+        // The plugin checkout pins its own pnpm version; that version has no
+        // @pnpm/exe binary for darwin-x64, so pack with the running pnpm
+        // instead of switching (same bypass as pack-fork-plugins).
+        ['--pm-on-fail=ignore', '--dir', dirname(manifest), 'pack', '--pack-destination', buildPaths.packedDsh],
         buildEnv,
         REPOSITORY_ROOT,
       )

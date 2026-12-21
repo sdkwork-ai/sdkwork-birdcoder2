@@ -49,6 +49,14 @@ locally, while tag filtering itself is applied by the service with conjunctive
 newer facet, query or tag filter starts, so fast changes never paint stale
 results.
 
+The item list pages at 20 rows. A footer after the last row is watched inside
+the list's own scroll viewport, and reaching the bottom appends the next page
+automatically; a browser without `IntersectionObserver` keeps the footer's
+explicit load-more control. A filter change returns the list to the top.
+Appended rows are de-duplicated by id, a page that adds no new row ends paging,
+and a failed append stays in the footer with its own retry while the loaded
+rows remain on screen.
+
 ## Hidden by default
 
 The composer entry is the one surface that ships off: `readComposerPreference()`

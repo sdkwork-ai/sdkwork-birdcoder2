@@ -713,6 +713,33 @@
   cursor: default;
 }
 
+/* The paging footer lives inside the scroll viewport so the sentinel observes
+   the real end of the list, not the bottom of the column. */
+.loadMoreFooter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 2px 0 4px;
+}
+
+.loadMoreFooter .stateAction {
+  margin: 0;
+}
+
+.loadMoreFailure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 2px 8px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+  text-align: center;
+}
+
 /* ── New-item entry ──────────────────────────────────────────────────── */
 
 /* The New entry spans the whole column so it reads as the primary action of

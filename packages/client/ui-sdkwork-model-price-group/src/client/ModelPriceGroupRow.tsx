@@ -50,6 +50,7 @@ export function ModelPriceGroupRow(props: ModelPriceGroupRowProps) {
   const state = props.usePriceGroup(value => value)
   if (model === null) return null
   const multiplier = state.model === model ? effectiveMultiplierLabel(state) : null
+  const groupLabel = currentGroupLabel(state, model, props.t)
   return (
     <button
       type="button"
@@ -66,7 +67,9 @@ export function ModelPriceGroupRow(props: ModelPriceGroupRowProps) {
     >
       <span className={css.summaryLabel}>{props.t('row.label')}</span>
       <span className={css.summaryValue}>
-        <span className={css.summaryGroup}>{currentGroupLabel(state, model, props.t)}</span>
+        {/* A long group name ellipsizes in the value cell; its full text stays
+            available here on hover and in the pick the row opens. */}
+        <span className={css.summaryGroup} title={groupLabel === '' ? undefined : groupLabel}>{groupLabel}</span>
         {multiplier === null ? null : (
           // Named, so a pointer user gets the explanation on hover while the
           // row's own name stays "模型价格分组 · 高级池" for assistive technology.
