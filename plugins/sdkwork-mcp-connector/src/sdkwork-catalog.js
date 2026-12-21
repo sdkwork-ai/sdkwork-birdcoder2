@@ -162,7 +162,7 @@ export async function fetchSdkworkCatalogEntries(source, { timeoutMs, signal, pa
   const entries = [];
   for (let page = 1; page <= MAX_CATALOG_PAGES; page += 1) {
     signal?.throwIfAborted();
-    const result = await client.mcp.listCatalogEntries(
+    const result = await client.mcp.catalog.entries.list(
       { page, pageSize: size },
       signal ? { signal } : undefined,
     );
