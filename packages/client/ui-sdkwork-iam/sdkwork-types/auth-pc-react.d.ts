@@ -123,6 +123,9 @@ export interface SdkworkIamRuntimeAuthRuntimeLike {
     }
     system?: {
       iam?: {
+        runtime?: {
+          retrieve?(): Promise<unknown>
+        }
         verificationPolicy?: {
           retrieve?(): Promise<unknown>
         }

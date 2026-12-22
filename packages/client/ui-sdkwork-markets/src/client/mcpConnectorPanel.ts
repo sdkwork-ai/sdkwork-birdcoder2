@@ -194,16 +194,23 @@ export interface McpConnectorPanelSource extends HostObservable<McpConnectorPane
   dispose(): void
 }
 
+/** Delay between probe retries while the Host transport rejects the request. */
+const MCP_CONNECTOR_PING_RETRY_DELAY_MS = 500
+
+/** Bounded probe attempts while the Host transport rejects; a received answer settles at once. */
+const MCP_CONNECTOR_PING_MAX_ATTEMPTS = 20
+
 /**
  * Create the live source for the connector panel.
  *
- * The probe runs once when the source is created and publishes the panel only
+ * The probe runs when the source is created and publishes the panel only
  * after the plugin's Host half answers. It starts as `undefined` so the tab can
  * draw its loading state, and settles to `null` when the probe is refused or
- * cannot reach the Host. It is intentionally not retried: the row mounts
- * before the browser loads the page, so a refusal means this deployment does
- * not serve the panel, and a transient failure leaves the notice (the tab
- * still works, it just names the missing page).
+ * the Host stays unreachable. A received answer settles immediately: a refusal
+ * means this deployment does not serve the panel. A rejected request means the
+ * transport itself failed — at startup the Host generation is not ready yet,
+ * so the probe retries with a bounded delay instead of latching the tab to
+ * the unavailable notice for the page's whole life.
  *
  * @returns the observable panel and the owner's disposal.
  */
@@ -219,20 +226,43 @@ export function createMcpConnectorPanelSource(): McpConnectorPanelSource {
     snapshot = next
     for (const listener of [...listeners]) listener()
   }
+  let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let wakeRetry: (() => void) | undefined
+  const waitBeforeRetry = (): Promise<void> => new Promise((resolve) => {
+    wakeRetry = resolve
+    retryTimer = setTimeout(() => {
+      retryTimer = undefined
+      wakeRetry = undefined
+      resolve()
+    }, MCP_CONNECTOR_PING_RETRY_DELAY_MS)
+  })
   void (async () => {
-    try {
-      const response = await fetch(MCP_CONNECTOR_HOST_API_PATH, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ method: MCP_CONNECTOR_PING_METHOD, params: {} }),
-        signal: controller.signal,
-      })
+    for (let attempt = 1; attempt <= MCP_CONNECTOR_PING_MAX_ATTEMPTS; attempt += 1) {
+      if (disposed) return
+      let response: Response
+      try {
+        response = await fetch(MCP_CONNECTOR_HOST_API_PATH, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ method: MCP_CONNECTOR_PING_METHOD, params: {} }),
+          signal: controller.signal,
+        })
+      } catch {
+        // The transport rejected the request (the Host generation is not
+        // ready yet at startup): retry within the bounded window instead of
+        // latching to the notice. Disposal or exhaustion settles the probe.
+        if (disposed) return
+        if (attempt === MCP_CONNECTOR_PING_MAX_ATTEMPTS) {
+          publish(null)
+          return
+        }
+        await waitBeforeRetry()
+        continue
+      }
       const answer = await response.json().catch(() => undefined) as { ok?: unknown } | undefined
       if (response.ok && answer?.ok === true) publish(present)
       else publish(null)
-    } catch {
-      // A deployment without the row (or an unreachable Host) keeps the notice.
-      publish(null)
+      return
     }
   })()
   return {
@@ -244,6 +274,12 @@ export function createMcpConnectorPanelSource(): McpConnectorPanelSource {
     dispose() {
       disposed = true
       controller.abort()
+      if (retryTimer !== undefined) {
+        clearTimeout(retryTimer)
+        retryTimer = undefined
+      }
+      wakeRetry?.()
+      wakeRetry = undefined
       listeners.clear()
     },
   }

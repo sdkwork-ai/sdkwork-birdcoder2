@@ -209,6 +209,17 @@ export function createIamAuthRuntime(options: CreateIamAuthRuntimeOptions): IamA
       },
       system: {
         iam: {
+          // The shared auth page reads the deployment's account-scope policy
+          // from the IAM runtime metadata. Without this read it cannot tell
+          // personal from enterprise availability and defaults an explicit
+          // enterprise login back to a personal session.
+          ...(client.system?.iam?.runtime
+            ? {
+              runtime: {
+                retrieve: () => client.system.iam.runtime.retrieve(),
+              },
+            }
+            : {}),
           verificationPolicy: {
             retrieve: () => client.system.iam.verificationPolicy.retrieve(),
           },

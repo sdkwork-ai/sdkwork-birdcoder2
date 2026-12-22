@@ -13,6 +13,7 @@ function clientStub() {
     registrationCreate: vi.fn(),
     passwordResetRequestCreate: vi.fn(),
     iamUserCurrentRetrieve: vi.fn(),
+    runtimeRetrieve: vi.fn(),
     verificationPolicyRetrieve: vi.fn(),
   }
   const stub = {
@@ -44,7 +45,12 @@ function clientStub() {
       scanLoginModes: { list: vi.fn() },
       sessions: { create: vi.fn() },
     },
-    system: { iam: { verificationPolicy: { retrieve: fns.verificationPolicyRetrieve } } },
+    system: {
+      iam: {
+        runtime: { retrieve: fns.runtimeRetrieve },
+        verificationPolicy: { retrieve: fns.verificationPolicyRetrieve },
+      },
+    },
   } as unknown as SdkworkAppClient
   return { stub, fns }
 }
@@ -131,6 +137,8 @@ describe('createIamAuthRuntime', () => {
     expect(fns.iamUserCurrentRetrieve).toHaveBeenCalledTimes(1)
     await runtime.service.system?.iam?.verificationPolicy?.retrieve?.()
     expect(fns.verificationPolicyRetrieve).toHaveBeenCalledTimes(1)
+    await runtime.service.system?.iam?.runtime?.retrieve?.()
+    expect(fns.runtimeRetrieve).toHaveBeenCalledTimes(1)
   })
 
   it('exposes the created client for account-profile consumers', () => {

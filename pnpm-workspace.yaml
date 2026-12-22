@@ -364,6 +364,19 @@ overrides:
   '@types/react-dom@19.2.3': '19.2.5'
   '@types/react-dom@^19.3.0': '19.2.5'
 
+# `@sdkwork/agents-pc-agent-selector` (sdkwork-agents sibling) imports
+# `createPortal` from react-dom but declares only peer react/react-dom plus
+# `@types/react`; without `@types/react-dom` linked into its node_modules,
+# tsc walks up from its sources and can land on a foreign install's types
+# (e.g. sdkwork-cloudrouter's @types/react-dom@19.2.3 peered to
+# @types/react@19.2.14), which fails declaration emit with TS2883 on
+# AgentSelectionDialog's inferred ReactPortal return. Add the converged
+# types dependency at install time instead of editing the sibling manifest.
+packageExtensions:
+  '@sdkwork/agents-pc-agent-selector':
+    dependencies:
+      '@types/react-dom': 19.2.5
+
 peerDependencyRules:
   allowedVersions:
     typescript: '>=5 <7'

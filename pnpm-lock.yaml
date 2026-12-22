@@ -314,6 +314,8 @@ overrides:
   '@types/react-dom@19.2.3': 19.2.5
   '@types/react-dom@^19.3.0': 19.2.5
 
+packageExtensionsChecksum: sha256-j0uY/gs/WLeuU2buquQAM+3cfJaPzCoEt3mpUtlSPRM=
+
 patchedDependencies:
   '@botiverse/oar@0.67.0': 65de2ca1966421e30893d8d4fed6a3d88e4247e131e7575fe791246e594538d6
   '@earendil-works/pi-ai@1.10.0': ea28b0076c337ea67a1d01770a0b0721856143f595eb6ce3db9ea5699bb899da
@@ -724,6 +726,9 @@ importers:
 
   ../sdkwork-agents/apps/sdkwork-agents-pc/packages/sdkwork-agents-pc-agent-selector:
     dependencies:
+      '@types/react-dom':
+        specifier: 19.2.5
+        version: 19.2.5(@types/react@19.2.18)
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -50837,7 +50842,7 @@ snapshots:
       ajv: 8.20.0
       node-addon-require-builtin: 0.1.10
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@deepseek-ai/dsh-error'
 
@@ -50857,7 +50862,7 @@ snapshots:
       ajv: 8.20.0
       node-addon-require-builtin: 0.1.10
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@deepseek-ai/dsh-error'
 

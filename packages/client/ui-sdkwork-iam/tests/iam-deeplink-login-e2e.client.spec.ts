@@ -38,6 +38,29 @@ const SESSION = {
   },
 }
 
+/** Enterprise session the hosted browser login returns when the user chose an organization. */
+const ENTERPRISE_CONTEXT = {
+  tenantId: '100001',
+  organizationId: 'org-42',
+  loginScope: 'ORGANIZATION',
+  appId: 'birdcoder',
+}
+const ENTERPRISE_SESSION = {
+  authToken: 'auth.jwt.enterprise',
+  accessToken: 'access.jwt.enterprise',
+  refreshToken: 'refresh.jwt.enterprise',
+  sessionId: 'session-enterprise',
+  context: ENTERPRISE_CONTEXT,
+  user: {
+    id: 'user-1',
+    email: 'bird@example.test',
+    displayName: 'Bird User',
+    firstName: 'Bird',
+    lastName: 'User',
+    initials: 'BU',
+  },
+}
+
 const exchangeCalls: unknown[] = []
 /** What the diagnostics probe of the hosted bootstrap answers; defaults to success. */
 let authorizationBootstrapError: unknown
@@ -96,6 +119,23 @@ const client = {
           return PROFILE
         }),
       },
+    },
+  },
+  system: {
+    iam: {
+      runtime: {
+        retrieve: vi.fn(async () => ({
+          auth: {
+            accountScopePolicy: {
+              personalLoginEnabled: true,
+              enterpriseLoginEnabled: true,
+              personalRegistrationEnabled: true,
+              enterpriseRegistrationEnabled: true,
+            },
+          },
+        })),
+      },
+      verificationPolicy: { retrieve: vi.fn(async () => ({})) },
     },
   },
   setTokenManager: vi.fn(() => client),
@@ -196,6 +236,8 @@ function envOf(): EnvService {
     apiBaseUrl: () => 'https://api.example.test',
     appId: () => 'birdcoder',
     appKey: () => 'birdcoder',
+    currentEnvironment: () => 'development',
+    cloudRouterUrl: () => 'https://platform.birdcoder.com',
     accessToken: () => '',
     subscribe: () => () => {},
   } as unknown as EnvService
@@ -347,6 +389,98 @@ describe('deeplink login end to end', () => {
     // 8. The deep link is the outcome of a login the user may have left running
     //    after closing the card, so it is announced rather than left silent.
     expect(service.signInNotice()).toMatchObject({ kind: 'signed-in', accountName: 'Bird Profile' })
+    // The personal login context the browser returned stays personal.
+    expect(service.profileSnapshot()).toMatchObject({
+      signedIn: true,
+      accountKind: 'personal',
+      organizationId: undefined,
+      tenantId: '100001',
+    })
+  })
+
+  it('keeps the enterprise login scope from the browser callback through persistence and restore', async () => {
+    client.oauth.desktopSessions.create.mockImplementationOnce(async (body: unknown) => {
+      exchangeCalls.push(body)
+      return ENTERPRISE_SESSION
+    })
+    const service = new IamService(scopeOf(), envOf(), layoutOf())
+
+    await service.beginBrowserSignIn()
+    const state = new URL(openedUrls[0]).searchParams.get('state')
+    emitDeepLink(`${REDIRECT}?code=code-enterprise&state=${state}`)
+    await vi.waitFor(() => { expect(service.isSignedIn()).toBe(true) })
+
+    // The desktop session is the browser-selected enterprise session: its
+    // organization scope, loginScope, and token triple travel untouched.
+    expect(exchangeCalls[0]).toMatchObject({ authorizationCode: 'code-enterprise' })
+    expect(durableRecord).toMatchObject({
+      authToken: ENTERPRISE_SESSION.authToken,
+      accessToken: ENTERPRISE_SESSION.accessToken,
+      refreshToken: ENTERPRISE_SESSION.refreshToken,
+      sessionId: ENTERPRISE_SESSION.sessionId,
+      context: ENTERPRISE_CONTEXT,
+    })
+    expect(getSdkworkGlobalTokenManager().getTokens()).toMatchObject({
+      authToken: ENTERPRISE_SESSION.authToken,
+      accessToken: ENTERPRISE_SESSION.accessToken,
+      refreshToken: ENTERPRISE_SESSION.refreshToken,
+    })
+    expect(service.profileSnapshot()).toMatchObject({
+      signedIn: true,
+      accountKind: 'enterprise',
+      organizationId: 'org-42',
+      tenantId: '100001',
+    })
+
+    // A later boot revalidates the same session; the enterprise context must
+    // survive that read instead of degrading to a personal session.
+    client.auth.sessions.current.retrieve.mockResolvedValueOnce(ENTERPRISE_SESSION)
+    const restored = new IamService(scopeOf(), envOf(), layoutOf())
+    await restored.bootstrap()
+    expect(restored.isSignedIn()).toBe(true)
+    expect(restored.profileSnapshot()).toMatchObject({
+      signedIn: true,
+      accountKind: 'enterprise',
+      organizationId: 'org-42',
+      tenantId: '100001',
+    })
+    expect((durableRecord as { context?: unknown }).context).toEqual(ENTERPRISE_CONTEXT)
+  })
+
+  it('keeps personal and enterprise scope consistent when a browser login switches accounts', async () => {
+    const service = new IamService(scopeOf(), envOf(), layoutOf())
+    const signInThroughDeepLink = async (code: string, session: typeof SESSION): Promise<void> => {
+      client.oauth.desktopSessions.create.mockImplementationOnce(async (body: unknown) => {
+        exchangeCalls.push(body)
+        return session
+      })
+      await service.beginBrowserSignIn()
+      const state = new URL(openedUrls[openedUrls.length - 1]).searchParams.get('state')
+      emitDeepLink(`${REDIRECT}?code=${code}&state=${state}`)
+      await vi.waitFor(() => {
+        expect((durableRecord as { accessToken?: string } | null)?.accessToken).toBe(session.accessToken)
+      })
+    }
+
+    await signInThroughDeepLink('code-personal-1', SESSION)
+    expect(service.profileSnapshot()).toMatchObject({ accountKind: 'personal', organizationId: undefined })
+    expect((durableRecord as { context?: unknown }).context).toEqual(SESSION.context)
+
+    await signInThroughDeepLink('code-enterprise-2', ENTERPRISE_SESSION)
+    expect(service.profileSnapshot()).toMatchObject({ accountKind: 'enterprise', organizationId: 'org-42' })
+    expect((durableRecord as { context?: unknown }).context).toEqual(ENTERPRISE_CONTEXT)
+    expect(getSdkworkGlobalTokenManager().getTokens()).toMatchObject({
+      authToken: ENTERPRISE_SESSION.authToken,
+      accessToken: ENTERPRISE_SESSION.accessToken,
+    })
+
+    await signInThroughDeepLink('code-personal-3', SESSION)
+    expect(service.profileSnapshot()).toMatchObject({ accountKind: 'personal', organizationId: undefined })
+    expect((durableRecord as { context?: unknown }).context).toEqual(SESSION.context)
+    expect(getSdkworkGlobalTokenManager().getTokens()).toMatchObject({
+      authToken: SESSION.authToken,
+      accessToken: SESSION.accessToken,
+    })
   })
 
   it('uses a per-process loopback redirect and redeems its callback', async () => {
@@ -371,6 +505,37 @@ describe('deeplink login end to end', () => {
     expect(service.browserSignInFailed()).toBe(false)
     // The ephemeral listener stops as soon as the session is committed.
     expect(loopbackCanceled).toBeGreaterThan(0)
+  })
+
+  it('exposes the deployment account-scope policy to the auth surface', async () => {
+    const service = new IamService(scopeOf(), envOf(), layoutOf())
+    await expect(service.controller.getAccountScopePolicy()).resolves.toEqual({
+      personalLoginEnabled: true,
+      enterpriseLoginEnabled: true,
+      personalRegistrationEnabled: true,
+      enterpriseRegistrationEnabled: true,
+    })
+    expect(client.system.iam.runtime.retrieve).toHaveBeenCalled()
+  })
+
+  it('uses the current application runtime policy instead of a legacy global default', async () => {
+    client.system.iam.runtime.retrieve.mockResolvedValueOnce({
+      auth: {
+        accountScopePolicy: {
+          personalLoginEnabled: false,
+          enterpriseLoginEnabled: true,
+          personalRegistrationEnabled: false,
+          enterpriseRegistrationEnabled: true,
+        },
+      },
+    })
+    const service = new IamService(scopeOf(), envOf(), layoutOf())
+    await expect(service.controller.getAccountScopePolicy()).resolves.toEqual({
+      personalLoginEnabled: false,
+      enterpriseLoginEnabled: true,
+      personalRegistrationEnabled: false,
+      enterpriseRegistrationEnabled: true,
+    })
   })
 
   it('ignores a forged loopback callback and still redeems the real one', async () => {

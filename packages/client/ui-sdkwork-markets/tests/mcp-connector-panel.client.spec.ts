@@ -2,7 +2,8 @@
  * mcpConnectorPanel: the source the Connectors tab binds to the SDKWork MCP
  * connector plugin's panel. The plugin registers no `main` panel of its own —
  * the market's Connectors category is its only surface — so presence is the
- * Host route's own answer: one `ping` POST when the source is created. The
+ * Host route's own answer: a `ping` POST when the source is created, retried
+ * with a bounded delay while the transport rejects it. The
  * constants below are the strings the two packages share, and the bundle
  * acceptance spec pins the same ones against the shipped Host half.
  */
@@ -13,7 +14,7 @@ import {
   createMcpConnectorPanelSource,
 } from '../src/client/mcpConnectorPanel.ts'
 
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers() })
 
 /** A JSON answer from the plugin's Host route. */
 function answer(body: unknown, status = 200): Response {
@@ -123,11 +124,44 @@ describe('mcpConnectorPanel', () => {
     expect(source.getSnapshot()).toBeNull()
   })
 
-  it('keeps the notice when the probe cannot reach the Host', async () => {
-    host(async () => { throw new Error('offline') })
+  it('retries a rejected probe until the Host generation answers', async () => {
+    vi.useFakeTimers()
+    let attempts = 0
+    const fetchMock = host(async () => {
+      attempts += 1
+      if (attempts < 3) throw new Error('offline')
+      return answer({ ok: true })
+    })
     const source = createMcpConnectorPanelSource()
-    await new Promise((resolve) => { setTimeout(resolve, 0) })
+    const listener = vi.fn()
+    source.subscribe(listener)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(source.getSnapshot()).toEqual({ src: MCP_CONNECTOR_SURFACE_PATH })
+    expect(listener).toHaveBeenCalledTimes(1)
+    source.dispose()
+  })
+
+  it('keeps the notice when the Host stays unreachable past the retry window', async () => {
+    vi.useFakeTimers()
+    const fetchMock = host(async () => { throw new Error('offline') })
+    const source = createMcpConnectorPanelSource()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fetchMock).toHaveBeenCalledTimes(20)
     expect(source.getSnapshot()).toBeNull()
+    source.dispose()
+  })
+
+  it('stops retrying when disposed during the retry delay', async () => {
+    vi.useFakeTimers()
+    const fetchMock = host(async () => { throw new Error('offline') })
+    const source = createMcpConnectorPanelSource()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    source.dispose()
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(source.getSnapshot()).toBeUndefined()
   })
 
   it('stops publishing and aborts the probe on dispose', async () => {

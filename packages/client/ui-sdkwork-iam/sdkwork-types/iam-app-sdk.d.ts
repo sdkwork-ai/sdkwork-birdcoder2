@@ -155,6 +155,7 @@ export interface SdkworkAppClient {
   }
   system: {
     iam: {
+      runtime: { retrieve(): Promise<Record<string, unknown>> }
       verificationPolicy: { retrieve(): Promise<Record<string, unknown>> }
     }
   }
