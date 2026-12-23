@@ -347,6 +347,20 @@ describe('CI workflow', () => {
     },
   )
 
+  // Called workflows inherit the caller's name and run ID. These group expressions
+  // use only simple property reads, comparisons and short-circuit operators.
+  function scheduling(file: string, event: string, ref: string, runId: number, caller?: string) {
+    const { name, concurrency } = loadWorkflow('.github/workflows/' + file)
+    if (!isRecord(concurrency) || typeof concurrency.group !== 'string') throw new TypeError(`${file} needs a group`)
+    const context = {
+      github: { workflow: caller ?? name, event_name: event, ref, run_id: String(runId) },
+      inputs: { ci: event === 'push' || event === 'pull_request', release: caller === 'Release (Python)' },
+    }
+    const group = concurrency.group.replace(/\$\{\{[^{}]+\}\}/g, token => String(evaluateRunsOn(token, context)))
+    const cancel = concurrency['cancel-in-progress']
+    return { group, cancel: typeof cancel === 'string' ? evaluateRunsOn(cancel, context) : cancel }
+  }
+
   it('keeps the latest E2E run per ref outside master pushes', () => {
     for (const [event, ref] of [['push', 'refs/heads/main'], ['schedule', 'refs/heads/master'], ['workflow_dispatch', 'refs/heads/master']] as const) {
       const first = scheduling('e2e.yml', event, ref, 101)

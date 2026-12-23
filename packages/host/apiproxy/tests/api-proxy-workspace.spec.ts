@@ -65,6 +65,7 @@ function stubAgent(session: Session): Agent {
     } satisfies Inbox,
     status: 'idle',
     ctx: new Context(),
+    wake: () => {},
     send: () => {},
     followup: () => {},
     steer: () => ({ outcome: Promise.resolve({ status: 'rejected' as const }) }),
@@ -101,10 +102,13 @@ async function harness(
   await ctx.plugin(WorkspaceRegistry)
 
   const factory: AgentFactory = {
-    async createAgent(_ownerCtx, options) {
+    async start(_ownerCtx, request) {
+      if (request.kind !== 'create') {
+        throw new Error(`test harness only starts empty sessions, not ${request.kind}`)
+      }
       const session = await createLiveSession(ctx, {
-        id: options.sessionId,
-        ...options.meta === undefined ? {} : { meta: options.meta },
+        id: request.sessionId,
+        ...request.meta === undefined ? {} : { meta: request.meta },
       })
       const agent = stubAgent(session)
       const unregister = await registerTestAgent(ctx, agent)
@@ -112,12 +116,6 @@ async function harness(
         agent,
         dispose: async () => { await unregister() },
       }
-    },
-    async createFromData() {
-      throw new Error('test harness has no data-owned sessions')
-    },
-    async resume() {
-      throw new Error('test harness has no persisted sessions')
     },
   }
   ctx.agents.setFactory(factory)

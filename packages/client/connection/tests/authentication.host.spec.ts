@@ -162,14 +162,14 @@ it('admits a request for a plugin that injects only connection', async () => {
   const service = ctx.plugin(ConnectionAuthentication)
   await service.await()
   const consumer = ctx.plugin({
-    inject: ['connection.authentication'],
+    inject: ['connection:authentication'],
     apply(owner: Context) { new HostConnectionService(owner, []) },
   })
   await consumer.await()
   const peer = new Peer(ctx, { principal: { kind: 'owner' } })
-  ctx['connection.authentication'].register({ authenticate: () => peer })
+  ctx['connection:authentication'].register({ authenticate: () => peer })
   // A third-party plugin declares the parent service only, so the nested
-  // `connection.authentication` association must not leak into its admission.
+  // `connection:authentication` association must not leak into its admission.
   let admission: unknown
   let rejection: unknown
   const caller = ctx.plugin({

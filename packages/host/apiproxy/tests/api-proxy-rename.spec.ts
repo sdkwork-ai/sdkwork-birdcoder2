@@ -1,6 +1,6 @@
 /**
  * sessions.rename delegation through the composed SessionTitleService. The
- * agent factory is a structural stub whose createAgent forwards seed/meta into
+ * agent factory is a structural stub whose start forwards meta into
  * the real SessionStore, and whose resume never runs (every source here is
  * already attached). Cold-session resolution is the shared `agentFor` path —
  * api-proxy-cold.spec.ts owns the resume evidence for every unary that rides
@@ -12,7 +12,7 @@ import { Context } from '@deepseek-ai/cordis'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
 import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, AgentStartRequest } from '@deepseek-ai/dsh-agent'
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import SessionTitleService from '@deepseek-ai/dsh-session-title'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
@@ -43,21 +43,21 @@ async function composed(withTitles = true): Promise<Context> {
     await ctx.plugin(SessionTitleService, { fallbackMaxWords: 5, fallbackMaxBytes: 40, maxTitleBytes: 40 })
   }
   // Store-backed structural factory: create builds the session with the
-  // forwarded seed/meta (the store validates the balanced prefix) and
+  // forwarded meta (the store validates the balanced prefix) and
   // registers an idle agent stub over it.
   ctx.agents.setFactory({
-    createAgent: async (ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> => {
+    async start(ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle> {
+      if (request.kind !== 'create') {
+        throw new Error('resume must not run: every source is attached')
+      }
       const session = await createLiveSession(ctx, {
-        id: options.sessionId,
-        ...options.seed === undefined ? {} : { seed: [...options.seed] },
-        ...options.meta === undefined ? {} : { meta: options.meta },
+        id: request.sessionId,
+        ...request.meta === undefined ? {} : { meta: request.meta },
       })
       const agent = { id: session.id, session, status: 'idle', ctx: ownerCtx } as Agent
       registerTestAgent(ctx, agent)
       return Promise.resolve({ agent, dispose: () => Promise.resolve() })
     },
-    createFromData: () => Promise.reject(new Error('resume must not run: every source is attached')),
-    resume: () => Promise.reject(new Error('resume must not run: every source is attached')),
   })
   return ctx
 }

@@ -3,11 +3,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
 import AgentRegistry from '@deepseek-ai/dsh-agent'
-import type { Agent, AgentHandle, CreateAgentOptions } from '@deepseek-ai/dsh-agent'
+import type { Agent, AgentHandle, AgentStartRequest } from '@deepseek-ai/dsh-agent'
 import { createUserMessage, ReasoningEffortId } from '@deepseek-ai/dsh-llm'
 import { SESSION_FORMAT_VERSION } from '@deepseek-ai/dsh-session'
 import { SessionStore } from '@deepseek-ai/dsh-session-store'
-import { createLiveSession, MemorySessionDataService, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
+import { createLiveSession, MemorySessionDataService, prepareStoredSession, registerTestAgent } from '@deepseek-ai/dsh-agent-loop-testkit'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import type { Session, SessionEvent, SessionHeader, SessionId } from '@deepseek-ai/dsh-session'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -38,22 +38,33 @@ async function composed(workspaces: readonly Workspace[] = []): Promise<Context>
   ctx.systemPrompt.variable('provider', context => context.session?.requestHeader()?.config.provider)
   ctx.systemPrompt.variable('model', context => context.session?.requestHeader()?.config.model)
   ctx.agents.setFactory({
-    createAgent: async (ownerCtx: Context, options: CreateAgentOptions): Promise<AgentHandle> => {
-      const session = await createLiveSession(ctx, {
-        id: options.sessionId,
-        ...options.seed === undefined ? {} : { seed: [...options.seed] },
-        ...options.meta === undefined ? {} : { meta: options.meta },
-        ...options.inheritedEventCount === undefined ? {} : { inheritedEventCount: options.inheritedEventCount },
-      })
+    async start(ownerCtx: Context, request: AgentStartRequest): Promise<AgentHandle> {
+      if (request.kind === 'resume') throw new Error('fork test sources are live')
+      let session: Session
+      if (request.kind === 'data') {
+        // Fork materializes seeded history through `ctx.sessionData.create` and
+        // publishes an Agent over that SessionData via `createFromData`.
+        session = prepareStoredSession(ctx, request.data, { mode: 'create' })
+        const detach = ctx.sessions.enter(session)
+        try {
+          ctx.sessions.announce(session)
+        } catch (error) {
+          detach()
+          throw error
+        }
+      } else {
+        session = await createLiveSession(ctx, {
+          id: request.sessionId,
+          ...request.meta === undefined ? {} : { meta: request.meta },
+        })
+      }
       const agent = {} as Agent
       const agentCtx = ownerCtx.extend({ agent })
       Object.assign(agent, { id: session.id, session, status: 'idle', ctx: agentCtx })
-      await options.setup?.(agentCtx, agent)
-      await registerTestAgent(ctx, agent)
-      return { agent, dispose: () => Promise.resolve() }
+      await request.setup?.(agentCtx, agent)
+      const unregister = await registerTestAgent(ctx, agent)
+      return { agent, dispose: async () => { await unregister() } }
     },
-    createFromData: () => Promise.reject(new Error('fork test sources are live')),
-    resume: () => Promise.reject(new Error('fork test sources are live')),
   })
   return ctx
 }

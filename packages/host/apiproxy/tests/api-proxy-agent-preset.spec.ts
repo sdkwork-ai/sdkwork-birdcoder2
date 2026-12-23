@@ -107,10 +107,13 @@ async function harness(
   if (presets !== undefined) ctx.provide('agentPresets', roster(presets) as never)
 
   const factory: AgentFactory = {
-    async createAgent(_ownerCtx, options) {
+    async start(_ownerCtx, request) {
+      if (request.kind !== 'create') {
+        throw new Error(`test harness only starts empty sessions, not ${request.kind}`)
+      }
       const session = await createLiveSession(ctx, {
-        id: options.sessionId,
-        ...options.meta === undefined ? {} : { meta: options.meta },
+        id: request.sessionId,
+        ...request.meta === undefined ? {} : { meta: request.meta },
       })
       const agent = stubAgent(session)
       // Setup runs before publication against a context that carries the
@@ -118,15 +121,9 @@ async function harness(
       // gateway's own `installTarget` relies on.
       const agentCtx = ctx.extend({ agent })
       ;(agent as { ctx?: Context }).ctx = agentCtx
-      await options.setup?.(agentCtx, agent)
+      await request.setup?.(agentCtx, agent)
       const unregister = await registerTestAgent(ctx, agent)
       return { agent, dispose: async () => { await unregister() } }
-    },
-    async createFromData() {
-      throw new Error('test harness has no data-owned sessions')
-    },
-    async resume() {
-      throw new Error('test harness has no persisted sessions')
     },
   }
   ctx.agents.setFactory(factory)
