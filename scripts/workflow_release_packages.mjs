@@ -227,12 +227,24 @@ function runGh(args, options = {}) {
   return result
 }
 
+const TRANSIENT_GH_PATTERN = /(?:\bEOF\b|connection reset|connection aborted|i\/o timeout|TLS handshake timeout|net\/http|Could not resolve host|Temporary failure|HTTP 50[234]|Bad Gateway|Service Unavailable|Gateway Timeout)/iu
+
+function isTransientGhFailure(stderr) {
+  return TRANSIENT_GH_PATTERN.test(String(stderr ?? ''))
+}
+
 function ghText(args) {
-  const result = runGh(args)
-  if (result.status !== 0) {
-    fail(`gh ${args.join(' ')} failed: ${result.stderr.trim() || `exit ${String(result.status)}`}`)
+  // Read-only GitHub queries (`run view`, `api .../runs`) are safe to retry on
+  // transient network resets; a multi-hour release watch must never abort on one.
+  for (let attempt = 1; ; attempt++) {
+    const result = runGh(args)
+    if (result.status === 0) return result.stdout
+    if (attempt >= 6 || !isTransientGhFailure(result.stderr)) {
+      fail(`gh ${args.join(' ')} failed: ${result.stderr.trim() || `exit ${String(result.status)}`}`)
+    }
+    log(`gh transient failure (attempt ${attempt}/6): ${result.stderr.trim()}; retrying in 10s`)
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10_000)
   }
-  return result.stdout
 }
 
 function ghJson(args) {
@@ -409,7 +421,14 @@ async function watchRun(repo, runId, pollSeconds, timeoutMinutes, label) {
   const deadline = Date.now() + timeoutMinutes * 60 * 1000
   let previousSummary = ''
   for (;;) {
-    const run = getRun(repo, runId)
+    let run
+    try {
+      run = getRun(repo, runId)
+    } catch (error) {
+      log(`${label} status poll failed (retrying after ${pollSeconds}s): ${error instanceof Error ? error.message : String(error)}`)
+      await sleep(pollSeconds * 1000)
+      continue
+    }
     const summary = jobSummary(run)
     if (summary !== previousSummary) {
       log(`${label} ${describeRun(run)}`)
