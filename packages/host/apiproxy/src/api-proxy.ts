@@ -20,6 +20,7 @@ import type { ContentBlock, MessageSource } from '@deepseek-ai/dsh-llm'
 import { isAppendSurfaceEvent, SessionLogOffset } from '@deepseek-ai/dsh-session'
 import { isJsonValue } from '@deepseek-ai/dsh-util-values'
 import type { Session, SessionEvent, SessionEventMap, SessionHeader, SessionId, SessionOrigin, UserMessage } from '@deepseek-ai/dsh-session'
+import type {} from '@deepseek-ai/dsh-session-data'
 import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type { SessionPersistence, SessionPersistenceSnapshot } from '@deepseek-ai/dsh-session-persistence'
 // Type-only: resolves the optional permission-default owner notified after
@@ -2440,18 +2441,22 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
         // plane, composing nothing would leave the child with no tools at all.
         const forkComposition = await composeAgent(resolveSessionPreset(source))
         try {
-          await ctx.agents.create({
-            sessionId: childId,
+          // Upstream moved seeded/forked history out of `ctx.agents.create()`:
+          // materialize the seeded SessionData with its parent lineage first,
+          // then publish an Agent over it via `createFromData`.
+          const childData = await ctx.sessionData.create(childId, {
+            ...source.header.cwd === undefined ? {} : { cwd: source.header.cwd },
+            parentSession: source.id,
+            isSeeded: true,
+            ...forkComposition.agentPreset === undefined
+              ? {}
+              : { agentPreset: forkComposition.agentPreset },
+          }, {
             seed: events.slice(0, cut),
             inheritedEventCount: SessionLogOffset(cut),
-            meta: {
-              ...source.header.cwd === undefined ? {} : { cwd: source.header.cwd },
-              parentSession: source.id,
-              isSeeded: true,
-              ...forkComposition.agentPreset === undefined
-                ? {}
-                : { agentPreset: forkComposition.agentPreset },
-            },
+            parentSource: { sessionId: source.id, endSeq: SessionLogOffset(cut) },
+          })
+          await ctx.agents.createFromData(childData, {
             agentOptions: agentOptions(),
             setup: forkComposition.setup,
           })

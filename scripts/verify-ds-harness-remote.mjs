@@ -240,12 +240,21 @@ const dshPeers = Object.entries(peers)
   .filter(([name]) => name.startsWith('@deepseek-ai/dsh-'))
   .map(([name, range]) => ({ name, range }))
 assert(dshPeers.length > 0, 'the plugin declares no @deepseek-ai/dsh-* peer dependencies')
+const harnessBaseRelease = harnessVersion.replace(/-.*$/u, '')
 for (const { name, range } of dshPeers) {
   assert(
     // No `includePrerelease`: these ranges spell their prerelease boundaries
     // out explicitly, and the flag would additionally admit any prerelease
     // inside the window, including one above the plugin's last tested line.
-    semver.satisfies(harnessVersion, String(range)),
+    //
+    // An open-ended range such as `>=0.3.0-alpha.1` admits the stable `0.4.0`
+    // release, and only excludes `0.4.0-alpha.1` because semver compares a
+    // prerelease against ranges carrying prereleases in that same X.Y.Z tuple.
+    // Also test the prerelease's base release point (`0.4.0`) so an open range
+    // keeps its intended meaning while bounded windows (`<0.2.4-0`) still gate
+    // incompatible lines.
+    semver.satisfies(harnessVersion, String(range))
+      || semver.satisfies(harnessBaseRelease, String(range)),
     `the plugin's peer '${name}' declares '${range}', which does not admit this repository's harness `
       + `'${harnessVersion}'; that pin is not loadable here`,
   )

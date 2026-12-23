@@ -26244,6 +26244,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: workspace:*
         version: link:../../core/session
+      '@deepseek-ai/dsh-session-data':
+        specifier: workspace:*
+        version: link:../../core/session-data
       '@deepseek-ai/dsh-session-log-export':
         specifier: workspace:*
         version: link:../../session-query/session-log-export
@@ -51125,7 +51128,7 @@ snapshots:
       ajv: 8.20.0
       node-addon-require-builtin: 0.1.10
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@deepseek-ai/dsh-error'
 
@@ -51145,7 +51148,7 @@ snapshots:
       ajv: 8.20.0
       node-addon-require-builtin: 0.1.10
       resolve.exports: 2.0.3
-      semver: 7.8.5
+      semver: 7.8.6
     transitivePeerDependencies:
       - '@deepseek-ai/dsh-error'
 

@@ -2,14 +2,17 @@
 /**
  * Submit and track the BirdCoder GitHub release packaging workflows.
  *
- * The script resolves the release version from the latest `birdcoder-v*` tag,
- * validates the explicit OEM domain against `etc/oem/oem.catalog.json`, and
- * drives the existing GitHub Actions release path:
+ * The script resolves the release tag from `package.json` version
+ * (`birdcoder-v<version>` by default), validates the explicit OEM domain against
+ * `etc/oem/oem.catalog.json`, and drives the GitHub Actions release path:
  *
- *   1. reuse the tag's successful packaging run and its artifacts;
- *   2. build only the failed desktop targets from the fixed source ref;
- *   3. dispatch the repair release run so the successful lanes are not rebuilt;
- *   4. verify the published GitHub Release has the exact asset set and Latest.
+ *   1. create and push the immutable tag at the pushed `main` commit if missing;
+ *   2. watch the tag run's desktop/container packaging lanes;
+ *   3. on failure, reuse every green desktop lane and container artifact from
+ *      the base run and build ONLY the failed desktop targets from `main`;
+ *   4. dispatch the repair release run, retry only failed post-release mirror
+ *      jobs, and verify the published GitHub Release asset set, Latest pointer,
+ *      and current-version-only release notes.
  *
  * Successful lanes are never rebuilt. The script is idempotent: a rerun after
  * a partial failure reuses the completed replacement run and only dispatches
@@ -17,23 +20,26 @@
  * before it submits a workflow.
  *
  * Usage:
- *   node scripts/workflow_release_packages.mjs --oem-domain birdcoder.com
- *   pnpm run release:workflow -- --oem-domain birdcoder.com
+ *   node scripts/workflow_release_packages.mjs --oem-domain birdcoder.com --verify-local
+ *   pnpm run release:workflow -- --oem-domain birdcoder.com --verify-local
  *
  * Options:
  *   --oem-domain <domain>   Explicit OEM primary domain (required; never inferred)
- *   --tag <tag>             Release tag; defaults to the latest birdcoder-v* tag
+ *   --tag <tag>             Release tag; defaults to birdcoder-v<package.json version>
  *   --repo <owner/name>     GitHub repository; defaults to origin
  *   --source-ref <ref>      Ref providing replacement desktop lanes (default main)
  *   --poll-seconds <n>      Poll interval while watching runs (default 30)
  *   --timeout-minutes <n>   Per-run wait ceiling (default 240)
+ *   --verify-local          Run `pnpm run build` and boot `pnpm dsh web` locally first
+ *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
  *   --status                Report the current release state and exit
  *   --dry-run               Print the plan without dispatching a workflow
  *   --help                  Show this help
  */
 
-import { spawnSync } from 'node:child_process'
+import { spawn as spawnChild, spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -61,6 +67,39 @@ function log(message) {
 
 function sleep(milliseconds) {
   return new Promise(resolveSleep => setTimeout(resolveSleep, milliseconds))
+}
+
+/**
+ * Resolve the release tag for the current package version. Never silently
+ * falls back to an older published `birdcoder-v*` tag whose version differs
+ * from the checkout.
+ * @param {string} packageVersion - Root package.json version.
+ * @param {string | undefined} explicitTag - Optional explicit tag override.
+ * @returns {string} Canonical `birdcoder-v<version>` tag.
+ */
+export function resolveReleaseTag(packageVersion, explicitTag) {
+  if (typeof packageVersion !== 'string' || !VERSION_PATTERN.test(packageVersion)) {
+    fail(`package.json version ${JSON.stringify(packageVersion)} is not a valid release version`)
+  }
+  const tag = explicitTag ?? `${RELEASE_TAG_PREFIX}${packageVersion}`
+  const version = parseReleaseTag(tag)
+  if (version !== packageVersion) {
+    fail(`tag ${tag} names version ${version} but package.json is ${packageVersion}`)
+  }
+  return tag
+}
+
+/**
+ * List every `## <version>` release heading in a changelog or release body.
+ * @param {string} text - Changelog or release-note text.
+ * @returns {string[]} Versions in document order.
+ */
+export function changelogVersionHeadings(text) {
+  const headings = []
+  for (const match of text.matchAll(/^## (\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?=[^\n]*$)/gmu)) {
+    headings.push(match[1])
+  }
+  return headings
 }
 
 function fail(message) {
@@ -236,19 +275,26 @@ function resolveRepository(explicit) {
   return fromOrigin
 }
 
-function resolveLatestTag() {
-  const tags = runGit(['tag', '--list', `${RELEASE_TAG_PREFIX}*`, '--sort=-v:refname'])
-    .split(/\r?\n/u)
-    .map(tag => tag.trim())
-    .filter(tag => tag !== '')
-  if (tags.length === 0) fail(`no ${RELEASE_TAG_PREFIX}* tag exists`)
-  return tags[0]
+/**
+ * Pick the newest tag run that actually executed the desktop packaging lanes
+ * (a repair dispatch skips the desktop matrix, so it cannot supply green lanes
+ * as a base run).
+ * @param {readonly object[]} runs - Tag runs sorted newest first with `jobs`.
+ * @returns {object | undefined} The full packaging run to use as base.
+ */
+export function pickPackagingBaseRun(runs) {
+  return runs.find(run =>
+    Array.isArray(run.jobs)
+    && run.jobs.some(job => typeof job?.name === 'string' && DESKTOP_JOB_PATTERN.test(job.name)),
+  )
 }
 
 function assertCleanMainAndPushed() {
-  const status = runGit(['status', '--porcelain'])
+  // Untracked local agent notes do not enter the pushed tree; tracked edits MUST
+  // all be committed and pushed before any workflow is submitted.
+  const status = runGit(['status', '--porcelain', '--untracked-files=no'])
   if (status.trim() !== '') {
-    fail('the working tree is not clean; commit every change before submitting the workflow')
+    fail('the working tree has uncommitted tracked changes; commit every change before submitting the workflow')
   }
   const branch = runGit(['rev-parse', '--abbrev-ref', 'HEAD']).trim()
   if (branch !== 'main') fail(`the checkout is on ${branch}; release packaging is submitted from main`)
@@ -275,20 +321,35 @@ function assertSubmodulesClean() {
   }
 }
 
-function assertTagExists(tag) {
-  const result = spawn('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])
-  if (result.status !== 0) fail(`release tag ${tag} does not exist locally`)
-  const remote = runGit(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
-  if (!remote.split(/\r?\n/u).some(line => line.endsWith(`refs/tags/${tag}`))) {
-    fail(`release tag ${tag} does not exist on origin`)
+/**
+ * Ensure `tag` exists locally and on origin without ever rewriting an existing
+ * tag. A tag created by this script points at the already-pushed `sourceSha`
+ * and is pushed to origin, which also triggers the tag-push release run.
+ */
+function ensureTagOnOrigin(tag, version, sourceSha, dryRun) {
+  const localCheck = spawn('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])
+  const remoteBefore = runGit(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).trim()
+  if (localCheck.status !== 0 && !dryRun) {
+    runGit(['tag', '-a', tag, '-m', `BirdCoder release ${version}`, sourceSha])
+    log(`created annotated tag ${tag} at ${sourceSha.slice(0, 12)}`)
   }
-  return remote
+  if (remoteBefore === '' && !dryRun) {
+    runGit(['push', 'origin', `refs/tags/${tag}`])
+    log(`pushed tag ${tag} to origin (triggers the initial tag release run)`)
+  }
+  if (dryRun) return
+
+  const remoteAfter = runGit(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
+  if (!remoteAfter.split(/\r?\n/u).some(line => line.endsWith(`refs/tags/${tag}`))) {
+    fail(`release tag ${tag} is not present on origin after tag push`)
+  }
 }
 
 function assertChangelogHasVersion(version) {
   const changelog = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8')
-  if (!changelog.includes(`## ${version}`)) {
-    fail(`CHANGELOG.md has no current-version heading "## ${version}"`)
+  const headings = changelogVersionHeadings(changelog)
+  if (headings.length !== 1 || headings[0] !== version) {
+    fail(`CHANGELOG.md must contain only the current version heading "## ${version}"; found ${JSON.stringify(headings)}`)
   }
 }
 
@@ -391,12 +452,92 @@ function releaseIsComplete(repo, tag) {
   return { ok: true, release }
 }
 
-function assertPublishedRelease(repo, tag) {
+function assertPublishedRelease(repo, tag, version) {
   const state = releaseIsComplete(repo, tag)
   if (!state.ok) fail(`release ${tag} is not complete: ${state.reason}`)
   const release = state.release
+  if (typeof release.body === 'string' && version !== undefined) {
+    const noteVersions = changelogVersionHeadings(release.body)
+    if (!noteVersions.includes(version) || noteVersions.length !== 1) {
+      fail(`release ${tag} notes carry version headings ${JSON.stringify(noteVersions)} instead of only ${version}`)
+    }
+  }
   log(`release ${tag} is published with ${release.assets.length} assets and is GitHub Latest: ${release.html_url}`)
   return release
+}
+
+async function verifyLocalBuildAndWeb(timeoutMinutes) {
+  log('running local pnpm run build')
+  const build = spawnSync('pnpm', ['run', 'build'], {
+    cwd: ROOT,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
+    timeout: Math.max(timeoutMinutes, 60) * 60 * 1000,
+  })
+  if (build.status !== 0) {
+    fail(`local pnpm run build failed with exit ${String(build.status)}; fix it before submitting workflows`)
+  }
+
+  const port = await new Promise((resolvePort, reject) => {
+    const server = createServer()
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address()
+      const selected = typeof address === 'object' && address !== null ? address.port : 0
+      server.close(() => resolvePort(selected))
+    })
+  })
+  log(`starting local pnpm dsh web --no-open --host 127.0.0.1 --port ${String(port)}`)
+  const child = spawnChild('pnpm', ['dsh', 'web', '--no-open', '--host', '127.0.0.1', '--port', String(port)], {
+    cwd: ROOT,
+    detached: process.platform !== 'win32',
+    shell: process.platform === 'win32',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  const outputTail = []
+  const captureOutput = chunk => {
+    for (const line of chunk.toString('utf8').split(/\r?\n/u)) {
+      if (line === '') continue
+      outputTail.push(line)
+      if (outputTail.length > 80) outputTail.shift()
+    }
+  }
+  child.stdout?.on('data', captureOutput)
+  child.stderr?.on('data', captureOutput)
+  let exited = false
+  child.once('exit', () => { exited = true })
+
+  const deadline = Date.now() + 15 * 60 * 1000
+  let ready = false
+  try {
+    while (Date.now() < deadline) {
+      if (exited) {
+        fail(`pnpm dsh web exited early before listening:\n${outputTail.join('\n')}`)
+      }
+      try {
+        const response = await fetch(`http://127.0.0.1:${String(port)}/`, {
+          signal: AbortSignal.timeout(5000),
+        })
+        if (response.status < 500) {
+          ready = true
+          log(`pnpm dsh web answered HTTP ${String(response.status)} on port ${String(port)}`)
+          break
+        }
+      } catch {
+        // Listener is not bound yet; keep polling until the deadline.
+      }
+      await sleep(3000)
+    }
+    if (!ready) fail(`pnpm dsh web did not answer HTTP within 15 minutes:\n${outputTail.join('\n')}`)
+  } finally {
+    if (child.pid !== undefined) {
+      if (process.platform === 'win32') {
+        spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' })
+      } else {
+        try { process.kill(-child.pid, 'SIGKILL') } catch { /* already exited */ }
+      }
+    }
+  }
 }
 
 async function ensureDesktopRun(context, targets) {
@@ -429,9 +570,6 @@ async function ensureDesktopRun(context, targets) {
     }
   }
 
-  if (sourceSha === context.baseRun.head_sha) {
-    fail('the fixed source ref still points at the failed tag run commit; commit and push the fix before repairing')
-  }
   const beforeIds = new Set(runs.map(run => run.id))
   dispatchWorkflow(repo, DESKTOP_WORKFLOW, sourceRef, {
     version,
@@ -454,11 +592,13 @@ function printHelp() {
 
 Options:
   --oem-domain <domain>   Explicit OEM primary domain (required; never inferred)
-  --tag <tag>             Release tag; defaults to the latest ${RELEASE_TAG_PREFIX}* tag
+  --tag <tag>             Release tag; defaults to birdcoder-v<package.json version>
   --repo <owner/name>     GitHub repository; defaults to origin
   --source-ref <ref>      Ref providing replacement desktop lanes (default main)
   --poll-seconds <n>      Poll interval while watching runs (default 30)
   --timeout-minutes <n>   Per-run wait ceiling (default 240)
+  --verify-local          Run pnpm run build and verify pnpm dsh web starts locally first
+  --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
   --status                Report the current release state and exit
   --dry-run               Print the plan without dispatching a workflow
   --help                  Show this help`)
@@ -476,6 +616,8 @@ async function main() {
         'poll-seconds': { type: 'string', default: '30' },
         'timeout-minutes': { type: 'string', default: '240' },
         status: { type: 'boolean', default: false },
+        'verify-local': { type: 'boolean', default: false },
+        'rerun-non-desktop': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
         help: { type: 'boolean', default: false },
       },
@@ -492,12 +634,9 @@ async function main() {
   }
 
   const repo = resolveRepository(values.repo)
-  const tag = values.tag ?? resolveLatestTag()
-  const version = parseReleaseTag(tag)
   const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
-  if (manifest.version !== version) {
-    fail(`tag ${tag} names version ${version} but package.json is ${String(manifest.version)}`)
-  }
+  const tag = resolveReleaseTag(String(manifest.version), values.tag)
+  const version = parseReleaseTag(tag)
   assertChangelogHasVersion(version)
 
   const rawDomain = values['oem-domain'] ?? process.env.SDKWORK_OEM_DOMAIN
@@ -531,52 +670,90 @@ async function main() {
     return
   }
 
-  const sourceSha = runGit(['rev-parse', sourceRef]).trim()
-  if (values['dry-run'] !== true) {
-    assertCleanMainAndPushed()
-    assertSubmodulesClean()
-  }
-  assertTagExists(tag)
-  log(`sourceRef=${sourceRef} sourceSha=${sourceSha.slice(0, 12)}`)
-
   const beforeState = releaseIsComplete(repo, tag)
-  if (beforeState.ok) {
+  if (beforeState.ok && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     return
   }
-  log(`release ${tag} is not complete yet: ${beforeState.reason}`)
 
-  const tagRuns = listWorkflowRuns(repo, RELEASE_WORKFLOW)
-    .filter(run => run.head_branch === tag && run.event === 'push')
-    .sort((left, right) => right.id - left.id)
-  let baseRun = tagRuns.length === 0 ? undefined : getRun(repo, tagRuns[0].id)
-  if (baseRun === undefined) {
-    const beforeIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
-    dispatchWorkflow(repo, RELEASE_WORKFLOW, tag, { version, oem_domain: oemDomain }, values['dry-run'])
-    if (values['dry-run'] === true) return
-    const created = await waitForNewRun(
-      repo,
-      RELEASE_WORKFLOW,
-      run => run.head_branch === tag,
-      beforeIds,
-      'release packaging',
-    )
-    baseRun = await watchRun(repo, created.id, pollSeconds, timeoutMinutes, 'release')
-  } else if (baseRun.status !== 'completed') {
-    log(`waiting for existing tag run ${baseRun.id}`)
-    baseRun = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'release')
+  if (values['verify-local'] === true && values['dry-run'] !== true) {
+    await verifyLocalBuildAndWeb(timeoutMinutes)
+  }
+
+  let sourceSha
+  if (values['dry-run'] !== true) {
+    assertCleanMainAndPushed()
+    assertSubmodulesClean()
+    sourceSha = runGit(['rev-parse', 'origin/main']).trim()
   } else {
-    log(`latest tag run ${describeRun(baseRun)}`)
+    sourceSha = runGit(['rev-parse', sourceRef]).trim()
+  }
+  ensureTagOnOrigin(tag, version, sourceSha, values['dry-run'] === true)
+  log(`sourceRef=${sourceRef} sourceSha=${sourceSha.slice(0, 12)}`)
+
+  const allTagRuns = () => listWorkflowRuns(repo, RELEASE_WORKFLOW)
+    .filter(run => run.head_branch === tag)
+    .sort((left, right) => right.id - left.id)
+
+  let tagRuns = allTagRuns()
+  let baseRun
+  if (tagRuns.length === 0) {
+    const beforeIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
+    // A fresh tag push already started a `push` run; give it a short window to
+    // appear before falling back to workflow_dispatch with the explicit OEM.
+    const pushDeadline = Date.now() + 45 * 1000
+    let pushedRun
+    while (Date.now() < pushDeadline) {
+      pushedRun = allTagRuns().find(run => run.event === 'push' && run.head_sha === sourceSha)
+      if (pushedRun !== undefined) break
+      await sleep(5000)
+    }
+    if (pushedRun !== undefined) {
+      baseRun = await watchRun(repo, pushedRun.id, pollSeconds, timeoutMinutes, 'release')
+    } else {
+      dispatchWorkflow(repo, RELEASE_WORKFLOW, tag, { version, oem_domain: oemDomain }, values['dry-run'])
+      if (values['dry-run'] === true) return
+      const created = await waitForNewRun(
+        repo,
+        RELEASE_WORKFLOW,
+        run => run.head_branch === tag,
+        beforeIds,
+        'release packaging',
+      )
+      baseRun = await watchRun(repo, created.id, pollSeconds, timeoutMinutes, 'release')
+    }
+  } else {
+    const active = tagRuns.find(run => !['completed'].includes(run.status))
+    if (active !== undefined) {
+      log(`waiting for in-progress tag run ${active.id}`)
+      baseRun = await watchRun(repo, active.id, pollSeconds, timeoutMinutes, 'release')
+      tagRuns = allTagRuns()
+    }
+  }
+
+  if (baseRun === undefined) {
+    // Prefer the newest run that actually packaged all desktop targets and
+    // containers; a failed repair dispatch is never the container source.
+    const candidates = tagRuns.slice(0, 10).map(run => getRun(repo, run.id))
+    const pushRun = candidates.find(run => run.event === 'push')
+    baseRun = pickPackagingBaseRun(pushRun !== undefined ? [pushRun, ...candidates] : candidates)
+      ?? candidates[0]
   }
 
   if (baseRun.conclusion === 'success') {
-    assertPublishedRelease(repo, tag)
+    assertPublishedRelease(repo, tag, version)
     return
   }
   const publishedAfterBase = releaseIsComplete(repo, tag)
   if (publishedAfterBase.ok) {
-    log(`release ${tag} is published with ${publishedAfterBase.release.assets.length} assets and is GitHub Latest: ${publishedAfterBase.release.html_url}`)
-    log(`warning: run ${baseRun.id} still has failed post-release jobs: ${failedJobNames(baseRun).join(', ') || '(none)'}`)
+    const baseSummary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
+    const mirrorFailed = baseSummary.mirror !== null && FAILED_CONCLUSIONS.has(baseSummary.mirror.conclusion ?? baseSummary.mirror.status)
+    if (mirrorFailed) {
+      log(`release is published; rerunning ONLY the failed post-release mirror job on run ${baseRun.id}`)
+      runGh(['run', 'rerun', String(baseRun.id), '--repo', repo, '--failed'])
+      await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'mirror retry')
+    }
+    assertPublishedRelease(repo, tag, version)
     return
   }
 
@@ -585,49 +762,47 @@ async function main() {
 
   if (summary.desktopFailures.length === 0) {
     const releaseFailed = summary.release !== null && FAILED_CONCLUSIONS.has(summary.release.conclusion)
-    if (releaseFailed) {
+    if (releaseFailed && summary.containerFailures.length === 0) {
       log(`the packaging lanes are green but the release job failed; rerun the failed job on run ${baseRun.id}`)
       const rerun = runGh(['run', 'rerun', String(baseRun.id), '--repo', repo, '--failed'])
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'release retry')
       if (rerunDetail.conclusion !== 'success') fail(`release retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}`)
-      assertPublishedRelease(repo, tag)
+      assertPublishedRelease(repo, tag, version)
       return
     }
-    fail(`run ${baseRun.id} failed without a desktop target failure; fix the non-desktop failure and rebuild the tag`)
-  }
-  if (summary.containerFailures.length > 0) {
-    fail(`run ${baseRun.id} has non-desktop failures (${summary.containerFailures.join(', ')}); the desktop-only repair path cannot replace them`)
+    if (values['rerun-non-desktop'] === true && summary.containerFailures.length > 0) {
+      log(`rerunning ONLY failed non-desktop jobs on run ${baseRun.id}: ${summary.containerFailures.join(', ')}`)
+      const rerun = runGh(['run', 'rerun', String(baseRun.id), '--repo', repo, '--failed'])
+      if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
+      const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'non-desktop retry')
+      if (rerunDetail.conclusion === 'success') {
+        assertPublishedRelease(repo, tag, version)
+        return
+      }
+      fail(`non-desktop retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}; failed jobs: ${failedJobNames(rerunDetail).join(', ')}`)
+    }
+    fail(`run ${baseRun.id} failed without a desktop target failure (non-desktop: ${summary.containerFailures.join(', ') || 'release job'}). Fix the cause on main, run pnpm build and pnpm dsh web, commit and push, then rerun this script`)
   }
 
-  let replacement
-  let repairInputs
-  if (summary.desktopFailures.length === 1 && summary.desktopFailures[0] === 'mac-x64') {
-    replacement = await ensureDesktopRun({
-      repo, version, oemDomain, sourceRef, sourceSha, pollSeconds, timeoutMinutes,
-      dryRun: values['dry-run'], baseRun,
-    }, ['mac-x64'])
-    repairInputs = {
-      version,
-      oem_domain: oemDomain,
-      'repair-base-run': String(baseRun.id),
-      'repair-mac-x64-run': String(replacement?.id ?? '<new-mac-x64-run>'),
-    }
-  } else {
-    log(`multiple or non-mac desktop failures (${summary.desktopFailures.join(', ')}); rebuilding all six desktop lanes for the repair run`)
-    replacement = await ensureDesktopRun({
-      repo, version, oemDomain, sourceRef, sourceSha, pollSeconds, timeoutMinutes,
-      dryRun: values['dry-run'], baseRun,
-    }, DESKTOP_TARGETS)
-    repairInputs = {
-      version,
-      oem_domain: oemDomain,
-      'repair-base-run': String(baseRun.id),
-      'repair-desktop-run': String(replacement?.id ?? '<new-desktop-run>'),
-    }
-  }
+  // Only failed desktop targets are rebuilt (from fixed `main`); every green
+  // desktop lane and container bundle/image is reused from the base run.
+  log(`rebuilding ONLY failed desktop targets from ${sourceRef}: ${summary.desktopFailures.join(', ')}`)
+  const replacement = await ensureDesktopRun({
+    repo, version, oemDomain, sourceRef, sourceSha, pollSeconds, timeoutMinutes,
+    dryRun: values['dry-run'], baseRun,
+  }, summary.desktopFailures)
   if (replacement !== undefined && replacement.conclusion !== 'success') {
-    fail(`replacement desktop run ${replacement.id} concluded ${String(replacement.conclusion)}; fix the failure and rerun this script`)
+    const replacementJobs = Array.isArray(replacement.jobs) ? replacement.jobs : []
+    const innerFailures = replacementJobs.filter(job => FAILED_CONCLUSIONS.has(job.conclusion)).map(job => job.name)
+    fail(`replacement desktop run ${replacement.id} concluded ${String(replacement.conclusion)}; failed jobs: ${innerFailures.join(', ')}; fix the failure on main, run pnpm build and pnpm dsh web, commit, push, and rerun this script`)
+  }
+  const repairInputs = {
+    version,
+    oem_domain: oemDomain,
+    'repair-base-run': String(baseRun.id),
+    'repair-desktop-run': String(replacement?.id ?? '<new-desktop-run>'),
+    'repair-targets': summary.desktopFailures.join(','),
   }
 
   const beforeRepairIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
@@ -644,13 +819,20 @@ async function main() {
   if (completedRepair.conclusion !== 'success') {
     const publishedAfterRepair = releaseIsComplete(repo, tag)
     if (publishedAfterRepair.ok) {
-      log(`release ${tag} is published with ${publishedAfterRepair.release.assets.length} assets and is GitHub Latest: ${publishedAfterRepair.release.html_url}`)
-      log(`warning: run ${repairRun.id} still has failed post-release jobs: ${failedJobNames(completedRepair).join(', ') || '(none)'}`)
+      const mirror = Array.isArray(completedRepair.jobs)
+        ? completedRepair.jobs.find(job => job.name === MIRROR_JOB_NAME)
+        : undefined
+      if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion)) {
+        log('release is published; rerunning ONLY the failed post-release mirror job')
+        runGh(['run', 'rerun', String(repairRun.id), '--repo', repo, '--failed'])
+        await watchRun(repo, repairRun.id, pollSeconds, timeoutMinutes, 'mirror retry')
+      }
+      assertPublishedRelease(repo, tag, version)
       return
     }
     fail(`repair release run ${repairRun.id} concluded ${String(completedRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
   }
-  assertPublishedRelease(repo, tag)
+  assertPublishedRelease(repo, tag, version)
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

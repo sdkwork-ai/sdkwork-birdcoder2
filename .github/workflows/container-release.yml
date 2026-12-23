@@ -16,9 +16,10 @@ on:
       # every successful artifact from one run and replace only the repaired
       # lanes from another, so a green lane is never rebuilt. Two forms:
       #   - repair-base-run + repair-mac-x64-run  (single-lane, legacy)
-      #   - repair-base-run + repair-desktop-run   (replace all six desktop
-      #     lanes; the desktop run supplies dsh-desktop-* artifacts and
-      #     repair-base-run supplies containers + landlock + deployment)
+      #   - repair-base-run + repair-desktop-run [+ repair-targets]
+      #     (replace only the listed desktop targets, or all six when
+      #     repair-targets is empty; every other green desktop lane and all
+      #     container + deployment artifacts come from repair-base-run)
       repair-base-run:
         description: Run id whose successful artifacts are reused as the base
         required: false
@@ -28,9 +29,14 @@ on:
         required: false
         type: string
       repair-desktop-run:
-        description: Run id providing replacement dsh-desktop-* artifacts for all six desktop lanes
+        description: Run id providing replacement dsh-desktop-* artifacts for repaired desktop lanes
         required: false
         type: string
+      repair-targets:
+        description: Comma-separated desktop target ids to replace from repair-desktop-run (empty replaces all six for backward compatibility)
+        required: false
+        type: string
+        default: ''
       oem_domain:
         description: Explicit OEM domain selected for this release build (required; never a catalog default)
         required: true
@@ -56,6 +62,7 @@ jobs:
       oem-domain: ${{ steps.version.outputs.oem-domain }}
       repair: ${{ steps.version.outputs.repair }}
       repair-desktop-run-id: ${{ steps.version.outputs.repair-desktop-run-id }}
+      repair-artifacts: ${{ steps.version.outputs.repair-artifacts }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -71,6 +78,7 @@ jobs:
           REPAIR_BASE_RUN: ${{ inputs.repair-base-run }}
           REPAIR_MAC_X64_RUN: ${{ inputs.repair-mac-x64-run }}
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
+          REPAIR_TARGETS: ${{ inputs.repair-targets }}
         run: |
           set -euo pipefail
           # A tag push carries no dispatch inputs, so the repository's own
@@ -117,8 +125,30 @@ jobs:
                 exit 1
               }
               test "$REPAIR_BASE_RUN" != "$REPAIR_DESKTOP_RUN"
+              requested_targets="${REPAIR_TARGETS:-mac-arm64,mac-x64,win-x64,win-arm64,linux-x64,linux-arm64}"
+              repair_artifacts=''
+              IFS=',' read -ra target_items <<< "$requested_targets"
+              for target in "${target_items[@]}"; do
+                case "$target" in
+                  mac-arm64) artifact='dsh-desktop-macos-arm64' ;;
+                  mac-x64) artifact='dsh-desktop-macos-x64' ;;
+                  win-x64) artifact='dsh-desktop-windows-x64' ;;
+                  win-arm64) artifact='dsh-desktop-windows-arm64' ;;
+                  linux-x64) artifact='dsh-desktop-linux-x64' ;;
+                  linux-arm64) artifact='dsh-desktop-linux-arm64' ;;
+                  *)
+                    echo "unknown desktop repair target $target" >&2
+                    exit 1
+                    ;;
+                esac
+                case ",$repair_artifacts," in
+                  *",$artifact,"*) ;;
+                  *) repair_artifacts="${repair_artifacts:+$repair_artifacts,}$artifact" ;;
+                esac
+              done
               echo 'repair=true' >> "$GITHUB_OUTPUT"
               echo "repair-desktop-run-id=$REPAIR_DESKTOP_RUN" >> "$GITHUB_OUTPUT"
+              echo "repair-artifacts=$repair_artifacts" >> "$GITHUB_OUTPUT"
             elif [[ -n "$REPAIR_MAC_X64_RUN" ]]; then
               test -n "$REPAIR_BASE_RUN" || {
                 echo "repair-mac-x64-run requires repair-base-run" >&2
@@ -136,6 +166,7 @@ jobs:
             fi
           else
             echo 'repair=false' >> "$GITHUB_OUTPUT"
+            echo "repair-artifacts=" >> "$GITHUB_OUTPUT"
           fi
 
   desktop:
@@ -516,16 +547,16 @@ jobs:
       # container bundle and image archives are birdcoder-container-*.
       # download-artifact accepts ONE glob per step, so each family downloads
       # in its own step into the same artifacts directory.
-      # A normal run assembles artifacts from itself. A repair run reads every
-      # green lane from the base run and replaces only the repackaged lanes.
-      # Two repair forms: legacy single-lane (base + mac-x64 override) and
-      # modern full-desktop (desktop-run supplies all six dsh-desktop-*).
+      # A normal run assembles artifacts from itself. A repair run always reads
+      # every green desktop lane from the base run first, then overwrites only
+      # the repackaged target directories below, so a partial desktop run never
+      # drops green lanes from the assembled release.
       - name: Download desktop artifacts
         uses: actions/download-artifact@v4
         with:
           pattern: dsh-desktop-*
           path: artifacts
-          run-id: ${{ needs.resolve.outputs.repair-desktop-run-id != '' && needs.resolve.outputs.repair-desktop-run-id || (needs.resolve.outputs.repair == 'true' && inputs.repair-base-run || github.run_id) }}
+          run-id: ${{ needs.resolve.outputs.repair == 'true' && inputs.repair-base-run || github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Replace the repaired mac-x64 artifact (legacy single-lane repair)
@@ -538,6 +569,25 @@ jobs:
           path: artifacts/dsh-desktop-macos-x64
           run-id: ${{ inputs.repair-mac-x64-run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Replace only the failed desktop target artifacts
+        if: needs.resolve.outputs.repair == 'true' && needs.resolve.outputs.repair-artifacts != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_ARTIFACTS: ${{ needs.resolve.outputs.repair-artifacts }}
+          REPAIR_DESKTOP_RUN_ID: ${{ needs.resolve.outputs.repair-desktop-run-id }}
+        run: |
+          set -euo pipefail
+          IFS=',' read -ra artifacts <<< "$REPAIR_ARTIFACTS"
+          for artifact in "${artifacts[@]}"; do
+            [[ "$artifact" =~ ^dsh-desktop-[a-z0-9-]+$ ]]
+            rm -rf "artifacts/$artifact"
+            gh run download "$REPAIR_DESKTOP_RUN_ID" \
+              --repo "$GITHUB_REPOSITORY" \
+              --name "$artifact" \
+              --dir "artifacts/$artifact"
+          done
 
       - uses: actions/download-artifact@v4
         with:

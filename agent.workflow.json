@@ -11,7 +11,7 @@
   },
   "release": {
     "artifactPrefix": "BirdCoder",
-    "defaultVersion": "0.3.0-rc.6",
+    "defaultVersion": "0.4.0-alpha.1",
     "changelog": {
       "source": "auto",
       "maxCommitSubjects": 50

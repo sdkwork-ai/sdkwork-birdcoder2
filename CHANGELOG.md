@@ -28,3 +28,4 @@
 * **构建与测试**：`tsdown.client.ts` 的 `INLINE_SAFE` 取上游正则与 fork 额外入口（`host-apiproxy`、`client-sdkwork-office`、`sdkwork-skillhub/shared`、插件管理器 `source` 等）的并集；`base.spec.ts` 同时保留 OEM 配置测试与上游辅助模型测试；`session-persistence-jsonl` 同时保留 fork 的 `migrationQueue` 与上游的 `deletionOwner`；`locale.ts` 采用上游新增的凭据恢复文案并保留 BirdCoder 产品名。
 * **生成物与记录**：重新生成持久化目录/schema、Host/Client Cordis 目录与客户端 slot 目录、文档图谱与双语配对记录；在 `gen-cordis-catalog` 中为 fork 的 `sdkwork-capability/*` 事件补充类型链接豁免与事件域页面映射；按合并后的 workspace 重新生成 `pnpm-lock.yaml`。
 * **版本族与锚点**：86 个仅 fork 存在的 release 成员同步到 `0.4.0-alpha.1`；上游同步锚点推进到 `c6539ebc89`（最新上游 tag `dsh-v0.3.0-rc.5`）。
+* **发布与依赖门禁**：通用发布脚本 `scripts/workflow_release_packages.mjs`（`pnpm run release:workflow`）支持按 `package.json` 版本自动打 tag、仅重建失败的 desktop 目标并复用绿色平台与容器产物（`repair-targets`）、仅重跑失败的后置任务，以及本地构建与 `pnpm dsh web` 启动预检；submodule pin 更新至最新远端分支（`ds-harness-remote`、`dsh-better-sidebar 0.36.0`），远程插件开放 peer 范围兼容 `0.4.0-alpha.1` 预发布基线判定。

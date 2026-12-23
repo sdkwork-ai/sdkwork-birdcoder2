@@ -2,11 +2,14 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 import {
+  changelogVersionHeadings,
   classifyReleaseJobs,
   failedJobNames,
   normalizeOemDomain,
   parseReleaseTag,
+  pickPackagingBaseRun,
   resolveOemBinding,
+  resolveReleaseTag,
 } from './workflow_release_packages.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -15,6 +18,22 @@ describe('workflow_release_packages', () => {
   it('parses canonical BirdCoder release tags', () => {
     assert.equal(parseReleaseTag('birdcoder-v0.3.0-rc.6'), '0.3.0-rc.6')
     assert.equal(parseReleaseTag('birdcoder-v1.2.3'), '1.2.3')
+  })
+
+  it('defaults the release tag to the package.json version, never an older tag', () => {
+    assert.equal(resolveReleaseTag('0.4.0-alpha.1', undefined), 'birdcoder-v0.4.0-alpha.1')
+    assert.throws(() => resolveReleaseTag('0.4.0-alpha.1', 'birdcoder-v0.3.0-rc.6'), /package\.json/u)
+  })
+
+  it('rejects changelogs or notes that accumulate historical version headings', () => {
+    assert.deepEqual(changelogVersionHeadings('# Log\n\n## 0.4.0-alpha.1（2026-12-23）\n\n* item\n'), ['0.4.0-alpha.1'])
+    assert.deepEqual(changelogVersionHeadings('## 0.4.0-alpha.1\n\n## 0.3.0-rc.6\n'), ['0.4.0-alpha.1', '0.3.0-rc.6'])
+  })
+
+  it('selects a full packaging run rather than a repair dispatch as base run', () => {
+    const repairRun = { id: 2, jobs: [{ name: 'Publish one verified GitHub Release', conclusion: 'failure' }] }
+    const fullRun = { id: 1, jobs: [{ name: 'Package Desktop targets / Package win-x64 / Package win-x64', conclusion: 'failure' }] }
+    assert.equal(pickPackagingBaseRun([repairRun, fullRun])?.id, 1)
   })
 
   it('rejects legacy or malformed tags', () => {
