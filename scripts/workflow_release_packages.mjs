@@ -289,6 +289,20 @@ export function pickPackagingBaseRun(runs) {
   )
 }
 
+/**
+ * A standalone `desktop-release.yml` run names each lane job `Package <target>`
+ * and its nested packaging job `Package <target> / Package <target>`; skipped
+ * matrix lanes carry conclusion `skipped` and never count as coverage.
+ */
+export function desktopRunCovers(run, targets) {
+  const jobs = Array.isArray(run?.jobs) ? run.jobs : []
+  return targets.every(target => jobs.some(job =>
+    job.conclusion === 'success'
+    && typeof job.name === 'string'
+    && (job.name === `Package ${target}` || job.name.endsWith(` / Package ${target}`)),
+  ))
+}
+
 function assertCleanMainAndPushed() {
   // Untracked local agent notes do not enter the pushed tree; tracked edits MUST
   // all be committed and pushed before any workflow is submitted.
@@ -549,10 +563,7 @@ async function ensureDesktopRun(context, targets) {
   for (const run of runs) {
     if (run.status !== 'completed' || run.conclusion !== 'success') continue
     const detail = getRun(repo, run.id)
-    const jobs = Array.isArray(detail.jobs) ? detail.jobs : []
-    const covered = targets.every(target => jobs.some(job =>
-      job.conclusion === 'success' && typeof job.name === 'string' && job.name.includes(`/ Package ${target} /`)))
-    if (covered) {
+    if (desktopRunCovers(detail, targets)) {
       log(`reusing successful desktop run ${run.id} for ${targets.join(', ')} at ${sourceSha.slice(0, 12)}`)
       return detail
     }
@@ -562,12 +573,7 @@ async function ensureDesktopRun(context, targets) {
     if (!['queued', 'in_progress', 'waiting', 'pending', 'requested'].includes(run.status)) continue
     log(`waiting for in-progress desktop run ${run.id} at ${sourceSha.slice(0, 12)}`)
     const detail = await watchRun(repo, run.id, pollSeconds, timeoutMinutes, 'desktop')
-    if (detail.conclusion === 'success') {
-      const jobs = Array.isArray(detail.jobs) ? detail.jobs : []
-      const covered = targets.every(target => jobs.some(job =>
-        job.conclusion === 'success' && typeof job.name === 'string' && job.name.includes(`/ Package ${target} /`)))
-      if (covered) return detail
-    }
+    if (detail.conclusion === 'success' && desktopRunCovers(detail, targets)) return detail
   }
 
   const beforeIds = new Set(runs.map(run => run.id))

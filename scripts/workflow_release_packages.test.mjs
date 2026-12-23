@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import {
   changelogVersionHeadings,
   classifyReleaseJobs,
+  desktopRunCovers,
   failedJobNames,
   normalizeOemDomain,
   parseReleaseTag,
@@ -87,5 +88,19 @@ describe('workflow_release_packages', () => {
         { name: 'Package Desktop targets', conclusion: 'skipped' },
       ],
     }), ['Mirror release to ModelScope / Sync 0.3.0-rc.6 to ModelScope'])
+  })
+
+  it('recognizes target coverage in standalone desktop-release runs without counting skipped lanes', () => {
+    const run = {
+      jobs: [
+        { name: 'Resolve version and targets', conclusion: 'success' },
+        { name: 'Package mac-x64 / Package mac-x64', conclusion: 'success' },
+        { name: 'Package win-x64', conclusion: 'success' },
+        { name: 'Package win-arm64', conclusion: 'skipped' },
+      ],
+    }
+    assert.equal(desktopRunCovers(run, ['mac-x64', 'win-x64']), true)
+    assert.equal(desktopRunCovers(run, ['win-arm64']), false)
+    assert.equal(desktopRunCovers(run, ['mac-arm64']), false)
   })
 })
