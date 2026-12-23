@@ -2,25 +2,29 @@
 
 本文件只记录**当前版本**——`##` 标题就是本次发布打的 tag，不累积历史版本条目；往期条目随各自版本的提交保留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 只取当前版本这一节，不含历史版本。
 
-## 0.3.0-rc.6（2026-12-21）
+## 0.4.0-alpha.1（2026-12-23）
 
-本版在 `0.3.0-rc.6` 上重建发布：上一次运行 `50449943060` 中 Compose/Kubernetes bundle、两个 Landlock 原生构建与两个容器镜像均已通过，但六个桌面目标在 `verify-sdkwork-dependencies` 因 `tsconfig.base.json` 的死路径失败，GitHub Release 因此未发布。本次把全部 SDKWork 依赖 pin 推进到各兄弟仓库已推送的 `origin/main`，并更新插件 submodule 指针，使发布运行解析的源码闭包与本地 `../sdkwork-*` 布局一致，同时纳入该 tag 之后的发布、技能与界面修复，保留根版本与全部 release 成员为 `0.3.0-rc.6`。
+本版把上游 `deepseek-ai/deepseek-harness` 从 `0.3.0-rc.4`（`9e7a095561`）同步到 `0.4.0-alpha.1`（`c6539ebc89`，449 个上游提交，完整保留上游提交历史、提交消息与注释），并在其上保留全部 SDKWork / BirdCoder 扩展能力：`ui-sdkwork-*` 客户端组件、`sdkwork-*` Host/Bundle 包、内置插件、IAM/OEM 品牌清单、BirdCoder 图标与标语、桌面端打包与发布车道均不受合并影响。全部 release 成员版本统一为 `0.4.0-alpha.1`。
 
-### 本次修复
+### 上游同步要点
 
-* **SDKWork 依赖 pin 全量对齐**：`scripts/sdkwork-sources.manifest.json` 与 `agent.workflow.json` 的 44 条依赖 pin 全部推进到对应兄弟仓库的 `origin/main`（本地工作区仍通过 `../sdkwork-*` 相对路径解析）。此前固定的旧提交不引用 `@sdkwork/community-contracts`、`@sdkwork/community-sdk-ports`、`@sdkwork/community-mobile-react-community/*`、`@sdkwork/order-mobile-react-orders`、`@sdkwork/ui-mobile-react`，导致发布闭包把这些 `tsconfig.base.json` 路径判为死映射；对齐后本地与发布使用同一份源码闭包。
-* **插件 submodule 更新**：`plugins/ds-harness-remote`、`plugins/dsh-better-sidebar`、`plugins/sdkwork-OpenMausBot` 的 gitlink 推进到各自分支最新 tip（`plugins/dsh-ui-usage-billing` 已在最新 `main`）。
-* **桌面目标的隐式安装**：pnpm 12 在每个脚本前自动校验并补装依赖；Windows 全新检出下它把工作区结构误判为已变化，随后以 frozen 模式重装并报 `ERR_PNPM_OUTDATED_LOCKFILE`。桌面打包车道统一设置 `PNPM_CONFIG_VERIFY_DEPS_BEFORE_RUN=false`，依赖安装只由车道自己的 `pnpm install --frozen-lockfile` 负责（容器镜像此前已用同名的 `--config.verify-deps-before-run` 关闭该行为）。
-* **容器镜像的 pnpm 安装**：pnpm 12 的 npm 包改为原生启动器，不再提供 `bin/pnpm.cjs`，corepack 生成的 shim 因此报 `Cannot find module '/root/.cache/node/corepack/v1/pnpm/12.29.0/bin/pnpm.cjs'`。`Dockerfile` 与 `Dockerfile.debug` 的构建阶段改用与运行阶段相同的 `npm install --global pnpm@12.29.0`。
-* **团队坐席策略**：成员服务的更新命令只接受 `strict`，`flex_overflow` 仅保留为存量只读值；Token Plan 端口在派出请求前拒绝该值，不再等到服务端返回 `invalid_seat_policy`。
+* **LLM 与辅助模型**：`llm-pi-ai` 升级到 pi-ai 1.11.0；`llm-deepseek` 在 finish 块记录响应标识与请求/链路标识；辅助模型支持在 profile YAML 中配置共享与按任务的模型，并新增自动路由预览、按任务隔离的 Loader 行与待定检查共享；标题/翻译等辅助任务默认保持最低 effort。
+* **压缩（compaction）**：检查点改为替换全部已应答历史并引用近期对话，新增 `quotePosition`、`includeFailedToolCalls` 与按单次调用指定预算；摘要请求放不下时缩小后重试、连续失败后暂停；引用块按文本记录工具调用与结果并移到摘要之后。
+* **会话与 Agent Loop**：新增 `agent.wake`、`session/resumeQueue` 与队列恢复动作（InputBar 主继续按钮）；`agent/request-finish` 载荷重构并抽出 `RequestFinishPayload`；会话持久化跳过 `.dsh-mkdir-*` 暂存目录并容忍项目目录消失；工作目录读取改经 Sessions 服务与投影订阅。
+* **客户端与界面**：抽出只读 CodeMirror 的 `ui-code-viewer` 并成为侧栏代码预览唯一实现，统一 diff 高亮与查找/替换行为；PDF 预览改用 PDF.js viewer 组件并新增损坏页提示；`ui-chat` 默认折叠中间回复；插件管理器错误提示与侧栏滚动修复；文档预览包整体重构（`viewer.ts`、`PageNotice`、`WarningNotice`）。
+* **桌面端**：新增凭据文档损坏恢复对话框（以“重置并重启”为主按钮，保留备份、重启后一次性提示）；启动时持久化更新通道；更新 feed 读取重试与发布收尾修复；macOS 安装包只随附目标架构的 CUA helper。
+* **CUA**：macOS/Windows 支持相对鼠标移动与窗口/系统输入路由，按 provider 启用用户模拟并统计输入量，审批后聚焦/激活目标窗口。
+* **工具与 PTC**：PTC 支持嵌套 sandbox 参数省略与升级继承；移除已废弃的 `agent-tool-presentation` 选择器包；系统提示词工具顺序校验移入服务层；pwsh 与后台任务结果修复。
+* **Review Workbench**：新增独立的 PR/Stack 评审生成、文件夹树、按评审人过滤、连续文件视图与 review-workbench 工作流。
+* **凭据与启动**：`app-boot` 启动要求凭据入口存在；凭据文档拒绝信息不再泄露文档文本；覆盖全部文档恢复分支。
+* **破坏性变更**：移除子代理结构化输出协议（`subagent`）；移除 `agent-tool-presentation` 包。
+* **CI**：`master` 校验与定时 standby 演练拆分（新增 `ci-standby.yml`），每次 push 独立调度不再互相取消，并发组按调用方与平台隔离。
 
-### 功能与界面修复
+### Fork 合并与保留
 
-* **收藏列表自动分页**：条目列表每页 20 条，最后一行之后的页脚在列表自身滚动视口内被观察，滚动到底部即自动追加下一页；不支持 `IntersectionObserver` 的浏览器保留页脚的显式「加载更多」。筛选条件变化会把列表带回顶部；追加的行按 id 去重，不带来新行的一页结束分页，追加失败时页脚保留独立重试且已加载行保持显示。
-* **模型价格分组行布局**：详情面板行的值单元与箭头在行尾保持单行；分组名超出单元宽度时省略并保留完整文本为 `title`，快捷选择中仍完整显示。模型选择面板只声明行的全宽，不再强制 `display: block`，贡献者自己的 flex 行保持单行。
-* **发布与技能工具**：新增 ModelScope 镜像同步与下载目录发布工作流；桌面打包接入 OEM 上下文与品牌发布元数据；生成技能合并为 multimodal-generations 并让 OEM 域名贯通发布工具链。
-
-### 发布簿记
-
-* 根 `package.json`、`apps/desktop`、`apps/web` 与 `packages/*/*` 全部 release 成员版本统一为 `0.3.0-rc.6`，本 CHANGELOG 仅保留当前版本一节。
-* 发布 tag：`birdcoder-v0.3.0-rc.6`；桌面六个目标（mac-arm64、mac-x64、win-x64、win-arm64、linux-x64、linux-arm64）与容器 bundle/镜像由同一次 tag 运行产出。
+* **服务键重命名适配**：采用上游新的 Cordis 服务键（`remote:workspace`、`remote:session`、`remote:directoryPicker`、`connection:authentication`、`uiSession:sessionStatus`），并保留 fork 追加的注入与 `authenticationRegistry` 内部读取。
+* **桌面端恢复对话框**：把 fork 的 profile 占用（`profile-in-use`，仅“退出/重启”）合并进上游新的 `RecoveryKind` / `recoveryChoices` 结构；欢迎页保留 fork 的 `LoginPanel` 布局，同时接入上游的 `credentials-reset` 一次性提示。
+* **LLM 合并**：`llm-deepseek` 保留 fork 的截断工具参数按 `max-tokens` 结算逻辑，并叠加响应 `identity` 字段；`llm-pi-ai` 保留 relay compat / vendor code 与 `harnessApiKeyAuth` 抽取，同时跟进 pi-ai 1.11.0。
+* **构建与测试**：`tsdown.client.ts` 的 `INLINE_SAFE` 取上游正则与 fork 额外入口（`host-apiproxy`、`client-sdkwork-office`、`sdkwork-skillhub/shared`、插件管理器 `source` 等）的并集；`base.spec.ts` 同时保留 OEM 配置测试与上游辅助模型测试；`session-persistence-jsonl` 同时保留 fork 的 `migrationQueue` 与上游的 `deletionOwner`；`locale.ts` 采用上游新增的凭据恢复文案并保留 BirdCoder 产品名。
+* **生成物与记录**：重新生成持久化目录/schema、Host/Client Cordis 目录与客户端 slot 目录、文档图谱与双语配对记录；在 `gen-cordis-catalog` 中为 fork 的 `sdkwork-capability/*` 事件补充类型链接豁免与事件域页面映射；按合并后的 workspace 重新生成 `pnpm-lock.yaml`。
+* **版本族与锚点**：86 个仅 fork 存在的 release 成员同步到 `0.4.0-alpha.1`；上游同步锚点推进到 `c6539ebc89`（最新上游 tag `dsh-v0.3.0-rc.5`）。

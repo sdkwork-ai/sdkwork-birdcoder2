@@ -39,7 +39,7 @@ declare module '@deepseek-ai/cordis' {
 }
 
 /** Required Client Remote services. */
-export const inject = ['remote', 'remote.workspace', 'connection']
+  export const inject = ['remote', 'remote:workspace', 'connection']
 
 /**
  * Install Client Workspace state, commands, and reconnecting follow control.

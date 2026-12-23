@@ -18,7 +18,7 @@ import type { JobId, JobRegistry, JobView } from '@deepseek-ai/dsh-jobs'
 import type {} from '@deepseek-ai/dsh-shell-env'
 import type {} from '@deepseek-ai/dsh-user-approval'
 import type { SandboxExecutionPolicy, SandboxMode } from '@deepseek-ai/dsh-sandbox'
-import { ESCALATION_TARGETS, approveEscalation, sandboxPermissionsDescription, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
+import { ESCALATION_SCHEMA_FIELDS, ESCALATION_TARGETS, approveEscalation, validateEscalationArgs } from '@deepseek-ai/dsh-sandbox'
 import { subprocessSpawnFailure } from '@deepseek-ai/dsh-subprocess'
 import type { SandboxPolicyService } from '@deepseek-ai/dsh-sandbox-policy'
 import type { ShellExecRequest, ShellExecSpec, ShellExecution, ShellRunResult } from '@deepseek-ai/dsh-shell'
@@ -67,7 +67,8 @@ export const Config: z<Config> = z.object({
 /** Parsed tool args; execute validates value constraints absent from ParameterSchemaSpec. */
 interface PwshToolArgs {
   command: string
-  description: string
+  /** The model schema requires this label, but execution accepts its omission. */
+  description?: string
   timeoutMs?: number
   workdir?: string
   run_in_background?: boolean
@@ -124,7 +125,7 @@ function validatePwshArgs(args: PwshToolArgs, advertised: AdvertisedArgs): void 
   if (args.command.trim().length === 0) {
     throw new ToolArgsError(['invalid command: expected a non-empty string'])
   }
-  if (args.description.trim().length === 0) {
+  if (args.description?.trim().length === 0) {
     throw new ToolArgsError(['invalid description: expected a non-empty string'])
   }
   if (args.timeoutMs !== undefined && (!Number.isFinite(args.timeoutMs) || args.timeoutMs <= 0)) {
@@ -251,20 +252,10 @@ export function apply(ctx: Context, config: Config = {}): void {
     throw new Error('tool-pwsh: the mounted bash executor confines but ctx.sandboxPolicy is missing')
   }
   /* jscpd:ignore-end */
-  /** Resolve the complete standing policy for this call when a confining executor is mounted. */
-  const resolveSandboxPolicy = (exec: ToolExecution): SandboxExecutionPolicy | undefined =>
-    sandboxPolicy?.resolve(exec.agent === undefined ? {} : { session: exec.agent.session })
-
   /* jscpd:ignore-start -- deliberate mirror of dsh-tool-bash's escalation resolver (pwsh-tool-and-executor Agent Note). */
   /**
-   * Resolve a sandbox-escalation request through `ctx.approval` BEFORE
-   * anything executes, delegating the shared fail-closed sequence (strict
-   * widening, channel resolution, outcome mapping) to
-   * {@link approveEscalation}. This tool contributes only the approval
-   * ingredients; {@link validatePwshArgs} has already rejected the fields when
-   * no sandboxing executor advertises them. The shared policy resolver is
-   * required whenever the executor advertises confinement, so a split
-   * composition fails at tool-plugin load.
+   * Require the policy resolver at load when confinement is available. Resolve any escalation through
+   * {@link approveEscalation} before executing the command.
    */
   const approvePwshEscalation = (
     mode: string,
@@ -412,14 +403,13 @@ export function apply(ctx: Context, config: Config = {}): void {
       return { ...canonicalPwshResult(result, spec.workdir), ...stopped !== undefined ? { stopped } : {} }
     }
     /* jscpd:ignore-end */
-    return defineTool({
+    const tool = defineTool({
       name: 'pwsh',
       description: pwshDescription(escalationModes.length > 0),
       /* jscpd:ignore-start -- deliberate mirror of dsh-tool-bash's parameter surface (pwsh-tool-and-executor Agent Note). */
       parameters: {
         description: {
           type: 'string',
-          required: true,
           description: 'Clear, concise description of what this command does in active voice, '
             + '5-10 words (shown in the UI). Examples: "ls" → "List files in current directory"; '
             + '"git status" → "Show working tree status"; "Get-Process" → "List running processes".',
@@ -435,18 +425,7 @@ export function apply(ctx: Context, config: Config = {}): void {
         ...background ? {
           run_in_background: { type: 'boolean' as const, description: 'Run in the background and return a job id immediately (collect with job_output, stop with job_kill). No timeout applies.' },
         } : {},
-        ...escalationModes.length > 0 ? {
-          sandbox_permissions: {
-            type: 'string' as const,
-            enum: [...escalationModes],
-            description: sandboxPermissionsDescription('command'),
-          },
-          justification: {
-            type: 'string' as const,
-            description: 'Required with sandbox_permissions: one sentence for the user explaining why this exact command needs the wider access. '
-              + 'Use the language of the user’s current request.',
-          },
-        } : {},
+        ...escalationModes.length > 0 ? ESCALATION_SCHEMA_FIELDS.command : {},
       },
       /* jscpd:ignore-end */
       output: {
@@ -533,7 +512,10 @@ export function apply(ctx: Context, config: Config = {}): void {
       async execute(args: PwshToolArgs, exec) {
         validatePwshArgs(args, { escalation: escalationModes.length > 0, background: backgroundEnabled })
         // Description is display metadata; workdir defaults to the caller's session.
-        const standingPolicy = resolveSandboxPolicy(exec)
+        const standingPolicy = sandboxPolicy?.resolve({
+          ...exec.agent === undefined ? {} : { session: exec.agent.session },
+          ...exec.parent === undefined ? {} : { parent: exec.parent.token },
+        })
         const approvedMode = args.sandbox_permissions !== undefined && args.justification !== undefined
           ? await approvePwshEscalation(args.sandbox_permissions, args.justification, exec, standingPolicy)
           : undefined
@@ -594,13 +576,13 @@ export function apply(ctx: Context, config: Config = {}): void {
             title: args.command,
             kind: 'execute',
             rawInput: args.command,
-            content: [{ type: 'text', text: args.description }],
+            ...args.description !== undefined ? { content: [{ type: 'text' as const, text: args.description }] } : {},
           }
         }
         return {
           card: 'terminal',
           title: args.command,
-          description: args.description,
+          ...args.description !== undefined ? { description: args.description } : {},
           ...args.workdir !== undefined ? { cwd: args.workdir } : {},
         }
       },
@@ -622,6 +604,8 @@ export function apply(ctx: Context, config: Config = {}): void {
       },
       /* jscpd:ignore-end */
     })
+    // Keep the model's required fields separate from the schema defineTool uses for execution and replay.
+    return { ...tool, parameters: { ...tool.parameters, required: ['description', 'command'] } }
   }
 
   // The background surface follows the registry. The foreground-only variant

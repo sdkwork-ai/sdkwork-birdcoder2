@@ -88,9 +88,9 @@ export class HostConnectionService extends Service implements HostConnectionHand
   ) {
     super(ctx, 'connection')
     this.owner = ctx
-    const authentication = ctx['connection.authentication']
-    this.authentication = authentication
-    this.authenticationRegistry = authentication
+      const authentication = ctx['connection:authentication']
+      this.authentication = authentication
+      this.authenticationRegistry = authentication
     this.browserPeer = new Peer(ctx, { principal: { kind: 'owner' } })
     ctx.effect(() => async () => {
       this.disposed = true

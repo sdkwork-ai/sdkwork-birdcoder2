@@ -26,7 +26,7 @@ const SECTION_ORDER_NAMES = [
   'TOOL_GREP', 'TOOL_JOBS', 'TOOL_PTY', 'TOOL_PTY_PANEL', 'TOOL_WEB_SEARCH', 'TOOL_WEB_FETCH',
   'TOOL_LSP', 'TOOL_SESSION_QUERY', 'TOOL_GOAL', 'TOOL_SCHEDULE',
   'TOOL_SUBAGENT', 'TOOL_REPORT', 'TOOLS_SDK',
-  'DELIVERABLE_FILE_REFERENCES', 'STRUCTURED_OUTPUT',
+  'DELIVERABLE_FILE_REFERENCES',
   'HARNESS_SOURCE', 'WEB_SURFACE', 'DEPLOYMENT_PERSONA_SUFFIX',
 ] as const satisfies readonly PromptSectionOrderName[]
 const CONTEXT_ORDER_NAMES = [
@@ -275,7 +275,12 @@ describe('SystemPrompt', () => {
       })
 
       const assembly = await ctx.systemPrompt.assemble()
-      expect(assembly.sections.map(section => section.name)).toEqual(['deployment:persona-prefix', 'deployment:persona-suffix'])
+      // The identity keeps its section, which renders nothing while the switch is off.
+      expect(assembly.sections.map(section => [section.name, section.text])).toEqual([
+        ['harness:identity', ''],
+        ['deployment:persona-prefix', 'You are a helpful software engineer assistant.'],
+        ['deployment:persona-suffix', ''],
+      ])
       expect(renderPrompt(assembly)).toBe('You are a helpful software engineer assistant.')
     })
 
@@ -300,10 +305,8 @@ describe('SystemPrompt', () => {
       expect(providerCalls).toBe(0)
     })
 
-    it('includes the identity and runtime context when a direct construction omits both switches', async () => {
-      // ctx.plugin applies the schema defaults first; a direct construction passes only what it sets.
-      const { personaPrefix, personaSuffix } = SystemPrompt.Config({})
-      const service = new SystemPrompt(new Context(), { personaPrefix, personaSuffix })
+    it('includes the identity and runtime context for a direct construction with the schema defaults', async () => {
+      const service = new SystemPrompt(new Context(), SystemPrompt.Config({}))
       service.context({ name: 'fact', order: 1, text: 'runtime fact' })
       const assembly = await service.assemble()
       expect(renderPrompt(assembly)).toBe(IDENTITY)

@@ -179,7 +179,7 @@ The keyless [CI workflow](../.github/workflows/ci.yml) groups independent gates 
 
 For pull requests, require `windows checks passed` in branch protection. Both `windows-coverage` shards must succeed, and `windows-coverage-report` must confirm that every file meets its threshold. Neither the shards nor the report need separate branch protection rules. Failures in Windows observational steps do not block the pull request.
 
-The credential-free dsh dependency-layout and dsh/vendor pack rehearsals use the existing Linux self-hosted pool only when `DSH_CI_FAILOVER_LINUX=selfhosted` and the event is a trusted master push or same-repository, non-fork, non-Dependabot pull request. All other cases, including manual dispatch, use `ubuntu-24.94`; manual publication stays hosted. See the [release rehearsal runner reference](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md) for persistent-store isolation and fallback limits.
+[CI standby](../.github/workflows/ci-standby.yml) checks the self-hosted pools twice daily, independently of pushes. The credential-free dependency-layout and dsh/vendor pack rehearsals use the self-hosted Linux pool only with `DSH_CI_FAILOVER_LINUX=selfhosted` on trusted master pushes or same-repository, non-fork, non-Dependabot pull requests. Manual rehearsals and publication stay hosted. See the [failover runbook](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.md) for routing and capacity limits.
 
 ### Daily commands
 

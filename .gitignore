@@ -315,3 +315,4 @@ build/
 /tsconfig.tmp-*.json
 # Local pnpm/closure probe transcripts captured by scripts/ debugging runs.
 /scripts/.pc-*.txt
+/review-*.html

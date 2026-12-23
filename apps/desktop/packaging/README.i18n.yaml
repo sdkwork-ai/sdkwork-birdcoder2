@@ -18,8 +18,8 @@
   en: e265dc8301fbee0a
   zh: 03ca888f5feab3db
 /desktop-packaging/release-versions:
-  en: bd8a3a8dbb8dc607
-  zh: 8ab206905804ee93
+  en: 6d0c3cad939711e6
+  zh: a33673892a46dd64
 /desktop-packaging/configuration-and-local-builds:
   en: ea06daeb728d0d0e
   zh: 21f24b0b2b08840f
@@ -33,13 +33,13 @@
   en: dc66c51b8bee10e9
   zh: 3c424f1ccabfce11
 /desktop-packaging/macos-self-hosted-packaging:
-  en: 76e9535c733832e9
-  zh: cbc3e030391ddbbe
+  en: 73dbaecd1c52c160
+  zh: cfebb2f5bd696aba
 /desktop-packaging/unsigned-windows-test-installer:
-  en: 3430e2cb5541068f
+  en: e02e8461ff43d03d
   zh: 50d72271b5a6106a
 /desktop-packaging/local-macos-dmg-without-release-signing:
-  en: 2dd153bd4bada354
+  en: 48e6794dacab88f4
   zh: 2792945036d2ad38
 /desktop-packaging/macos-release-signing-and-diagnostics:
   en: 9784b68149cd2046
@@ -51,10 +51,10 @@
   en: ba5927075585bb29
   zh: 022d67e99b3faf99
 /desktop-packaging/runtime-file-selection-and-installation-checks:
-  en: 38859c3a63c61b9a
-  zh: d1f976b11251fa5a
+  en: e6c612a5de6c507e
+  zh: 6a6cc1567b019682
 /desktop-packaging/desktop-runtime-preparation:
-  en: 97739f717160fb9a
+  en: 2db117ff7b78a8bf
   zh: a85a103ab32388b7
 /desktop-packaging/installation-and-release-verification:
   en: 641d23eb85707224

@@ -184,7 +184,7 @@ keyless [CI 工作流](../.github/workflows/ci.yml) 将独立门禁分组到若�
 
 在分支保护中，将 `windows checks passed` 设为拉取请求的必需检查。两个 `windows-coverage` 分片都必须成功，且 `windows-coverage-report` 必须确认每个文件的覆盖率都已达标。分片和报表均无需单独设置分支保护规则。Windows 观察性步骤失败不会阻止合并。
 
-不带凭据的 dsh 依赖布局检查与 dsh/vendor 打包演练仅在 `DSH_CI_FAILOVER_LINUX=selfhosted`，且事件为受信任的 master 推送或同仓库、非 fork、非 Dependabot 拉取请求时使用现有 Linux 自托管池。其余情况（包括手动触发）均使用 `ubuntu-24.94`；手动发布仍使用托管运行器。持久化存储隔离与回退限制见[发布演练运行器说明](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)。
+[CI standby](../.github/workflows/ci-standby.yml) 每天定时检查两次自托管运行器池，不随推送触发。不带凭据的依赖布局检查和 dsh/vendor 打包演练仅在 `DSH_CI_FAILOVER_LINUX=selfhosted` 且事件为受信任的 master 推送或同仓库、非 fork、非 Dependabot 拉取请求时使用 Linux 自托管池。手动演练和发布仍使用托管运行器。运行器选择和容量限制见[故障切换手册](../.agents/notes/implemented/process/2026-07-26-ci-failover-runbook.zh.md)。
 
 ### 日常命令
 

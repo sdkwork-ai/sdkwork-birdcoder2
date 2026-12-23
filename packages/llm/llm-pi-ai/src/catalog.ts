@@ -158,6 +158,18 @@ const PROMPT_CACHE_KEY_MODE_GATE: Record<PiAiPromptCacheKeyMode, true> = {
 /** The `prompt_cache_key` modes a profile may name. */
 export const PROMPT_CACHE_KEY_MODES = Object.keys(PROMPT_CACHE_KEY_MODE_GATE) as readonly PiAiPromptCacheKeyMode[]
 
+/** The thinking controls pi-ai sends to a Gemini model. */
+export type PiAiGoogleThinkingConfig = NonNullable<GoogleCompat['thinkingConfig']>
+
+/** Drift gate over {@link PiAiGoogleThinkingConfig}; a new upstream control fails compilation until named. */
+const GOOGLE_THINKING_CONFIG_GATE: Record<PiAiGoogleThinkingConfig, true> = {
+  level: true,
+  budget: true,
+}
+
+/** The Gemini thinking controls a profile may name. */
+export const GOOGLE_THINKING_CONFIGS = Object.keys(GOOGLE_THINKING_CONFIG_GATE) as readonly PiAiGoogleThinkingConfig[]
+
 /** The request-state placeholders a `chat_template_kwargs` value may name. */
 export type PiAiChatTemplateVar = Extract<ChatTemplateKwargValue, object>['$var']
 
@@ -263,18 +275,9 @@ export function catalogModels(provider: string): Map<string, Model<Api>> {
 export type PiAiReasoningEfforts = Partial<Record<ModelThinkingLevel, string | null>>
 
 /**
- * Whether one pi-ai compat field is configurable on a profile.
- *
- * `withhold` is the disposition for a field pi-ai's installed catalog already
- * sets for a named vendor. Reaching for one of those on a hand-declared route
- * means configuring a provider that should have been named as a catalog route
- * instead, where the installed entry carries the right value already.
- *
- * The Anthropic conversation-update fields are offered although the catalog
- * sets them. The gateway in front of the model decides whether their request
- * forms are accepted, and a model the installed catalog does not list has no
- * entry to inherit them from on any route
- * ([rationale](../../../../.agents/notes/archived/architecture/2026-12-08-anthropic-conversation-updates-on-declared-routes.md)).
+ * Withhold vendor settings supplied by catalog routes. Allow Anthropic conversation-update overrides
+ * because gateway support varies and unlisted models have no catalog values to inherit.
+ * @see [Run with reasoning and wire compatibility](../README.md#run-with-reasoning-and-wire-compatibility)
  */
 type CompatDisposition = 'offer' | 'withhold'
 
@@ -365,6 +368,8 @@ const MISTRAL_COMPAT_GATE = {
 /** Disposition of every `GoogleCompat` field, which both Google protocols share. */
 const GOOGLE_COMPAT_GATE = {
   supportsStrictMode: 'offer',
+  thinkingConfig: 'offer',
+  requiresToolCallId: 'offer',
 } as const satisfies Record<keyof GoogleCompat, CompatDisposition>
 
 /**
@@ -504,10 +509,27 @@ export interface PiAiCompatProfile {
    * Whether the endpoint accepts strict tool schemas; `openai-completions`,
    * the three Responses protocols, `bedrock-converse-stream`,
    * `mistral-conversations`, `google-generative-ai`, `google-vertex`.
-   * Unset, the two Google protocols decide from the model id and
-   * `mistral-conversations` sends no strict tool.
+   * Unset keeps the installed catalog entry's value; without one, the two
+   * Google protocols decide from the model id and `mistral-conversations`
+   * sends no strict tool.
    */
   supportsStrictMode?: boolean
+  /**
+   * How a Gemini model takes its thinking setting: `level` sends
+   * `thinkingLevel` (Gemini 3 and later, Gemma 4) and `budget` sends
+   * `thinkingBudget` in tokens (Gemini 2.5). Unset keeps the installed catalog
+   * entry's value; without one, pi-ai decides from the model id and sends a
+   * budget to `gemini-helium`, whose id names no version.
+   * `google-generative-ai`, `google-vertex`.
+   */
+  thinkingConfig?: PiAiGoogleThinkingConfig
+  /**
+   * Whether function calls and their results must carry the tool call id, as
+   * Gemini 3 and later require. Unset keeps the installed catalog entry's
+   * value; without one, pi-ai decides from the version in the model id.
+   * `google-generative-ai`, `google-vertex`.
+   */
+  requiresToolCallId?: boolean
   /** Prompt-cache marker convention; `openai-completions`. */
   cacheControlFormat?: NonNullable<OpenAICompletionsCompat['cacheControlFormat']>
   /**
@@ -615,16 +637,8 @@ export type EveryProfileFieldMatchesUpstream = AssertTrue<
 >
 
 /**
- * The compat entries a profile actually set.
- *
- * schemastery materializes an absent dict as `{}` — the behavior
- * `reasoningEfforts` works around with a union — so every parsed profile
- * carries both template-argument keys whether or not anyone wrote them. An
- * empty one states nothing here: it would send no arguments, which is exactly
- * what leaving the field out does, so absent and empty are the same request
- * and neither may make a route look like it configured a switch. A valueless
- * scalar is the other thing schemastery lets through, and it is refused by
- * {@link assertOfferedCompatFields} before this runs rather than filtered.
+ * Ignore empty template dictionaries because parsing adds them even for omitted fields and they send
+ * no arguments. Scalar values must already have passed {@link assertOfferedCompatFields}.
  * @param compat - the configured switches, when any.
  * @returns the entries carrying a value, in declaration order.
  */
@@ -818,17 +832,8 @@ interface ModelReasoning {
 }
 
 /**
- * Resolve one model's reasoning capability from its declared efforts.
- *
- * A declared dict translates to pi-ai's `thinkingLevelMap` with every level
- * decided explicitly: declared levels carry their wire spelling, undeclared
- * levels are pinned to `null` (unsupported). Pinning matters because pi-ai's
- * own defaulting is asymmetric — an absent key means "supported" for the five
- * base levels but "unsupported" for `xhigh`/`max` — and a profile author
- * should not need to know that. A declared `off` with no value is the one
- * exception: it stays absent from the map, which pi-ai reads as "supported,
- * dispatched the protocol's own way" (see {@link PiAiReasoningEfforts}),
- * while `off` with a value sends that value.
+ * Set undeclared levels to null because pi-ai defaults differ by level. Leave a declared off without a
+ * wire value absent so the protocol supplies its native behavior.
  * @param provider - provider route key, for diagnostics.
  * @param entry - the configured model entry.
  * @param base - the installed catalog entry of the same id, when one exists.
@@ -899,7 +904,9 @@ function resolveModelReasoning(
 }
 
 /** The compat block a materialized model carries, whichever protocol it speaks. */
-type ModelCompat = OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMessagesCompat | BedrockCompat | MistralConversationsCompat
+type ModelCompat =
+  | OpenAICompletionsCompat | OpenAIResponsesCompat | AnthropicMessagesCompat
+  | BedrockCompat | MistralConversationsCompat | GoogleCompat
 
 /**
  * The compat a harness-shipped relay model must carry on the protocol it was

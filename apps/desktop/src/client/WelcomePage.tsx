@@ -5,7 +5,7 @@ import { LoginPanel } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Log
 import type { LoginAction } from '@deepseek-ai/dsh-client-ui-primitives/src/client/LoginPanel.tsx'
 import { Toast } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Toast.tsx'
 import type { AccountView } from '@deepseek-ai/dsh-deepseek-account/types'
-import type { WelcomeApi } from '../welcome-api.ts'
+import type { WelcomeApi, WelcomeNotice } from '../welcome-api.ts'
 
 type Page = 'entry' | 'key' | 'account'
 
@@ -19,7 +19,7 @@ type Page = 'entry' | 'key' | 'account'
  */
 export function Welcome({ api }: { api: WelcomeApi }) {
   const { messages: m } = api
-  const [expiryNotice, setExpiryNotice] = useState(false)
+  const [notice, setNotice] = useState<WelcomeNotice>()
   const [page, setPage] = useState<Page>('entry')
   const pageRef = useRef<Page>('entry')
   const visiblePage = useRef<Page>('entry')
@@ -59,7 +59,7 @@ export function Welcome({ api }: { api: WelcomeApi }) {
     document.title = m.welcomeTitle
     const takeNotice = (): void => {
       void api.takeNotice().then((notice) => {
-        if (mounted.current && notice === 'session-expired') setExpiryNotice(true)
+        if (mounted.current && notice !== undefined) setNotice(notice)
       }).catch((_closedChannel: unknown) => {
         // A closed Welcome IPC channel must not interrupt the sign-in page.
       })
@@ -234,15 +234,15 @@ export function Welcome({ api }: { api: WelcomeApi }) {
         onClick: () => { void cancel() } },
     ]
   const actions = page === 'entry' ? entryActions : page === 'key' ? keyActions : accountActions
-  const dismissExpiry = useCallback((): void => { setExpiryNotice(false) }, [])
   const openLink = useCallback((href: string): void => {
     void api.openExternal(href).catch((_closedChannel: unknown) => {
       // A closed Welcome IPC channel must not interrupt the sign-in page.
     })
   }, [api])
+  const dismissNotice = useCallback((): void => { setNotice(undefined) }, [])
 
   return <>
-    {expiryNotice && <Toast text={m.welcomeSessionExpired} onDone={dismissExpiry} />}
+    {notice !== undefined && <Toast text={notice === 'session-expired' ? m.welcomeSessionExpired : m.welcomeCredentialsReset} onDone={dismissNotice} />}
     <div className="titlebar" aria-hidden="true" />
     <main className="welcome" aria-labelledby={heading} aria-describedby={page === 'entry' ? 'welcome-description' : undefined}>
       {/* The shipped name and mark are BirdCoder; an OEM build replaces

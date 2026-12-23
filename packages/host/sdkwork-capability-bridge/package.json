@@ -1,7 +1,7 @@
 {
   "name": "@deepseek-ai/dsh-sdkwork-capability-bridge",
   "description": "Local host bridge for SDKWork Skill capability calls: execution-scoped loopback transport and client SDK session reuse.",
-  "version": "0.3.0-rc.6",
+  "version": "0.4.0-alpha.1",
   "publishConfig": {
     "access": "public"
   },

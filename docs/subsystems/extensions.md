@@ -692,4 +692,29 @@ A pending Client activation request left the answerable state.
 ```
 
 Source: [`packages/extensions/cordis-host-runner/src/types.ts`](../../packages/extensions/cordis-host-runner/src/types.ts)
+
+<a id="sdkwork-capability-events"></a>
+
+### `sdkwork-capability/*` events
+
+<a id="sdkwork-capabilityrequest--waterfall"></a>
+
+#### `sdkwork-capability/request` — waterfall
+
+Execute one capability call through the connected client that owns the signed-in application session and the generated SDK client.
+
+```ts cordis-catalog
+/**
+ * Execute one capability call through the connected client that owns the
+ * signed-in application session and the generated SDK client.
+ * @param request - protocol request from the local bridge.
+ * @param next - host fallback when no client answers.
+ * @mode waterfall
+ */
+'sdkwork-capability/request'( this: Scoped<Agent>, request: SdkworkCapabilityRequest & { readonly agent?: Agent }, next: () => Promise<SdkworkCapabilityResponse>, ): Promise<SdkworkCapabilityResponse>
+```
+
+Types: [Agent](core.md) · [Scoped](scope.md)
+
+Source: [`packages/host/sdkwork-capability-bridge/src/capability-types.ts`](../../packages/host/sdkwork-capability-bridge/src/capability-types.ts)
 <!-- END GENERATED cordis-surface -->
