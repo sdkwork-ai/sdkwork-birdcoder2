@@ -316,3 +316,6 @@ build/
 # Local pnpm/closure probe transcripts captured by scripts/ debugging runs.
 /scripts/.pc-*.txt
 /review-*.html
+
+# WorkBuddy agent memory notes: per-session local scratch state, not repo content.
+/.workbuddy-ai/memory/
