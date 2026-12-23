@@ -661,8 +661,15 @@ cmd_verify() {
   ver=$(root_version)
   tagv=$(latest_upstream_tag "$ups" | sed 's/^dsh-v//')
   first=$(sed -n 's/^## \([^（( ]*\).*/\1/p' CHANGELOG.md | head -1)
-  info "  root package.json: $ver; newest upstream tag: $tagv; CHANGELOG first heading: $first"
+  tipver=$(git show "$ups:package.json" 2>/dev/null | sed -n 's/^  "version": "\([^"]*\)",$/\1/p' | head -1)
+  info "  root package.json: $ver; newest upstream tag: $tagv; upstream tip version: ${tipver:-?}; CHANGELOG first heading: $first"
   if [ -n "$tagv" ] && [ "$ver" = "$tagv" ]; then check "root version matches the newest upstream tag" 1
+  elif [ -n "$tipver" ] && [ "$ver" = "$tipver" ]; then
+    # Upstream's master version can run ahead of its newest tag between releases
+    # (for example 0.4.0-alpha.1 before dsh-v0.4.0-alpha.1 is cut). Tracking the
+    # upstream tip's own version is then the correct sync result.
+    info "  fork root version $ver matches the upstream tip's version (tag not cut yet)"
+    check "root version matches the upstream tip version" 1
   else
     # The fork tags its own releases between upstream tags, so its root version is
     # usually AHEAD of the newest upstream tag. That is fine; being BEHIND it is
