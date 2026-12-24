@@ -67,6 +67,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
+      release-tag: ${{ steps.version.outputs.release-tag }}
       oem-domain: ${{ steps.version.outputs.oem-domain }}
       repair: ${{ steps.version.outputs.repair }}
       repair-desktop-run-id: ${{ steps.version.outputs.repair-desktop-run-id }}
@@ -113,6 +114,7 @@ jobs:
             exit 1
           }
           echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release-tag=birdcoder-v$version" >> "$GITHUB_OUTPUT"
           # A repair only makes sense from a tag dispatch; a partial repair
           # would otherwise publish artifacts from unrelated runs.
           if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" || -n "$REPAIR_DESKTOP_RUNS" ]]; then
@@ -578,7 +580,7 @@ jobs:
        (needs.desktop.result == 'success' && needs.container-bundle.result == 'success' &&
         needs.container-image.result == 'success')) &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      startsWith(github.ref, 'refs/tags/birdcoder-v')
+      (startsWith(github.ref, 'refs/tags/birdcoder-v') || needs.resolve.outputs.repair == 'true')
     needs: [resolve, desktop, container-bundle, container-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -668,16 +670,17 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release-tag }}
         run: |
           set -euo pipefail
           existing="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases?per_page=100" \
-            --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | [.id, .draft] | @tsv')"
+            --jq '.[] | select(.tag_name == env.RELEASE_TAG) | [.id, .draft] | @tsv')"
           if [[ -z "$existing" ]]; then
             echo 'already-published=false' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [[ "$existing" == *$'\n'* ]]; then
-            echo "multiple releases exist for ${GITHUB_REF_NAME}" >&2
+            echo "multiple releases exist for ${RELEASE_TAG}" >&2
             exit 1
           fi
           # A release for this tag is replaced on every run: rebuilding the tag
@@ -706,6 +709,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         if: steps.release-state.outputs.already-published != 'true'
         with:
+          tag_name: ${{ needs.resolve.outputs.release-tag }}
           files: release-assets/*
           body_path: release-notes.md
           fail_on_unmatched_files: true
@@ -717,6 +721,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.release-tag }}
         run: |
           set -euo pipefail
           expected="$(mktemp)"
@@ -727,7 +732,7 @@ jobs:
           find release-assets -maxdepth 1 -type f -printf '%f\n' | sort > "$expected"
           gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/releases?per_page=100" > "$release_pages"
           pnpm exec tsx scripts/release/select-github-latest.ts \
-            --current-tag "$GITHUB_REF_NAME" < "$release_pages" > "$selection"
+            --current-tag "$RELEASE_TAG" < "$release_pages" > "$selection"
           release_id="$(jq --raw-output '.currentReleaseId' "$selection")"
           highest_tag="$(jq --raw-output '.highestTag' "$selection")"
           make_latest="$(jq --raw-output '.makeLatest' "$selection")"
