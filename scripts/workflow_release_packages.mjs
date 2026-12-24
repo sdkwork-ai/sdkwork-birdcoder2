@@ -36,6 +36,7 @@
  *   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
  *   --verify-local          Run `pnpm run build` and boot `pnpm dsh web` locally first
  *   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
+ *   --repair-only           Reuse the existing tag run and rebuild only failed lanes from pushed main
  *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
  *   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
  *   --status                Report the current release state and exit
@@ -749,6 +750,7 @@ Options:
   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
   --verify-local          Run pnpm run build and verify pnpm dsh web starts locally first
   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
+  --repair-only           Keep the existing tag in place and repair only failed lanes from main
   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
   --status                Report the current release state and exit
@@ -771,6 +773,7 @@ async function main() {
         status: { type: 'boolean', default: false },
         'verify-local': { type: 'boolean', default: false },
         'refresh-tag': { type: 'boolean', default: false },
+        'repair-only': { type: 'boolean', default: false },
         'rerun-non-desktop': { type: 'boolean', default: false },
         'sync-modelscope': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
@@ -848,7 +851,13 @@ async function main() {
   } else {
     sourceSha = runGit(['rev-parse', sourceRef]).trim()
   }
-  ensureTagOnOrigin(tag, version, sourceSha, values['dry-run'] === true, refreshTag)
+  if (values['repair-only'] === true) {
+    // The tag is already on origin at the prior packaging commit; moving it
+    // would trigger a fresh full tag run and repackage every successful lane.
+    log('repair-only: keeping the existing tag in place; replacement lanes come from pushed main')
+  } else {
+    ensureTagOnOrigin(tag, version, sourceSha, values['dry-run'] === true, refreshTag)
+  }
   log(`sourceRef=${sourceRef} sourceSha=${sourceSha.slice(0, 12)}`)
 
   const allTagRuns = () => listWorkflowRuns(repo, RELEASE_WORKFLOW)
