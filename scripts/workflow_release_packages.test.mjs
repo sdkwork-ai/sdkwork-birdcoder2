@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
 import { describe, it } from 'node:test'
 import {
+  backupTagNameFor,
   changelogVersionHeadings,
   classifyReleaseJobs,
   desktopRunCovers,
@@ -104,6 +105,13 @@ describe('workflow_release_packages', () => {
     assert.equal(desktopRunCovers(run, ['mac-x64', 'win-x64']), true)
     assert.equal(desktopRunCovers(run, ['win-arm64']), false)
     assert.equal(desktopRunCovers(run, ['mac-arm64']), false)
+  })
+
+  it('names local-only audit backups for same-version tag moves', () => {
+    assert.equal(
+      backupTagNameFor('birdcoder-v0.4.0-alpha.1', new Date('2026-12-24T12:00:00Z')),
+      'backup/birdcoder-v0.4.0-alpha.1-pre-20261224',
+    )
   })
 
   it('keeps only the latest 10 releases by creation time', () => {

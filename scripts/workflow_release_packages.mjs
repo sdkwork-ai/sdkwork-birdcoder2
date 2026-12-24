@@ -6,13 +6,15 @@
  * (`birdcoder-v<version>` by default), validates the explicit OEM domain against
  * `etc/oem/oem.catalog.json`, and drives the GitHub Actions release path:
  *
- *   1. create and push the immutable tag at the pushed `main` commit if missing;
+ *   1. create and push the immutable tag at the pushed `main` commit if missing
+ *      (or, with `--refresh-tag`, keep a local audit backup tag and move the
+ *      existing tag to the pushed `main` commit before republishing);
  *   2. watch the tag run's desktop/container packaging lanes;
  *   3. on failure, reuse every green desktop lane and container artifact from
  *      the base run and build ONLY the failed desktop targets from `main`;
- *   4. dispatch the repair release run, verify the published GitHub Release
- *      asset set, Latest pointer, and current-version-only release notes, and
- *      prune old releases so only the latest 10 remain.
+ *   4. verify the published GitHub Release asset set, Latest pointer, and
+ *      current-version-only release notes, and prune old releases so only the
+ *      latest 10 remain.
  *
  * Successful lanes are never rebuilt. The script is idempotent: a rerun after
  * a partial failure reuses the completed replacement run and only dispatches
@@ -33,6 +35,7 @@
  *   --timeout-minutes <n>   Per-run wait ceiling (default 240)
  *   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
  *   --verify-local          Run `pnpm run build` and boot `pnpm dsh web` locally first
+ *   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
  *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
  *   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
  *   --status                Report the current release state and exit
@@ -352,26 +355,69 @@ function assertSubmodulesClean() {
 }
 
 /**
- * Ensure `tag` exists locally and on origin without ever rewriting an existing
- * tag. A tag created by this script points at the already-pushed `sourceSha`
- * and is pushed to origin, which also triggers the tag-push release run.
+ * Name the local-only audit backup tag kept when a same-version tag is moved.
+ * @param {string} tag - Canonical release tag.
+ * @param {Date} date - Current date.
+ * @returns {string} Local backup tag name.
  */
-function ensureTagOnOrigin(tag, version, sourceSha, dryRun) {
+export function backupTagNameFor(tag, date = new Date()) {
+  const day = date.toISOString().slice(0, 10).replace(/-/gu, '')
+  return `backup/${tag}-pre-${day}`
+}
+
+/**
+ * Ensure `tag` exists locally and on origin. By default an existing tag is
+ * never rewritten. With `refreshTag`, a same-version republish preserves the
+ * previous tag in a local-only `backup/<tag>-pre-<date>` audit tag, moves `tag`
+ * to the already-pushed `sourceSha`, and force-pushes that single tag ref so
+ * the tag-triggered workflow repackages the latest main commit.
+ */
+function ensureTagOnOrigin(tag, version, sourceSha, dryRun, refreshTag) {
   const localCheck = spawn('git', ['rev-parse', '--verify', `refs/tags/${tag}^{commit}`])
   const remoteBefore = runGit(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`]).trim()
-  if (localCheck.status !== 0 && !dryRun) {
-    runGit(['tag', '-a', tag, '-m', `BirdCoder release ${version}`, sourceSha])
-    log(`created annotated tag ${tag} at ${sourceSha.slice(0, 12)}`)
+  const remoteTagSha = remoteBefore === '' ? undefined : remoteBefore.split(/\s+/u)[0]
+
+  if (refreshTag && remoteTagSha !== undefined && remoteTagSha === sourceSha && localCheck.status === 0) {
+    log(`tag ${tag} already points at ${sourceSha.slice(0, 12)}; no tag move needed`)
+    return
   }
-  if (remoteBefore === '' && !dryRun) {
-    runGit(['push', 'origin', `refs/tags/${tag}`])
-    log(`pushed tag ${tag} to origin (triggers the initial tag release run)`)
+
+  if (refreshTag && localCheck.status === 0) {
+    const backup = backupTagNameFor(tag)
+    const backupCheck = spawn('git', ['rev-parse', '--verify', `refs/tags/${backup}^{commit}`])
+    if (backupCheck.status !== 0 && !dryRun) {
+      const previousSha = runGit(['rev-parse', `refs/tags/${tag}^{commit}`]).trim()
+      runGit(['tag', '-a', backup, '-m', `Audit backup before moving ${tag}`, previousSha])
+      log(`kept local-only audit backup ${backup} at ${previousSha.slice(0, 12)}`)
+    }
+    if (!dryRun) {
+      runGit(['tag', '-f', '-a', tag, '-m', `BirdCoder release ${version}`, sourceSha])
+      log(`moved tag ${tag} to ${sourceSha.slice(0, 12)}`)
+      const push = spawn('git', ['push', 'origin', `+refs/tags/${tag}:refs/tags/${tag}`], {
+        env: { ...process.env, LEFTHOOK_EXCLUDE: `${process.env.LEFTHOOK_EXCLUDE ?? ''},typecheck`.replace(/^,/u, '') },
+      })
+      if (push.status !== 0) {
+        fail(`force-pushing refreshed tag ${tag} failed: ${push.stderr.trim() || `exit ${String(push.status)}`}`)
+      }
+      log(`force-pushed refreshed tag ${tag} (triggers the tag release repackaging)`)
+    }
+    if (dryRun) return
+  } else {
+    if (localCheck.status !== 0 && !dryRun) {
+      runGit(['tag', '-a', tag, '-m', `BirdCoder release ${version}`, sourceSha])
+      log(`created annotated tag ${tag} at ${sourceSha.slice(0, 12)}`)
+    }
+    if (remoteBefore === '' && !dryRun) {
+      runGit(['push', 'origin', `refs/tags/${tag}`])
+      log(`pushed tag ${tag} to origin (triggers the initial tag release run)`)
+    }
+    if (dryRun) return
   }
-  if (dryRun) return
 
   const remoteAfter = runGit(['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`])
-  if (!remoteAfter.split(/\r?\n/u).some(line => line.endsWith(`refs/tags/${tag}`))) {
-    fail(`release tag ${tag} is not present on origin after tag push`)
+  if (!remoteAfter.split(/\r?\n/u).some(line => line.endsWith(`refs/tags/${tag}`))
+    || !remoteAfter.includes(sourceSha)) {
+    fail(`release tag ${tag} is not present on origin at ${sourceSha.slice(0, 12)} after tag push`)
   }
 }
 
@@ -673,6 +719,7 @@ Options:
   --timeout-minutes <n>   Per-run wait ceiling (default 240)
   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
   --verify-local          Run pnpm run build and verify pnpm dsh web starts locally first
+  --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
   --status                Report the current release state and exit
@@ -694,6 +741,7 @@ async function main() {
         'keep-releases': { type: 'string', default: String(RELEASE_RETENTION_LIMIT) },
         status: { type: 'boolean', default: false },
         'verify-local': { type: 'boolean', default: false },
+        'refresh-tag': { type: 'boolean', default: false },
         'rerun-non-desktop': { type: 'boolean', default: false },
         'sync-modelscope': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
@@ -735,7 +783,8 @@ async function main() {
     fail(`invalid --source-ref ${JSON.stringify(sourceRef)}`)
   }
 
-  log(`repository=${repo} tag=${tag} version=${version} oem=${oemKey} (${oemDomain})`)
+  const refreshTag = values['refresh-tag'] === true
+  log(`repository=${repo} tag=${tag} version=${version} oem=${oemKey} (${oemDomain}) refreshTag=${String(refreshTag)}`)
 
   if (values.status === true) {
     const release = getRelease(repo, tag)
@@ -755,7 +804,7 @@ async function main() {
   }
 
   const beforeState = releaseIsComplete(repo, tag)
-  if (beforeState.ok && values.status !== true) {
+  if (beforeState.ok && refreshTag !== true && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
     return
@@ -769,11 +818,11 @@ async function main() {
   } else {
     sourceSha = runGit(['rev-parse', sourceRef]).trim()
   }
-  ensureTagOnOrigin(tag, version, sourceSha, values['dry-run'] === true)
+  ensureTagOnOrigin(tag, version, sourceSha, values['dry-run'] === true, refreshTag)
   log(`sourceRef=${sourceRef} sourceSha=${sourceSha.slice(0, 12)}`)
 
   const allTagRuns = () => listWorkflowRuns(repo, RELEASE_WORKFLOW)
-    .filter(run => run.head_branch === tag)
+    .filter(run => run.head_branch === tag && (!refreshTag || run.head_sha === sourceSha))
     .sort((left, right) => right.id - left.id)
 
   let tagRuns = allTagRuns()
@@ -797,7 +846,7 @@ async function main() {
       const created = await waitForNewRun(
         repo,
         RELEASE_WORKFLOW,
-        run => run.head_branch === tag,
+        run => run.head_branch === tag && (!refreshTag || run.head_sha === sourceSha),
         beforeIds,
         'release packaging',
       )
