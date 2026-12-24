@@ -750,15 +750,15 @@ async function main() {
     return
   }
 
+  if (values['verify-local'] === true && values['dry-run'] !== true) {
+    await verifyLocalBuildAndWeb(timeoutMinutes)
+  }
+
   const beforeState = releaseIsComplete(repo, tag)
   if (beforeState.ok && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
     return
-  }
-
-  if (values['verify-local'] === true && values['dry-run'] !== true) {
-    await verifyLocalBuildAndWeb(timeoutMinutes)
   }
 
   let sourceSha
