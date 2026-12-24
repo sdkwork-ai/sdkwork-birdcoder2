@@ -4,6 +4,7 @@ import { describe, it } from 'node:test'
 import {
   backupTagNameFor,
   changelogVersionHeadings,
+  currentVersionChangelogSection,
   classifyReleaseJobs,
   desktopRunCovers,
   failedJobNames,
@@ -32,6 +33,13 @@ describe('workflow_release_packages', () => {
   it('rejects changelogs or notes that accumulate historical version headings', () => {
     assert.deepEqual(changelogVersionHeadings('# Log\n\n## 0.4.0-alpha.1（2026-12-23）\n\n* item\n'), ['0.4.0-alpha.1'])
     assert.deepEqual(changelogVersionHeadings('## 0.4.0-alpha.1\n\n## 0.3.0-rc.6\n'), ['0.4.0-alpha.1', '0.3.0-rc.6'])
+  })
+
+  it('extracts only the current version section for release-note freshness checks', () => {
+    const changelog = '# BirdCoder 更新日志\n\n## 0.4.0-alpha.1（2026-12-24）\n\n* new item\n\n## 0.3.0-rc.6\n\n* old item\n'
+    assert.equal(currentVersionChangelogSection(changelog, '0.4.0-alpha.1'), '## 0.4.0-alpha.1（2026-12-24）\n\n* new item')
+    assert.equal(currentVersionChangelogSection('## 0.4.0-alpha.1\n\n* only\n', '0.4.0-alpha.1'), '## 0.4.0-alpha.1\n\n* only')
+    assert.equal(currentVersionChangelogSection(changelog, '0.3.0-rc.5'), '')
   })
 
   it('selects a full packaging run rather than a repair dispatch as base run', () => {

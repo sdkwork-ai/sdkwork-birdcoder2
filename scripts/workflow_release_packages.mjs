@@ -109,6 +109,21 @@ export function changelogVersionHeadings(text) {
   return headings
 }
 
+/**
+ * Extract the single current-version section of a changelog, the exact text
+ * `.github/workflows/container-release.yml` writes into release notes.
+ * @param {string} text - Current-version CHANGELOG.md.
+ * @param {string} version - Release version.
+ * @returns {string} Trimmed section text, or empty when absent.
+ */
+export function currentVersionChangelogSection(text, version) {
+  const lines = text.replace(/\r\n/gu, '\n').split('\n')
+  const start = lines.findIndex(line => line === `## ${version}` || line.startsWith(`## ${version}（`) || line.startsWith(`## ${version} (`))
+  if (start < 0) return ''
+  const end = lines.findIndex((line, index) => index > start && line.startsWith('## '))
+  return lines.slice(start, end < 0 ? undefined : end).join('\n').trim()
+}
+
 function fail(message) {
   throw new Error(`workflow_release_packages: ${message}`)
 }
@@ -564,7 +579,7 @@ function pruneOldReleases(repo, keep) {
   log(`release retention: deleted ${String(toDelete.length)} old release(s), keeping the latest ${String(keep)}`)
 }
 
-function releaseIsComplete(repo, tag) {
+function releaseIsComplete(repo, tag, expectedSection) {
   const release = getRelease(repo, tag)
   if (release === undefined) return { ok: false, reason: 'no GitHub Release exists for the tag' }
   if (release.draft === true) return { ok: false, reason: 'the GitHub Release is still a draft' }
@@ -576,11 +591,15 @@ function releaseIsComplete(repo, tag) {
   if (latestTag !== tag) {
     return { ok: false, reason: `GitHub Latest is ${latestTag ?? 'unavailable'}, expected ${tag}` }
   }
+  if (expectedSection !== undefined && typeof release.body === 'string'
+    && release.body.trim() !== expectedSection.trim()) {
+    return { ok: false, reason: 'release notes do not match the current CHANGELOG version section (stale release)' }
+  }
   return { ok: true, release }
 }
 
-function assertPublishedRelease(repo, tag, version, keep) {
-  const state = releaseIsComplete(repo, tag)
+function assertPublishedRelease(repo, tag, version, keep, expectedSection) {
+  const state = releaseIsComplete(repo, tag, expectedSection)
   if (!state.ok) fail(`release ${tag} is not complete: ${state.reason}`)
   const release = state.release
   if (typeof release.body === 'string' && version !== undefined) {
@@ -764,6 +783,7 @@ async function main() {
   const tag = resolveReleaseTag(String(manifest.version), values.tag)
   const version = parseReleaseTag(tag)
   assertChangelogHasVersion(version)
+  const expectedSection = currentVersionChangelogSection(readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8'), version)
 
   const rawDomain = values['oem-domain'] ?? process.env.SDKWORK_OEM_DOMAIN
   if (typeof rawDomain !== 'string' || rawDomain.trim() === '') {
@@ -803,7 +823,7 @@ async function main() {
     await verifyLocalBuildAndWeb(timeoutMinutes)
   }
 
-  const beforeState = releaseIsComplete(repo, tag)
+  const beforeState = releaseIsComplete(repo, tag, expectedSection)
   if (beforeState.ok && refreshTag !== true && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
@@ -871,10 +891,10 @@ async function main() {
   }
 
   if (baseRun.conclusion === 'success') {
-    assertPublishedRelease(repo, tag, version, keepReleases)
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
     return
   }
-  const publishedAfterBase = releaseIsComplete(repo, tag)
+  const publishedAfterBase = releaseIsComplete(repo, tag, expectedSection)
   if (publishedAfterBase.ok) {
     const baseSummary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
     const mirrorFailed = baseSummary.mirror !== null && FAILED_CONCLUSIONS.has(baseSummary.mirror.conclusion ?? baseSummary.mirror.status)
@@ -885,7 +905,7 @@ async function main() {
     } else if (mirrorFailed) {
       log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
     }
-    assertPublishedRelease(repo, tag, version, keepReleases)
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
     return
   }
 
@@ -900,7 +920,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'release retry')
       if (rerunDetail.conclusion !== 'success') fail(`release retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}`)
-      assertPublishedRelease(repo, tag, version, keepReleases)
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
       return
     }
     if (values['rerun-non-desktop'] === true && summary.containerFailures.length > 0) {
@@ -909,7 +929,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'non-desktop retry')
       if (rerunDetail.conclusion === 'success') {
-        assertPublishedRelease(repo, tag, version, keepReleases)
+        assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
         return
       }
       fail(`non-desktop retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}; failed jobs: ${failedJobNames(rerunDetail).join(', ')}`)
@@ -949,7 +969,7 @@ async function main() {
   )
   const completedRepair = await watchRun(repo, repairRun.id, pollSeconds, timeoutMinutes, 'repair release')
   if (completedRepair.conclusion !== 'success') {
-    const publishedAfterRepair = releaseIsComplete(repo, tag)
+    const publishedAfterRepair = releaseIsComplete(repo, tag, expectedSection)
     if (publishedAfterRepair.ok) {
       const mirror = Array.isArray(completedRepair.jobs)
         ? completedRepair.jobs.find(job => job.name === MIRROR_JOB_NAME)
@@ -961,12 +981,12 @@ async function main() {
       } else if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion)) {
         log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
       }
-      assertPublishedRelease(repo, tag, version, keepReleases)
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
       return
     }
     fail(`repair release run ${repairRun.id} concluded ${String(completedRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
   }
-  assertPublishedRelease(repo, tag, version, keepReleases)
+  assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
