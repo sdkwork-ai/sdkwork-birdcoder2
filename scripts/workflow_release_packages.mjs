@@ -963,16 +963,30 @@ async function main() {
     repo, version, oemDomain, sourceRef, sourceSha, pollSeconds, timeoutMinutes,
     dryRun: values['dry-run'], baseRun,
   }, summary.desktopFailures)
-  if (replacement !== undefined && replacement.conclusion !== 'success') {
-    const replacementJobs = Array.isArray(replacement.jobs) ? replacement.jobs : []
-    const innerFailures = replacementJobs.filter(job => FAILED_CONCLUSIONS.has(job.conclusion)).map(job => job.name)
-    fail(`replacement desktop run ${replacement.id} concluded ${String(replacement.conclusion)}; failed jobs: ${innerFailures.join(', ')}; fix the failure on main, run pnpm build and pnpm dsh web, commit, push, and rerun this script`)
+  let activeReplacement = replacement
+  for (let attempt = 1;
+    attempt <= 2 && activeReplacement !== undefined && activeReplacement.conclusion !== 'success';
+    attempt += 1) {
+    const replacementJobs = Array.isArray(activeReplacement.jobs) ? activeReplacement.jobs : []
+    const innerFailures = replacementJobs
+      .filter(job => FAILED_CONCLUSIONS.has(job.conclusion))
+      .map(job => job.name)
+    log(`replacement desktop run ${activeReplacement.id} failed (${innerFailures.join(', ') || 'unknown'}); rerunning ONLY those jobs (attempt ${attempt}/2)`)
+    runGh(['run', 'rerun', String(activeReplacement.id), '--repo', repo, '--failed'])
+    activeReplacement = await watchRun(repo, activeReplacement.id, pollSeconds, timeoutMinutes, 'desktop retry')
+  }
+  if (activeReplacement !== undefined && activeReplacement.conclusion !== 'success') {
+    const replacementJobs = Array.isArray(activeReplacement.jobs) ? activeReplacement.jobs : []
+    const innerFailures = replacementJobs
+      .filter(job => FAILED_CONCLUSIONS.has(job.conclusion))
+      .map(job => job.name)
+    fail(`replacement desktop run ${activeReplacement.id} concluded ${String(activeReplacement.conclusion)}; failed jobs: ${innerFailures.join(', ')}; fix the failure on main, run pnpm build and pnpm dsh web, commit, push, and rerun this script`)
   }
   const repairInputs = {
     version,
     oem_domain: oemDomain,
     'repair-base-run': String(baseRun.id),
-    'repair-desktop-run': String(replacement?.id ?? '<new-desktop-run>'),
+    'repair-desktop-run': String(activeReplacement?.id ?? '<new-desktop-run>'),
     'repair-targets': summary.desktopFailures.join(','),
   }
 
