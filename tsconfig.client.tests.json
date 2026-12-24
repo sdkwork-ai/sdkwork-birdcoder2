@@ -149,7 +149,15 @@
     // ui-sdkwork-message-center tests compose the real SDKWork HTTP transport
     // and token manager sources, whose sdkwork flag set cannot join this
     // aggregate; tsconfig.tests.json is the drift guard.
-    "packages/client/ui-sdkwork-message-center/tests/**"
+    "packages/client/ui-sdkwork-message-center/tests/**",
+    // ui-sdkwork-demand-hall tests import demandHallHost.ts, which resolves
+    // `@sdkwork/appstore-pc-embed` into the sibling appstore checkout. That
+    // checkout's `sdkwork-appstore-pc-runtime/src/mcp.ts` still calls the flat
+    // `client.mcp.listServers` / `listCategories` methods that the generated
+    // `@sdkwork/mcp-app-sdk` replaced with `servers.list` / `categories.list`.
+    // Sibling checkouts are read-only here, so the aggregate builds the package
+    // by reference and skips its tests until the sibling reconciles its SDK.
+    "packages/client/ui-sdkwork-demand-hall/tests/**"
   ],
   // The same project references tsconfig.client.json carries, mirrored for the
   // redirect semantics this aggregate depends on: imports that resolve into a
