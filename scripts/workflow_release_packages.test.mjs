@@ -9,8 +9,10 @@ import {
   normalizeOemDomain,
   parseReleaseTag,
   pickPackagingBaseRun,
+  RELEASE_RETENTION_LIMIT,
   resolveOemBinding,
   resolveReleaseTag,
+  selectReleasesToPrune,
 } from './workflow_release_packages.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -102,5 +104,17 @@ describe('workflow_release_packages', () => {
     assert.equal(desktopRunCovers(run, ['mac-x64', 'win-x64']), true)
     assert.equal(desktopRunCovers(run, ['win-arm64']), false)
     assert.equal(desktopRunCovers(run, ['mac-arm64']), false)
+  })
+
+  it('keeps only the latest 10 releases by creation time', () => {
+    assert.equal(RELEASE_RETENTION_LIMIT, 10)
+    const releases = Array.from({ length: 13 }, (_, index) => ({
+      id: index + 1,
+      created_at: `2026-12-${String(index + 1).padStart(2, '0')}T00:00:00Z`,
+    }))
+    assert.deepEqual(selectReleasesToPrune(releases), [3, 2, 1])
+    assert.deepEqual(selectReleasesToPrune(releases, 12), [1])
+    assert.deepEqual(selectReleasesToPrune(releases.slice(0, 5)), [])
+    assert.throws(() => selectReleasesToPrune(releases, 0), /--keep-releases/u)
   })
 })

@@ -10,14 +10,15 @@
  *   2. watch the tag run's desktop/container packaging lanes;
  *   3. on failure, reuse every green desktop lane and container artifact from
  *      the base run and build ONLY the failed desktop targets from `main`;
- *   4. dispatch the repair release run, retry only failed post-release mirror
- *      jobs, and verify the published GitHub Release asset set, Latest pointer,
- *      and current-version-only release notes.
+ *   4. dispatch the repair release run, verify the published GitHub Release
+ *      asset set, Latest pointer, and current-version-only release notes, and
+ *      prune old releases so only the latest 10 remain.
  *
  * Successful lanes are never rebuilt. The script is idempotent: a rerun after
  * a partial failure reuses the completed replacement run and only dispatches
  * what is still missing. All changes must be committed and pushed to main
- * before it submits a workflow.
+ * before it submits a workflow. ModelScope mirroring is a separate explicit
+ * operation and is never dispatched unless `--sync-modelscope` is passed.
  *
  * Usage:
  *   node scripts/workflow_release_packages.mjs --oem-domain birdcoder.com --verify-local
@@ -30,8 +31,10 @@
  *   --source-ref <ref>      Ref providing replacement desktop lanes (default main)
  *   --poll-seconds <n>      Poll interval while watching runs (default 30)
  *   --timeout-minutes <n>   Per-run wait ceiling (default 240)
+ *   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
  *   --verify-local          Run `pnpm run build` and boot `pnpm dsh web` locally first
  *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
+ *   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
  *   --status                Report the current release state and exit
  *   --dry-run               Print the plan without dispatching a workflow
  *   --help                  Show this help
@@ -51,6 +54,7 @@ export const DESKTOP_WORKFLOW = 'desktop-release.yml'
 export const RELEASE_TAG_PREFIX = 'birdcoder-v'
 export const DESKTOP_TARGETS = ['mac-arm64', 'mac-x64', 'win-x64', 'win-arm64', 'linux-x64', 'linux-arm64']
 export const EXPECTED_RELEASE_ASSET_COUNT = 31
+export const RELEASE_RETENTION_LIMIT = 10
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u
 const DOMAIN_PATTERN = /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u
@@ -470,6 +474,50 @@ function dispatchWorkflow(repo, workflow, ref, inputs, dryRun) {
   }
 }
 
+/**
+ * Pick the GitHub Release IDs beyond the retention window, newest first by
+ * creation time. Tags are left untouched; only the release objects (and thus
+ * their stored asset blobs) are deleted.
+ * @param {readonly {id: number, created_at?: string, draft?: boolean}[]} releases
+ * @param {number} keep - Number of most recent releases to retain.
+ * @returns {number[]} Release IDs to delete.
+ */
+export function selectReleasesToPrune(releases, keep = RELEASE_RETENTION_LIMIT) {
+  if (!Number.isInteger(keep) || keep < 1) fail('--keep-releases must be an integer >= 1')
+  const ordered = [...releases].sort((left, right) => {
+    const leftTime = Date.parse(String(left?.created_at ?? '')) || 0
+    const rightTime = Date.parse(String(right?.created_at ?? '')) || 0
+    return rightTime - leftTime || Number(right?.id ?? 0) - Number(left?.id ?? 0)
+  })
+  return ordered.slice(keep).map(release => release.id)
+}
+
+function listAllReleases(repo) {
+  const all = []
+  for (let page = 1; ; page++) {
+    const batch = ghJson(['api', `repos/${repo}/releases?per_page=100&page=${String(page)}`])
+    if (!Array.isArray(batch)) fail(`listing releases for ${repo} returned no array`)
+    all.push(...batch)
+    if (batch.length < 100) return all
+  }
+}
+
+function pruneOldReleases(repo, keep) {
+  const releases = listAllReleases(repo)
+  const toDelete = selectReleasesToPrune(releases, keep)
+  if (toDelete.length === 0) {
+    log(`release retention: already within the latest ${String(keep)} releases`)
+    return
+  }
+  for (const id of toDelete) {
+    const result = runGh(['api', '-X', 'DELETE', `repos/${repo}/releases/${String(id)}`])
+    if (result.status !== 0 && !/HTTP 404|Not Found/iu.test(result.stderr)) {
+      fail(`deleting old release ${String(id)} failed: ${result.stderr.trim() || `exit ${String(result.status)}`}`)
+    }
+  }
+  log(`release retention: deleted ${String(toDelete.length)} old release(s), keeping the latest ${String(keep)}`)
+}
+
 function releaseIsComplete(repo, tag) {
   const release = getRelease(repo, tag)
   if (release === undefined) return { ok: false, reason: 'no GitHub Release exists for the tag' }
@@ -485,7 +533,7 @@ function releaseIsComplete(repo, tag) {
   return { ok: true, release }
 }
 
-function assertPublishedRelease(repo, tag, version) {
+function assertPublishedRelease(repo, tag, version, keep) {
   const state = releaseIsComplete(repo, tag)
   if (!state.ok) fail(`release ${tag} is not complete: ${state.reason}`)
   const release = state.release
@@ -496,6 +544,7 @@ function assertPublishedRelease(repo, tag, version) {
     }
   }
   log(`release ${tag} is published with ${release.assets.length} assets and is GitHub Latest: ${release.html_url}`)
+  pruneOldReleases(repo, keep)
   return release
 }
 
@@ -622,8 +671,10 @@ Options:
   --source-ref <ref>      Ref providing replacement desktop lanes (default main)
   --poll-seconds <n>      Poll interval while watching runs (default 30)
   --timeout-minutes <n>   Per-run wait ceiling (default 240)
+  --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
   --verify-local          Run pnpm run build and verify pnpm dsh web starts locally first
   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
+  --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
   --status                Report the current release state and exit
   --dry-run               Print the plan without dispatching a workflow
   --help                  Show this help`)
@@ -640,9 +691,11 @@ async function main() {
         'source-ref': { type: 'string', default: 'main' },
         'poll-seconds': { type: 'string', default: '30' },
         'timeout-minutes': { type: 'string', default: '240' },
+        'keep-releases': { type: 'string', default: String(RELEASE_RETENTION_LIMIT) },
         status: { type: 'boolean', default: false },
         'verify-local': { type: 'boolean', default: false },
         'rerun-non-desktop': { type: 'boolean', default: false },
+        'sync-modelscope': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
         help: { type: 'boolean', default: false },
       },
@@ -672,8 +725,10 @@ async function main() {
   const oemKey = resolveOemBinding(ROOT, oemDomain)
   const pollSeconds = Number.parseInt(values['poll-seconds'], 10)
   const timeoutMinutes = Number.parseInt(values['timeout-minutes'], 10)
+  const keepReleases = Number(values['keep-releases'])
   if (!Number.isFinite(pollSeconds) || pollSeconds < 5) fail('--poll-seconds must be an integer >= 5')
   if (!Number.isFinite(timeoutMinutes) || timeoutMinutes < 5) fail('--timeout-minutes must be an integer >= 5')
+  if (!Number.isInteger(keepReleases) || keepReleases < 1) fail('--keep-releases must be an integer >= 1')
 
   const sourceRef = values['source-ref']
   if (!REF_PATTERN.test(sourceRef) || sourceRef.startsWith('/') || sourceRef.includes('..')) {
@@ -698,6 +753,7 @@ async function main() {
   const beforeState = releaseIsComplete(repo, tag)
   if (beforeState.ok && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
+    if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
     return
   }
 
@@ -766,19 +822,21 @@ async function main() {
   }
 
   if (baseRun.conclusion === 'success') {
-    assertPublishedRelease(repo, tag, version)
+    assertPublishedRelease(repo, tag, version, keepReleases)
     return
   }
   const publishedAfterBase = releaseIsComplete(repo, tag)
   if (publishedAfterBase.ok) {
     const baseSummary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
     const mirrorFailed = baseSummary.mirror !== null && FAILED_CONCLUSIONS.has(baseSummary.mirror.conclusion ?? baseSummary.mirror.status)
-    if (mirrorFailed) {
+    if (mirrorFailed && values['sync-modelscope'] === true) {
       log(`release is published; rerunning ONLY the failed post-release mirror job on run ${baseRun.id}`)
       runGh(['run', 'rerun', String(baseRun.id), '--repo', repo, '--failed'])
       await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'mirror retry')
+    } else if (mirrorFailed) {
+      log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
     }
-    assertPublishedRelease(repo, tag, version)
+    assertPublishedRelease(repo, tag, version, keepReleases)
     return
   }
 
@@ -793,7 +851,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'release retry')
       if (rerunDetail.conclusion !== 'success') fail(`release retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}`)
-      assertPublishedRelease(repo, tag, version)
+      assertPublishedRelease(repo, tag, version, keepReleases)
       return
     }
     if (values['rerun-non-desktop'] === true && summary.containerFailures.length > 0) {
@@ -802,7 +860,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'non-desktop retry')
       if (rerunDetail.conclusion === 'success') {
-        assertPublishedRelease(repo, tag, version)
+        assertPublishedRelease(repo, tag, version, keepReleases)
         return
       }
       fail(`non-desktop retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}; failed jobs: ${failedJobNames(rerunDetail).join(', ')}`)
@@ -847,17 +905,19 @@ async function main() {
       const mirror = Array.isArray(completedRepair.jobs)
         ? completedRepair.jobs.find(job => job.name === MIRROR_JOB_NAME)
         : undefined
-      if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion)) {
+      if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion) && values['sync-modelscope'] === true) {
         log('release is published; rerunning ONLY the failed post-release mirror job')
         runGh(['run', 'rerun', String(repairRun.id), '--repo', repo, '--failed'])
         await watchRun(repo, repairRun.id, pollSeconds, timeoutMinutes, 'mirror retry')
+      } else if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion)) {
+        log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
       }
-      assertPublishedRelease(repo, tag, version)
+      assertPublishedRelease(repo, tag, version, keepReleases)
       return
     }
     fail(`repair release run ${repairRun.id} concluded ${String(completedRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
   }
-  assertPublishedRelease(repo, tag, version)
+  assertPublishedRelease(repo, tag, version, keepReleases)
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
