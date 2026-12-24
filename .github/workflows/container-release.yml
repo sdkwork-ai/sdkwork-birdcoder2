@@ -626,7 +626,8 @@ jobs:
       - name: Replace the repaired mac-x64 artifact (legacy single-lane repair)
         if: >-
           needs.resolve.outputs.repair == 'true' &&
-          needs.resolve.outputs.repair-desktop-run-id == ''
+          needs.resolve.outputs.repair-desktop-run-id == '' &&
+          needs.resolve.outputs.repair-artifacts == ''
         uses: actions/download-artifact@v4
         with:
           name: dsh-desktop-macos-x64
