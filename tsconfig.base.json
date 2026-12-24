@@ -732,7 +732,7 @@
       "@sdkwork/catalog-app-sdk": ["../sdkwork-catalog/sdks/sdkwork-catalog-app-sdk/sdkwork-catalog-app-sdk-typescript/src/index.ts"],
       "@sdkwork/cloudrouter-app-sdk": ["../sdkwork-cloudrouter/sdks/cloudrouter-app-sdk/cloudrouter-app-sdk-typescript/src/index.ts"],
       "@sdkwork/cloudrouter-backend-sdk": ["../sdkwork-cloudrouter/sdks/cloudrouter-backend-sdk/cloudrouter-backend-sdk-typescript/src/index.ts"],
-      "@sdkwork/cloudrouter-open-sdk": ["./.workbuddy/tmp/cloudrouter-sdk-pinned/sdks/cloudrouter-open-sdk/cloudrouter-open-sdk-typescript/src/index.ts"],
+      "@sdkwork/cloudrouter-open-sdk": ["../sdkwork-cloudrouter/sdks/cloudrouter-open-sdk/cloudrouter-open-sdk-typescript/src/index.ts"],
       "@sdkwork/cloudrouter-pc-console-api-keys": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-console-api-keys/src/index.ts"],
       "@sdkwork/cloudrouter-pc-console-core/sdk": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-console-core/src/sdk/index.ts"],
       "@sdkwork/cloudrouter-pc-console-hardware/*": ["../sdkwork-cloudrouter/apps/sdkwork-cloudrouter-pc/packages/sdkwork-cloudrouter-pc-console-hardware/src/*"],

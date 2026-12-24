@@ -60,7 +60,7 @@ export function resolveDesktopBuildTarget(
 }
 
 function assertSupportedTarget(target) {
-  if (!Object.hasOwn(TARGETS, target)) {
+  if (!SUPPORTED_TARGETS.has(target)) {
     throw new Error(`desktop build paths: unsupported target ${String(target)}`)
   }
 }
