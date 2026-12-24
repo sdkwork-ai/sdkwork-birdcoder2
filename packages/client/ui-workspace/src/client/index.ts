@@ -355,6 +355,16 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     dismissToast: () => { rowToast.set(null) },
   })
   const workspaceActionRequest = createSnapshotStore<WorkspaceActionRequest | null>(null)
+  // FORK DIVERGENCE: the rowMenus plugin dispatches rename and delete through
+  // one seam. Rename opens upstream's Edit workspace dialog; delete uses the
+  // delete-only WorkspaceActionRequest dialog.
+  const requestWorkspaceAction = (workspaceId: WorkspaceId, displayTitle: string, action: 'rename' | 'delete'): void => {
+    if (action === 'rename') {
+      requestProjectEdit(workspaceId)
+      return
+    }
+    requestWorkspaceDelete(workspaceId, displayTitle)
+  }
   const requestWorkspaceDelete = (workspaceId: WorkspaceId, displayTitle: string): void => {
     const workspace = workspaces.list.getSnapshot().items.find(row => row.workspaceId === workspaceId)
     if (workspace === undefined || !ctx.remoteAccess.source('workspace', workspaceId, 'workspace/delete').getSnapshot()) return

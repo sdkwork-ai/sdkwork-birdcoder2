@@ -14,6 +14,7 @@ import {
   desktopUpdateMetadataFilename,
   resolveDesktopAutoUpdateConfig,
   resolveDesktopUploadConfig,
+  type DesktopAutoUpdateTarget,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { desktopTargetBuildPaths, desktopTargetPlatform } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
@@ -145,6 +146,20 @@ function uploadArtifact(
 }
 
 /**
+ * Narrow a fork release target to the auto-update targets the publisher hosts.
+ * The fork's extra `linux-arm64` ships as a release asset only; it has no COS
+ * update deployment.
+ * @param targetName - Packaged platform and architecture.
+ * @returns The matching auto-update target.
+ */
+function desktopAutoUpdateTargetName(targetName: DesktopPackageTargetName): DesktopAutoUpdateTarget {
+  if (targetName === 'linux-arm64') {
+    throw new Error('desktop upload: linux-arm64 has no auto-update deployment')
+  }
+  return targetName
+}
+
+/**
  * Validate the completed package record, dsh version, update metadata, hashes, and target files.
  * @param targetName - Fixed platform and architecture selected by the upload command.
  * @param options - Optional filesystem roots and environment for tests or release automation.
@@ -167,6 +182,7 @@ export async function createDesktopUploadPlan(
  * @returns Verified artifacts and build identity.
  */
 export async function validateDesktopUploadFiles(targetName: DesktopPackageTargetName, options: DesktopUploadPlanOptions) {
+  const autoUpdateTarget = desktopAutoUpdateTargetName(targetName)
   const target = desktopTargetPlatform(targetName)
   const environment = options.environment ?? process.env
   const repositoryRoot = options.repositoryRoot ?? REPOSITORY_ROOT
@@ -180,7 +196,7 @@ export async function validateDesktopUploadFiles(targetName: DesktopPackageTarge
 
   const update = resolveDesktopAutoUpdateConfig(environment, target.platform, target.arch)
   const buildRecord = await jsonFile(
-    join(artifactsRoot, desktopBuildRecordFilename(targetName)),
+    join(artifactsRoot, desktopBuildRecordFilename(autoUpdateTarget)),
     `${targetName} package completion record`,
   )
   // Packaging wrote the version it published; reading it back keeps release settings out of shell variables.
@@ -230,7 +246,7 @@ export async function validateDesktopUploadFiles(targetName: DesktopPackageTarge
   }
 
   const base = `deepseek-harness-${buildVersion}-${targetName}`
-  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, desktopUpdatePayloadFilename(buildVersion, targetName))
+  const updaterInfo = updateFileInfo(metadata.files[0], `${metadataFilename}.files[0]`, desktopUpdatePayloadFilename(buildVersion, autoUpdateTarget))
   if (target.platform === 'linux' && (object(metadata.files[0], 'files[0]').url !== updaterInfo.filename
     || (metadata.path !== undefined && metadata.path !== updaterInfo.filename)
     || (metadata.sha512 !== undefined && metadata.sha512 !== updaterInfo.sha512))) {
@@ -283,11 +299,11 @@ export async function validateDesktopUploadFiles(targetName: DesktopPackageTarge
     contents: dump(published),
   }
   artifacts.push(channelArtifact)
-  const latestFilename = options.latest ? desktopLatestInstallerFilename(targetName) : ''
+  const latestFilename = options.latest ? desktopLatestInstallerFilename(autoUpdateTarget) : ''
   const latestKey = `desktop/${latestFilename}`
   return {
     environment: update.environment,
-    target: targetName,
+    target: autoUpdateTarget,
     version: buildVersion,
     publicUrl: options.latest ? `${update.origin}/${latestKey}` : update.publicUrl,
     artifacts: options.latest ? [{ ...installerArtifact, filename: latestFilename, key: latestKey,

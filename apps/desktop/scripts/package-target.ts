@@ -101,15 +101,8 @@ const TARGETS: Record<DesktopBuildTarget, DesktopPackageTarget> = {
     builderPlatform: '--win',
     builderArch: '--x64',
   },
-  // FORK DIVERGENCE: Windows arm64 and both Linux architectures complete the
-  // six-target asset set scripts/release/assemble-github-release.ts validates.
-  'win-arm64': {
-    name: 'win-arm64',
-    platform: 'win32',
-    arch: 'arm64',
-    builderPlatform: '--win',
-    builderArch: '--arm64',
-  },
+  // FORK DIVERGENCE: both Linux architectures complete the six-target asset
+  // set scripts/release/assemble-github-release.ts validates.
   'linux-x64': {
     name: 'linux-x64',
     platform: 'linux',

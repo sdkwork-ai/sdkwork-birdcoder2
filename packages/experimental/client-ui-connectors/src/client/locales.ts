@@ -868,6 +868,8 @@ export const ru: Record<ConnectorsLocaleKey, string> = {
   loadFailed: 'Не удалось прочитать состояние коннекторов.',
   retry: 'Повторить',
   switchFailed: 'Не удалось включить или отключить {name}.',
+  installFailed: 'Не удалось установить {name}.',
+  installing: 'Установка…',
   install: 'Установить',
   installTitle: 'Установить {name}',
   notInstalled: 'Не установлено',

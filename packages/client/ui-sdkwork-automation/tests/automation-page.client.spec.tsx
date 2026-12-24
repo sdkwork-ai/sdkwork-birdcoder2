@@ -55,9 +55,9 @@ function emptyWorkspaces() {
 function workspacesOf(): WorkspaceSnapshot {
   return {
     items: [
-      { workspaceId: 'ws-alpha' as WorkspaceView['workspaceId'], path: '/work/alpha', title: 'Alpha', sessionIds: [], createdAt: '', updatedAt: '' },
+      { workspaceId: 'ws-alpha' as WorkspaceView['workspaceId'], defaultEnvironmentId: 'env-alpha' as WorkspaceView['defaultEnvironmentId'], path: '/work/alpha', title: 'Alpha', sessionIds: [], createdAt: '', updatedAt: '' },
       // A blank title falls back to the path, so the picker never shows an unnamed row.
-      { workspaceId: 'ws-beta' as WorkspaceView['workspaceId'], path: '/work/beta', title: '   ', sessionIds: [], createdAt: '', updatedAt: '' },
+      { workspaceId: 'ws-beta' as WorkspaceView['workspaceId'], defaultEnvironmentId: 'env-beta' as WorkspaceView['defaultEnvironmentId'], path: '/work/beta', title: '   ', sessionIds: [], createdAt: '', updatedAt: '' },
     ],
     archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
   }

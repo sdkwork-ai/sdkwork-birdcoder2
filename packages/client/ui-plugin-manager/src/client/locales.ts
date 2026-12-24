@@ -2252,6 +2252,7 @@ export const ru = {
   installSubjectPath: 'Локальный каталог',
   installSubjectGit: 'Git-репозиторий',
   installSubjectTarball: 'Tar-архив',
+  installSubjectArchive: 'Архив',
   installSubjectDrive: 'Файл Drive',
   installLocation: 'Устанавливается в {dir}',
   installLogPath: 'Полный журнал: {path}',
