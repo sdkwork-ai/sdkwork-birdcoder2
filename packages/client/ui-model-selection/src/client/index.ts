@@ -34,9 +34,10 @@ import type { ModelSelectInjected } from './slots.ts'
 import { requiresSignIn, waitForSignedInModel } from './sign-in.ts'
 import { ModelPickerFactory, ModelSelect } from './ModelSelect.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type ModelKey } from './locales.ts'
-import { orderModelProviders } from './provider-order.ts'
+import { pickerGroups } from './provider-order.ts'
 
 export { ModelDirectory } from './directory.ts'
+export type { ModelCatalogState } from './catalog.ts'
 export type { ModelDirectoryState } from './directory.ts'
 export { ModelDirectoryResolver } from './service.ts'
 export type {
@@ -65,13 +66,12 @@ function rowId(providerId: string, modelId: string): string {
  */
 function optionsOf(directory: ModelDirectoryState, t: TranslateNS<'model'>, signInAvailable: boolean): SelectOption[] {
   const rows: SelectOption[] = []
-  for (const group of orderModelProviders(directory.groups)) {
-    const name = group.id === 'deepseek-account' ? t('provider.account') : group.name
+  for (const group of pickerGroups(directory.groups, t('provider.account'))) {
     for (const model of group.models) {
       rows.push({
         id: rowId(group.id, model.id),
         label: model.name,
-        group: { name: group.id, label: name },
+        group: { name: group.id, label: group.name },
         ...signInAvailable && group.requiresSignIn === true ? { detail: t('option.signInRequired') } : {},
         ...(directory.current !== null
           && directory.current.provider === group.id

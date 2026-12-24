@@ -60,7 +60,7 @@ export function resolveDesktopBuildTarget(
 }
 
 function assertSupportedTarget(target) {
-  if (!SUPPORTED_TARGETS.has(target)) {
+  if (!Object.hasOwn(TARGETS, target)) {
     throw new Error(`desktop build paths: unsupported target ${String(target)}`)
   }
 }
@@ -137,12 +137,17 @@ export function preparedElectronExecutable(directory, platform) {
  */
 export function unpackedDesktopPaths(artifacts, target) {
   assertSupportedTarget(target)
-  if (target === 'win-x64' || target === 'linux-x64') {
-    const windows = target === 'win-x64'
-    const root = join(artifacts, windows ? 'win-unpacked' : 'linux-unpacked')
-    return { executable: join(root, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(root, 'resources') }
+  const directories = {
+    'win-x64': 'win-unpacked', 'win-arm64': 'win-arm64-unpacked', 'linux-x64': 'linux-unpacked',
+    'linux-arm64': 'linux-arm64-unpacked',
+    'mac-x64': 'mac', 'mac-arm64': 'mac-arm64',
   }
-  const root = join(artifacts, target === 'mac-arm64' ? 'mac-arm64' : 'mac', 'DeepSeek Harness.app', 'Contents')
+  const directory = join(artifacts, directories[target])
+  if (!target.startsWith('mac-')) {
+    const windows = target.startsWith('win-')
+    return { executable: join(directory, windows ? 'DeepSeek Harness.exe' : 'deepseek-harness'), resources: join(directory, 'resources') }
+  }
+  const root = join(directory, 'DeepSeek Harness.app', 'Contents')
   return { executable: join(root, 'MacOS', 'DeepSeek Harness'), resources: join(root, 'Resources') }
 }
 

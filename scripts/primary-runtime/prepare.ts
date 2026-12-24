@@ -94,13 +94,12 @@ export async function downloadNodeRuntime(target: PrimaryRuntimeTarget, destinat
   const archive = await downloadPrimaryRuntimeAsset(`https://nodejs.org/dist/v${lock.nodeVersion}/${filename}`, artifact.nodeSha256, cache)
   const staging = mkdtempSync(join(tmpdir(), 'dsh-node-'))
   try {
-    // FORK DIVERGENCE: every Windows target ships a `.zip` and a `node.exe`, not only `win-x64`.
-    if (target.startsWith('win')) await extractZip(archive, { dir: staging })
+    if (target.startsWith('win-')) await extractZip(archive, { dir: staging })
     else await extractTar({ file: archive, cwd: staging })
     const source = join(staging, filename.replace(/\.(?:zip|tar\.gz)$/u, ''))
     mkdirSync(join(destination, 'bin'), { recursive: true })
-    cpSync(join(source, ...(target.startsWith('win') ? ['node.exe'] : ['bin', 'node'])),
-      join(destination, 'bin', target.startsWith('win') ? 'node.exe' : 'node'))
+    cpSync(join(source, ...(target.startsWith('win-') ? ['node.exe'] : ['bin', 'node'])),
+      join(destination, 'bin', target.startsWith('win-') ? 'node.exe' : 'node'))
     cpSync(join(source, 'LICENSE'), join(destination, 'LICENSE'))
   } finally {
     rmSync(staging, { recursive: true, force: true })
@@ -237,12 +236,11 @@ export async function preparePrimaryRuntime(options: PreparePrimaryRuntimeOption
     const output = join(staging, 'payload')
     const dependencies = join(output, 'dependencies')
     mkdirSync(dependencies, { recursive: true })
-    // FORK DIVERGENCE: `win-arm64` is a fork target, so the platform follows the
-    // target prefix; `target === 'win-x64'` would prune pnpm's bundled native
-    // packages as if the payload were darwin and ship a win-arm64 runtime without
-    // its Windows reflink helpers.
-    const platform = target.startsWith('win') ? 'win32' : target.startsWith('linux-') ? 'linux' : 'darwin'
-    const arch = target.endsWith('-arm64') ? 'arm64' : 'x64'
+    let platform: NodeJS.Platform = 'darwin'
+    if (target.startsWith('win-')) platform = 'win32'
+    else if (target.startsWith('linux-')) platform = 'linux'
+    const [, arch] = target.split('-')
+    if (arch !== 'x64' && arch !== 'arm64') throw new Error(`primary runtime: unsupported architecture for ${target}`)
     let pnpmVersion: string | undefined
     if (!options.pythonOnly) {
       const node = join(dependencies, 'node')

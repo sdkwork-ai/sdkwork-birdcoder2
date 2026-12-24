@@ -128,6 +128,10 @@ describe('build environment', () => {
     expect(vcvarsallTarget('x64', 'x64')).toBe('x64')
     expect(vcvarsallTarget('x64', 'arm64')).toBe('x64_arm64')
     expect(vcvarsallTarget('arm64', 'x64')).toBe('arm64_x64')
+    expect(vcvarsallTarget('arm64', 'arm64')).toBe('arm64')
+  })
+  it.runIf(process.platform === 'win32')('rejects unknown architectures even in a matching developer shell', () => {
+    expect(() => nativeBuildEnvironment('ia32', { VSCMD_ARG_TGT_ARCH: 'ia32' })).toThrow(/unsupported Windows architecture/u)
   })
   it('reads the environment set prints after the marker, ignoring the vcvarsall.bat banner', () => {
     const output = [
@@ -226,6 +230,11 @@ describe('verification', () => {
     const f = await runtime()
     await writeAddon(f.packageRoot, 'darwin-arm64', binaryFor('darwin', 'x64'))
     expect(() => { verifyNativePackages(f.runtimeRoot, { platform: 'darwin', arch: 'arm64' }) }).toThrow('is not darwin-arm64')
+  })
+  it('does not fall back to x64 for an unknown target CPU', () => {
+    for (const platform of ['win32', 'darwin']) {
+      expect(matchingArchitecture(binaryFor(platform, 'x64'), { platform, arch: 'ia32' })).toBe(false)
+    }
   })
   it('recognizes only the target operating system object format', () => {
     expect(matchingArchitecture(binaryFor('darwin', 'arm64'), { platform: 'win32', arch: 'arm64' })).toBe(false)

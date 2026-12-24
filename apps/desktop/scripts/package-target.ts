@@ -87,6 +87,13 @@ const TARGETS: Record<DesktopBuildTarget, DesktopPackageTarget> = {
     builderPlatform: '--mac',
     builderArch: '--x64',
   },
+  'win-arm64': {
+    name: 'win-arm64',
+    platform: 'win32',
+    arch: 'arm64',
+    builderPlatform: '--win',
+    builderArch: '--arm64',
+  },
   'win-x64': {
     name: 'win-x64',
     platform: 'win32',
@@ -257,6 +264,9 @@ export function resolveDesktopPackageTarget(
   }
   if (target.platform === 'linux' && hostPlatform !== 'linux') {
     throw new Error(`desktop package: ${name} requires a Linux build host`)
+  }
+  if (target.platform === 'win32' && hostPlatform !== 'win32') {
+    throw new Error(`desktop package: ${name} requires a Windows build host`)
   }
   if (target.platform === 'darwin' && hostPlatform !== 'darwin') {
     throw new Error(`desktop package: ${name} requires a macOS build host`)
@@ -522,10 +532,11 @@ async function main(): Promise<void> {
   // argument; the environment variable below only carries it to the child processes that build.
   const buildVersion = await resolveRequestedBuildVersion(invocation, productVersion, environment)
   environment[DESKTOP_BUILD_VERSION_ENV] = buildVersion
+  const toolchainEnv = { ...environment, DSH_DESKTOP_TARGET_ARCH: target.arch }
   if (invocation.check) {
     if (configured !== undefined) {
       validateDesktopPackageEnvironment(configured, target as { platform: 'darwin' | 'win32'; arch: string }, invocation)
-      await requireDesktopToolchain(target.platform as 'darwin' | 'win32', environment, { installerToolchain: invocation.directory !== true })
+      await requireDesktopToolchain(target.platform as 'darwin' | 'win32', toolchainEnv, { installerToolchain: invocation.directory !== true })
     }
     process.stdout.write(`desktop package: ${target.name} would publish ${buildVersion}; local configuration and toolchain valid, signing and notarization were not attempted\n`)
     return
@@ -554,7 +565,7 @@ async function main(): Promise<void> {
     }
     if (configured !== undefined) {
       await packagingStep(run.directory, 'configuration', async () => { validateDesktopPackageEnvironment(configured, target as { platform: 'darwin' | 'win32'; arch: string }, invocation) }, secrets)
-      await packagingStep(run.directory, 'toolchain', () => requireDesktopToolchain(target.platform as 'darwin' | 'win32', environment, { installerToolchain: invocation.directory !== true }), secrets)
+      await packagingStep(run.directory, 'toolchain', () => requireDesktopToolchain(target.platform as 'darwin' | 'win32', toolchainEnv, { installerToolchain: invocation.directory !== true }), secrets)
     }
     if (target.platform === 'darwin') {
       const settings = resolveMacOSPackageSettings(environment)
@@ -730,7 +741,8 @@ export async function packageTarget(
     }
     await packagingStep(run?.directory, 'windows:cua-helper', async () => {
       const provider = 'packages/computer-use/cua-windows'
-      clearHelperOutput(join(REPOSITORY_ROOT, provider, 'native/bin', `win-${target.arch}`), 'dsh-cua-windows.exe')
+      // The package ships every helper under this directory, so a helper left for another CPU goes too.
+      clearHelperOutput(join(REPOSITORY_ROOT, provider, 'native/bin'), 'dsh-cua-windows.exe')
       const script = `build:native:${target.arch}`
       await executePreparation(['--dir', provider, 'run', script], buildEnv, REPOSITORY_ROOT)
     })

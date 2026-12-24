@@ -1,6 +1,8 @@
 ﻿/** Validate packaged Desktop update artifacts before any network upload begins. */
 
+import type { DesktopPackageTargetName } from './package-target.ts'
 import type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
+import { desktopUpdatePayloadFilename } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-targets.ts'
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
@@ -12,26 +14,14 @@ import {
   desktopUpdateMetadataFilename,
   resolveDesktopAutoUpdateConfig,
   resolveDesktopUploadConfig,
-  type DesktopAutoUpdateTarget,
 } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-import { desktopUpdatePayloadFilename } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-targets.ts'
-import { desktopTargetBuildPaths } from './desktop-build-paths.mjs'
+import { desktopTargetBuildPaths, desktopTargetPlatform } from './desktop-build-paths.mjs'
 import { validateDesktopBuildVersion } from './desktop-build-version.mjs'
 
 export type { DesktopUploadArtifact, DesktopUploadPlan } from '@deepseek-ai/dsh-desktop-publisher/desktop-upload-types.ts'
 
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
-const TARGETS = {
-  'mac-arm64': { platform: 'darwin', arch: 'arm64', os: 'mac' },
-  'mac-x64': { platform: 'darwin', arch: 'x64', os: 'mac' },
-  'win-x64': { platform: 'win32', arch: 'x64', os: 'win' },
-  'linux-x64': { platform: 'linux', arch: 'x64', os: 'linux' },
-} as const satisfies Record<DesktopAutoUpdateTarget, {
-  readonly platform: NodeJS.Platform
-  readonly arch: string
-  readonly os: string
-}>
 
 /** Filesystem and environment inputs used to validate one upload. */
 export interface DesktopUploadPlanOptions {
@@ -161,13 +151,10 @@ function uploadArtifact(
  * @returns A fixed installer upload or an update plan with channel metadata ordered last.
  */
 export async function createDesktopUploadPlan(
-  targetName: DesktopAutoUpdateTarget,
+  targetName: DesktopPackageTargetName,
   options: DesktopUploadPlanOptions = {},
 ): Promise<DesktopUploadPlan> {
-  const target = TARGETS[targetName]
-  if (target === undefined) {
-    throw new Error(`desktop upload: unsupported target ${String(targetName)}`)
-  }
+  const target = desktopTargetPlatform(targetName)
   const update = resolveDesktopUploadConfig(options.environment ?? process.env, target.platform, target.arch)
   const release = await validateDesktopUploadFiles(targetName, options)
   return { ...release, bucket: update.bucket, secretIdEnvName: update.secretIdEnvName, secretKeyEnvName: update.secretKeyEnvName }
@@ -179,8 +166,8 @@ export async function createDesktopUploadPlan(
  * @param options - Artifact directory and original release settings.
  * @returns Verified artifacts and build identity.
  */
-export async function validateDesktopUploadFiles(targetName: DesktopAutoUpdateTarget, options: DesktopUploadPlanOptions) {
-  const target = TARGETS[targetName]
+export async function validateDesktopUploadFiles(targetName: DesktopPackageTargetName, options: DesktopUploadPlanOptions) {
+  const target = desktopTargetPlatform(targetName)
   const environment = options.environment ?? process.env
   const repositoryRoot = options.repositoryRoot ?? REPOSITORY_ROOT
   const appRoot = options.appRoot ?? APP_ROOT

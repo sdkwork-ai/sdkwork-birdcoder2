@@ -2,9 +2,9 @@
 
 本文件只记录**当前版本**——`##` 标题就是本次发布打的 tag，不累积历史版本条目；往期条目随各自版本的提交保留在 git 历史里（`git log -p CHANGELOG.md`）。Release notes 只取当前版本这一节，不含历史版本。
 
-## 0.4.0-alpha.1（2026-12-23）
+## 0.4.0-alpha.1（2026-12-24）
 
-本版把上游 `deepseek-ai/deepseek-harness` 从 `0.3.0-rc.4`（`9e7a095561`）同步到 `0.4.0-alpha.1`（`c6539ebc89`，449 个上游提交，完整保留上游提交历史、提交消息与注释），并在其上保留全部 SDKWork / BirdCoder 扩展能力：`ui-sdkwork-*` 客户端组件、`sdkwork-*` Host/Bundle 包、内置插件、IAM/OEM 品牌清单、BirdCoder 图标与标语、桌面端打包与发布车道均不受合并影响。全部 release 成员版本统一为 `0.4.0-alpha.1`。
+本版把上游 `deepseek-ai/deepseek-harness` 从 `0.3.0-rc.4`（`9e7a095561`）同步到 `0.4.0-alpha.1`（`e018ed8b99`，`dsh-v0.4.0-alpha.1`，累计 593 个上游提交，完整保留上游提交历史、提交消息与注释），并在其上保留全部 SDKWork / BirdCoder 扩展能力：`ui-sdkwork-*` 客户端组件、`sdkwork-*` Host/Bundle 包、内置插件、IAM/OEM 品牌清单、BirdCoder 图标与标语、桌面端打包与发布车道均不受合并影响。全部 release 成员版本统一为 `0.4.0-alpha.1`。
 
 ### 上游同步要点
 
@@ -29,3 +29,22 @@
 * **生成物与记录**：重新生成持久化目录/schema、Host/Client Cordis 目录与客户端 slot 目录、文档图谱与双语配对记录；在 `gen-cordis-catalog` 中为 fork 的 `sdkwork-capability/*` 事件补充类型链接豁免与事件域页面映射；按合并后的 workspace 重新生成 `pnpm-lock.yaml`。
 * **版本族与锚点**：86 个仅 fork 存在的 release 成员同步到 `0.4.0-alpha.1`；上游同步锚点推进到 `c6539ebc89`（最新上游 tag `dsh-v0.3.0-rc.5`）。
 * **发布与依赖门禁**：通用发布脚本 `scripts/workflow_release_packages.mjs`（`pnpm run release:workflow`）支持按 `package.json` 版本自动打 tag、仅重建失败的 desktop 目标并复用绿色平台与容器产物（`repair-targets`）、仅重跑失败的后置任务，以及本地构建与 `pnpm dsh web` 启动预检；submodule pin 更新至最新远端分支（`ds-harness-remote`、`dsh-better-sidebar 0.36.0`），远程插件开放 peer 范围兼容 `0.4.0-alpha.1` 预发布基线判定。
+
+### 上游增量同步（`c6539ebc89` → `e018ed8b99`，144 个提交）
+
+* **工作区与会话环境（project-env-model）**：新增 `session-environment` 包，Session 在加入工作区时记录并按 id 跟随环境，`environment/change` 事件按 id 命名环境；工作区改由 id 标识（schedules、webhooks、renames），每个工作区拥有默认环境与资源目录；新增客户端「编辑工作区」对话框（名称与目录），支持按目录查找多个工作区；`workspace-controller` 的 View 同时按环境记录日期。
+* **辅助模型与模型选择**：插件页可配置辅助模型默认项与按任务覆盖，主/辅助模型成对展示、下拉菜单选择并支持按修订保存与加载失败恢复；Host catalog 提供自动辅助选择预览与每个槽位的推理策略；`pickerGroups` 保留提供方声明的 effort 顺序，连接 WebSocket 发送支持二进制载荷。
+* **输出上限与压缩（compaction）**：`fitOutputCap` 下沉到 `LlmRuntime`，请求在窗口内放不下输出上限时调低上限，`max-tokens` 截断补救改在 `agent/request-finish` 判定并去掉 `LlmFailure.cutAtMaxTokens`；输出上限估算函数改为内部实现，调低后的上限随 `max-tokens` 结束原因带出；监听器只处理本实例范围内 Agent 的请求。
+* **Agent / Jobs / Cordis**：新增 jobs 解除挂接生命周期与前台命令隐藏、Session 面板显示任务描述；简化 pause 事件与 `agent/paused`，移除 `agentCarrier` 导出；Cordis 监听器选项改为对象形式并同步 vendored Core，补充升级指南；`subagent` 移除 `parentAgentOptionsForDelegation` 并以 Zod 校验持久化子描述符。
+* **CUA 与动画提示**：新增窗口边框提示 pill 与 Agent 暂停状态事件、250ms 边框/胶囊调色板渐变、10 秒自动隐藏、紧凑短文案与低断点；macOS/Windows 使用首选键名并限制别名与引导文案，Windows 冻结 hint 资源；macOS 提示用 `CAShapeLayer`/`CATextLayer` 渲染。
+* **桌面端与 Windows ARM64**：新增 Windows ARM64 原生打包与更新车道，Windows x64/arm64 工作流拆分，按目标架构选择 pnpm 运行时包并限定安装器路径；接受任意 Windows 构建主机，打包前清理全部 CUA helper CPU；显式 `DSH_DESKTOP_TARGET_ARCH` 选择运行时目录。
+* **界面与插件**：`ui-session-panel` 文件夹树末行样式重绘；Forge 以 Git 分支字形绘制分支与 worktree；加号菜单关闭后原位恢复焦点；插件推荐只列出 Plugins 页面实际列出的插件；俄语 UI 文案与插件描述修正。
+* **持久化与文档**：新增 `environment/change`、`max-tokens-lowered-cap` 持久化变更记录与快照，刷新 Session 格式参考类型计数；新增 `v0.4.0-alpha.1` 升级指南（agent-carrier、cordis-event-options、job-registry-detach、subagent-parent-options、workspace-client-environments、workspace-environment、workspace-identity-by-id）与 Web Agent GUI 反馈回路复盘。
+* **Vendor 发布**：cordis 4.2.2-alpha.3、cosmokit 1.10.2-alpha.3 等 19 个 vendored 包发布到 `alpha.3`。
+
+### 本轮 Fork 合并与保留
+
+* **品牌与自有组件**：保留 BirdCoder 图标、标语、`BirdLogo`/`BirdWordmark`/`LoginPanel`、OEM 品牌清单与 `apps/web/public/favicon.png` 规范；上游新增的 DeepSeek 鱼/鲸 SVG、upstream wordmark、上游 CI 拆分文件与 `dsh` CLI 垫片继续按 anchor 的 `deletedByFork` 决策不引入；安装程序俄语等文案保留 `{product}` 品牌占位符与 BirdCoder 命名。
+* **冲突合并**：54 个冲突文件逐项双向合并——桌面打包脚本在保留 `DSH_DESKTOP_BUILD_ROOT`、OEM 品牌上下文、六目标发布（含 `linux-arm64`）、无签名发布与 `perUser` 安装模式的前提下吸收上游 Windows ARM64 与 `toolchainEnv` 架构选择；`ui-model-selection` 采用上游 `pickerGroups` 并保留 BirdCoder 提供方优先、`!mobile` 搜索隐藏与登录态提示；`ui-workspace` 同时保留 fork 的 `layout` 跳转与 `requestWorkspaceAction` 以及上游的 `requestProjectEdit`；`workspace-controller` 保留 fork 的 `ClientConnectionRpc` 并叠加环境资源能力；`tsdown.client.ts` 的 `INLINE_SAFE` 取上游 `catalog` 与 fork 额外入口的并集；俄语字典采用上游译文并恢复 fork 专有键与 BirdCoder 品牌词。
+* **生成物与配对记录**：重跑 `gen-client-catalog` 与 `gen-cordis-catalog`，并用 `verify-translation-pairing --write` 重算合并后 11 组双语配对记录；`scripts/primary-runtime/prepare.ts` 采用上游 `win-` 前缀与架构校验，保留仓库依赖 pin 的 fork 侧配置。
+* **同步锚点**：上游同步锚点推进到 `e018ed8b99`（最新上游 tag `dsh-v0.4.0-alpha.1`）；本轮只更新当前版本 changelog，不叠加历史版本条目。

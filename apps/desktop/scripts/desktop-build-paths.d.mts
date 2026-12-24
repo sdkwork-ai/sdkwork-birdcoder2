@@ -62,13 +62,12 @@ export function desktopTargetBuildPaths(target: DesktopBuildTarget, environment?
 
 /**
  * Return the platform and architecture of the payload one release target prepares.
- * Windows is prepared as x64 only, so this differs from the build host on an arm64 Windows machine.
  * @param target - Supported Desktop target name.
  * @returns Platform and architecture of the prepared payload.
  */
 export function desktopTargetPlatform<T extends DesktopBuildTarget>(target: T): {
   readonly platform: T extends `linux-${string}` ? 'linux' : T extends `win-${string}` ? 'win32' : 'darwin'
-  readonly arch: T extends `${string}-arm64` ? 'arm64' : 'x64'
+  readonly arch: T extends `${string}-${infer Arch}` ? Arch : never
 }
 
 /**
