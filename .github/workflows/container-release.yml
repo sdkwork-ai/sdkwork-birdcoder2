@@ -20,6 +20,9 @@ on:
       #     (replace only the listed desktop targets, or all six when
       #     repair-targets is empty; every other green desktop lane and all
       #     container + deployment artifacts come from repair-base-run)
+      #   - repair-base-run + repair-desktop-runs
+      #     (per-target replacement runs as runId:target+target,..., so a lane
+      #     whose runner was cancelled can still reuse its earlier green artifact)
       repair-base-run:
         description: Run id whose successful artifacts are reused as the base
         required: false
@@ -32,6 +35,11 @@ on:
         description: Run id providing replacement dsh-desktop-* artifacts for repaired desktop lanes
         required: false
         type: string
+      repair-desktop-runs:
+        description: 'Per-target replacement runs as runId:target+target,... (overrides repair-desktop-run and repair-targets)'
+        required: false
+        type: string
+        default: ''
       repair-targets:
         description: Comma-separated desktop target ids to replace from repair-desktop-run (empty replaces all six for backward compatibility)
         required: false
@@ -78,6 +86,7 @@ jobs:
           REPAIR_BASE_RUN: ${{ inputs.repair-base-run }}
           REPAIR_MAC_X64_RUN: ${{ inputs.repair-mac-x64-run }}
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
+          REPAIR_DESKTOP_RUNS: ${{ inputs.repair-desktop-runs }}
           REPAIR_TARGETS: ${{ inputs.repair-targets }}
         run: |
           set -euo pipefail
@@ -106,12 +115,64 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           # A repair only makes sense from a tag dispatch; a partial repair
           # would otherwise publish artifacts from unrelated runs.
-          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" ]]; then
+          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" || -n "$REPAIR_DESKTOP_RUNS" ]]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
-            # Two mutually exclusive repair forms:
+            # Three mutually exclusive repair forms:
             #   legacy:  base-run + mac-x64-run  (single desktop lane)
             #   modern:  base-run + desktop-run   (all six desktop lanes)
-            if [[ -n "$REPAIR_DESKTOP_RUN" ]]; then
+            #   per-run: base-run + desktop-runs  (each target from its own green run)
+            if [[ -n "$REPAIR_DESKTOP_RUNS" ]]; then
+              test -n "$REPAIR_BASE_RUN" || {
+                echo "repair-desktop-runs requires repair-base-run (container source)" >&2
+                exit 1
+              }
+              test -z "$REPAIR_MAC_X64_RUN" || {
+                echo "repair-desktop-runs and repair-mac-x64-run are mutually exclusive" >&2
+                exit 1
+              }
+              test -z "$REPAIR_DESKTOP_RUN" || {
+                echo "repair-desktop-runs and repair-desktop-run are mutually exclusive" >&2
+                exit 1
+              }
+              [[ "$REPAIR_BASE_RUN" =~ ^[0-9]+$ ]] || {
+                echo "repair run ids must be numeric" >&2
+                exit 1
+              }
+              repair_artifacts=''
+              IFS=',' read -ra run_items <<< "$REPAIR_DESKTOP_RUNS"
+              for item in "${run_items[@]}"; do
+                [[ "$item" =~ ^([0-9]+):(.+)$ ]] || {
+                  echo "invalid repair-desktop-runs entry $item" >&2
+                  exit 1
+                }
+                run_id="${BASH_REMATCH[1]}"
+                targets="${BASH_REMATCH[2]}"
+                test "$run_id" != "$REPAIR_BASE_RUN"
+                IFS='+' read -ra target_items <<< "$targets"
+                for target in "${target_items[@]}"; do
+                  case "$target" in
+                    mac-arm64) artifact='dsh-desktop-macos-arm64' ;;
+                    mac-x64) artifact='dsh-desktop-macos-x64' ;;
+                    win-x64) artifact='dsh-desktop-windows-x64' ;;
+                    win-arm64) artifact='dsh-desktop-windows-arm64' ;;
+                    linux-x64) artifact='dsh-desktop-linux-x64' ;;
+                    linux-arm64) artifact='dsh-desktop-linux-arm64' ;;
+                    *)
+                      echo "unknown desktop repair target $target" >&2
+                      exit 1
+                      ;;
+                  esac
+                  entry="${artifact}@${run_id}"
+                  case ",$repair_artifacts," in
+                    *",$entry,"*) ;;
+                    *) repair_artifacts="${repair_artifacts:+$repair_artifacts,}$entry" ;;
+                  esac
+                done
+              done
+              echo 'repair=true' >> "$GITHUB_OUTPUT"
+              echo "repair-desktop-run-id=" >> "$GITHUB_OUTPUT"
+              echo "repair-artifacts=$repair_artifacts" >> "$GITHUB_OUTPUT"
+            elif [[ -n "$REPAIR_DESKTOP_RUN" ]]; then
               test -n "$REPAIR_BASE_RUN" || {
                 echo "repair-desktop-run requires repair-base-run (container source)" >&2
                 exit 1
@@ -141,9 +202,10 @@ jobs:
                     exit 1
                     ;;
                 esac
+                entry="${artifact}@${REPAIR_DESKTOP_RUN}"
                 case ",$repair_artifacts," in
-                  *",$artifact,"*) ;;
-                  *) repair_artifacts="${repair_artifacts:+$repair_artifacts,}$artifact" ;;
+                  *",$entry,"*) ;;
+                  *) repair_artifacts="${repair_artifacts:+$repair_artifacts,}$entry" ;;
                 esac
               done
               echo 'repair=true' >> "$GITHUB_OUTPUT"
@@ -576,14 +638,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPAIR_ARTIFACTS: ${{ needs.resolve.outputs.repair-artifacts }}
-          REPAIR_DESKTOP_RUN_ID: ${{ needs.resolve.outputs.repair-desktop-run-id }}
         run: |
           set -euo pipefail
-          IFS=',' read -ra artifacts <<< "$REPAIR_ARTIFACTS"
-          for artifact in "${artifacts[@]}"; do
+          IFS=',' read -ra entries <<< "$REPAIR_ARTIFACTS"
+          for entry in "${entries[@]}"; do
+            artifact="${entry%@*}"
+            run_id="${entry#*@}"
             [[ "$artifact" =~ ^dsh-desktop-[a-z0-9-]+$ ]]
+            [[ "$run_id" =~ ^[0-9]+$ ]]
             rm -rf "artifacts/$artifact"
-            gh run download "$REPAIR_DESKTOP_RUN_ID" \
+            gh run download "$run_id" \
               --repo "$GITHUB_REPOSITORY" \
               --name "$artifact" \
               --dir "artifacts/$artifact"
