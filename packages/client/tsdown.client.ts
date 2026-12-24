@@ -191,8 +191,12 @@ function sdkworkSourceAliases(): Record<string, string> {
   const aliases: Record<string, string> = {}
   for (const [specifier, targets] of Object.entries(baseConfig.compilerOptions?.paths ?? {})) {
     if (!specifier.startsWith('@sdkwork/') || specifier.endsWith('/*')) continue
-    const target = targets[0]
-    if (typeof target !== 'string') continue
+    // A specifier may list a local pinned copy before its ../sdkwork-* sibling
+    // fallback; pick the first path that actually exists so a fresh CI clone
+    // resolves the relative sibling while a local checkout can pin around
+    // sibling drift without editing any other checkout.
+    const target = targets.find(candidate => existsSync(resolvePath(REPOSITORY_ROOT, candidate)))
+    if (target === undefined) continue
     aliases[specifier] = resolvePath(REPOSITORY_ROOT, target)
   }
   // ui-sdkwork-token-plan imports three ui-pc-react subpaths whose package

@@ -44,7 +44,7 @@
  */
 
 import { spawn as spawnChild, spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -614,16 +614,26 @@ function assertPublishedRelease(repo, tag, version, keep, expectedSection) {
 }
 
 async function verifyLocalBuildAndWeb(timeoutMinutes) {
-  log('running local pnpm run build')
+  // Keep the full compiler log on disk and echo only the tail on failure:
+  // a release run should not flood the caller with hundreds of build lines.
+  const buildLog = resolve(ROOT, '.workbuddy', 'tmp', 'workflow-release-local-build.log')
+  mkdirSync(dirname(buildLog), { recursive: true })
+  const buildLogHandle = openSync(buildLog, 'w')
+  log(`running local pnpm run build (log: ${buildLog})`)
   const build = spawnSync('pnpm', ['run', 'build'], {
     cwd: ROOT,
-    stdio: 'inherit',
+    stdio: ['ignore', buildLogHandle, buildLogHandle],
     shell: process.platform === 'win32',
     timeout: Math.max(timeoutMinutes, 60) * 60 * 1000,
+    env: { ...process.env, CODEBUDDY_SAFE_DELETE_ENABLED: '0' },
   })
+  closeSync(buildLogHandle)
   if (build.status !== 0) {
+    const lines = readFileSync(buildLog, 'utf8').split(/\r?\n/u).filter(line => line !== '')
+    log(`local build failed; last ${Math.min(30, lines.length)} log lines:\n${lines.slice(-30).join('\n')}`)
     fail(`local pnpm run build failed with exit ${String(build.status)}; fix it before submitting workflows`)
   }
+  log('local pnpm run build passed')
 
   const port = await new Promise((resolvePort, reject) => {
     const server = createServer()

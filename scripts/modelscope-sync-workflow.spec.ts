@@ -1,9 +1,9 @@
 /**
  * ModelScope mirror contract.
  *
- * A tag release publishes the GitHub Release and then mirrors the Desktop assets
- * into the ModelScope dataset. These assertions keep the hook in the tag
- * pipeline, the reusable workflow's inputs and credentials, the pinned upload
+ * A tag release publishes the GitHub Release; mirroring the Desktop assets into
+ * the ModelScope dataset is an explicit opt-in hook in the tag pipeline. These
+ * assertions keep the hook, the reusable workflow's inputs and credentials, the pinned upload
  * client, and the two filename rules the dataset depends on from drifting apart:
  * the target table, and the architecture spelling a Linux artifact carries.
  */
@@ -90,6 +90,7 @@ describe('ModelScope mirror', () => {
     })
     expect(mirror.if).toContain("needs.release.result == 'success'")
     expect(mirror.if).toContain("startsWith(github.ref, 'refs/tags/birdcoder-v')")
+    expect(mirror.if).toContain("vars.MODELSCOPE_SYNC_ENABLED == 'true'")
     expect(mirror.permissions).toEqual({ contents: 'read' })
   })
 
