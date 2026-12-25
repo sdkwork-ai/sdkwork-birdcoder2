@@ -15,8 +15,9 @@ export interface MenuViewInjected {
    * @param source - source (group) name.
    * @param index - candidate index within the group.
    * @param action - settling pick (default) or the candidate's drill action.
+   * @param submenuIndex - child row index when picking from a candidate's submenu.
    */
-  onPick: (source: string, index: number, action?: PickAction) => void
+  onPick: (source: string, index: number, action?: PickAction, submenuIndex?: number) => void
   /**
    * Pointer hover routed to the shared highlight (pointer and keyboard drive
    * one highlight — last input wins).

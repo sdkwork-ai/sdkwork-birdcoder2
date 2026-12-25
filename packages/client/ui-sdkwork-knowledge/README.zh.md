@@ -10,12 +10,13 @@ kind: "package-reference"
 ## 概述
 
 
-知识库应用模式插件负责 `knowledge` 模式栏条目、中心列页面、SDKWork 宿主适配器，以及供其他浏览器界面读取的 `ctx.knowledgeBases` 目录。模式栏条目调用 layout store 既有的 `setMode('knowledge')` 动作；AppFrame 随后分发 keyed 的 `mode.page` 席位，本包在其中挂载 SDKWork 知识库 PC 应用。切回代码模式会恢复会话界面，无需 URL 路由或持久化模式状态。
+知识库应用模式插件负责 `knowledge` 模式栏条目、中心列页面、SDKWork 宿主适配器，以及供其他浏览器界面读取的 `ctx.knowledgeBases` 目录。它还拥有会话级 RAG 知识范围：输入框选择器写入它，输入框胶囊展示并清除它，`sdkwork_knowledge_search` 的浏览器端从它检索并返回文件引用。模式栏条目调用 layout store 既有的 `setMode('knowledge')` 动作；AppFrame 随后分发 keyed 的 `mode.page` 席位，本包在其中挂载 SDKWork 知识库 PC 应用。切回代码模式会恢复会话界面，无需 URL 路由或持久化模式状态。
 
 ## 目录
 
 - [运行要求](#runtime-requirements)
 - [知识库目录](#knowledge-base-catalog)
+- [会话知识范围](#conversation-knowledge-scope)
 - [浏览器 bundle](#browser-bundle)
 - [Model Experience](#model-experience)
 - [Known Limitations and Deferred Work](#known-limitations-and-deferred-work)
@@ -34,6 +35,15 @@ SDKWork 导航运行在隔离的内存路由中，因此知识库内部导航不
 应用本插件后会提供 `ctx.knowledgeBases`，浏览器界面复用这份能力，而不是直接与 SDKWork 通信。`list` 解析应用自己的选择投影（`knowledgeSelectionService.getBases`），返回当前登录用户可关联的知识库，保持应用给出的顺序并以团队或个人分组标注。`retrieve(query, spaceIds, signal)` 调用生成应用客户端的 `knowledge.retrievals.create`，返回最靠前的若干片段，丢弃空标题与空内容，并在五段处停止。
 
 该服务在每次调用时读取当前环境与 IAM 状态，因此重新登录或切换环境后下一次请求即可生效，无需重新挂载。列举与检索都遵守调用方的中止信号。
+
+<a id="conversation-knowledge-scope"></a>
+## 会话知识范围
+
+`ctx.knowledgeBases.rag` 为每个会话保存一个知识范围：要么是全部知识范围，要么是一组有序的 `{id, name}` 空间。输入框的「知识库」选择器可切换某个空间或「全部知识」行；`conversation.input.left` 胶囊展示实时范围並可一键清除。该 store 以带版本的 `dsh.knowledgeRagSelection.v1` 浏览器本地键持久化，保留最近 100 个会话，并在使用前校验恢复的条目。
+
+Host 的 `sdkwork_knowledge_search` 工具与每回合自动 RAG 预步骤都会携带调用会话 id 转发 `retrieval.search`。浏览器按优先级解析目标空间：显式 `spaceIds`，其次 `all: true`，最后是会话已关联范围（全部可访问空间或已选空间）。既无关联范围也无显式目标时报告 `NO_KNOWLEDGE_SCOPE`，不会检索无关知识库。全部知识检索每次请求至多 16 个 bindings，合并各批后按分数排序、按 chunk id 去重，并最多返回 `topK` 个片段。每个保留下来的片段都带有引用（`title`、`documentId`、`sourceUri`、`locator`、`score`），因此每个回合都会说明依据了哪些文件。自动路径在每个用户请求前以 `topK: 5` 调用转发链路，Host 追加一条带上限的 `knowledge-rag` 上下文消息；范围缺失或检索失败/超时不会改变该回合。
+
+浏览器还注册 `sdkwork_knowledge_search` 会话卡片（`tool.call.toolview`）。它从 `meta.knowledgeSearch` 渲染去重后的引用文件——标题、文档 id、空间、来源与片段计数——不解析模型文本，也不保留片段正文。
 
 <a id="browser-bundle"></a>
 ## 浏览器 bundle
@@ -57,6 +67,7 @@ SDKWork 导航运行在隔离的内存路由中，因此知识库内部导航不
 - **兄弟源码要求** —— 从源码安装或重新构建浏览器闭包需要 `../sdkwork-knowledgebase` workspace 检出及其生成的 Knowledgebase 与 Drive 客户端。
 - **单文件负载** —— 完整 SDKWork 应用、编译后样式与 PDF worker 位于同一个客户端插件闭包中，因此 Knowledge 插件的初始下载量高于分片应用。
 - **选择投影归应用所有** —— 目录列出的是知识库应用提供给当前登录用户的选择项（`knowledgeSelectionService.getBases`），自身不提供空间目录；因此缺少该应用投影的部署会得到空目录。
+- **知识范围是浏览器偏好** —— 另一个浏览器配置默认没有关联范围；在用户重新选择知识库或「全部知识」之前，对话会报告 `NO_KNOWLEDGE_SCOPE`。
 
 <a id="dev-note"></a>
 ### 开发备注

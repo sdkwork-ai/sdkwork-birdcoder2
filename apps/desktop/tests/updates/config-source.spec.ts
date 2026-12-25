@@ -39,6 +39,7 @@ function document(update: Partial<UpdateConfigDocument['update']> = {}): UpdateC
       minimumSupportedVersion: '0.2.0',
       checkIntervalMinutes: 10,
       rolloutPercentage: 100,
+      rolloutState: 'active',
       releaseNotesUrl: '',
       ...update,
     },

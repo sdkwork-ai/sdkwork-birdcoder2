@@ -76,7 +76,7 @@ export function apply(ctx: ClientContext): void {
         return {
           menu: controller.menu,
           headers: controller.headers,
-          onPick: (source, index, action) => { controller.pick(source, index, action) },
+          onPick: (source, index, action, submenuIndex) => { controller.pick(source, index, action, submenuIndex) },
           onCrumb: (source, index) => { controller.pickCrumb(source, index) },
           onHover: (source, index) => { controller.hover(source, index) },
           onDismiss: () => { controller.dismiss() },

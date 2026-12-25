@@ -403,7 +403,7 @@ const TOOL_PACKAGES: ToolPackage[] = [
     async mount(ctx) {
       await ctx.plugin(ToolSdkworkKnowledge)
     },
-    note: 'Article writing and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article or platform receipt.',
+    note: 'Article writing, RAG retrieval and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article, cited passages or platform receipt.',
   },
   {
     pkg: '@deepseek-ai/dsh-tool-pwsh',

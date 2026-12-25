@@ -1,5 +1,5 @@
 ---
-description: "Composer capability rows: pick a skill, an MCP server, or a knowledge base for the message being composed, inserted as reviewable draft text."
+description: "Composer capability rows: insert a skill or MCP directive into the draft, or choose the conversation's knowledge scope for RAG."
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-Adds three rows to the composer's Add section — 技能, MCP, and 知识库 — each opening the shared popupSelect shell over its own catalog: the session's user-invocable skills, the managed MCP servers, or the signed-in user's knowledge bases. A pick settles into the current draft as editable text: a `/name` gesture the Host expands, a directive naming the MCP server whose tools the message should use, or a knowledge base link with the passages retrieved for the draft. The popup, search, keyboard, and focus behavior belong to `ui-commands`; this package owns only what each row means.
+Adds three rows to the composer's Add section — 技能, MCP, and 知识库 — each opening the shared popupSelect shell over its own catalog: the session's user-invocable skills, the managed MCP servers, or the signed-in user's knowledge bases. A skill pick inserts a `/name` gesture the Host expands; an MCP pick inserts a directive naming the server whose tools the message should use; a knowledge pick toggles the conversation's RAG scope (one or more knowledge bases, or 全部知识) instead of editing the draft. The popup, search, keyboard, and focus behavior belong to `ui-commands`; this package owns only what each row means.
 
 ## Table of Contents
 
@@ -31,15 +31,15 @@ The three rows read one capability each:
 
 - **技能** lists the session's user-invocable skills from `skills/list` and settles the pick as the `/name ` gesture. The Host's tool-skill pre-step recognizes that gesture and injects the skill's instruction body, so the pick has the same effect as typing the skill's command; the row additionally marks a skill the draft already invokes.
 - **MCP** lists every server `ctx.remote.mcpManager` reports, with its live state (connected tool count, connecting, reconnecting, waiting for credentials, disabled, unavailable) and the `mcp__server__` tool prefix. The pick inserts a sentence naming that server and prefix, which steers the turn toward those tools; it never changes server configuration.
-- **知识库** lists the signed-in user's knowledge bases through the SDKWork Knowledge Base catalog (`ctx.knowledgeBases`, provided by `ui-sdkwork-knowledge`), grouped into team and personal bases. When the draft already contains a question, the pick also retrieves up to five passages from the chosen base and appends them as quoted lines. The row is hidden when the deployment mounts no Knowledge Base capability.
+- **知识库** lists 全部知识 and the signed-in user's knowledge bases through the SDKWork Knowledge Base catalog (`ctx.knowledgeBases`, provided by `ui-sdkwork-knowledge`), grouped into team and personal bases, marking the rows already in the conversation's scope. Picking 全部知识 or a base toggles that scope on the Session; picking several bases builds one multi-base scope, and a base picked from the all-knowledge scope narrows to just that base. The composer chip shows and clears it, and the agent's `sdkwork_knowledge_search` tool searches it. The row is hidden when the deployment mounts no Knowledge Base capability.
 
-Every insertion is plain draft text: the user can edit or delete it, and nothing reaches the Agent until the user sends the message.
+Skill and MCP insertions are plain draft text the user can edit or delete, and nothing reaches the Agent until the user sends the message. A knowledge pick writes no draft text: it updates the per-conversation scope owned by `ui-sdkwork-knowledge`.
 
 ### Pick behavior
 
 Options load once per popup opening; search filters them locally. Skills use fuzzy label ranking, MCP and knowledge base rows use substring matching over label and detail. A failed catalog load shows the row's retryable failure copy, and a superseded opening (the popup closed or reopened) settles to an empty list instead of surfacing an abort.
 
-Knowledge base retrieval uses the draft as its query and is bounded: at most five passages, 600 characters per passage, and 4000 characters for the complete quoted block. A blank draft skips retrieval entirely. When retrieval returns nothing or fails, the link is still inserted and the composer shows one informational notice, so the user can send the message or retry from a fuller draft.
+The knowledge picker's `options` reads the live scope from `catalog.rag.get(sessionId)`, so reopening it shows the current selection. `onSelect` calls `catalog.rag.toggleAll(sessionId)` for 全部知识 and `catalog.rag.toggleSpace(sessionId, { id, name })` for a base. The knowledge row resolves the catalog lazily on every availability check and opening, so it hides until `ui-sdkwork-knowledge` applies and appears immediately afterwards.
 
 -----
 
@@ -49,9 +49,9 @@ Knowledge base retrieval uses the draft as its query and is bounded: at most fiv
 <details>
 <summary>Implementation internals — click to expand</summary>
 
-`src/client/rows.ts` builds the three `CommandContribution`s over an injected {@link CapabilityRowDeps} face: availability, catalog loaders, draft reads, draft appends, and notices. `src/client/options.ts` maps catalog snapshots to rows (skills filter out model-only entries because this surface is human-facing), and `src/client/insertion.ts` owns the inserted text, including the retrieval bounds. `src/client/index.ts` wires the rows to `ctx.commandUi`, `ctx.remote.skills.list`, the `mcpManager/watch` stream (first frame, then disposed), and `ctx.conversation.input`.
+`src/client/rows.ts` builds the three `CommandContribution`s over an injected {@link CapabilityRowDeps} face: availability, catalog loaders, draft reads and appends, and the knowledge catalog. `src/client/options.ts` maps catalog snapshots to rows (skills filter out model-only entries because this surface is human-facing; knowledge rows carry `active` for the conversation scope). `src/client/insertion.ts` owns the skill and MCP draft text. `src/client/index.ts` wires the rows to `ctx.commandUi`, `ctx.remote.skills.list`, the `mcpManager/watch` stream (first frame, then disposed), and `ctx.conversation.input`.
 
-The draft append goes through `requestDraftInitialization({ whenDraftExists: 'append' })`, which adds the capability text as a new paragraph and leaves existing reference chips intact; a busy composer reports its localized refusal instead of dropping the pick. Retrieved passages quote normalized whitespace so a multi-line passage stays one readable line.
+The skill and MCP draft appends go through `requestDraftInitialization({ whenDraftExists: 'append' })`, which adds the capability text as a new paragraph and leaves existing reference chips intact; a busy composer reports its localized refusal instead of dropping the pick. A knowledge pick never touches the draft; it only mutates the selection store.
 
 </details>
 
@@ -79,8 +79,8 @@ None; the package sends no provider request and changes no prompt section. Inser
 ## Known Limitations and Deferred Work
 
 - **MCP selection steers rather than scopes.** MCP tools are registered globally by `dsh-mcp-client`, so the row can only tell the model which server's tools a message is meant to use; per-session tool filtering would need a Host-side restriction the client cannot apply.
-- **Knowledge base retrieval is compose-time and per-message.** Passages are fetched once, when the row settles against the current draft; later edits to the draft do not refresh them, and only the retrieval results are sent, not the knowledge space link itself.
-- **No capability state persists across messages.** Each pick inserts text into one draft; there is no per-conversation binding that would re-apply a capability to later turns.
+- **Knowledge scope is conversation state, not a draft edit.** A knowledge pick changes the Session's RAG scope owned by `ui-sdkwork-knowledge`; the composer chip shows it, the Host's automatic RAG pre-step retrieves with it for each user question, and `sdkwork_knowledge_search` can search it explicitly. Retrieval is not a compose-time footnote.
+- **Only knowledge has per-conversation state.** Skill and MCP picks still insert per-message draft text; there is no per-conversation binding that re-applies those capabilities to later turns.
 
 <a id="dev-note"></a>
 ### Dev Note

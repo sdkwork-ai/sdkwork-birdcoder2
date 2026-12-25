@@ -18,13 +18,23 @@
 import type {
   MediaPlatform,
   SdkworkKnowledgeArticle,
+  SdkworkKnowledgeCitation,
   SdkworkKnowledgeRequestEvent,
   SdkworkKnowledgeResult,
+  SdkworkKnowledgeSearchHit,
   SdkworkKnowledgeSpace,
   SdkworkMediaAccount,
   SdkworkMediaArticle,
 } from '@deepseek-ai/dsh-tool-sdkwork-knowledge/types'
 import type { KnowledgeBaseRecord } from './knowledgeCatalog.ts'
+import type { KnowledgeRagSelection } from './knowledgeRagSelection.ts'
+
+/**
+ * The request as the Client receives it. The Host side types `agent` as the
+ * routing Agent; the forwarded-event carrier projects that identity to the
+ * resolved Client Context, and this executor never reads it.
+ */
+export type KnowledgeConversationRequest = Omit<SdkworkKnowledgeRequestEvent, 'agent'>
 
 /** Display label per platform, used by an availability message. */
 const PLATFORM_LABELS: Readonly<Record<MediaPlatform, string>> = {
@@ -36,9 +46,50 @@ const PLATFORM_LABELS: Readonly<Record<MediaPlatform, string>> = {
   'twitter': 'Twitter / X',
 }
 
+/** One citation row the generated retrieval endpoint returns. */
+export interface KnowledgeRetrievalCitationLike {
+  readonly documentId?: string
+  readonly documentVersionId?: string | null
+  readonly chunkId?: string | null
+  readonly title?: string
+  readonly sourceUri?: string | null
+  readonly locator?: string | null
+  readonly score?: number | null
+}
+
+/** One passage the generated retrieval endpoint returns. */
+export interface KnowledgeRetrievalHitLike {
+  readonly chunkId?: string
+  readonly documentId?: string
+  readonly documentVersionId?: string | null
+  readonly spaceId?: string
+  readonly title?: string
+  readonly content?: string
+  readonly score?: number | null
+  readonly rank?: number
+  readonly tokenCount?: number | null
+  readonly retrievalMethod?: string
+  readonly citation?: KnowledgeRetrievalCitationLike | null
+}
+
+/** Result frame of the generated retrieval endpoint. */
+export interface KnowledgeRetrievalResultLike {
+  readonly retrievalId?: string
+  readonly hits?: readonly KnowledgeRetrievalHitLike[]
+}
+
 /** Generated-client face this executor borrows; the generated client satisfies it. */
 export interface KnowledgeConversationClient {
   knowledge: {
+    retrievals: {
+      create(body: {
+        query: string
+        bindings: { spaceId: string; priority: number; topK: number }[]
+        topK: number
+        includeCitations: boolean
+        includeTrace: boolean
+      }): Promise<KnowledgeRetrievalResultLike>
+    }
     ingests: {
       create(body: {
         spaceId: string
@@ -49,7 +100,14 @@ export interface KnowledgeConversationClient {
       retrieve(ingestId: string): Promise<IngestionJobLike>
     }
     documents: {
-      list(params: { spaceId: string; pageSize?: number }): Promise<{ items: KnowledgeDocumentLike[] }>
+      list(params: {
+        spaceId: string
+        cursor?: string
+        pageSize?: number
+      }): Promise<{
+        items: KnowledgeDocumentLike[]
+        pageInfo?: { hasMore?: boolean; nextCursor?: string | null }
+      }>
       retrieve(documentId: string): Promise<KnowledgeDocumentLike>
       content: {
         list(documentId: string): Promise<{ contentMarkdown: string }>
@@ -141,6 +199,8 @@ export interface KnowledgeConversationPorts {
   listBases(): Promise<readonly KnowledgeBaseRecord[]>
   /** The generated app client for the active environment and tokens. */
   client(): KnowledgeConversationClient
+  /** Resolve the knowledge scope the user attached to one conversation. */
+  selection?(sessionId: string | undefined): KnowledgeRagSelection | undefined
   /** Delay between ingestion polls; tests inject an immediate one. */
   sleep?(ms: number): Promise<void>
 }
@@ -159,13 +219,15 @@ const INGEST_POLL_MS = 1_000
  */
 export async function runKnowledgeConversation(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<SdkworkKnowledgeResult> {
   if (!ports.isSignedIn()) {
     return failed(request.action, 'signedOut', 'SIGNED_OUT', 'Sign in to SDKWork in this app first; the account this app is signed in to owns the knowledge base write and the media account configuration.')
   }
   try {
     switch (request.action) {
+      case 'retrieval.search':
+        return await searchKnowledge(ports, request)
       case 'spaces.list':
         return { ok: true, status: 'ok', action: request.action, spaces: await listSpaces(ports) }
       case 'articles.list':
@@ -217,9 +279,13 @@ export async function runKnowledgeConversation(
           action: request.action,
           receipt: await preview(ports, request),
         }
+      case 'media.capabilities':
+        // The Host answers capabilities from the shared matrix and never relays
+        // this action; receiving it here is a peer mismatch, not a user error.
+        return failed(request.action, 'unavailable', 'HOST_LOCAL_ACTION', 'The Host answers media capabilities; the Client does not execute this action.')
       default: {
         const action: never = request.action
-        return failed(String(action), 'validate', 'UNKNOWN_ACTION', `The client does not implement ${String(action)}.`)
+        return failed(action, 'validate', 'UNKNOWN_ACTION', `The client does not implement ${String(action)}.`)
       }
     }
   } catch (error) {
@@ -268,7 +334,7 @@ async function listArticles(
  */
 async function readArticle(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<SdkworkKnowledgeArticle> {
   const documentId = requireText(request.documentId, 'documentId')
   const client = ports.client()
@@ -291,7 +357,7 @@ async function readArticle(
  */
 async function createArticle(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<SdkworkKnowledgeArticle> {
   const spaceId = requireSpace(request.spaceId)
   const title = requireText(request.title, 'title')
@@ -303,9 +369,10 @@ async function createArticle(
     payloadMarkdown: markdown,
     idempotencyKey: articleIdempotencyKey(spaceId, title),
   })
-  const pause = ports.sleep === undefined
+  const sleep = ports.sleep
+  const pause = sleep === undefined
     ? undefined
-    : (ms: number) => ports.sleep?.(ms).then(() => undefined)
+    : (ms: number) => sleep(ms).then(() => undefined)
   const settled = await waitForIngest(client, job, pause)
   if (settled.state === 'failed' || settled.state === 'cancelled') {
     throw new ConversationFailure(
@@ -341,7 +408,7 @@ async function createArticle(
  */
 async function upsertConcept(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<SdkworkKnowledgeArticle> {
   const spaceId = requireSpace(request.spaceId)
   const title = requireText(request.title, 'title')
@@ -367,7 +434,7 @@ async function upsertConcept(
 /** @returns the accounts one platform exposes. */
 async function listAccounts(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<SdkworkMediaAccount[]> {
   const platform = request.platform ?? 'wechat-official-account'
   if (platform !== 'wechat-official-account') {
@@ -396,7 +463,7 @@ async function listAccounts(
  */
 async function publish(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<NonNullable<SdkworkKnowledgeResult['receipt']>> {
   const platform = requireWechat(request.platform)
   const accountIds = requireIds(request.accountIds, 'accountIds')
@@ -424,7 +491,7 @@ async function publish(
  */
 async function preview(
   ports: KnowledgeConversationPorts,
-  request: SdkworkKnowledgeRequestEvent,
+  request: KnowledgeConversationRequest,
 ): Promise<NonNullable<SdkworkKnowledgeResult['receipt']>> {
   const platform = requireWechat(request.platform)
   const accountIds = requireIds(request.accountIds, 'accountIds')
@@ -486,26 +553,270 @@ function isTerminalIngestState(state: string): boolean {
   return state === 'succeeded' || state === 'failed' || state === 'cancelled'
 }
 
-/** Find the document the ingestion created, matching on the title it was given. */
+/** Most bindings one SDKWork retrieval request accepts. */
+export const MAX_RETRIEVAL_BINDINGS = 16
+
+/** Passages one search returns when the caller did not choose a bound. */
+const DEFAULT_SEARCH_TOP_K = 5
+
+/** Hard result bound the tool exposes. */
+const MAX_SEARCH_TOP_K = 20
+
+/** One knowledge space a search targets. */
+interface SearchTarget {
+  readonly id: string
+  readonly name: string
+}
+
+/** Normalize a selectable base row into a retrieval target. */
+function toSearchTarget(entry: { id?: string; name?: string }): SearchTarget | undefined {
+  const id = entry.id?.trim() ?? ''
+  if (id === '' || id === '0') return undefined
+  const name = entry.name?.trim() ?? ''
+  return { id, name: name === '' ? id : name }
+}
+
+/** Keep the first target per space id. */
+function dedupeSearchTargets(targets: readonly SearchTarget[]): SearchTarget[] {
+  const seen = new Set<string>()
+  const result: SearchTarget[] = []
+  for (const target of targets) {
+    if (seen.has(target.id)) continue
+    seen.add(target.id)
+    result.push(target)
+  }
+  return result
+}
+
+/** Resolve every knowledge base the signed-in user can access. */
+async function allSearchTargets(ports: KnowledgeConversationPorts): Promise<SearchTarget[]> {
+  return dedupeSearchTargets((await ports.listBases())
+    .map(toSearchTarget)
+    .filter((target): target is SearchTarget => target !== undefined))
+}
+
+/** Normalize and bound the number of passages one search returns. */
+function normalizeSearchTopK(value: number | undefined): number {
+  if (value === undefined) return DEFAULT_SEARCH_TOP_K
+  if (!Number.isInteger(value) || value < 1 || value > MAX_SEARCH_TOP_K) {
+    throw new ConversationFailure('validate', 'INVALID_ARGS', `topK must be an integer from 1 to ${String(MAX_SEARCH_TOP_K)}`)
+  }
+  return value
+}
+
+/** Trim, drop blanks, deduplicate, and reject the unaddressable zero id. */
+function normalizeSpaceIds(values: readonly string[]): string[] {
+  const ids: string[] = []
+  const seen = new Set<string>()
+  for (const value of values) {
+    const id = value.trim()
+    if (id === '' || id === '0' || seen.has(id)) continue
+    seen.add(id)
+    ids.push(id)
+  }
+  return ids
+}
+
+/** One trimmed, non-empty string, or undefined. */
+function optionalText(value: string | null | undefined): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined
+}
+
+/** One finite numeric score, or undefined. */
+function optionalNumber(value: number | null | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/**
+ * Map one generated retrieval hit to the shared search vocabulary. A hit
+ * without a document id, chunk id, or passage text cannot ground an answer and
+ * is dropped; every surviving hit carries a citation so no source is anonymous.
+ */
+function mapSearchHit(
+  hit: KnowledgeRetrievalHitLike,
+  spaceNames: ReadonlyMap<string, string>,
+  position: number,
+): SdkworkKnowledgeSearchHit | undefined {
+  const documentId = optionalText(hit.documentId)
+  const chunkId = optionalText(hit.chunkId)
+  const content = hit.content?.trim() ?? ''
+  if (documentId === undefined || chunkId === undefined || content === '') return undefined
+  const spaceId = optionalText(hit.spaceId) ?? ''
+  const spaceName = spaceNames.get(spaceId)
+  const raw = hit.citation ?? undefined
+  const title = optionalText(hit.title) ?? optionalText(raw?.title) ?? `Document ${documentId}`
+  const documentVersionId = optionalText(hit.documentVersionId) ?? optionalText(raw?.documentVersionId)
+  const citationScore = optionalNumber(raw?.score) ?? optionalNumber(hit.score)
+  const score = optionalNumber(hit.score) ?? citationScore
+  const sourceUri = optionalText(raw?.sourceUri)
+  const locator = optionalText(raw?.locator)
+  const citation: SdkworkKnowledgeCitation = {
+    documentId: optionalText(raw?.documentId) ?? documentId,
+    title: optionalText(raw?.title) ?? title,
+    chunkId,
+    ...(documentVersionId === undefined ? {} : { documentVersionId }),
+    ...(sourceUri === undefined ? {} : { sourceUri }),
+    ...(locator === undefined ? {} : { locator }),
+    ...(citationScore === undefined ? {} : { score: citationScore }),
+  }
+  const retrievalMethod = optionalText(hit.retrievalMethod)
+  const tokenCount = optionalNumber(hit.tokenCount)
+  return {
+    chunkId,
+    documentId,
+    spaceId,
+    title,
+    content,
+    rank: typeof hit.rank === 'number' && Number.isFinite(hit.rank) ? hit.rank : position,
+    citation,
+    ...(spaceName === undefined ? {} : { spaceName }),
+    ...(documentVersionId === undefined ? {} : { documentVersionId }),
+    ...(score === undefined ? {} : { score }),
+    ...(tokenCount === undefined ? {} : { tokenCount }),
+    ...(retrievalMethod === undefined ? {} : { retrievalMethod }),
+  }
+}
+
+/** Order merged passages by score, then rank, then identity. */
+function rankSearchHits(hits: readonly SdkworkKnowledgeSearchHit[]): SdkworkKnowledgeSearchHit[] {
+  return [...hits].sort((left, right) => {
+    const leftScore = left.score ?? Number.NEGATIVE_INFINITY
+    const rightScore = right.score ?? Number.NEGATIVE_INFINITY
+    if (leftScore !== rightScore) return rightScore > leftScore ? 1 : -1
+    if (left.rank !== right.rank) return left.rank - right.rank
+    return left.documentId.localeCompare(right.documentId) || left.chunkId.localeCompare(right.chunkId)
+  })
+}
+
+/**
+ * Run one RAG retrieval for the conversation. Explicit `spaceIds` win, `all`
+ * searches every accessible space, and otherwise the conversation's attached
+ * scope decides. The SDKWork service accepts at most
+ * {@link MAX_RETRIEVAL_BINDINGS} bindings per request, so every scope is sent
+ * in bounded batches whose hits are merged, deduplicated, and re-ranked into
+ * one citation-bearing result.
+ */
+async function searchKnowledge(
+  ports: KnowledgeConversationPorts,
+  request: KnowledgeConversationRequest,
+): Promise<SdkworkKnowledgeResult> {
+  const query = requireText(request.query, 'query')
+  const topK = normalizeSearchTopK(request.topK)
+  const explicit = normalizeSpaceIds(request.spaceIds ?? [])
+  if (request.all === true && explicit.length > 0) {
+    throw new ConversationFailure('validate', 'INVALID_ARGS', 'pass either spaceIds or all, not both')
+  }
+  let targets: SearchTarget[]
+  if (explicit.length > 0) {
+    let known = new Map<string, string>()
+    try {
+      known = new Map((await ports.listBases())
+        .map(entry => [entry.id?.trim() ?? '', entry.name?.trim() ?? ''] as const)
+        .filter(([id]) => id !== '' && id !== '0'))
+    } catch {
+      // Names refine the result only; an explicit id remains addressable.
+    }
+    targets = explicit.map(id => ({ id, name: known.get(id) || id }))
+  } else if (request.all === true) {
+    targets = await allSearchTargets(ports)
+  } else {
+    const selection = request.sessionId === undefined ? undefined : ports.selection?.(request.sessionId)
+    if (selection?.mode === 'all') {
+      targets = await allSearchTargets(ports)
+    } else if (selection?.mode === 'spaces') {
+      targets = dedupeSearchTargets(selection.spaces
+        .map(space => ({ id: space.id.trim(), name: space.name.trim() || space.id.trim() }))
+        .filter(target => target.id !== '' && target.id !== '0'))
+    } else {
+      throw new ConversationFailure(
+        'retrieval',
+        'NO_KNOWLEDGE_SCOPE',
+        'No knowledge base is attached to this conversation. Ask the user to attach one from the Knowledge picker in the composer, or pass all: true to search every knowledge base the signed-in user can access.',
+      )
+    }
+  }
+  if (targets.length === 0) {
+    throw new ConversationFailure('retrieval', 'NO_KNOWLEDGE_SPACES', 'The signed-in user has no accessible knowledge base to search.')
+  }
+  const spaceNames = new Map(targets.map(target => [target.id, target.name]))
+  const client = ports.client()
+  const retrievalIds: string[] = []
+  const collected: SdkworkKnowledgeSearchHit[] = []
+  let citationsAvailable = false
+  for (let offset = 0; offset < targets.length; offset += MAX_RETRIEVAL_BINDINGS) {
+    const batch = targets.slice(offset, offset + MAX_RETRIEVAL_BINDINGS)
+    const result = await client.knowledge.retrievals.create({
+      query,
+      bindings: batch.map(target => ({ spaceId: target.id, priority: 0, topK })),
+      topK,
+      includeCitations: true,
+      includeTrace: false,
+    })
+    if (typeof result.retrievalId === 'string' && result.retrievalId !== '') retrievalIds.push(result.retrievalId)
+    for (const hit of result.hits ?? []) {
+      if (hit.citation !== undefined && hit.citation !== null) citationsAvailable = true
+      const mapped = mapSearchHit(hit, spaceNames, collected.length + 1)
+      if (mapped !== undefined) collected.push(mapped)
+    }
+  }
+  const deduped = new Map<string, SdkworkKnowledgeSearchHit>()
+  for (const hit of rankSearchHits(collected)) {
+    if (!deduped.has(hit.chunkId)) deduped.set(hit.chunkId, hit)
+  }
+  const hits = [...deduped.values()].slice(0, topK).map((hit, index) => ({ ...hit, rank: index + 1 }))
+  return {
+    ok: true,
+    status: 'ok',
+    action: 'retrieval.search',
+    ...(retrievalIds.length === 0 ? {} : { retrievalId: retrievalIds[0] }),
+    ...(retrievalIds.length === 0 ? {} : { retrievalIds }),
+    targets: targets.map(target => ({ id: target.id, name: target.name })),
+    hits,
+    citationsAvailable,
+  }
+}
+
+/** Safety bound on the document pages one lookup follows. */
+const MAX_DOCUMENT_LIST_PAGES = 100
+
+/**
+ * Find the document the ingestion created, matching on the title it was
+ * given. Every page of the space is inspected and the highest numeric id wins,
+ * matching the SDKWork Knowledge Base article-writing contract.
+ */
 async function findDocument(
   client: KnowledgeConversationClient,
   spaceId: string,
   title: string,
 ): Promise<KnowledgeDocumentLike | undefined> {
-  const listing = await client.knowledge.documents.list({ spaceId, pageSize: 200 })
   let winner: KnowledgeDocumentLike | undefined
-  for (const document of listing.items) {
-    if (document.title.trim() !== title) continue
-    if (winner === undefined || compareNumericIds(document.id, winner.id) > 0) winner = document
+  let cursor: string | undefined
+  for (let page = 0; page < MAX_DOCUMENT_LIST_PAGES; page += 1) {
+    const listing = await client.knowledge.documents.list({
+      spaceId,
+      pageSize: 200,
+      ...(cursor === undefined ? {} : { cursor }),
+    })
+    for (const document of listing.items) {
+      if (document.title.trim() !== title) continue
+      if (winner === undefined || compareNumericIds(document.id, winner.id) > 0) winner = document
+    }
+    const info = listing.pageInfo
+    if (info?.hasMore !== true) return winner
+    const next = info.nextCursor
+    if (typeof next !== 'string' || next === '' || next === cursor) {
+      throw new ConversationFailure('documents', 'INVALID_CURSOR', 'The document-list cursor was invalid.')
+    }
+    cursor = next
   }
-  return winner
+  throw new ConversationFailure('documents', 'DOCUMENT_LIMIT', 'There are more documents than this operation can safely inspect.')
 }
 
 /** Order two durable ids as numbers when both are numeric, else as text. */
 function compareNumericIds(left: string, right: string): number {
   if (/^\d+$/u.test(left) && /^\d+$/u.test(right)) {
-    const difference = Number(left) - Number(right)
-    if (Number.isSafeInteger(difference) && difference !== 0) return difference
+    const difference = BigInt(left) - BigInt(right)
+    return difference === 0n ? 0 : difference > 0n ? 1 : -1
   }
   return left.localeCompare(right)
 }
@@ -583,6 +894,8 @@ function stageForAction(action: SdkworkKnowledgeResult['action']): NonNullable<S
       return 'publish'
     case 'media.preview':
       return 'preview'
+    case 'retrieval.search':
+      return 'retrieval'
     default:
       return 'unavailable'
   }
@@ -638,7 +951,7 @@ function requireWechat(platform: MediaPlatform | undefined): MediaPlatform {
 }
 
 /** Require the relayed articles. */
-function requireArticles(request: SdkworkKnowledgeRequestEvent): SdkworkMediaArticle[] {
+function requireArticles(request: KnowledgeConversationRequest): SdkworkMediaArticle[] {
   if (request.articles === undefined || request.articles.length === 0) {
     throw new ConversationFailure('validate', 'INVALID_ARGS', 'articles must carry at least one article')
   }

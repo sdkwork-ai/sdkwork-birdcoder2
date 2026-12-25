@@ -7,6 +7,8 @@
  * the page can mount.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+// Type-only: pulls the runtime's `ctx.slots` service augmentation into this program.
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 // Type-only: the rail-entry slot contract (ui-sdkwork-app-modes' declaration) and
 // the AppModeId vocabulary (ui-layout's frame contract).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
@@ -31,13 +33,19 @@ import type {
 import { configureKnowledgebaseHost } from './knowledgebaseHost.ts'
 import { createKnowledgeBaseCatalog, type KnowledgeBaseCatalog } from './knowledgeCatalog.ts'
 import { runKnowledgeConversation } from './knowledgeConversation.ts'
+import { createKnowledgeRagSelectionStore } from './knowledgeRagSelection.ts'
+import { KnowledgeRagChip, type KnowledgeRagChipInjected } from './KnowledgeRagChip.tsx'
+import { KnowledgeSearchCard } from './KnowledgeSearchCard.tsx'
 import { KnowledgeRailEntry, type KnowledgeRailEntryInjected } from './RailEntry.tsx'
 import { KnowledgePage, type KnowledgePageInjected } from './KnowledgePage.tsx'
 import { en, zh, type KnowledgeKey } from './locales.ts'
 
 export type {
   KnowledgeBaseCatalog,
+  KnowledgeBaseKind,
   KnowledgeBaseSummary,
+  KnowledgeDocumentContent,
+  KnowledgeDocumentSummary,
   KnowledgeExcerpt,
 } from './knowledgeCatalog.ts'
 export type {
@@ -47,6 +55,9 @@ export type {
   KnowledgeRailEntryInjected, KnowledgeRailEntryProps,
 } from './RailEntry.tsx'
 export type { KnowledgeKey } from './locales.ts'
+export type {
+  KnowledgeRagSelection, KnowledgeRagSelectionSnapshot, KnowledgeRagSelectionStore, KnowledgeRagSpace,
+} from './knowledgeRagSelection.ts'
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -109,6 +120,11 @@ export function apply(ctx: ClientContext): void {
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-knowledge: SDKWork host adapter')
 
+  // The composer picker and the agent's knowledge-search tool share one
+  // per-conversation scope; the browser owns it because the retrieval call
+  // needs the signed-in SDKWork credentials held here.
+  const rag = createKnowledgeRagSelectionStore()
+
   // The Host tools `sdkwork_knowledge_write` and `sdkwork_content_publish` forward
   // each article or media operation over the `sdkwork-knowledge/request`
   // waterfall. It runs here because the generated Knowledge Base app client is
@@ -121,6 +137,7 @@ export function apply(ctx: ClientContext): void {
     },
     listBases: () => knowledgeSelectionService.getBases(),
     client: () => adapter.knowledgebaseClient(),
+    selection: sessionId => rag.get(sessionId),
   }, request)), 'ui-sdkwork-knowledge: conversation bridge')
 
   // Composer capability surfaces read this service to offer the user's knowledge
@@ -128,6 +145,7 @@ export function apply(ctx: ClientContext): void {
   ctx.provide('knowledgeBases', createKnowledgeBaseCatalog({
     listBases: () => knowledgeSelectionService.getBases(),
     client: () => adapter.knowledgebaseClient(),
+    rag,
   }))
 
   ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
@@ -143,4 +161,24 @@ export function apply(ctx: ClientContext): void {
     locale: NS,
     inject: (): KnowledgePageInjected => injectAuthenticatedModePage(ctx, 'knowledge'),
   }, KnowledgePage))
+
+  // Composer chip: show the conversation's attached knowledge scope and let
+  // the user clear it in one click.
+  ctx.slots.inject('conversation.input.left', () => ctx.slots.register({
+    name: 'conversation.input.left',
+    id: 'knowledge-rag',
+    locale: NS,
+    inject: (): KnowledgeRagChipInjected => ({
+      hooks: { knowledgeRag: rag },
+      clear: (sessionId) => { rag.clear(sessionId) },
+    }),
+  }, KnowledgeRagChip))
+
+  // Conversation card: every search result renders its distinct cited files
+  // deterministically from the tool's presentation metadata.
+  ctx.slots.inject('tool.call.toolview', () => ctx.slots.register({
+    name: 'tool.call.toolview',
+    key: 'sdkwork_knowledge_search',
+    locale: NS,
+  }, KnowledgeSearchCard))
 }

@@ -1,5 +1,5 @@
 /** P1-03: explicit scope, native restrictions + guards; no production mounting. */
-import { readHostRestrictionNames } from './host-tool-names.js';
+import { readHostRestrictionNames, supportsHostToolNames } from './host-tool-names.js';
 import { normalizeSmartModeSnapshot } from './smart-mode-schema.js';
 import { MCP_CONNECTOR_MANAGEMENT_NAMES, createSmartManagementTools } from './tools.js';
 import { normalizeSmartEnterpriseScope, createSmartEnterpriseRecordView, assertSmartEnterpriseRecordView } from './smart-mode-bindings.js';
@@ -243,7 +243,7 @@ export function createSmartModeRestrictionController(ctx, {
     if (!enabled) return () => {};
     if (mounted || disposed) throw error('ALREADY_MOUNTED');
     if (hostContract !== SMART_RESTRICTION_HOST_CONTRACT || typeof ctx.tools?.guard !== 'function'
-        || typeof ctx.tools?.view !== 'function') throw error('UNVERIFIED_RESTRICTION_HOST');
+        || !supportsHostToolNames(ctx.tools)) throw error('UNVERIFIED_RESTRICTION_HOST');
     for (const callback of [getRecords, isRecordUsable, isRecordVisible, isToolAllowed]) {
       if (typeof callback !== 'function') throw error('MISSING_PERMISSION_CALLBACK');
     }

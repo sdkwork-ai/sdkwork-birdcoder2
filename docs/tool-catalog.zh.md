@@ -32,7 +32,7 @@
 | `@deepseek-ai/dsh-tool-document` | `document_convert`、`document_recalculate`、`document_render` | `ctx.workingDirectory`、`ctx.tools`、`ctx.fs`、`ctx.agents`、`ctx.officeKit`、`ctx.attachments and ctx.llm for document_render` | `tool/call`、`tool/result with rendered image attachments`、`temporary converted files in the Office kit output store` | - | Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；上一次请求头已声明 Office 工具时继续保留。未安装 LibreOffice Kit 时，已声明工具的调用以 Office 服务的 unavailable 错误失败。 |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`、`ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented 在成功的最终结果之后`, `tool/result` | - | 交付归调用方 Session 所有；Web ui-deliverables 提供源文件打开与卡片。 |
 | `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | 生命周期在 BirdCoder 客户端内执行，它持有 IAM 会话与部署客户端；Host 只转发请求并格式化返回的应用或站点事实。 |
-| `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_write` | `ctx.tools`、`ctx.fs`、`ctx.workingDirectory`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | 文章写入与媒体发布在 BirdCoder 客户端内执行，它持有 IAM 会话与生成的知识库应用客户端；Host 读取本地封面图并格式化返回的文章或平台回执。 |
+| `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_search`, `sdkwork_knowledge_write` | `ctx.tools`、`ctx.fs`、`ctx.workingDirectory`、`a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | 文章写入、RAG 检索与媒体发布在 BirdCoder 客户端内执行，它持有 IAM 会话与生成的知识库应用客户端；Host 读取本地封面图并格式化返回的文章、带引用的片段或平台回执。 |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`、`ctx.tools`、`ctx.shell`、`ctx.systemPrompt`、`ctx.shellEnv`、`ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`、`tool/result` | - | pwsh 工具是 Windows 组合中 bash 执行器 seam 的 PowerShell 方言消费方（由 `@deepseek-ai/dsh-pwsh-local` 等 PowerShell 执行器为 `ctx.shell` 提供后端）；除沙箱接口外，它逐项对应 bash 工具调用。使用 `run_in_background` 的运行会注册到通用 `ctx.jobs` 运行时，并通过 `job_*` 工具收集／停止；托管的 `DSH_*` 环境来自 `@deepseek-ai/dsh-shell-env`。每次调用都在新进程中运行，不使用持久 PTY 会话。路径采用原生 `C:\...` 形式，变量采用 `$env:NAME`。 |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | Desktop 标准模式、创造模式和 SDK profile 提供一个只读运行时检查工具。省略 query 获取 provider 目录；传入 query 查询已声明的方法。Cordis host runner 提供检查注册表；Client 查询需要已连接页面。持久化变更编写为组合包，再通过 plugin_manager 安装。 |
 | `@deepseek-ai/dsh-tool-bash-persistent` | `bash` | `ctx.workingDirectory`、`ctx.tools`、`ctx.terminals`、`an owning Agent at execution time` | `tool/call`、`PTY shell state`、`tool/result` | - | 一个按所有者隔离的持久 bash 工具；部署组合提供 PTY 后端，并可覆盖面向模型的环境描述。 |
@@ -1339,6 +1339,42 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
   },
   "required": [
     "action"
+  ]
+}
+```
+
+来源： [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
+
+### `sdkwork_knowledge_search`
+
+用 RAG 检索当前登录用户的 SDKWork 知识库。用户从输入框的「知识库」选择器为会话关联知识库后，每个用户问题都会自动带有已检索的 RAG 上下文及引用文件；请使用它并标注这些文件。需要更具体或后续的查询、或需要更多片段时调用本工具。省略 `spaceIds` 即检索本会话关联的知识库；`all: true` 检索当前登录用户可访问的全部知识库；传入 `spaceIds` 检索指定知识库，可先用 `sdkwork_knowledge_write` 的 `list_spaces` 动作发现 id。每条结果都带有排序后的片段及片段来源文件的引用（title、documentId、spaceId、sourceUri、locator）。在最终回答中，以标题和文档 id 点名每个使用过的文件，切勿编造来源或 id。若尚未关联知识库，工具会报告 NO_KNOWLEDGE_SCOPE；此时请用户从输入框的「知识库」选择器关联，而不是猜测。
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "The user's question or the terms to retrieve passages for."
+    },
+    "spaceIds": {
+      "type": "array",
+      "description": "Specific knowledge space ids to search. Omit to use the knowledge bases attached to this conversation.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "all": {
+      "type": "boolean",
+      "description": "Search every knowledge base the signed-in user can access instead of the conversation's attached scope."
+    },
+    "topK": {
+      "type": "integer",
+      "description": "Maximum number of passages to return, from 1 to 20. Defaults to 5."
+    }
+  },
+  "required": [
+    "query"
   ]
 }
 ```

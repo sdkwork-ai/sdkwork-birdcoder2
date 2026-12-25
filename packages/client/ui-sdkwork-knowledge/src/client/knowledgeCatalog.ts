@@ -18,6 +18,11 @@
  * without re-bounding it.
  */
 
+import {
+  createKnowledgeRagSelectionStore,
+  type KnowledgeRagSelectionStore,
+} from './knowledgeRagSelection.ts'
+
 /** Group a knowledge base belongs to, in the application's presentation order. */
 export type KnowledgeBaseKind = 'team' | 'personal'
 
@@ -39,6 +44,27 @@ export interface KnowledgeExcerpt {
   readonly title: string
   /** Passage text. */
   readonly content: string
+}
+
+/** One ready knowledge document the composer can attach as a file. */
+export interface KnowledgeDocumentSummary {
+  /** Knowledge document id. */
+  readonly id: string
+  /** Document title as the application displays it. */
+  readonly title: string
+  /** Owning knowledge space id. */
+  readonly spaceId: string
+  /** Owning knowledge space title, when the catalog resolves it. */
+  readonly spaceName?: string
+  /** Declared MIME type, when the application reports one. */
+  readonly mimeType?: string
+}
+
+/** One knowledge document's Markdown body. */
+export interface KnowledgeDocumentContent {
+  readonly id: string
+  readonly title: string
+  readonly markdown: string
 }
 
 /** One knowledge base entry as the application's selection projection reports it. */
@@ -73,6 +99,24 @@ export interface KnowledgeRetrievalResultLike {
   readonly hits?: readonly KnowledgeRetrievalHitLike[]
 }
 
+/** One knowledge document as the generated list/retrieve endpoints report it. */
+export interface KnowledgeDocumentLike {
+  readonly id: string
+  readonly title: string
+  readonly spaceId: string
+  readonly contentState?: string
+  readonly mimeType?: string | null
+}
+
+/** Generated page frame for knowledge document listing. */
+export interface KnowledgeDocumentPageLike {
+  readonly items: readonly KnowledgeDocumentLike[]
+  readonly pageInfo?: {
+    readonly nextCursor?: string | null
+    readonly hasMore?: boolean
+  }
+}
+
 /**
  * Structural face of the generated Knowledge Base app client this package
  * calls. The generated client satisfies it; tests supply a fake.
@@ -85,6 +129,23 @@ export interface KnowledgeBaseAppClient {
         options?: { readonly signal?: AbortSignal },
       ): Promise<KnowledgeRetrievalResultLike>
     }
+    /** Document catalog; absent only in older fakes that expose retrieval alone. */
+    readonly documents?: {
+      list(
+        params: { readonly spaceId: string; readonly pageSize?: number; readonly cursor?: string },
+        options?: { readonly signal?: AbortSignal },
+      ): Promise<KnowledgeDocumentPageLike>
+      retrieve(
+        documentId: string,
+        options?: { readonly signal?: AbortSignal },
+      ): Promise<KnowledgeDocumentLike>
+      readonly content: {
+        list(
+          documentId: string,
+          options?: { readonly signal?: AbortSignal },
+        ): Promise<{ readonly contentMarkdown: string }>
+      }
+    }
   }
 }
 
@@ -94,10 +155,14 @@ export interface KnowledgeBaseCatalogDeps {
   listBases(): Promise<readonly KnowledgeBaseRecord[]>
   /** @returns the generated app client bound to the active environment and tokens. */
   client(): KnowledgeBaseAppClient
+  /** Conversation-scoped RAG selection owner; a private in-memory store when omitted. */
+  rag?: KnowledgeRagSelectionStore
 }
 
 /** The `ctx.knowledgeBases` service face. */
 export interface KnowledgeBaseCatalog {
+  /** Per-conversation knowledge scope selected from the composer picker. */
+  readonly rag: KnowledgeRagSelectionStore
   /**
    * List the knowledge bases a user can attach to the conversation.
    * @param signal - cancels waiting for the application's selection projection.
@@ -112,6 +177,19 @@ export interface KnowledgeBaseCatalog {
    * @returns the first {@link KNOWLEDGE_TOP_K} usable passages.
    */
   retrieve(query: string, spaceIds: readonly string[], signal: AbortSignal): Promise<readonly KnowledgeExcerpt[]>
+  /**
+   * List ready documents in the knowledge spaces this user can attach.
+   * @param signal - cancels the catalog requests.
+   * @returns selectable documents in space order.
+   */
+  listDocuments(signal: AbortSignal): Promise<readonly KnowledgeDocumentSummary[]>
+  /**
+   * Read one document and its Markdown body.
+   * @param documentId - knowledge document id.
+   * @param signal - cancels the retrieve and content requests.
+   * @returns document identity and Markdown.
+   */
+  readDocument(documentId: string, signal: AbortSignal): Promise<KnowledgeDocumentContent>
 }
 
 /** Passages requested per knowledge space; also the catalog's hard cap. */
@@ -142,17 +220,22 @@ function toSummary(record: KnowledgeBaseRecord): KnowledgeBaseSummary | undefine
  * @returns the service registered as `ctx.knowledgeBases`.
  */
 export function createKnowledgeBaseCatalog(deps: KnowledgeBaseCatalogDeps): KnowledgeBaseCatalog {
+  const rag = deps.rag ?? createKnowledgeRagSelectionStore({ storage: null })
+  const selectableBases = async (signal: AbortSignal): Promise<readonly KnowledgeBaseSummary[]> => {
+    signal.throwIfAborted()
+    const entries = await deps.listBases()
+    signal.throwIfAborted()
+    const bases: KnowledgeBaseSummary[] = []
+    for (const entry of entries) {
+      const summary = toSummary(entry)
+      if (summary !== undefined) bases.push(summary)
+    }
+    return bases
+  }
   return {
+    rag,
     async list(signal: AbortSignal): Promise<readonly KnowledgeBaseSummary[]> {
-      signal.throwIfAborted()
-      const entries = await deps.listBases()
-      signal.throwIfAborted()
-      const rows: KnowledgeBaseSummary[] = []
-      for (const entry of entries) {
-        const summary = toSummary(entry)
-        if (summary !== undefined) rows.push(summary)
-      }
-      return rows
+      return selectableBases(signal)
     },
     async retrieve(
       query: string,
@@ -160,11 +243,12 @@ export function createKnowledgeBaseCatalog(deps: KnowledgeBaseCatalogDeps): Know
       signal: AbortSignal,
     ): Promise<readonly KnowledgeExcerpt[]> {
       const trimmed = query.trim()
-      if (trimmed === '' || spaceIds.length === 0) return []
+      const selected = [...new Set(spaceIds.map(spaceId => spaceId.trim()).filter(spaceId => spaceId !== ''))]
+      if (trimmed === '' || selected.length === 0) return []
       signal.throwIfAborted()
       const result = await deps.client().knowledge.retrievals.create({
         query: trimmed,
-        bindings: spaceIds.map(spaceId => ({ spaceId, priority: 0, topK: KNOWLEDGE_TOP_K })),
+        bindings: selected.map(spaceId => ({ spaceId, priority: 0, topK: KNOWLEDGE_TOP_K })),
         topK: KNOWLEDGE_TOP_K,
         includeCitations: true,
         includeTrace: false,
@@ -179,6 +263,59 @@ export function createKnowledgeBaseCatalog(deps: KnowledgeBaseCatalogDeps): Know
         if (excerpts.length === KNOWLEDGE_TOP_K) break
       }
       return excerpts
+    },
+    async listDocuments(signal: AbortSignal): Promise<readonly KnowledgeDocumentSummary[]> {
+      const bases = await selectableBases(signal)
+      const documents = deps.client().knowledge.documents
+      if (documents === undefined) throw new Error('Knowledge Base documents API is unavailable')
+      const rows: KnowledgeDocumentSummary[] = []
+      const seen = new Set<string>()
+      for (const base of bases) {
+        let cursor: string | undefined
+        const seenCursors = new Set<string>()
+        for (let page = 0; page < 5; page += 1) {
+          const listing = await documents.list({
+            spaceId: base.id,
+            pageSize: 100,
+            ...(cursor === undefined ? {} : { cursor }),
+          }, { signal })
+          signal.throwIfAborted()
+          for (const document of listing.items) {
+            const id = document.id.trim()
+            const title = document.title.trim()
+            if (id === '' || title === '' || seen.has(id)) continue
+            if (document.contentState !== undefined && document.contentState !== 'ready') continue
+            seen.add(id)
+            rows.push({
+              id,
+              title,
+              spaceId: document.spaceId,
+              spaceName: base.name,
+              ...(typeof document.mimeType === 'string' && document.mimeType.trim() !== ''
+                ? { mimeType: document.mimeType }
+                : {}),
+            })
+          }
+          const next = listing.pageInfo?.nextCursor
+          if (next === null || next === undefined || next === '' || next === cursor || seenCursors.has(next)) break
+          if (listing.pageInfo?.hasMore === false) break
+          seenCursors.add(next)
+          cursor = next
+        }
+      }
+      return rows
+    },
+    async readDocument(documentId: string, signal: AbortSignal): Promise<KnowledgeDocumentContent> {
+      const id = documentId.trim()
+      if (id === '') throw new Error('Knowledge document id is required')
+      signal.throwIfAborted()
+      const documents = deps.client().knowledge.documents
+      if (documents === undefined) throw new Error('Knowledge Base documents API is unavailable')
+      const document = await documents.retrieve(id, { signal })
+      signal.throwIfAborted()
+      const content = await documents.content.list(id, { signal })
+      signal.throwIfAborted()
+      return { id: document.id, title: document.title, markdown: content.contentMarkdown }
     },
   }
 }

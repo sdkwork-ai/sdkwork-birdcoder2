@@ -13,10 +13,13 @@ import {
   type UpdateChannel,
   type UpdateConfigDocument,
   type UpdateProvider,
+  type UpdateRolloutState,
 } from './contract.ts'
 
 const PROVIDERS: readonly UpdateProvider[] = ['deployments', 'generic', 'github', 'none']
 const CHANNELS: readonly UpdateChannel[] = ['internal', 'nightly', 'beta', 'stable', 'ltc']
+const ROLLOUT_STATES: readonly UpdateRolloutState[] = ['active', 'paused', 'halted']
+const TARGET_PROVIDERS: readonly string[] = ['deployments', 'external', 'store', 'none']
 
 /** Largest document the client will consider; the server stays far below it. */
 export const MAX_UPDATE_CONFIG_BYTES = 256 * 1024
@@ -45,11 +48,21 @@ function providerOf(value: unknown): UpdateProvider | undefined {
   return PROVIDERS.find(provider => provider === value)
 }
 
+function rolloutStateOf(value: unknown): UpdateRolloutState | undefined {
+  return ROLLOUT_STATES.find(state => state === value)
+}
+
+function optionalBool(value: unknown, fallback: boolean): boolean | undefined {
+  if (value === undefined) return fallback
+  return typeof value === 'boolean' ? value : undefined
+}
+
 function publicUpdate(value: unknown): PublicUpdateConfig | undefined {
   if (!isRecord(value)) return undefined
   const provider = providerOf(value.provider)
   const channel = channelOf(value.channel)
-  if (provider === undefined || channel === undefined) return undefined
+  const rolloutState = value.rolloutState === undefined ? 'active' : rolloutStateOf(value.rolloutState)
+  if (provider === undefined || channel === undefined || rolloutState === undefined) return undefined
   const allowed = Array.isArray(value.allowedChannels)
     ? value.allowedChannels.filter((entry): entry is UpdateChannel => channelOf(entry) !== undefined)
     : []
@@ -69,6 +82,7 @@ function publicUpdate(value: unknown): PublicUpdateConfig | undefined {
     minimumSupportedVersion: text(value.minimumSupportedVersion),
     checkIntervalMinutes: Math.min(1440, Math.max(1, Math.round(interval))),
     rolloutPercentage: Math.min(100, Math.max(0, Math.round(rollout))),
+    rolloutState,
     releaseNotesUrl: text(value.releaseNotesUrl),
   }
 }
@@ -95,7 +109,7 @@ export function parseUpdateConfigDocument(value: unknown): UpdateConfigDocument 
   const productKey = text(value.productKey)
   const platform = text(value.platform)
   const architecture = text(value.architecture)
-  if (revision === '' || productKey === '' || platform === '' || architecture === '') {
+  if (revision.trim() === '' || productKey.trim() === '' || platform.trim() === '' || architecture.trim() === '') {
     return undefined
   }
   return {
@@ -112,20 +126,41 @@ export function parseUpdateConfigDocument(value: unknown): UpdateConfigDocument 
 }
 
 /**
+ * Validates the allowed-channel list of a target document.
+ * @param value - Wire value; an absent list means only the selected channel.
+ * @param channel - Selected target channel used as the fallback and fallback when the list is empty.
+ * @returns Deduplicated channels, or `undefined` when any entry is outside the closed set.
+ */
+function targetChannels(value: unknown, channel: UpdateChannel): readonly UpdateChannel[] | undefined {
+  if (value === undefined) return [channel]
+  if (!Array.isArray(value)) return undefined
+  const allowed: UpdateChannel[] = []
+  for (const entry of value) {
+    const parsed = channelOf(entry)
+    if (parsed === undefined) return undefined
+    if (!allowed.includes(parsed)) allowed.push(parsed)
+  }
+  return allowed.length > 0 ? allowed : [channel]
+}
+
+/**
  * Normalizes an application update-target document into the resolver's shape.
  *
- * The target document is a superset keyed by `(platform, architecture)` rather
- * than by catalog/item. Three facts need translating:
+ * The target document is keyed by `(platform, architecture)` rather than by
+ * catalog/item and carries the closed delivery vocabulary:
  *
  * - **The manifest address is a file, the resolver wants a directory.**
  *   `manifestUrl` names `<channel>.yml`; electron-updater appends the channel
  *   file itself, so the directory is what the feed URL must be.
- * - **A paused rollout is not a paused provider.** `paused` keeps a release
- *   valid for clients that already hold it, so it stays `enabled` and only the
- *   rollout percentage carries the decision; `halted` withdraws the release and
- *   therefore pauses the provider.
- * - **`provider = store` publishes no electron-updater feed.** It is recorded as
- *   disabled rather than pointed at a manifest that does not exist.
+ * - **`paused` keeps the release downloadable but withdraws automatic offers.**
+ *   The rollout state travels into the resolver, which refuses new automatic
+ *   checks while still letting an explicit user check inspect the release.
+ *   `halted` withdraws the release entirely.
+ * - **`provider = store` and `comingSoon` publish no electron-updater feed.**
+ *   They are recorded as disabled rather than pointed at a manifest that does
+ *   not exist. A publishable target with an invalid manifest URL is an invalid
+ *   document, so the client falls back to its cache or packaged feed instead of
+ *   reporting a silent "no update" success.
  * @param value - Parsed update-target document.
  * @returns The normalized document, or `undefined` when the client must not use it.
  */
@@ -134,25 +169,32 @@ function updateConfigFromTargetDocument(value: Record<string, unknown>): UpdateC
   const productKey = text(value.productKey)
   const platform = text(value.platform)
   const architecture = text(value.architecture)
-  if (revision === '' || productKey === '' || platform === '' || architecture === '') {
+  if (revision.trim() === '' || productKey.trim() === '' || platform.trim() === '' || architecture.trim() === '') {
     return undefined
   }
-  const supported = value.supported !== false
-  const enabled = value.enabled !== false
-  const rolloutState = text(value.rolloutState) || 'active'
+  const supported = optionalBool(value.supported, true)
+  const enabled = optionalBool(value.enabled, true)
+  const comingSoon = optionalBool(value.comingSoon, false)
+  const allowPrerelease = optionalBool(value.allowPrerelease, false)
+  const allowDowngrade = optionalBool(value.allowDowngrade, false)
+  const rolloutState = value.rolloutState === undefined ? 'active' : rolloutStateOf(value.rolloutState)
   const provider = text(value.provider)
   const channel = channelOf(value.channel)
-  if (channel === undefined) return undefined
-  const allowed = Array.isArray(value.allowedChannels)
-    ? value.allowedChannels.filter((entry): entry is UpdateChannel => channelOf(entry) !== undefined)
-    : []
-  const manifestUrl = text(value.manifestUrl)
+  if (supported === undefined || enabled === undefined || comingSoon === undefined
+    || allowPrerelease === undefined || allowDowngrade === undefined || rolloutState === undefined
+    || channel === undefined || !TARGET_PROVIDERS.includes(provider)) {
+    return undefined
+  }
+  const allowed = targetChannels(value.allowedChannels, channel)
+  if (allowed === undefined) return undefined
   const publishable = supported
     && enabled
-    && provider !== 'none'
+    && !comingSoon
     && provider !== 'store'
+    && provider !== 'none'
     && rolloutState !== 'halted'
-  const feedUrl = publishable ? manifestDirectory(manifestUrl) : undefined
+  const feedUrl = publishable ? manifestDirectory(text(value.manifestUrl)) : undefined
+  if (publishable && feedUrl === undefined) return undefined
   const update: PublicUpdateConfig = {
     // The client only ever applies a generic feed: the generated manifest and
     // the operator's external manifest are both plain HTTPS directories.
@@ -163,12 +205,13 @@ function updateConfigFromTargetDocument(value: Record<string, unknown>): UpdateC
     githubRepo: '',
     channel,
     channelFile: '',
-    allowedChannels: allowed.length > 0 ? allowed : [channel],
-    allowPrerelease: value.allowPrerelease === true,
-    allowDowngrade: value.allowDowngrade === true,
+    allowedChannels: allowed,
+    allowPrerelease,
+    allowDowngrade,
     minimumSupportedVersion: text(value.minimumSupportedVersion),
     checkIntervalMinutes: clamp(num(value.checkIntervalMinutes, 240), 15, 1440),
     rolloutPercentage: clamp(num(value.rolloutPercentage, 100), 0, 100),
+    rolloutState,
     releaseNotesUrl: text(value.releaseNotesUrl),
   }
   return {
@@ -185,16 +228,28 @@ function updateConfigFromTargetDocument(value: Record<string, unknown>): UpdateC
 }
 
 /**
- * Reduces a `<channel>.yml` manifest address to the directory it lives in.
+ * Reduces a `<channel>.yml` manifest address to the HTTPS directory it lives in.
  * @param manifestUrl - Absolute manifest file URL, or an empty string.
  * @returns The directory with a trailing slash, or `undefined` when unusable.
  */
 function manifestDirectory(manifestUrl: string): string | undefined {
-  if (!manifestUrl.startsWith('https://')) return undefined
-  const separator = manifestUrl.lastIndexOf('/')
-  if (separator <= 'https://'.length - 1) return undefined
-  const directory = manifestUrl.slice(0, separator + 1)
-  return directory.endsWith('/') ? directory : `${directory}/`
+  if (manifestUrl === '') return undefined
+  let url: URL
+  try {
+    url = new URL(manifestUrl)
+  } catch {
+    return undefined
+  }
+  if (url.protocol !== 'https:' || url.username !== '' || url.password !== ''
+    || url.search !== '' || url.hash !== '') {
+    return undefined
+  }
+  const separator = url.pathname.lastIndexOf('/')
+  const file = url.pathname.slice(separator + 1)
+  if (file.length <= '.yml'.length || !file.endsWith('.yml')) return undefined
+  const directory = url.pathname.slice(0, separator + 1)
+  if (directory === '') return undefined
+  return `${url.origin}${directory}`
 }
 
 function clamp(value: number, minimum: number, maximum: number): number {

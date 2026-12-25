@@ -20,9 +20,13 @@ import type {
   DraftAttachmentId, DraftAttachmentSerializationResult, DraftInitializationOptions, DraftInitializationResult, InputState,
   InputTriggerController, SessionInputResolver, SessionInput, SubmitOutcome,
 } from '../contract/input.ts'
-import type { ComposerKeyboard } from '../contract/draft-editor.ts'
+import type { ComposerAttachment } from '../contract/slots.ts'
+import type { ComposerKeyboard, ReferenceInsert } from '../contract/draft-editor.ts'
 import type { ComposerBlocks } from '../contract/composer-blocks.ts'
 import type { InputSubmitMode } from '../contract/composer-submission.ts'
+import { formatFileMention } from '@deepseek-ai/dsh-file-reference/grammar'
+import { workspaceTitleOf } from '@deepseek-ai/dsh-util-workspace-path'
+import { UnsupportedImageMediaTypeError, isImageMediaType } from '../service.ts'
 import type { PopupDismissFace } from './facade.ts'
 import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
@@ -42,6 +46,8 @@ interface InputTriggerServiceFace {
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
 interface ConversationAttachmentFace {
   readonly blocks: ComposerBlocks
+  createDrafts(sessionId: SessionId, files: readonly File[], uploadImages: boolean): readonly ComposerAttachment[]
+  releaseDraftAttachments(attachments: readonly ComposerAttachment[]): void
   sendSession(
     session: SessionFace,
     text: string,
@@ -52,6 +58,17 @@ interface ConversationAttachmentFace {
   ): Promise<SubmitOutcome>
   serializeDraftAttachments(attachmentIds: readonly DraftAttachmentId[]): Promise<DraftAttachmentSerializationResult>
   releaseDraftAttachment(id: DraftAttachmentId): void
+}
+
+/** Browser-shell bridge reporting the harness-host path of a picked file. */
+interface HostPathBridge {
+  /** Absolute harness-host path of one picked file, or empty when the shell has none for it. */
+  pathFor(file: File): string
+}
+
+/** The shell-installed bridge, when this document runs inside the Desktop application. */
+function hostPathBridge(): HostPathBridge | undefined {
+  return (globalThis as { __DSH_HOST_PATHS__?: HostPathBridge }).__DSH_HOST_PATHS__
 }
 
 declare module '@deepseek-ai/dsh-api-session-controller/client' {
@@ -353,6 +370,62 @@ export class InputHub implements SessionInputResolver {
   pickFiles(id: SessionId): void {
     const binding = this.sessions().binding(id)
     if (binding !== undefined) this.shells.get(binding)?.pickFiles()
+  }
+
+  /**
+   * Add files to the target Session's composer under its live intake policy.
+   * This is the programmatic counterpart of the composer's file picker, used
+   * by remote file sources (Drive, Knowledge Base) to hand selected files to
+   * the same upload and reference pipeline as local picks and drops.
+   * @param sessionId - target Session.
+   * @param files - browser files to upload or reference.
+   * @param directories - subset of `files` originating from folder drops.
+   * @returns localized refusal text, or null when the composer accepted the batch.
+   */
+  addFiles(sessionId: SessionId, files: readonly File[], directories: ReadonlySet<File> = new Set()): string | null {
+    const sessions = this.sessions()
+    const binding = sessions.binding(sessionId)
+    if (binding === undefined) return this.t('file.sessionUnavailable')
+    const shell = this.shellFor(binding)
+    const { phase } = shell.snapshot
+    if (phase === 'adjudicating' || phase === 'submitting' || phase === 'sending') {
+      return this.t('attachment.dropBlocked')
+    }
+    const bridge = hostPathBridge()
+    const uploads: File[] = []
+    const references: ReferenceInsert[] = []
+    for (const file of files) {
+      const directory = directories.has(file)
+      if (bridge === undefined && directory) return this.t('attachment.directoryDesktopOnly')
+      const path = bridge?.pathFor(file) ?? ''
+      if (directory && path === '') return this.t('attachment.pathUnavailable')
+      if (path === '' || (!directory && isImageMediaType(file.type))) {
+        uploads.push(file)
+        continue
+      }
+      // The dropped path stays absolute, so the sent text names the same file after the Session's directory moves.
+      // A completed directory chip needs closed quotes; the directory grammar keeps them open for drill.
+      const mention = formatFileMention({ path: directory ? `${path}/` : path, kind: 'file' }, false)
+      if (mention === undefined) return this.t('attachment.pathUnsupported')
+      const label = workspaceTitleOf(path) || file.name
+      references.push({
+        source: 'reference', ref: mention, label: directory ? `${label}/` : label,
+        appearance: directory ? 'folder' : 'file', clipboardText: mention,
+      })
+    }
+    try {
+      // The Host stages uploads for ordinary Sessions only; a subagent continuation's images travel inline.
+      const ordinary = binding.session.getSnapshot().subagent === null
+      const drafts = this.conversation().createDrafts(sessionId, uploads, ordinary)
+      if (!shell.addFiles(references, drafts.map(draft => draft.id))) {
+        this.conversation().releaseDraftAttachments(drafts)
+        return this.t('attachment.dropBlocked')
+      }
+      return null
+    } catch (error: unknown) {
+      if (error instanceof UnsupportedImageMediaTypeError) return this.t('image.unsupportedType')
+      return error instanceof Error ? error.message : String(error)
+    }
   }
 
   /**

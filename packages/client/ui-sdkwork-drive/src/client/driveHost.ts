@@ -197,6 +197,8 @@ export function toDriveSession(
 
 /** Lifecycle handle returned after configuring the SDKWork host. */
 export interface DriveHostAdapter {
+  /** The generated Drive app client bound to the host environment and tokens. */
+  driveClient(): SdkworkDriveAppClient
   /** Dispose environment and IAM subscriptions. */
   dispose(): void
 }
@@ -231,7 +233,7 @@ export interface DriveHostRuntime extends DriveHostAdapter {
 class DriveHostRuntimeImpl implements DriveHostRuntime {
   private readonly tokenManager: AuthTokenManager
   private readonly listeners = new Set<() => void>()
-  private driveClient: SdkworkDriveAppClient | undefined
+  private cachedDriveClient: SdkworkDriveAppClient | undefined
   private clientBaseUrl: string | undefined
   private environmentRevision = 0
   private offEnvironment: (() => void) | undefined
@@ -245,7 +247,7 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
   /** Start subscriptions and return the disposer for the plugin effect. */
   start(): () => void {
     this.offEnvironment = this.options.env.subscribe(() => {
-      this.driveClient = undefined
+      this.cachedDriveClient = undefined
       this.clientBaseUrl = undefined
       this.environmentRevision += 1
       this.publish()
@@ -316,17 +318,17 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
   }
 
   /** Build or reuse the generated Drive app client. */
-  private readDriveClient(): SdkworkDriveAppClient {
+  driveClient(): SdkworkDriveAppClient {
     const baseUrl = this.readBaseUrl()
-    if (this.driveClient === undefined || this.clientBaseUrl !== baseUrl) {
+    if (this.cachedDriveClient === undefined || this.clientBaseUrl !== baseUrl) {
       this.clientBaseUrl = baseUrl
-      this.driveClient = createClient({
+      this.cachedDriveClient = createClient({
         authMode: 'dual-token',
         baseUrl,
         tokenManager: this.tokenManager,
       })
     }
-    return this.driveClient
+    return this.cachedDriveClient
   }
 
   private readBaseUrl(): string {
@@ -351,7 +353,7 @@ class DriveHostRuntimeImpl implements DriveHostRuntime {
   /** Build the SDKWork ports consumed by the embedded host surface. */
   ports(): DrivePcSdkPorts {
     return {
-      getDriveClient: () => this.readDriveClient(),
+      getDriveClient: () => this.driveClient(),
       readHostSession: () => this.readHostSession(),
       subscribeHostSession: (listener: () => void) => {
         const offEnv = this.options.env.subscribe(listener)

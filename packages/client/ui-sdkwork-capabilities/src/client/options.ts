@@ -11,7 +11,10 @@
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { KnowledgeBaseKind, KnowledgeBaseSummary } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
+import type { DriveFileSummary } from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
+import type {
+  KnowledgeBaseKind, KnowledgeBaseSummary, KnowledgeDocumentSummary, KnowledgeRagSelection,
+} from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 
 /** Translator of this plugin's dictionary namespace. */
 type CapabilityTranslator = TranslateNS<'composerCapabilities'>
@@ -21,6 +24,9 @@ const KNOWLEDGE_GROUPS = {
   team: 'knowledge.group.team',
   personal: 'knowledge.group.personal',
 } as const satisfies Record<KnowledgeBaseKind, string>
+
+/** Option id for the all-accessible-knowledge scope; space ids are numeric, so it cannot collide. */
+export const ALL_KNOWLEDGE_ID = '__sdkwork_all_knowledge__'
 
 /**
  * Escape one literal skill name for a gesture pattern.
@@ -73,6 +79,7 @@ function mcpState(server: McpManagedServerView, t: CapabilityTranslator): string
     case 'connecting': return t('mcp.state.connecting')
     case 'reconnecting': return t('mcp.state.reconnecting')
     case 'waiting-credentials': return t('mcp.state.credentials')
+    case 'waiting-authorization': return t('mcp.state.authorization')
     case 'closed': return t('mcp.state.closed')
     case 'disabled': return t('mcp.state.disabled')
     case 'failed': return t('mcp.state.failed')
@@ -101,13 +108,16 @@ export function mcpOptions(servers: readonly McpManagedServerView[], t: Capabili
  * Build the knowledge base rows, grouped by the projection's team/personal
  * split and ordered as the application lists them.
  * @param bases - knowledge bases from `ctx.knowledgeBases`.
+ * @param selection - the conversation's current RAG scope, used to mark active rows.
  * @param t - namespace translator.
  * @returns one row per knowledge base.
  */
 export function knowledgeOptions(
   bases: readonly KnowledgeBaseSummary[],
+  selection: KnowledgeRagSelection | undefined,
   t: CapabilityTranslator,
 ): readonly SelectOption[] {
+  const selected = new Set(selection?.mode === 'spaces' ? selection.spaces.map(space => space.id) : [])
   const groups = new Map<KnowledgeBaseKind, SelectOption[]>()
   for (const base of bases) {
     const rows = groups.get(base.kind) ?? []
@@ -118,8 +128,49 @@ export function knowledgeOptions(
       ...(base.documentCount === undefined
         ? {}
         : { detail: t('knowledge.detail.documents', { count: base.documentCount }) }),
+      ...(selected.has(base.id) ? { active: true } : {}),
     })
     groups.set(base.kind, rows)
   }
-  return [...groups.values()].flat()
+  const all: SelectOption = {
+    id: ALL_KNOWLEDGE_ID,
+    label: t('knowledge.option.all'),
+    detail: t('knowledge.detail.all'),
+    ...(selection?.mode === 'all' ? { active: true } : {}),
+  }
+  return [all, ...[...groups.values()].flat()]
+}
+
+/**
+ * Build the Drive file rows. Files keep Drive's returned order and are grouped
+ * under their space title when the spaces list resolved one.
+ * @param files - readable Drive files from `ctx.driveFiles`.
+ * @returns one row per Drive file.
+ */
+export function driveFileOptions(files: readonly DriveFileSummary[]): readonly SelectOption[] {
+  return files.map(file => ({
+    id: file.id,
+    label: file.name,
+    ...(file.spaceName === undefined
+      ? {}
+      : { group: { name: `drive-space:${file.spaceId}`, label: file.spaceName } }),
+    ...(file.contentType === undefined ? {} : { detail: file.contentType }),
+  }))
+}
+
+/**
+ * Build the knowledge document rows grouped by their knowledge space.
+ * @param documents - ready documents from `ctx.knowledgeBases`.
+ * @returns one row per selectable document.
+ */
+export function knowledgeDocumentOptions(
+  documents: readonly KnowledgeDocumentSummary[],
+): readonly SelectOption[] {
+  return documents.map(document => ({
+    id: document.id,
+    label: document.title,
+    ...(document.spaceName === undefined
+      ? {}
+      : { group: { name: `knowledge-space:${document.spaceId}`, label: document.spaceName } }),
+  }))
 }

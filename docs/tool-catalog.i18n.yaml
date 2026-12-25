@@ -9,8 +9,8 @@
   en: 066f9812e4654a0e
   zh: 856d14e1884d4efe
 /tool-schema-catalog/tool-package-map:
-  en: cfa6bd406d4b1a29
-  zh: 13fba7771dd9659a
+  en: f5041b0b1c3e8a04
+  zh: cad619ee1ba7391a
 /tool-schema-catalog/deepseek-ai-dsh-im:
   en: 707c35f0d3451baa
   zh: 707c35f0d3451baa
@@ -143,8 +143,11 @@
 /tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge/sdkwork-content-publish:
   en: cf6795d361153ee2
   zh: 6d6a0678b484a035
+/tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge/sdkwork-knowledge-search:
+  en: 7464726b9cd56e9c
+  zh: 6216d9c190c4322a
 /tool-schema-catalog/deepseek-ai-dsh-tool-sdkwork-knowledge/sdkwork-knowledge-write:
-  en: 245978494a577f77
+  en: cae270120fd0e941
   zh: dab732dfd2ab58db
 /tool-schema-catalog/deepseek-ai-dsh-tool-pwsh:
   en: b222fc05f3f8ee4a

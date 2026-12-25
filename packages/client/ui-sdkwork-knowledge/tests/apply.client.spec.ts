@@ -80,7 +80,15 @@ async function bench(declare = true) {
     // seat, the rail occupant declares the keyed entry seat, and the root
     // declares the keyed page seat.
     slots.register(
-      { name: 'root', children: { 'mode.rail': { kind: 'single', scope: 'root' }, [PAGE]: { kind: 'keyed', scope: 'root' } } } as never,
+      {
+        name: 'root',
+        children: {
+          'mode.rail': { kind: 'single', scope: 'root' },
+          [PAGE]: { kind: 'keyed', scope: 'root' },
+          'conversation.input.left': { kind: 'list', scope: 'session' },
+          'tool.call.toolview': { kind: 'keyed', scope: 'session' },
+        },
+      } as never,
       () => null,
     )
     slots.register(
@@ -120,5 +128,20 @@ describe('ui-sdkwork-knowledge apply', () => {
     await fiber.dispose()
     expect(b.slots.entries(RAIL_ENTRY)).toHaveLength(0)
     expect(b.slots.entries(PAGE)).toHaveLength(0)
+    expect(b.slots.entries('conversation.input.left')).toHaveLength(0)
+    expect(b.slots.entries('tool.call.toolview')).toHaveLength(0)
+  })
+
+  it('registers the composer knowledge-scope chip and the search citation card', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+
+    const [chip] = b.slots.entries('conversation.input.left')
+    expect(chip?.options.id).toBe('knowledge-rag')
+    expect(chip?.locale).toBe('knowledge')
+
+    const [card] = b.slots.entries('tool.call.toolview')
+    expect(card?.options.key).toBe('sdkwork_knowledge_search')
+    expect(card?.locale).toBe('knowledge')
   })
 })

@@ -264,6 +264,14 @@ export interface SessionInputResolver {
   /** Resolve the facade for one session-scope ctx. */
   for(actx: Context): SessionInput
   /**
+   * Add files to the target Session's composer under its live intake policy.
+   * @param sessionId - target Session.
+   * @param files - browser files to upload or reference.
+   * @param directories - subset of `files` originating from folder drops.
+   * @returns localized refusal text, or null when the composer accepted the batch.
+   */
+  addFiles(sessionId: SessionId, files: readonly File[], directories?: ReadonlySet<File>): string | null
+  /**
    * Prepare the exact retained Session before navigation publishes it.
    * @param binding - target Session generation, already retained by the caller.
    * @param options - content to adopt and the handling of an existing draft.

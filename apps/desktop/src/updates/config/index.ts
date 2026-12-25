@@ -1,7 +1,13 @@
 /** Deployments-published update configuration: validation, cache and feed application. */
 
-export { UPDATE_CONFIG_SCHEMA_VERSION } from './contract.ts'
-export type { PublicUpdateConfig, UpdateChannel, UpdateConfigDocument, UpdateProvider } from './contract.ts'
+export { UPDATE_CONFIG_SCHEMA_VERSION, UPDATE_TARGET_SCHEMA_VERSION } from './contract.ts'
+export type {
+  PublicUpdateConfig,
+  UpdateChannel,
+  UpdateConfigDocument,
+  UpdateProvider,
+  UpdateRolloutState,
+} from './contract.ts'
 export { applyFeed } from './feed.ts'
 export type { ResolvedUpdateFeed, UpdateFeedResolution } from './feed.ts'
 export { isInRollout, stableBucket } from './rollout.ts'

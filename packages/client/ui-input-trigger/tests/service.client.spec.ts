@@ -638,6 +638,21 @@ describe('pick / scoped input events', () => {
     expect(inserts).toEqual([{ reference: insert, span: { start: 0, end: 2, draftRev: 3 } }])
   })
 
+  it('picks a nested submenu candidate by its submenu index', async () => {
+    const cmd = readySource('/', 'command', [{
+      name: 'file',
+      submenu: [{ name: 'file.local' }, { name: 'file.drive' }],
+    }], () => 'handled')
+    const { controller } = controllerBench([cmd.source])
+    controller.track('/f', 2, { tier: 'plain' }, 3)
+    await tick()
+
+    controller.pick('command', 0, 'pick', 1)
+
+    expect(cmd.picks.map(pick => pick.candidate.name)).toEqual(['file.drive'])
+    expect(controller.menu.getSnapshot().open).toBe(false)
+  })
+
   it('routes a text outcome through the scoped insert-text event and closes the menu', async () => {
     const { controller, actx } = pickBench(() => ({ text: '/goal ' }))
     const texts: Array<{ text: string; span: unknown }> = []

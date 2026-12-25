@@ -319,6 +319,22 @@ describe('candidates', () => {
     expect(names).toEqual(['theme'])
   })
 
+  it('nests child contributions under their parent, sorts siblings, and keeps children searchable', async () => {
+    const { command, source } = await bench()
+    command.register(themeContribution())
+    command.register(themeContribution({ name: 'theme.knowledge', label: () => '知识库', parent: 'theme', parentOrder: 2 }))
+    command.register(themeContribution({ name: 'theme.local', label: () => '本地', parent: 'theme', parentOrder: 0 }))
+    command.register(themeContribution({ name: 'theme.drive', label: () => '网盘', parent: 'theme', parentOrder: 1 }))
+
+    const rows = await source.candidates(proj('s1'), req(''))
+    expect(rows.map(row => row.name)).toEqual(['goal', 'plan', 'theme'])
+    const theme = rows.find(row => row.name === 'theme')
+    expect(theme?.submenu?.map(child => child.name)).toEqual(['theme.local', 'theme.drive', 'theme.knowledge'])
+    expect(theme?.submenu?.map(child => child.label)).toEqual(['本地', '网盘', '知识库'])
+
+    expect((await source.candidates(proj('s1'), req('drive'))).map(row => row.name)).toEqual(['theme.drive'])
+  })
+
   it('localizes canonical built-in and contribution descriptions on every candidate request', async () => {
     let locale = 'zh'
     const commands: CommandDescriptor[] = [

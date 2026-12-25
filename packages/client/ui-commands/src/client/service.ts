@@ -224,11 +224,34 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         ...(c.input !== undefined ? { hint: c.input.hint } : {}),
       })
     }
+    // Available client contributions first, so a child can be attached to a
+    // host or contribution parent that appears later in the final row list.
+    const contributions: CommandContribution[] = []
     for (const contribution of this.live.contributions.values()) {
       if (!contribution.available(session)) continue
       if (seen.has(contribution.name)) {
         throw new Error(`ui-commands: contribution /${contribution.name} collides with a host command`)
       }
+      seen.add(contribution.name)
+      contributions.push(contribution)
+    }
+    const children = new Map<string, { candidate: InputTriggerCandidate; order: number }[]>()
+    for (const contribution of contributions) {
+      if (contribution.parent === undefined) continue
+      const nested = children.get(contribution.parent) ?? []
+      nested.push({
+        candidate: {
+          name: contribution.name,
+          ...(contribution.label === undefined ? {} : { label: contribution.label() }),
+          ...(contribution.description === undefined ? {} : { description: contribution.description() }),
+          ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
+        },
+        order: contribution.parentOrder ?? Number.MAX_SAFE_INTEGER,
+      })
+      children.set(contribution.parent, nested)
+    }
+    for (const contribution of contributions) {
+      if (contribution.parent !== undefined) continue
       rows.push({
         name: contribution.name,
         ...(contribution.label === undefined ? {} : { label: contribution.label() }),
@@ -236,8 +259,24 @@ export class CommandUiRuntime extends Service implements CommandUiContract {
         ...(contribution.icon === undefined ? {} : { icon: contribution.icon }),
       })
     }
-    const visible = rows.filter(c => req.position === 'leading' || c.hint === undefined)
-    return req.query === '' ? sectionRows(visible, this.t) : new TextSearchIndex(visible, row => ({ fuzzy: [row.name, row.label] })).search(req.query)
+    const withSubmenus = rows.map((row) => {
+      const nested = children.get(row.name)
+      if (nested === undefined || nested.length === 0) return row
+      return {
+        ...row,
+        submenu: [...nested]
+          .sort((left, right) => left.order - right.order)
+          .map(entry => entry.candidate),
+      }
+    })
+    const visible = withSubmenus.filter(c => req.position === 'leading' || c.hint === undefined)
+    if (req.query === '') return sectionRows(visible, this.t)
+    // Nested rows are reachable by typing their localized label or name; the
+    // empty-query menu keeps them behind their parent's hover flyout.
+    const nestedRows = visible
+      .flatMap(row => row.submenu ?? [])
+      .filter(c => req.position === 'leading' || c.hint === undefined)
+    return new TextSearchIndex([...visible, ...nestedRows], row => ({ fuzzy: [row.name, row.label] })).search(req.query)
   }
 
   /** Decision table, menu column: contribution/decorated-host → popup or action; host input → claim; host bare → detached execute. */

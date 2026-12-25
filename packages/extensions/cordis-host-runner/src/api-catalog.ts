@@ -7678,8 +7678,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'sdkwork-knowledge/request',
     mode: 'waterfall',
     signature: '\'sdkwork-knowledge/request\'( this: Scoped<Agent>, request: SdkworkKnowledgeRequestEvent, next: () => Promise<SdkworkKnowledgeResult>, ): Promise<SdkworkKnowledgeResult>',
-    summary: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
-    description: 'Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    summary: 'Execute one knowledge-base retrieval, article, or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
+    description: 'Execute one knowledge-base retrieval, article, or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
     parameters: [{ name: 'request', description: 'operation, payload and calling agent.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
   },
   {
@@ -12583,20 +12583,32 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface SdkworkKnowledgeArticle {\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title: string;\n    readonly spaceId: string;\n    readonly state?: string;\n    readonly updatedAt?: string;\n    readonly markdown?: string;\n}',
   },
   {
+    name: 'SdkworkKnowledgeCitation',
+    declaration: 'export interface SdkworkKnowledgeCitation {\n    readonly documentId: string;\n    readonly documentVersionId?: string;\n    readonly chunkId?: string;\n    readonly title: string;\n    readonly sourceUri?: string;\n    readonly locator?: string;\n    readonly score?: number;\n}',
+  },
+  {
     name: 'SdkworkKnowledgeFailureStage',
-    declaration: 'export type SdkworkKnowledgeFailureStage = \'validate\' | \'readCover\' | \'signedOut\' | \'unavailable\' | \'spaces\' | \'documents\' | \'ingest\' | \'concept\' | \'accounts\' | \'publish\' | \'preview\';',
+    declaration: 'export type SdkworkKnowledgeFailureStage = \'validate\' | \'readCover\' | \'signedOut\' | \'unavailable\' | \'spaces\' | \'documents\' | \'ingest\' | \'concept\' | \'accounts\' | \'publish\' | \'preview\' | \'retrieval\';',
   },
   {
     name: 'SdkworkKnowledgeRequestEvent',
-    declaration: 'export interface SdkworkKnowledgeRequestEvent {\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaceId?: string;\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title?: string;\n    readonly markdown?: string;\n    readonly publishConcept?: boolean;\n    readonly visibility?: KnowledgeArticleVisibility;\n    readonly platform?: MediaPlatform;\n    readonly accountIds?: string[];\n    readonly wechatIds?: string[];\n    readonly articles?: SdkworkMediaArticle[];\n    readonly mode?: SdkworkPublishMode;\n    readonly agent?: Agent;\n}',
+    declaration: 'export interface SdkworkKnowledgeRequestEvent {\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaceId?: string;\n    readonly documentId?: string;\n    readonly conceptId?: string;\n    readonly title?: string;\n    readonly markdown?: string;\n    readonly publishConcept?: boolean;\n    readonly visibility?: KnowledgeArticleVisibility;\n    readonly platform?: MediaPlatform;\n    readonly accountIds?: string[];\n    readonly wechatIds?: string[];\n    readonly articles?: SdkworkMediaArticle[];\n    readonly mode?: SdkworkPublishMode;\n    readonly query?: string;\n    readonly spaceIds?: string[];\n    readonly all?: boolean;\n    readonly topK?: number;\n    readonly sessionId?: string;\n    readonly agent?: Agent;\n}',
   },
   {
     name: 'SdkworkKnowledgeResult',
-    declaration: 'export interface SdkworkKnowledgeResult {\n    readonly ok: boolean;\n    readonly status: \'ok\' | \'failed\';\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaces?: SdkworkKnowledgeSpace[];\n    readonly articles?: SdkworkKnowledgeArticle[];\n    readonly article?: SdkworkKnowledgeArticle;\n    readonly accounts?: SdkworkMediaAccount[];\n    readonly capabilities?: SdkworkMediaCapability[];\n    readonly receipt?: SdkworkMediaReceipt;\n    readonly stage?: SdkworkKnowledgeFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+    declaration: 'export interface SdkworkKnowledgeResult {\n    readonly ok: boolean;\n    readonly status: \'ok\' | \'failed\';\n    readonly action: SdkworkKnowledgeAction;\n    readonly spaces?: SdkworkKnowledgeSpace[];\n    readonly articles?: SdkworkKnowledgeArticle[];\n    readonly article?: SdkworkKnowledgeArticle;\n    readonly accounts?: SdkworkMediaAccount[];\n    readonly capabilities?: SdkworkMediaCapability[];\n    readonly receipt?: SdkworkMediaReceipt;\n    readonly hits?: SdkworkKnowledgeSearchHit[];\n    readonly retrievalId?: string;\n    readonly retrievalIds?: string[];\n    readonly targets?: SdkworkKnowledgeTarget[];\n    readonly citationsAvailable?: boolean;\n    readonly stage?: SdkworkKnowledgeFailureStage;\n    readonly code?: string;\n    readonly message?: string;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeSearchHit',
+    declaration: 'export interface SdkworkKnowledgeSearchHit {\n    readonly chunkId: string;\n    readonly documentId: string;\n    readonly documentVersionId?: string;\n    readonly spaceId: string;\n    readonly spaceName?: string;\n    readonly title: string;\n    readonly content: string;\n    readonly score?: number;\n    readonly rank: number;\n    readonly tokenCount?: number;\n    readonly retrievalMethod?: string;\n    readonly citation: SdkworkKnowledgeCitation;\n}',
   },
   {
     name: 'SdkworkKnowledgeSpace',
     declaration: 'export interface SdkworkKnowledgeSpace {\n    readonly id: string;\n    readonly name: string;\n    readonly kind: string;\n    readonly documentCount?: number;\n}',
+  },
+  {
+    name: 'SdkworkKnowledgeTarget',
+    declaration: 'export interface SdkworkKnowledgeTarget {\n    readonly id: string;\n    readonly name: string;\n}',
   },
   {
     name: 'SdkworkMediaAccount',

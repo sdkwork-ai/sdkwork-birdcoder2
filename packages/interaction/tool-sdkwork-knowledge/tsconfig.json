@@ -24,6 +24,9 @@
       "path": "../../fs/fs"
     },
     {
+      "path": "../../llm/llm"
+    },
+    {
       "path": "../../session/working-directory"
     },
     {

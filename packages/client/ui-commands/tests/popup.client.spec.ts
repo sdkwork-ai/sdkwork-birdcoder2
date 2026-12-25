@@ -195,6 +195,17 @@ describe('open and options load', () => {
     expect(attempts).toBe(2)
   })
 
+  it('shows the cause message when a wrapped options failure carries one', async () => {
+    const { popup } = await readyPopup({
+      options: () => Promise.reject(new Error('directory down', { cause: new Error('tenant context required') })),
+    })
+    await Promise.resolve()
+    expect(popup.state.getSnapshot()).toMatchObject({
+      status: 'failed',
+      error: 'directory down: tenant context required',
+    })
+  })
+
   it('retry is a no-op unless the options load failed', async () => {
     const { popup } = await readyPopup()
     popup.retry()

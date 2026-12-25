@@ -12,6 +12,7 @@ import {
   type KnowledgeConversationClient,
   type KnowledgeConversationPorts,
 } from '../src/client/knowledgeConversation.ts'
+import type { KnowledgeRagSelection } from '../src/client/knowledgeRagSelection.ts'
 
 /** One document the fake listing returns. */
 const DOCUMENT = { id: '41', title: 'Launch notes', spaceId: '7', contentState: 'ready' }
@@ -21,6 +22,13 @@ const ACCOUNT = { id: 'acc-1', name: 'Product account', type: 'service', group: 
 
 /** Recorded calls of one fake client. */
 interface Recorded {
+  retrievals: {
+    query: string
+    bindings: { spaceId: string; priority: number; topK: number }[]
+    topK: number
+    includeCitations: boolean
+    includeTrace: boolean
+  }[]
   ingests: { spaceId: string; title: string; payloadMarkdown?: string; idempotencyKey: string }[]
   polls: string[]
   updates: { documentId: string; body: { spaceId: string; title: string; visibility?: string } }[]
@@ -38,14 +46,44 @@ function fakeClient(overrides: {
   accounts?: readonly { id: string; name: string; type?: string; description?: string; group?: string }[]
   ingestStates?: string[]
   documents?: readonly { id: string; title: string; spaceId: string; contentState?: string }[]
+  documentPages?: readonly {
+    items: readonly { id: string; title: string; spaceId: string; contentState?: string }[]
+    pageInfo?: { hasMore?: boolean; nextCursor?: string | null }
+  }[]
   publish?: () => Promise<{ accepted: boolean; status: string }>
   preview?: () => Promise<{ accepted: boolean; status: string }>
+  retrieve?: (body: Recorded['retrievals'][number]) => Promise<{
+    retrievalId: string
+    hits: readonly {
+      chunkId: string
+      documentId: string
+      spaceId: string
+      title: string
+      content: string
+      score?: number
+      rank: number
+      citation?: {
+        documentId: string
+        title: string
+        sourceUri?: string
+        locator?: string
+        score?: number
+      }
+    }[]
+  }>
 } = {}): { client: KnowledgeConversationClient; recorded: Recorded } {
-  const recorded: Recorded = { ingests: [], polls: [], updates: [], publishes: [], previews: [], concepts: [] }
+  const recorded: Recorded = { retrievals: [], ingests: [], polls: [], updates: [], publishes: [], previews: [], concepts: [] }
   const states = [...(overrides.ingestStates ?? ['queued', 'succeeded'])]
   let pollIndex = 0
   const client: KnowledgeConversationClient = {
     knowledge: {
+      retrievals: {
+        async create(body) {
+          recorded.retrievals.push(body)
+          if (overrides.retrieve !== undefined) return overrides.retrieve(body)
+          return { retrievalId: 'retrieval-1', hits: [] }
+        },
+      },
       ingests: {
         async create(body) {
           recorded.ingests.push(body)
@@ -59,7 +97,14 @@ function fakeClient(overrides: {
         },
       },
       documents: {
-        async list() {
+        async list(params) {
+          if (overrides.documentPages !== undefined) {
+            const page = params.cursor === 'page-2' ? overrides.documentPages[1] : overrides.documentPages[0]
+            return {
+              items: [...(page?.items ?? [])],
+              ...(page?.pageInfo === undefined ? {} : { pageInfo: page.pageInfo }),
+            }
+          }
           return { items: [...(overrides.documents ?? [DOCUMENT])] }
         },
         async retrieve(documentId) {
@@ -115,11 +160,13 @@ function fakeClient(overrides: {
 function ports(client: KnowledgeConversationClient, options: {
   signedIn?: boolean
   bases?: readonly { id?: string; name?: string; type?: string; count?: number }[]
+  selection?: KnowledgeRagSelection
 } = {}): KnowledgeConversationPorts {
   return {
     isSignedIn: () => options.signedIn ?? true,
     listBases: async () => options.bases ?? [],
     client: () => client,
+    selection: () => options.selection,
     sleep: async () => { await Promise.resolve() },
   }
 }
@@ -242,6 +289,50 @@ describe('knowledge conversation: writing an article', () => {
     expect(recorded.updates).toEqual([
       { documentId: '41', body: { spaceId: '7', title: 'Launch notes', visibility: 'public' } },
     ])
+  })
+
+  it('follows every document page and keeps the highest numeric id for the title', async () => {
+    const { client } = fakeClient({
+      documentPages: [
+        {
+          items: [
+            { id: '99', title: 'Launch notes', spaceId: '7' },
+            { id: '41', title: 'Launch notes', spaceId: '7' },
+          ],
+          pageInfo: { hasMore: true, nextCursor: 'page-2' },
+        },
+        {
+          items: [
+            { id: '105', title: 'Launch notes', spaceId: '7' },
+            { id: '200', title: 'Another article', spaceId: '7' },
+          ],
+          pageInfo: { hasMore: false, nextCursor: null },
+        },
+      ],
+    })
+    const result = await runKnowledgeConversation(ports(client), request('articles.create', {
+      spaceId: '7',
+      title: 'Launch notes',
+      markdown: 'Body',
+    }))
+    expect(result).toMatchObject({ ok: true, article: { documentId: '105' } })
+  })
+
+  it('reports an invalid document-list cursor instead of guessing a document', async () => {
+    const { client } = fakeClient({
+      documentPages: [
+        {
+          items: [{ id: '99', title: 'Launch notes', spaceId: '7' }],
+          pageInfo: { hasMore: true, nextCursor: '' },
+        },
+      ],
+    })
+    const result = await runKnowledgeConversation(ports(client), request('articles.create', {
+      spaceId: '7',
+      title: 'Launch notes',
+      markdown: 'Body',
+    }))
+    expect(result).toMatchObject({ ok: false, stage: 'documents', code: 'INVALID_CURSOR' })
   })
 
   it('upserts a concept with a derived id and publication flag', async () => {
@@ -368,5 +459,193 @@ describe('knowledge conversation: publishing', () => {
       articles: [ARTICLE],
     }))
     expect(result).toMatchObject({ ok: false, stage: 'publish', code: 'WECHAT_DISABLED', message: 'publication is disabled for this deployment' })
+  })
+})
+
+describe('knowledge conversation: RAG retrieval', () => {
+  const HIT = {
+    chunkId: 'chunk-1',
+    documentId: 'doc-41',
+    spaceId: '7',
+    title: 'Launch notes',
+    content: 'The release ships Friday.',
+    score: 0.91,
+    rank: 1,
+    citation: {
+      documentId: 'doc-41',
+      title: 'Launch notes',
+      sourceUri: 'https://docs.example/launch',
+      locator: 'p. 4',
+      score: 0.91,
+    },
+  }
+
+  it('retrieves from the attached conversation spaces and returns file citations', async () => {
+    const { client, recorded } = fakeClient({
+      retrieve: async () => ({ retrievalId: 'ret-1', hits: [HIT] }),
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { selection: { mode: 'spaces', spaces: [{ id: '7', name: 'Product' }] } }),
+      request('retrieval.search', { query: ' when is launch? ', sessionId: 's-1' }),
+    )
+    expect(recorded.retrievals).toEqual([{
+      query: 'when is launch?',
+      bindings: [{ spaceId: '7', priority: 0, topK: 5 }],
+      topK: 5,
+      includeCitations: true,
+      includeTrace: false,
+    }])
+    expect(result).toMatchObject({
+      ok: true,
+      action: 'retrieval.search',
+      retrievalId: 'ret-1',
+      retrievalIds: ['ret-1'],
+      citationsAvailable: true,
+      targets: [{ id: '7', name: 'Product' }],
+      hits: [{
+        chunkId: 'chunk-1',
+        documentId: 'doc-41',
+        spaceId: '7',
+        spaceName: 'Product',
+        title: 'Launch notes',
+        score: 0.91,
+        rank: 1,
+        citation: {
+          documentId: 'doc-41',
+          title: 'Launch notes',
+          sourceUri: 'https://docs.example/launch',
+          locator: 'p. 4',
+          score: 0.91,
+        },
+      }],
+    })
+  })
+
+  it('uses every accessible knowledge base when the conversation scope is 全部知识', async () => {
+    const { client, recorded } = fakeClient({
+      retrieve: async () => ({ retrievalId: 'ret-all', hits: [] }),
+    })
+    const result = await runKnowledgeConversation(ports(client, {
+      bases: [
+        { id: '11', name: 'Team Handbook', type: 'team' },
+        { id: '22', name: 'Personal Notes', type: 'personal' },
+      ],
+      selection: { mode: 'all' },
+    }), request('retrieval.search', { query: 'deploy steps', sessionId: 's-1' }))
+    expect(recorded.retrievals[0]?.bindings.map(binding => binding.spaceId)).toEqual(['11', '22'])
+    expect(result).toMatchObject({
+      ok: true,
+      targets: [{ id: '11', name: 'Team Handbook' }, { id: '22', name: 'Personal Notes' }],
+      hits: [],
+    })
+  })
+
+  it('splits all accessible knowledge into bounded retrieval batches', async () => {
+    const bases = Array.from({ length: 20 }, (_, index) => ({
+      id: String(index + 1),
+      name: `KB ${index + 1}`,
+      type: 'team',
+    }))
+    const { client, recorded } = fakeClient({
+      retrieve: async (body) => {
+        return {
+          retrievalId: `ret-${body.bindings[0]?.spaceId ?? ''}`,
+          hits: body.bindings.map((binding, index) => ({
+            chunkId: `chunk-${binding.spaceId}`,
+            documentId: `doc-${binding.spaceId}`,
+            spaceId: binding.spaceId,
+            title: `Doc ${binding.spaceId}`,
+            content: 'Body',
+            score: 0.5,
+            rank: index + 1,
+          })),
+        }
+      },
+    })
+    const result = await runKnowledgeConversation(ports(client, { bases }), request('retrieval.search', {
+      query: 'deploy',
+      all: true,
+      topK: 20,
+    }))
+    expect(recorded.retrievals.map(body => body.bindings.map(binding => binding.spaceId))).toEqual([
+      ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14', '15', '16'],
+      ['17', '18', '19', '20'],
+    ])
+    expect(recorded.retrievals.every(body => body.topK === 20
+      && body.bindings.every(binding => binding.topK === 20))).toBe(true)
+    if (!result.ok) throw new Error('all-knowledge retrieval failed')
+    expect(result.targets).toHaveLength(20)
+    expect(result.retrievalIds).toHaveLength(2)
+    expect(result.hits).toHaveLength(20)
+    expect(result.hits?.map(hit => hit.rank)).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+  })
+
+  it('reports NO_KNOWLEDGE_SCOPE instead of searching unrelated bases', async () => {
+    const { client, recorded } = fakeClient()
+    const result = await runKnowledgeConversation(ports(client, {
+      bases: [{ id: '11', name: 'Team Handbook', type: 'team' }],
+    }), request('retrieval.search', { query: 'deploy', sessionId: 's-1' }))
+    expect(result).toMatchObject({ ok: false, stage: 'retrieval', code: 'NO_KNOWLEDGE_SCOPE' })
+    expect(recorded.retrievals).toHaveLength(0)
+  })
+
+  it('lets explicit spaceIds override the attached scope and drops unusable hits', async () => {
+    const { client, recorded } = fakeClient({
+      retrieve: async () => ({
+        retrievalId: 'ret-explicit',
+        hits: [
+          { chunkId: 'c1', documentId: 'd1', spaceId: '9', title: '', content: 'Body without title', score: 0.2, rank: 2 },
+          { chunkId: 'c2', documentId: 'd2', spaceId: '9', title: 'Empty', content: '   ', rank: 1 },
+        ],
+      }),
+    })
+    const result = await runKnowledgeConversation(ports(client, {
+      selection: { mode: 'spaces', spaces: [{ id: '7', name: 'Product' }] },
+    }), request('retrieval.search', { query: 'launch', spaceIds: [' 9 ', '9'], topK: 3 }))
+    expect(recorded.retrievals[0]?.bindings).toEqual([{ spaceId: '9', priority: 0, topK: 3 }])
+    expect(result).toMatchObject({
+      ok: true,
+      targets: [{ id: '9', name: '9' }],
+      citationsAvailable: false,
+      hits: [{
+        chunkId: 'c1',
+        documentId: 'd1',
+        title: 'Document d1',
+        rank: 1,
+        citation: { documentId: 'd1', title: 'Document d1', chunkId: 'c1', score: 0.2 },
+      }],
+    })
+  })
+
+  it('merges batches by score and caps the merged result at topK', async () => {
+    const bases = Array.from({ length: 17 }, (_, index) => ({
+      id: String(index + 1),
+      name: `KB ${index + 1}`,
+      type: 'team',
+    }))
+    const { client } = fakeClient({
+      retrieve: async (body) => {
+        const first = body.bindings[0]?.spaceId
+        return {
+          retrievalId: `ret-${first}`,
+          hits: first === '1'
+            ? [
+              { chunkId: 'low', documentId: 'd-low', spaceId: '1', title: 'Low', content: 'Low score', score: 0.2, rank: 1 },
+              { chunkId: 'high', documentId: 'd-high', spaceId: '1', title: 'High', content: 'High score', score: 0.9, rank: 2 },
+            ]
+            : [{ chunkId: 'mid', documentId: 'd-mid', spaceId: '17', title: 'Mid', content: 'Mid score', score: 0.7, rank: 1 }],
+        }
+      },
+    })
+    const result = await runKnowledgeConversation(ports(client, { bases }), request('retrieval.search', {
+      query: 'deploy',
+      all: true,
+      topK: 2,
+    }))
+    if (!result.ok) throw new Error('merged retrieval failed')
+    expect(result.hits?.map(hit => [hit.chunkId, hit.score, hit.rank])).toEqual([
+      ['high', 0.9, 1],
+      ['mid', 0.7, 2],
+    ])
   })
 })

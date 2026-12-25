@@ -239,7 +239,7 @@ pnpm run typecheck:sdkwork-contracts
 
 The first command is the `sdkwork-specs` bootstrap-fallback gate that already owns the session-manager rule. The local verifier is syntax-aware and rejects a package that uses a token manager without the shared injection or that constructs a required-token-manager service without `ctx.sdkworkTokenManager`; it runs in `pnpm typecheck` and `check:architecture`. Its exemption map is debt, not a pattern: `ui-sdkwork-about`, `ui-sdkwork-deploy`, and `ui-sdkwork-message-center` still own environment-fed managers and must migrate and leave the map.
 
-Every package that consumes generated SDK source keeps a `tsconfig.tests.json` full-check project as its drift guard. `typecheck:sdkwork-contracts` currently runs IAM's and Token Plan's guards; when another package's guard is green, add it there. `noCheck` in the emit project is not a substitute for that check, and a missing-argument or renamed-export regression must fail the guard instead of reaching a release.
+Every package that consumes generated SDK source keeps a `tsconfig.tests.json` full-check project as its drift guard. `typecheck:sdkwork-contracts` currently runs IAM's, Token Plan's, and Knowledge Base's guards; when another package's guard is green, add it there. `noCheck` in the emit project is not a substitute for that check, and a missing-argument or renamed-export regression must fail the guard instead of reaching a release.
 
 ## Windows installer install mode (merge-stable contract)
 

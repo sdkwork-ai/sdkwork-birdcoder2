@@ -11,10 +11,12 @@
  * 4. on any failure, reuse the last known good document even if stale;
  * 5. only when nothing was ever cached → packaged feed.
  *
- * Two operator decisions are enforced here rather than in the UI: `enabled:
- * false` pauses ordinary checks, and the staged-rollout percentage excludes the
- * install (a manual check bypasses the percentage so an operator can verify a
- * staged release on a machine outside the bucket).
+ * Operator decisions are enforced here rather than in the UI: `enabled:
+ * false` pauses ordinary checks, a paused rollout stops new automatic offers,
+ * and the staged-rollout percentage excludes the install (a manual check
+ * bypasses the pause and percentage so an operator can verify a staged release
+ * on a machine outside the bucket). A halted rollout and an unsupported
+ * platform are normalized to disabled documents by validation.
  */
 
 import { randomUUID } from 'node:crypto'
@@ -218,11 +220,18 @@ export function createUpdateConfigSource(options: UpdateConfigSourceOptions): Up
     manual: boolean,
   ): Promise<UpdateFeedResolution | undefined> => {
     const update = document.update
-    if (!update.enabled || update.provider === 'none') {
+    if (!update.enabled || update.provider === 'none' || update.rolloutState === 'halted'
+      || (!manual && update.rolloutState === 'paused')) {
+      last = { provenance, revision: document.revision }
       return { kind: 'disabled', reason: 'operator-disabled' }
     }
     const feed = toFeed(document, update, options)
     if (feed === undefined) return undefined
+    last = {
+      provenance,
+      revision: document.revision,
+      ...(feed.url === undefined ? {} : { host: httpsHost(feed.url) ?? '' }),
+    }
     if (!manual && update.rolloutPercentage < 100) {
       const id = await loadInstallId()
       if (id !== undefined) {
@@ -231,11 +240,6 @@ export function createUpdateConfigSource(options: UpdateConfigSourceOptions): Up
           return { kind: 'disabled', reason: 'rollout-excluded' }
         }
       }
-    }
-    last = {
-      provenance,
-      revision: document.revision,
-      ...(feed.url === undefined ? {} : { host: httpsHost(feed.url) ?? '' }),
     }
     return { kind: 'remote', feed, provenance }
   }

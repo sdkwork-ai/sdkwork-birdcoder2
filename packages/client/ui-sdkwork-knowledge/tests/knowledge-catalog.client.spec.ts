@@ -104,6 +104,21 @@ describe('knowledge base catalog retrieval', () => {
     await expect(catalog.retrieve('anything', ['11'], new AbortController().signal)).resolves.toEqual([])
   })
 
+  it('trims and deduplicates selected space ids before retrieval', async () => {
+    const fake = client([{ title: 'Title', content: 'Content' }])
+    const catalog = createKnowledgeBaseCatalog({ listBases: async () => [], client: () => fake.value })
+    const signal = new AbortController().signal
+
+    await catalog.retrieve('deploy steps', [' 11 ', '22', '11', '  '], signal)
+
+    expect(fake.create).toHaveBeenCalledWith(expect.objectContaining({
+      bindings: [
+        { spaceId: '11', priority: 0, topK: KNOWLEDGE_TOP_K },
+        { spaceId: '22', priority: 0, topK: KNOWLEDGE_TOP_K },
+      ],
+    }), { signal })
+  })
+
   it('propagates an abort raised while the request is in flight', async () => {
     const controller = new AbortController()
     const create = vi.fn(async () => {
@@ -115,5 +130,89 @@ describe('knowledge base catalog retrieval', () => {
       client: () => ({ knowledge: { retrievals: { create } } }),
     })
     await expect(catalog.retrieve('anything', ['11'], controller.signal)).rejects.toThrow()
+  })
+})
+
+describe('knowledge base document catalog', () => {
+  const bases: readonly KnowledgeBaseRecord[] = [
+    { id: '11', name: 'Team Handbook', type: 'team' },
+    { id: '22', name: 'Personal Notes', type: 'personal' },
+  ]
+
+  it('lists ready documents across spaces and pages with their space names', async () => {
+    const list = vi.fn(async ({ spaceId, cursor }: { spaceId: string; cursor?: string }) => {
+      if (spaceId === '11' && cursor === undefined) {
+        return {
+          items: [
+            { id: 'd1', title: '  Handbook  ', spaceId, contentState: 'ready', mimeType: 'text/markdown' },
+            { id: 'd2', title: 'Draft', spaceId, contentState: 'draft' },
+            { id: 'd3', title: ' ', spaceId, contentState: 'ready' },
+          ],
+          pageInfo: { hasMore: true, nextCursor: 'next-11' },
+        }
+      }
+      if (spaceId === '11') {
+        return {
+          items: [{ id: 'd1', title: 'Duplicate', spaceId }, { id: 'd4', title: 'Notes', spaceId }],
+          pageInfo: { hasMore: false, nextCursor: null },
+        }
+      }
+      return {
+        items: [{ id: 'd5', title: 'Private', spaceId, contentState: 'ready', mimeType: null }],
+        pageInfo: { hasMore: false },
+      }
+    })
+    const value: KnowledgeBaseAppClient = {
+      knowledge: {
+        retrievals: { create: vi.fn(async () => ({ hits: [] })) },
+        documents: {
+          list,
+          retrieve: vi.fn(),
+          content: { list: vi.fn() },
+        },
+      },
+    }
+    const catalog = createKnowledgeBaseCatalog({ listBases: async () => bases, client: () => value })
+    const signal = new AbortController().signal
+
+    await expect(catalog.listDocuments(signal)).resolves.toEqual([
+      { id: 'd1', title: 'Handbook', spaceId: '11', spaceName: 'Team Handbook', mimeType: 'text/markdown' },
+      { id: 'd4', title: 'Notes', spaceId: '11', spaceName: 'Team Handbook' },
+      { id: 'd5', title: 'Private', spaceId: '22', spaceName: 'Personal Notes' },
+    ])
+    expect(list).toHaveBeenCalledWith({ spaceId: '11', pageSize: 100 }, { signal })
+    expect(list).toHaveBeenCalledWith({ spaceId: '11', pageSize: 100, cursor: 'next-11' }, { signal })
+    expect(list).toHaveBeenCalledWith({ spaceId: '22', pageSize: 100 }, { signal })
+  })
+
+  it('reads a document and its Markdown body', async () => {
+    const retrieve = vi.fn(async () => ({
+      id: 'd1', title: 'Handbook', spaceId: '11', contentState: 'ready',
+    }))
+    const list = vi.fn(async () => ({ contentMarkdown: '# Handbook\n\nBody' }))
+    const value: KnowledgeBaseAppClient = {
+      knowledge: {
+        retrievals: { create: vi.fn(async () => ({ hits: [] })) },
+        documents: { list: vi.fn(), retrieve, content: { list } },
+      },
+    }
+    const catalog = createKnowledgeBaseCatalog({ listBases: async () => bases, client: () => value })
+    const signal = new AbortController().signal
+
+    await expect(catalog.readDocument('d1', signal)).resolves.toEqual({
+      id: 'd1', title: 'Handbook', markdown: '# Handbook\n\nBody',
+    })
+    expect(retrieve).toHaveBeenCalledWith('d1', { signal })
+    expect(list).toHaveBeenCalledWith('d1', { signal })
+  })
+
+  it('rejects document operations when the generated client has no documents API', async () => {
+    const catalog = createKnowledgeBaseCatalog({
+      listBases: async () => bases,
+      client: () => client().value,
+    })
+    const signal = new AbortController().signal
+    await expect(catalog.listDocuments(signal)).rejects.toThrow('documents API is unavailable')
+    await expect(catalog.readDocument('d1', signal)).rejects.toThrow('documents API is unavailable')
   })
 })

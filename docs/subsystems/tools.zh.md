@@ -1078,13 +1078,13 @@ Source: [`packages/interaction/tool-sdkwork-deploy/src/types.ts`](../../packages
 
 #### `sdkwork-knowledge/request` — waterfall
 
-Execute one knowledge-base article or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.
+Execute one knowledge-base retrieval, article, or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.
 
 ```ts cordis-catalog
 /**
- * Execute one knowledge-base article or media-publishing operation through
- * the connected Client that owns the IAM session and the generated
- * Knowledge Base app client.
+ * Execute one knowledge-base retrieval, article, or media-publishing
+ * operation through the connected Client that owns the IAM session and the
+ * generated Knowledge Base app client.
  * @param request - operation, payload and calling agent.
  * @param next - delegate to the Host fallback when no Client answers.
  * @mode waterfall

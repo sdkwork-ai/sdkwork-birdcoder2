@@ -28,7 +28,7 @@ This table connects model-visible tool names to the plugin package and service s
 | `@deepseek-ai/dsh-tool-document` | `document_convert`, `document_recalculate`, `document_render` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents`, `ctx.officeKit`, `ctx.attachments and ctx.llm for document_render` | `tool/call`, `tool/result with rendered image attachments`, `temporary converted files in the Office kit output store` | - | Declared to an Agent from the step after it successfully loads an Office skill, and kept while the previous request header declares an Office tool. Admitted calls fail with the Office service's unavailable error when LibreOffice Kit is not installed. |
 | `@deepseek-ai/dsh-tool-present` | `present` | `ctx.workingDirectory`, `ctx.tools`, `ctx.fs`, `ctx.agents` | `tool/call`, `deliverables/presented after a successful final result`, `tool/result` | - | Deliveries belong to the calling Session; Web ui-deliverables supplies source-file opening and cards. |
 | `@deepseek-ai/dsh-tool-sdkwork-deploy` | `sdkwork_deploy_app` | `ctx.tools`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-deploy/request relayed to the Client`, `tool/result` | - | The lifecycle runs in the BirdCoder Client, which owns the IAM session and the deploy clients; the Host relays the request and formats the returned app or site facts. |
-| `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_write` | `ctx.tools`, `ctx.fs`, `ctx.workingDirectory`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | Article writing and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article or platform receipt. |
+| `@deepseek-ai/dsh-tool-sdkwork-knowledge` | `sdkwork_content_publish`, `sdkwork_knowledge_search`, `sdkwork_knowledge_write` | `ctx.tools`, `ctx.fs`, `ctx.workingDirectory`, `a connected signed-in Browser Client` | `tool/call`, `sdkwork-knowledge/request relayed to the Client`, `tool/result` | - | Article writing, RAG retrieval and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article, cited passages or platform receipt. |
 | `@deepseek-ai/dsh-tool-pwsh` | `pwsh` | `ctx.workingDirectory`, `ctx.tools`, `ctx.shell`, `ctx.systemPrompt`, `ctx.shellEnv`, `ctx.jobs for run_in_background and the job-backed foreground path` | `tool/call`, `tool/result` | - | The pwsh tool is the PowerShell-dialect consumer of the bash executor seam for Windows compositions (a PowerShell executor such as `@deepseek-ai/dsh-pwsh-local` backs `ctx.shell`); it mirrors the bash tool call-for-call minus sandbox controls — `run_in_background` runs register with the generic `ctx.jobs` runtime and are collected/stopped through the `job_*` tools, and the managed `DSH_*` environment comes from `@deepseek-ai/dsh-shell-env`. Each call runs in a fresh process (no persistent PTY session), with native `C:\...` paths and `$env:NAME` variables. |
 | `@deepseek-ai/dsh-tool-cordis` | `cordis_inspect` | `ctx.tools`, `ctx.cordisInspect` | `tool/call`, `tool/result` | - | The Desktop Standard and Creator modes and the SDK profile provide one read-only runtime inspection tool. Omit query for the provider directory; pass query to inspect a declared method. The Cordis host runner supplies the inspection registry; Client queries require a connected page. Author persistent changes as bundles and install them with plugin_manager. |
 | `@deepseek-ai/dsh-tool-bash-persistent` | `bash` | `ctx.workingDirectory`, `ctx.tools`, `ctx.terminals`, `an owning Agent at execution time` | `tool/call`, `PTY shell state`, `tool/result` | - | One owner-isolated persistent bash tool; deployment composition supplies the PTY backend and may override the model-facing environment description. |
@@ -1341,6 +1341,42 @@ Publish content or an article to a media account. Use `action: capabilities` fir
 
 Source: [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
 
+### `sdkwork_knowledge_search`
+
+Search the signed-in user's SDKWork Knowledge Bases with RAG. When the user attaches knowledge bases to this conversation from the composer's Knowledge picker, each user question already includes an automatically retrieved RAG context with its cited files; use it and cite those files. Call this tool for a more specific or follow-up query, or when you need more passages. Omit `spaceIds` to search the knowledge bases attached to this conversation; set `all: true` to search every knowledge base the signed-in user can access; pass `spaceIds` to search named knowledge bases, which you can discover with `sdkwork_knowledge_write` action `list_spaces`. Every result carries ranked passages and the citation of the file each passage came from (title, documentId, spaceId, sourceUri, locator). In your final answer, name each file you used with its title and document id and never invent a source or an id. If no knowledge base is attached the tool reports NO_KNOWLEDGE_SCOPE; ask the user to attach one from the Knowledge picker instead of guessing.
+
+```json
+{
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "description": "The user's question or the terms to retrieve passages for."
+    },
+    "spaceIds": {
+      "type": "array",
+      "description": "Specific knowledge space ids to search. Omit to use the knowledge bases attached to this conversation.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "all": {
+      "type": "boolean",
+      "description": "Search every knowledge base the signed-in user can access instead of the conversation's attached scope."
+    },
+    "topK": {
+      "type": "integer",
+      "description": "Maximum number of passages to return, from 1 to 20. Defaults to 5."
+    }
+  },
+  "required": [
+    "query"
+  ]
+}
+```
+
+Source: [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
+
 ### `sdkwork_knowledge_write`
 
 Write or read an article in the SDKWork Knowledge Base through the signed-in BirdCoder client. Use `action: list_spaces` to see the knowledge bases the signed-in user can write to, `action: list_articles` to read one space, `action: read_article` to load one document's Markdown, `action: create_article` to ingest a Markdown article as a new document, and `action: upsert_concept` to create or update a wiki concept page. A write needs a space id: when the user has not chosen one, list the spaces first and ask which one to use. The tool reuses the account this app is already signed in to and never asks for a credential.
@@ -1403,7 +1439,7 @@ Write or read an article in the SDKWork Knowledge Base through the signed-in Bir
 
 Source: [`packages/interaction/tool-sdkwork-knowledge/src/index.ts`](../packages/interaction/tool-sdkwork-knowledge/src/index.ts)
 
-Article writing and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article or platform receipt.
+Article writing, RAG retrieval and media publishing run in the BirdCoder Client, which owns the IAM session and the generated Knowledge Base app client; the Host reads a local cover image and formats the returned article, cited passages or platform receipt.
 
 <a id="deepseek-aidsh-tool-pwsh"></a>
 

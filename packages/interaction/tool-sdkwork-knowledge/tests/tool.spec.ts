@@ -12,18 +12,20 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Context } from '@deepseek-ai/cordis'
-import AgentRegistry, { type Agent } from '@deepseek-ai/dsh-agent'
-import { provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
+import AgentRegistry, { type Agent, type PreStepDecision } from '@deepseek-ai/dsh-agent'
+import { MemorySessionDataService, provideWorkingDirectoryFixture } from '@deepseek-ai/dsh-agent-loop-testkit'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
-import type { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { createUserMessage, type ToolCallId, type UserMessage } from '@deepseek-ai/dsh-llm'
+import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import * as KnowledgeTool from '../src/index.ts'
+import { renderKnowledgeRagContext } from '../src/rag.ts'
 import type { SdkworkKnowledgeRequestEvent, SdkworkKnowledgeResult } from '../src/types.ts'
 
 /** 1x1 transparent PNG, enough for the cover MIME and base64 path. */
@@ -58,7 +60,7 @@ afterEach(async () => {
 
 /** Minimal live Agent stub; the relay only needs an identity and a Session cwd. */
 function fakeAgent(directory: string): Agent {
-  return { id: 'agent-1', session: { header: { cwd: directory } } } as unknown as Agent
+  return { id: 'agent-1', session: { id: 'session-1', header: { cwd: directory } } } as unknown as Agent
 }
 
 /**
@@ -77,6 +79,7 @@ async function bench(
 }> {
   const ctx = new Context()
   provideWorkingDirectoryFixture(ctx, directory)
+  await ctx.plugin(MemorySessionDataService)
   await ctx.plugin(SessionProjectionRegistry)
   await ctx.plugin(SystemPrompt)
   await ctx.plugin(ToolRuntime)
@@ -111,10 +114,11 @@ async function coverFile(): Promise<{ directory: string; path: string }> {
 }
 
 describe('sdkwork_knowledge_write', () => {
-  it('registers both knowledge tools', async () => {
+  it('registers all knowledge tools', async () => {
     const { ctx } = await bench(() => SPACES)
     expect(ctx.tools.get('sdkwork_knowledge_write')).toBeDefined()
     expect(ctx.tools.get('sdkwork_content_publish')).toBeDefined()
+    expect(ctx.tools.get('sdkwork_knowledge_search')).toBeDefined()
   })
 
   it('relays a space listing and returns its spaces', async () => {
@@ -386,6 +390,7 @@ describe('sdkwork_content_publish', () => {
     const directory = await mkdtemp(join(tmpdir(), 'dsh-knowledge-noclient-'))
     created.push(directory)
     provideWorkingDirectoryFixture(ctx, directory)
+    await ctx.plugin(MemorySessionDataService)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(SystemPrompt)
     await ctx.plugin(ToolRuntime)
@@ -403,6 +408,193 @@ describe('sdkwork_content_publish', () => {
     expect(result.isError).toBe(true)
     if (!result.isError) throw new Error('expected a relay failure')
     expect(result.error.info?.code).toBe('NO_CLIENT')
+  })
+})
+
+let RESULT: SdkworkKnowledgeResult
+
+describe('sdkwork_knowledge_search', () => {
+  RESULT = {
+    ok: true,
+    status: 'ok',
+    action: 'retrieval.search',
+    retrievalId: 'ret-1',
+    retrievalIds: ['ret-1'],
+    targets: [{ id: '7', name: 'Product' }],
+    citationsAvailable: true,
+    hits: [{
+      chunkId: 'chunk-1',
+      documentId: 'doc-41',
+      spaceId: '7',
+      spaceName: 'Product',
+      title: 'Launch notes',
+      content: 'The release ships Friday.',
+      score: 0.9,
+      rank: 1,
+      citation: {
+        documentId: 'doc-41',
+        title: 'Launch notes',
+        sourceUri: 'https://docs.example/launch',
+        locator: 'p. 4',
+        score: 0.9,
+      },
+    }],
+  }
+
+  it('relays a RAG query with the conversation Session and returns cited hits', async () => {
+    const { requests, execute } = await bench(() => RESULT)
+    const result = await execute('sdkwork_knowledge_search', {
+      query: ' when is launch? ',
+      spaceIds: [' 7 ', '7'],
+    })
+    expect(result.isError).toBe(false)
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({
+      action: 'retrieval.search',
+      query: 'when is launch?',
+      spaceIds: ['7'],
+      sessionId: 'session-1',
+    })
+    if (result.isError) throw new Error('search failed')
+    expect(result.value).toMatchObject({
+      ok: true,
+      retrievalId: 'ret-1',
+      hits: [{ documentId: 'doc-41', citation: { title: 'Launch notes' } }],
+    })
+  })
+
+  it('passes all and topK through for an all-knowledge search', async () => {
+    const { requests, execute } = await bench(() => RESULT)
+    const result = await execute('sdkwork_knowledge_search', { query: 'launch', all: true, topK: 10 })
+    expect(result.isError).toBe(false)
+    expect(requests[0]).toMatchObject({ action: 'retrieval.search', query: 'launch', all: true, topK: 10 })
+    expect(requests[0]?.spaceIds).toBeUndefined()
+  })
+
+  it('rejects invalid search arguments before relaying', async () => {
+    const { requests, execute } = await bench(() => RESULT)
+    for (const args of [
+      { query: '   ' },
+      { query: 'launch', topK: 0 },
+      { query: 'launch', topK: 21 },
+      { query: 'launch', all: true, spaceIds: ['7'] },
+    ]) {
+      const result = await execute('sdkwork_knowledge_search', args)
+      expect(result.isError).toBe(true)
+    }
+    expect(requests).toHaveLength(0)
+  })
+})
+
+describe('automatic RAG pre-step', () => {
+  function userInput(text: string): UserMessage {
+    return createUserMessage({ content: [{ type: 'text', text }], source: { kind: 'user' } })
+  }
+
+  async function runPreStep(
+    ctx: Context,
+    agent: Agent,
+    messages: UserMessage[],
+  ): Promise<PreStepDecision> {
+    return await ctx.waterfall(
+      scopeTarget(agent, agent),
+      'agent/pre-step',
+      {
+        agent,
+        messages,
+        turn: 1,
+        step: 1,
+        signal: new AbortController().signal,
+        modelSelection: {} as never,
+      },
+      async () => ({ kind: 'enter' as const, messages }),
+    )
+  }
+
+  it('injects a cited RAG context message for the user question', async () => {
+    const { ctx, requests } = await bench(() => RESULT)
+    const agent = fakeAgent(process.cwd())
+    const input = userInput(' When is launch? ')
+
+    const decision = await runPreStep(ctx, agent, [input])
+
+    expect(requests).toHaveLength(1)
+    expect(requests[0]).toMatchObject({
+      action: 'retrieval.search',
+      query: 'When is launch?',
+      sessionId: 'session-1',
+      topK: 5,
+    })
+    expect(decision.kind).toBe('enter')
+    if (decision.kind !== 'enter') throw new Error('unexpected reject')
+    expect(decision.messages).toHaveLength(2)
+    expect(decision.messages[0]).toBe(input)
+    const injected = decision.messages[1]!
+    expect(injected.source.kind).toBe('knowledge-rag')
+    expect(injected.source).toMatchObject({ form: 'snapshot' })
+    const text = injected.content.map(block => block.type === 'text' ? block.text : '').join('\n')
+    expect(text).toContain('Launch notes')
+    expect(text).toContain('doc-41')
+    expect(text).toContain('Cited files')
+  })
+
+  it('leaves the step untouched when retrieval has no scope or no usable passages', async () => {
+    const answers: SdkworkKnowledgeResult[] = [
+      {
+        ok: false,
+        status: 'failed',
+        action: 'retrieval.search',
+        stage: 'retrieval',
+        code: 'NO_KNOWLEDGE_SCOPE',
+        message: 'attach a knowledge base first',
+      },
+      { ok: true, status: 'ok', action: 'retrieval.search', targets: [], hits: [] },
+    ]
+    for (const answer of answers) {
+      const { ctx, requests } = await bench(() => answer)
+      const agent = fakeAgent(process.cwd())
+      const input = userInput('question')
+      const decision = await runPreStep(ctx, agent, [input])
+      expect(requests).toHaveLength(1)
+      expect(decision).toEqual({ kind: 'enter', messages: [input] })
+    }
+  })
+
+  it('does not retrieve for a step with no user message', async () => {
+    const { ctx, requests } = await bench(() => RESULT)
+    const agent = fakeAgent(process.cwd())
+    const decision = await runPreStep(ctx, agent, [])
+    expect(requests).toHaveLength(0)
+    expect(decision).toEqual({ kind: 'enter', messages: [] })
+  })
+
+  it('does not let a silent browser block the step past the timeout', async () => {
+    vi.useFakeTimers()
+    try {
+      const { ctx, requests } = await bench(() => new Promise(() => {}))
+      const agent = fakeAgent(process.cwd())
+      const input = userInput('question')
+      const pending = runPreStep(ctx, agent, [input])
+      await vi.advanceTimersByTimeAsync(10_000)
+      const decision = await pending
+      expect(requests).toHaveLength(1)
+      expect(decision).toEqual({ kind: 'enter', messages: [input] })
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('bounds the injected context and keeps a cited-files list', () => {
+    const huge: SdkworkKnowledgeResult = {
+      ...RESULT,
+      hits: [{ ...RESULT.hits![0]!, content: 'x'.repeat(40_000) }],
+    }
+    const text = renderKnowledgeRagContext(huge)
+    expect(text.length).toBeLessThanOrEqual(8_200)
+    expect(text).toContain('…')
+    expect(text).toContain('Cited files')
+    expect(text).toContain('Launch notes')
+    expect(renderKnowledgeRagContext({ ok: false, status: 'failed', action: 'retrieval.search' })).toBe('')
   })
 })
 
@@ -466,5 +658,118 @@ describe('describeResult', () => {
       code: 'PLATFORM_NOT_CONFIGURED',
       message: 'Douyin has no publishing adapter',
     })).toBe('Knowledge operation failed at publish (PLATFORM_NOT_CONFIGURED): Douyin has no publishing adapter')
+  })
+
+  it('renders retrieved passages and the distinct cited files', () => {
+    const text = KnowledgeTool.describeResult({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '7', name: 'Product' }],
+      hits: [
+        {
+          chunkId: 'chunk-1',
+          documentId: 'doc-41',
+          spaceId: '7',
+          spaceName: 'Product',
+          title: 'Launch notes',
+          content: 'The release ships Friday.',
+          score: 0.9,
+          rank: 1,
+          citation: {
+            documentId: 'doc-41',
+            title: 'Launch notes',
+            sourceUri: 'https://docs.example/launch',
+            locator: 'p. 4',
+          },
+        },
+        {
+          chunkId: 'chunk-2',
+          documentId: 'doc-41',
+          spaceId: '7',
+          spaceName: 'Product',
+          title: 'Launch notes',
+          content: 'The checklist lives in the runbook.',
+          rank: 2,
+          citation: { documentId: 'doc-41', title: 'Launch notes' },
+        },
+        {
+          chunkId: 'chunk-3',
+          documentId: 'doc-42',
+          spaceId: '7',
+          title: 'Runbook',
+          content: 'Roll back with the previous tag.',
+          rank: 3,
+          citation: { documentId: 'doc-42', title: 'Runbook' },
+        },
+      ],
+    })
+    expect(text).toContain('Retrieved 3 knowledge passages from Product (id 7):')
+    expect(text).toContain('[1] "Launch notes" (document doc-41, space 7 Product · score 0.9)')
+    expect(text).toContain('The release ships Friday.')
+    expect(text).toContain('Cited files (name these in the answer with their title and document id; never invent a source):')
+    expect(text).toContain('- "Launch notes" (document doc-41; space Product (id 7), source https://docs.example/launch, locator p. 4)')
+    expect(text.match(/^- "Launch notes"/gmu)).toHaveLength(1)
+    expect(text).toContain('- "Runbook" (document doc-42; space 7)')
+  })
+
+  it('builds distinct cited-file presentation metadata with passage counts', () => {
+    const meta = KnowledgeTool.knowledgeSearchMeta({ query: ' launch ' }, {
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      retrievalId: 'ret-1',
+      hits: [
+        {
+          chunkId: 'chunk-1',
+          documentId: 'doc-41',
+          spaceId: '7',
+          spaceName: 'Product',
+          title: 'Launch notes',
+          content: 'one',
+          score: 0.5,
+          rank: 1,
+          citation: { documentId: 'doc-41', title: 'Launch notes', sourceUri: 'https://docs.example/launch', locator: 'p. 4', score: 0.5 },
+        },
+        {
+          chunkId: 'chunk-2',
+          documentId: 'doc-41',
+          spaceId: '7',
+          spaceName: 'Product',
+          title: 'Launch notes',
+          content: 'two',
+          score: 0.7,
+          rank: 2,
+          citation: { documentId: 'doc-41', title: 'Launch notes', score: 0.7 },
+        },
+        {
+          chunkId: 'chunk-3',
+          documentId: 'doc-42',
+          spaceId: '7',
+          spaceName: 'Product',
+          title: 'Runbook',
+          content: 'three',
+          rank: 3,
+          citation: { documentId: 'doc-42', title: 'Runbook' },
+        },
+      ],
+    })
+    expect(meta).toEqual({
+      query: 'launch',
+      retrievalId: 'ret-1',
+      sources: [
+        {
+          documentId: 'doc-41',
+          title: 'Launch notes',
+          spaceId: '7',
+          spaceName: 'Product',
+          sourceUri: 'https://docs.example/launch',
+          locator: 'p. 4',
+          score: 0.7,
+          passages: 2,
+        },
+        { documentId: 'doc-42', title: 'Runbook', spaceId: '7', spaceName: 'Product', passages: 1 },
+      ],
+    })
   })
 })

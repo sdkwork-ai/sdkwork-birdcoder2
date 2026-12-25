@@ -21,6 +21,8 @@
               readImage: true
               write: false
               edit: false
+          - id: tool-sdkwork-knowledge
+            name: '@deepseek-ai/dsh-tool-sdkwork-knowledge'
           - id: compaction
             name: cordis:group
             group: true

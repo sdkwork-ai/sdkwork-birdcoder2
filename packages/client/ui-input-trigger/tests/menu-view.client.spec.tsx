@@ -47,11 +47,13 @@ const scrollIntoView = vi.fn()
 beforeEach(() => {
   Element.prototype.scrollIntoView = scrollIntoView
   scrollIntoView.mockClear()
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
 })
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 // The framework-injected t seat, stubbed over the zh dictionaries (the
@@ -224,6 +226,88 @@ describe('MenuView', () => {
   it('omits aria-activedescendant without a highlight', () => {
     mount(openState({ highlight: null }))
     expect(screen.getByRole('listbox').getAttribute('aria-activedescendant')).toBeNull()
+  })
+
+  it('opens a hover submenu under the pointer and routes the child pick', () => {
+    const { onPick } = mount(openState({
+      groups: [{
+        source: 'command',
+        status: 'ready',
+        items: [{
+          name: 'file',
+          label: '文件',
+          submenu: [
+            { name: 'file.local', label: '本地文件' },
+            { name: 'file.drive', label: '网盘文件' },
+            { name: 'file.knowledge', label: '知识库文件' },
+          ],
+        }],
+      }],
+    }))
+    const row = screen.getByRole('option')
+    expect(row.getAttribute('aria-haspopup')).toBe('menu')
+    expect(row.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.pointerEnter(row, { pointerType: 'mouse', clientX: 120, clientY: 160 })
+    const menu = screen.getByRole('menu', { name: '文件' })
+    expect(menu.style.left).toBe('120px')
+    // jsdom reports no layout size, so the view falls back to the flyout's
+    // designed height; the anchor still sits directly below the pointer.
+    expect(menu.style.top).toBe('166px')
+    expect(row.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
+      '本地文件', '网盘文件', '知识库文件',
+    ])
+
+    fireEvent.mouseDown(screen.getAllByRole('menuitem')[1]!)
+    expect(onPick).toHaveBeenCalledWith('command', 0, 'pick', 1)
+  })
+
+  it('clamps a pointer submenu inside the right edge and keeps touch from opening it', () => {
+    const state = openState({
+      groups: [{
+        source: 'command',
+        status: 'ready',
+        items: [{ name: 'file', label: '文件', submenu: [{ name: 'file.local', label: '本地文件' }] }],
+      }],
+    })
+    mount(state)
+    const row = screen.getByRole('option')
+    fireEvent.pointerEnter(row, { pointerType: 'touch', clientX: 100, clientY: 100 })
+    expect(screen.queryByRole('menu')).toBeNull()
+
+    fireEvent.pointerEnter(row, { pointerType: 'mouse', clientX: 1000, clientY: 100 })
+    const menu = screen.getByRole('menu')
+    const left = Number.parseFloat(menu.style.left)
+    const width = Number.parseFloat(menu.style.width)
+    expect(left + width).toBeLessThanOrEqual(window.innerWidth - 8)
+  })
+
+  it('keeps a near-bottom submenu below the pointer with a capped scrolling height', () => {
+    mount(openState({
+      groups: [{
+        source: 'command',
+        status: 'ready',
+        items: [{
+          name: 'file',
+          label: '文件',
+          submenu: [
+            { name: 'file.local', label: '本地文件' },
+            { name: 'file.drive', label: '网盘文件' },
+            { name: 'file.knowledge', label: '知识库文件' },
+          ],
+        }],
+      }],
+    }))
+    const pointerY = window.innerHeight - 68
+    fireEvent.pointerEnter(screen.getByRole('option'), {
+      pointerType: 'mouse',
+      clientX: 80,
+      clientY: pointerY,
+    })
+    const menu = screen.getByRole('menu')
+    expect(Number.parseFloat(menu.style.top)).toBe(pointerY + 6)
+    expect(Number.parseFloat(menu.style.maxHeight)).toBe(window.innerHeight - 8 - (pointerY + 6))
   })
 
   it('scrolls the highlighted option into view when the highlight moves', () => {

@@ -70,6 +70,12 @@ export interface InputTriggerCandidate {
    * resolving the candidate.
    */
   readonly drill?: boolean
+  /**
+   * Nested rows a pointer can reveal beside this row. Each child is a
+   * candidate in the same source, so picking one routes through
+   * {@link InputTriggerSource.onPick} exactly like a top-level row.
+   */
+  readonly submenu?: readonly InputTriggerCandidate[]
 }
 
 /**

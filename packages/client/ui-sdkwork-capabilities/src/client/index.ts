@@ -17,6 +17,8 @@ import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 // Type-only: pulls `ctx.knowledgeBases` (the SDKWork Knowledge Base catalog).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
+// Type-only: pulls `ctx.driveFiles` (the SDKWork Drive file catalog).
+import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { en, NS, zh } from './locales.ts'
@@ -69,6 +71,12 @@ export function apply(ctx: ClientContext): void {
       }
     },
     knowledgeBases: () => ctx.get('knowledgeBases'),
+    driveFiles: () => ctx.get('driveFiles'),
+    addFiles: (sessionId: SessionId, files: readonly File[]): string | null => {
+      const binding = sessions.binding(sessionId)
+      if (binding === undefined || conversation === undefined) return t('notice.sessionUnavailable')
+      return conversation.input.addFiles(sessionId, files)
+    },
     readDraft: (sessionId: SessionId): string => {
       const binding = sessions.binding(sessionId)
       if (binding === undefined || conversation === undefined) return ''
@@ -85,11 +93,6 @@ export function apply(ctx: ClientContext): void {
       })
       if (applied === 'blocked') throw new Error(t('notice.composerBusy'))
       conversation.input.for(binding.ctx).focus()
-    },
-    notify: (sessionId: SessionId, text: string): void => {
-      const binding = sessions.binding(sessionId)
-      if (binding === undefined || conversation === undefined) return
-      conversation.input.for(binding.ctx).notify('info', text)
     },
   }
 

@@ -9,7 +9,7 @@ English | [中文](README.zh.md)
 
 ## Summary
 
-`sdkwork_knowledge_write` writes or reads a Knowledge Base article. `sdkwork_content_publish` publishes to a selected media account through two paths: WeChat runs in the signed-in BirdCoder client over the `sdkwork-knowledge/request` relay because its accounts and secrets belong to the Knowledge Base tenant, while Facebook, Twitter / X and Douyin call their official HTTP APIs from this Host process with operator-configured accounts. Toutiao and Xiaohongshu expose no public creator-publishing API here and are reported unavailable. The tool validates each request, reads local image and video files, and returns the article identity or platform receipt.
+`sdkwork_knowledge_search` runs RAG retrieval against one or more SDKWork Knowledge Bases and returns passages with the file citation each came from. When the browser attached a knowledge scope to the conversation, a prepended `agent/pre-step` listener also retrieves for every user question and appends a bounded context message with the cited files before the model request runs. `sdkwork_knowledge_write` writes or reads a Knowledge Base article. `sdkwork_content_publish` publishes to a selected media account through two paths: WeChat runs in the signed-in BirdCoder client over the `sdkwork-knowledge/request` relay because its accounts and secrets belong to the Knowledge Base tenant, while Facebook, Twitter / X and Douyin call their official HTTP APIs from this Host process with operator-configured accounts. Toutiao and Xiaohongshu expose no public creator-publishing API here and are reported unavailable. The tools validate each request, read local files where needed, and return the article identity, cited passages, or platform receipt.
 
 ## Table of Contents
 
@@ -24,7 +24,17 @@ English | [中文](README.zh.md)
 <a id="use-this-package"></a>
 ## Use this package
 
-Mount it in an agent's Cordis composition with `tools`, `fs`, and `workingDirectory` available. The Web app preset patch mounts it for the standard, PTC, and Cordis presets.
+Mount it in an agent's Cordis composition with `tools`, `fs`, and `workingDirectory` available. The Web app preset patches mount it for the standard, PTC, Cordis, chat, and minimal presets; the chat preset's native allow list admits `sdkwork_knowledge_search`.
+
+`sdkwork_knowledge_search` takes a `query` and any of:
+
+- `spaceIds` — the specific knowledge space ids to search. Omit it to search the knowledge bases the user attached to the conversation from the composer's 知识库 picker; the request carries the calling Session id so the browser resolves that per-conversation scope.
+- `all: true` — search every knowledge base the signed-in user can access. The picker's 全部知识 scope uses the same target set for a conversation.
+- `topK` — passages to return, from 1 to 20; defaults to 5.
+
+The result carries `hits` (passage text plus `citation`: title, documentId, sourceUri, locator, score), the `targets` it searched, `retrievalId`/`retrievalIds`, and `citationsAvailable`. An all-knowledge scope can exceed the service's 16-binding request bound, so the browser sends bounded batches, merges them by score, and returns at most `topK`. The model-facing text ends with a cited-files list, and the tool records `meta.knowledgeSearch` so the conversation card names the same distinct files without parsing prose.
+
+Independently of the tool, every `agent/pre-step` whose admitted user message has text asks the same relay for the conversation's attached scope (`topK: 5`) and appends one `knowledge-rag` context message of at most 8,000 characters: up to five passages (1,400 characters each) followed by the cited files. The automatic retrieval has a 10-second silence guard; no scope, no connected browser, an empty result, or a reported/transport failure leaves the step's default decision untouched. The model can still call the tool for a different or follow-up query.
 
 `sdkwork_knowledge_write` takes one `action`:
 
@@ -67,7 +77,8 @@ The answer is a reported outcome, not a transport error: `ok: false` carries the
 1. `execute` validates the arguments, and for a WeChat cover it resolves the path through `ctx.fs` in the Session working directory and encodes the bytes.
 2. WeChat operations dispatch the scoped `sdkwork-knowledge/request` waterfall through `ctx.waterfall(scopeTarget(agent, agent), …)`; `@deepseek-ai/dsh-api-remotes` forwards it to the Browser Client, where `ui-sdkwork-knowledge` runs the Knowledge Base app client call.
 3. Host-platform operations stay in this process: `src/media.ts` loads the account file, resolves the token from its environment variable, and calls the platform's official HTTP API (Graph API, X API v2, Douyin open platform). Local image and video files are read here and sent as multipart.
-4. The tool formats the returned article or receipt for the model and returns the structured value.
+4. Knowledge search relays `retrieval.search` the same way. The Browser Client resolves the target spaces (explicit `spaceIds`, `all: true`, or the attached conversation scope), calls `knowledge.retrievals.create`, and maps every hit to the shared search vocabulary with a required citation. The Host formats the returned passages, cited files, or receipt for the model and returns the structured value; the presentation metadata carries the distinct files for the conversation card.
+5. `src/rag.ts` registers a prepended `agent/pre-step` listener. For a user message with text it calls the relay with the Session id, renders a bounded `knowledge-rag` context (passages plus cited files), and appends it as a durable `user/message` source; a timeout, missing scope, or failed retrieval returns the default decision unchanged.
 
 `src/types.ts` owns the cross-package vocabulary: the request, the article, the account, the capability matrix, the failure stages, and the `Events` declaration the Remote allowlist imports. `src/media.ts` owns the Host adapters. `src/index.ts` owns the tool definitions, argument normalization, capability routing, cover embedding, and the model-facing text.
 
@@ -85,6 +96,20 @@ The schema asks for the operation, and the space, document, title, Markdown, con
 #### Token effect
 
 One tool schema per mounted agent and one short result per call. An article body is included only by `read_article`, which the caller requested.
+
+#### KV Cache effect
+
+The schema and the result vocabulary are static for the mount lifetime; a result extends the conversation without rewriting its prompt prefix.
+
+### sdkwork_knowledge_search
+
+#### What the model sees
+
+The schema asks for the retrieval query, optional knowledge space ids, an all-knowledge flag, and the passage bound. The description says an attached conversation scope already brings an automatic RAG context per user question, that this tool is for a more specific or follow-up query, how `spaceIds` and `all: true` select targets, and that each used file is cited by title and document id. Results render numbered passages, their document and space identity, and a distinct cited-files list; a reported failure names its stage and code. A user turn with an attached scope also carries one `knowledge-rag` context message as a `<system-reminder>`.
+
+#### Token effect
+
+One tool schema per mounted agent and one result per call, bounded by `topK` (at most 20 passages). Passage bodies come only from this explicitly requested call; the conversation card's metadata carries source metadata, never passage text.
 
 #### KV Cache effect
 
@@ -116,6 +141,8 @@ The schema and the result vocabulary are static for the mount lifetime; a publis
 - **Asynchronous publication.** WeChat returns `accepted`; the article is not live when the tool answers. Douyin owns review of a submitted video.
 - **No conversation card.** The tools return text and a structured value only; there is no dedicated tool view for an article or a receipt.
 - **Signed-in client required for WeChat.** A headless Session can publish to the three Host platforms but reports `NO_CLIENT` for WeChat, because the Knowledge Base API rejects the public application token for user-owned writes.
+- **The Host cannot see the browser's per-conversation knowledge scope.** Each `agent/pre-step` asks the connected browser through the relay; when no browser answers within 10 seconds, no scope is attached, or the retrieval fails, the turn proceeds without automatic context and `sdkwork_knowledge_search` remains the explicit fallback. The 10-second guard is a silence guard, not a guarantee that the browser will answer.
+- **A citation is not a quotation guarantee.** The tool returns the service's cited file metadata and passage text; the model is instructed to name the files it used, but callers should still treat generated prose as untrusted.
 
 <a id="dev-note"></a>
 ### Dev Note

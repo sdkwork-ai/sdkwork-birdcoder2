@@ -34,6 +34,9 @@ export type UpdateProvider = 'deployments' | 'generic' | 'github' | 'none'
  */
 export type UpdateChannel = 'internal' | 'nightly' | 'beta' | 'stable' | 'ltc'
 
+/** Operator rollout control: `paused` stops new automatic offers, `halted` withdraws the release. */
+export type UpdateRolloutState = 'active' | 'paused' | 'halted'
+
 /** The update facts one installer publishes for desktop clients. */
 export interface PublicUpdateConfig {
   enabled: boolean
@@ -51,6 +54,8 @@ export interface PublicUpdateConfig {
   minimumSupportedVersion: string
   checkIntervalMinutes: number
   rolloutPercentage: number
+  /** Defaults to `active` for catalog-era documents that predate rollout state. */
+  rolloutState: UpdateRolloutState
   releaseNotesUrl: string
 }
 

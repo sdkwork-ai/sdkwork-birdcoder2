@@ -24,7 +24,9 @@
           - id: tool-registry-native
             name: '@deepseek-ai/dsh-tool-registry-native'
             config:
-              allow: [web_search, web_fetch]
+              allow: [web_search, web_fetch, sdkwork_knowledge_search]
+          - id: tool-sdkwork-knowledge
+            name: '@deepseek-ai/dsh-tool-sdkwork-knowledge'
           - id: tool-web
             name: '@deepseek-ai/dsh-tool-web'
             config:

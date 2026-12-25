@@ -1,5 +1,5 @@
 ---
-description: "输入框能力条目：为正在编写的消息选择技能、MCP 服务器或知识库，并作为可编辑的草稿文本插入。"
+description: "输入框能力条目：把技能或 MCP 指令插入草稿，或选择本会话用于 RAG 的知识范围。"
 kind: "package-reference"
 ---
 
@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 概述
 
-在输入框的「添加」区新增三条条目——技能、MCP、知识库：每条都在共享的 popupSelect 面板上打开自己的目录，分别是本会话可被用户调用的技能、已托管的 MCP 服务器、以及当前登录用户的知识库。选中项以可编辑文本落到当前草稿：宿主会展开的 `/名称` 手势、指明本轮应使用哪台 MCP 服务器工具的提示句、或带上本轮检索片段的知识库关联说明。弹窗、搜索、键盘与焦点行为由 `ui-commands` 负责，本包只决定每条条目的含义。
+在输入框的「添加」区新增三条条目——技能、MCP、知识库：每条都在共享的 popupSelect 面板上打开自己的目录，分别是本会话可被用户调用的技能、已托管的 MCP 服务器、以及当前登录用户的知识库。技能选中项插入宿主会展开的 `/名称` 手势；MCP 选中项插入指明本轮应使用哪台服务器工具的提示句；知识库选中项不修改草稿，而是切换本会话的 RAG 范围（一个或多个知识库，或「全部知识」）。弹窗、搜索、键盘与焦点行为由 `ui-commands` 负责，本包只决定每条条目的含义。
 
 ## 目录
 
@@ -31,15 +31,15 @@ kind: "package-reference"
 
 - **技能** 通过 `skills/list` 列出本会话可被用户调用的技能，选中后落成 `/名称 ` 手势。宿主的 tool-skill 前置步骤会识别该手势并注入技能正文，因此效果与手动输入技能指令一致；草稿中已经调用某技能时，该行会被标记为当前值。
 - **MCP** 列出 `ctx.remote.mcpManager` 报告的每台服务器，带实时状态（已连接工具数、连接中、重连中、等待凭据、已停用、不可用）与 `mcp__服务器__` 工具前缀。选中项插入一句点名该服务器与前缀的提示句，引导本轮使用这些工具；它不会改动服务器配置。
-- **知识库** 通过 SDKWork 知识库目录（`ctx.knowledgeBases`，由 `ui-sdkwork-knowledge` 提供）列出当前登录用户的知识库，按团队与个人分组。若草稿里已经写了问题，选中时还会从所选知识库检索最多五段内容，并以引用行追加。未挂载知识库能力的部署不显示该条目。
+- **知识库** 通过 SDKWork 知识库目录（`ctx.knowledgeBases`，由 `ui-sdkwork-knowledge` 提供）列出「全部知识」与当前登录用户的知识库，按团队与个人分组，并标记已在会话范围中的行。选中「全部知识」或某个知识库会切换该会话的范围；连续选择多个知识库组成多库范围，从「全部知识」再选一个具体知识库则收窄为该库。输入框胶囊展示并可清除它，Agent 的 `sdkwork_knowledge_search` 工具检索它。未挂载知识库能力的部署不显示该条目。
 
-所有插入内容都是普通草稿文本：用户可以修改或删除，且在用户发送消息之前不会进入 Agent。
+技能与 MCP 的插入内容都是普通草稿文本：用户可以修改或删除，且在用户发送消息之前不会进入 Agent。知识库选择不写草稿文本，只更新由 `ui-sdkwork-knowledge` 拥有的会话范围。
 
 ### 选择行为
 
 每次打开面板只加载一次选项，搜索只在本地过滤。技能使用标签模糊排序，MCP 与知识库使用标签和详情的子串匹配。目录加载失败时显示可重试的失败文案；被取代的打开（面板关闭或重新打开）返回空列表，而不是暴露中止错误。
 
-知识库检索以草稿为查询，并且有明确上限：最多五段、每段 600 个字符、整块引用最多 4000 个字符。草稿为空时完全不检索。检索无结果或失败时仍然插入关联说明，并在输入框提示一次，用户可以继续发送，或在补全草稿后重试。
+知识库选择器的 `options` 从 `catalog.rag.get(sessionId)` 读取实时范围，因此重新打开时会显示当前选择。`onSelect` 对「全部知识」调用 `catalog.rag.toggleAll(sessionId)`，对具体知识库调用 `catalog.rag.toggleSpace(sessionId, { id, name })`。知识库条目在每次可用性检查与打开时惰性解析目录，因此在 `ui-sdkwork-knowledge` 装载前保持隐藏、装载后立即可用。
 
 -----
 
@@ -49,9 +49,9 @@ kind: "package-reference"
 <details>
 <summary>实现细节——点击展开</summary>
 
-`src/client/rows.ts` 在注入的 {@link CapabilityRowDeps} 之上构造三条 `CommandContribution`：可用性、目录加载、草稿读取、草稿追加与提示。`src/client/options.ts` 把目录快照映射为选项行（技能会过滤掉仅模型可调用的条目，因为这里是面向人的界面），`src/client/insertion.ts` 负责插入文本与检索上限。`src/client/index.ts` 把条目接到 `ctx.commandUi`、`ctx.remote.skills.list`、`mcpManager/watch` 流（取首帧后立即释放）以及 `ctx.conversation.input`。
+`src/client/rows.ts` 在注入的 {@link CapabilityRowDeps} 之上构造三条 `CommandContribution`：可用性、目录加载、草稿读取与追加、知识库目录。`src/client/options.ts` 把目录快照映射为选项行（技能会过滤掉仅模型可调用的条目，因为这里是面向人的界面；知识库行用 `active` 标记会话范围）。`src/client/insertion.ts` 负责技能与 MCP 的草稿文本。`src/client/index.ts` 把条目接到 `ctx.commandUi`、`ctx.remote.skills.list`、`mcpManager/watch` 流（取首帧后立即释放）以及 `ctx.conversation.input`。
 
-草稿追加走 `requestDraftInitialization({ whenDraftExists: 'append' })`：能力文本作为新段落加入，已有的引用芯片保持不变；输入框正在发送时返回本地化的拒绝提示，而不是丢弃这次选择。检索片段会归一化空白，因此多行内容仍然是一行可读文本。
+技能与 MCP 的草稿追加走 `requestDraftInitialization({ whenDraftExists: 'append' })`：能力文本作为新段落加入，已有的引用芯片保持不变；输入框正在发送时返回本地化的拒绝提示，而不是丢弃这次选择。知识库选择完全不触碰草稿，只修改选择 store。
 
 </details>
 
@@ -79,8 +79,8 @@ None; the package sends no provider request and changes no prompt section. Inser
 ## Known Limitations and Deferred Work
 
 - **MCP 选择只做引导，不限定范围。** MCP 工具由 `dsh-mcp-client` 全局注册，因此该条目只能告诉模型本轮打算使用哪台服务器的工具；按会话过滤工具需要客户端无法施加的宿主侧限制。
-- **知识库检索发生在编写时，且按消息进行。** 片段在条目选中时针对当时的草稿取一次，之后草稿变化不会刷新；发送的只有检索结果，不包含知识库空间标识。
-- **能力状态不跨消息保留。** 每次选择只把文本插入一份草稿；没有能把某项能力自动沿用到后续轮次的会话级绑定。
+- **知识库范围是会话状态，不是草稿编辑。** 知识库选择修改由 `ui-sdkwork-knowledge` 拥有的会话 RAG 范围；输入框胶囊展示它，Host 的自动 RAG 预步骤在每个用户问题时用它检索，`sdkwork_knowledge_search` 也可以显式检索它。检索不是编写时的脚注。
+- **只有知识库有会话级状态。** 技能与 MCP 仍然按消息插入草稿文本；没有把它们自动沿用到后续轮次的会话级绑定。
 
 <a id="dev-note"></a>
 ### 开发备注

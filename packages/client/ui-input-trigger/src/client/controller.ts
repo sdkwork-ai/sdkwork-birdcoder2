@@ -190,13 +190,15 @@ export class InputTriggerController {
    * @param source - source (group) name.
    * @param index - candidate index within the group.
    * @param action - settling pick (default) or the candidate's drill action.
+   * @param submenuIndex - child row index when picking from a candidate's submenu.
    */
-  pick(source: string, index: number, action: PickAction = 'pick'): void {
+  pick(source: string, index: number, action: PickAction = 'pick', submenuIndex?: number): void {
     const state = this.menu.getSnapshot()
     const hit = this.hit
     if (this.disposed || !state.open || hit === null) return
     const group = state.groups.find(g => g.source === source)
-    const candidate = group !== undefined && group.status === 'ready' ? group.items[index] : undefined
+    const row = group !== undefined && group.status === 'ready' ? group.items[index] : undefined
+    const candidate = submenuIndex === undefined ? row : row?.submenu?.[submenuIndex]
     if (candidate === undefined) return
     const src = this.deps.roster.sources(hit.trigger).find(s => s.name === source)
     if (src === undefined) return

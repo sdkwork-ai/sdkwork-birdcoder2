@@ -118,9 +118,16 @@ interface OpenBinding<TCtx> {
   readonly abort: AbortController
 }
 
-/** The shell's error-strip line for a settlement failure. */
+/**
+ * The shell's error-strip line for a settlement failure: the thrown message,
+ * extended with the `cause` message when the error carries one so a wrapped
+ * catalog failure still names its real reason.
+ */
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  if (!(error instanceof Error)) return String(error)
+  const cause: unknown = error.cause
+  const detail = cause instanceof Error ? cause.message.trim() : typeof cause === 'string' ? cause.trim() : ''
+  return detail === '' || detail === error.message ? error.message : `${error.message}: ${detail}`
 }
 
 /**

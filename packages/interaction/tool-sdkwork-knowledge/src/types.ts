@@ -54,6 +54,7 @@ export const SDKWORK_KNOWLEDGE_ACTIONS = [
   'media.accounts',
   'media.publish',
   'media.preview',
+  'retrieval.search',
 ] as const
 
 /** One relayed knowledge or media operation. */
@@ -107,6 +108,16 @@ export interface SdkworkKnowledgeRequestEvent {
   readonly articles?: SdkworkMediaArticle[]
   /** Live publication or draft; defaults to `publish`. */
   readonly mode?: SdkworkPublishMode
+  /** Retrieval query for `retrieval.search`. */
+  readonly query?: string
+  /** Explicit knowledge spaces for `retrieval.search`; omit to use the conversation scope. */
+  readonly spaceIds?: string[]
+  /** Search every knowledge space the signed-in user can access. */
+  readonly all?: boolean
+  /** Maximum passages to return for `retrieval.search`. */
+  readonly topK?: number
+  /** Conversation whose attached knowledge scope the browser resolves. */
+  readonly sessionId?: string
   /** Agent identity projected to the corresponding Client Context in transit. */
   readonly agent?: Agent
 }
@@ -121,6 +132,58 @@ export interface SdkworkKnowledgeSpace {
   readonly kind: string
   /** Indexed documents, when the application reports a count. */
   readonly documentCount?: number
+}
+
+/** File provenance for one retrieved knowledge passage. */
+export interface SdkworkKnowledgeCitation {
+  /** Stable id of the document the passage belongs to. */
+  readonly documentId: string
+  /** Document version the retrieved chunk was indexed from, when reported. */
+  readonly documentVersionId?: string
+  /** Chunk identity inside the document, when reported. */
+  readonly chunkId?: string
+  /** Document title the user recognizes as the cited file. */
+  readonly title: string
+  /** Source URI the document was imported from, when reported. */
+  readonly sourceUri?: string
+  /** Location inside the source, such as a page, section, or anchor. */
+  readonly locator?: string
+  /** Relevance score the retrieval reported. */
+  readonly score?: number
+}
+
+/** One retrieved knowledge passage plus the file citation it belongs to. */
+export interface SdkworkKnowledgeSearchHit {
+  /** Chunk identity the retrieval returned. */
+  readonly chunkId: string
+  /** Document the chunk belongs to. */
+  readonly documentId: string
+  /** Document version the chunk was indexed from, when reported. */
+  readonly documentVersionId?: string
+  /** Knowledge space the document lives in. */
+  readonly spaceId: string
+  /** Display name of the space, when the target list provides it. */
+  readonly spaceName?: string
+  /** Document title. */
+  readonly title: string
+  /** Passage text. */
+  readonly content: string
+  /** Relevance score, when reported. */
+  readonly score?: number
+  /** One-based rank inside the returned result set. */
+  readonly rank: number
+  /** Token count of the passage, when reported. */
+  readonly tokenCount?: number
+  /** Retrieval method that produced the passage, when reported. */
+  readonly retrievalMethod?: string
+  /** File citation for the passage; always present so the model can name the source. */
+  readonly citation: SdkworkKnowledgeCitation
+}
+
+/** A knowledge space targeted by one retrieval request. */
+export interface SdkworkKnowledgeTarget {
+  readonly id: string
+  readonly name: string
 }
 
 /** One knowledge article (an ingested document or an OKF concept). */
@@ -298,6 +361,7 @@ export type SdkworkKnowledgeFailureStage =
   | 'accounts'
   | 'publish'
   | 'preview'
+  | 'retrieval'
 
 /** The client's answer to one relayed request. */
 export interface SdkworkKnowledgeResult {
@@ -319,6 +383,16 @@ export interface SdkworkKnowledgeResult {
   readonly capabilities?: SdkworkMediaCapability[]
   /** Platform answer for `media.publish` or `media.preview`. */
   readonly receipt?: SdkworkMediaReceipt
+  /** Ranked passages for `retrieval.search`. */
+  readonly hits?: SdkworkKnowledgeSearchHit[]
+  /** Retrieval trace id of the first batch, when the service reported it. */
+  readonly retrievalId?: string
+  /** Every retrieval trace id when an all-knowledge search spans several batches. */
+  readonly retrievalIds?: string[]
+  /** Knowledge spaces the retrieval targeted. */
+  readonly targets?: SdkworkKnowledgeTarget[]
+  /** Whether the returned passages carry citation metadata. */
+  readonly citationsAvailable?: boolean
   /** Stage that failed; present when not `ok`. */
   readonly stage?: SdkworkKnowledgeFailureStage
   /** Stable machine code for the failure. */
@@ -330,9 +404,9 @@ export interface SdkworkKnowledgeResult {
 declare module '@deepseek-ai/cordis' {
   interface Events {
     /**
-     * Execute one knowledge-base article or media-publishing operation through
-     * the connected Client that owns the IAM session and the generated
-     * Knowledge Base app client.
+     * Execute one knowledge-base retrieval, article, or media-publishing
+     * operation through the connected Client that owns the IAM session and the
+     * generated Knowledge Base app client.
      * @param request - operation, payload and calling agent.
      * @param next - delegate to the Host fallback when no Client answers.
      * @mode waterfall

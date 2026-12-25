@@ -1,0 +1,52 @@
+# Bilingual-pair consistency record for 2026-12-25-sdkwork-organization-session-sync.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/proposed/feature/2026-12-25-sdkwork-organization-session-sync.md
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution:
+  en: a58911b32f23d964
+  zh: 28faa29b1fd46e68
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/problem:
+  en: 3bca28d1b8ab425d
+  zh: 2782379ffa3ab6e3
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal:
+  en: 379021a736e4286e
+  zh: 29dbef8649427c97
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/canonical-session-identity:
+  en: f98aabfbaf1a3a59
+  zh: f10ff80d22fc30cd
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/sdkwork-agents-reuse-the-agentsession-aggregate:
+  en: 6884d622f0669430
+  zh: 02f07fb628d2345d
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/birdcoder-a-host-side-sync-plugin:
+  en: d214da61f78447bc
+  zh: bdba1e37e32b777e
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/failure-isolation-local-status-and-recovery:
+  en: ea7a13c608c4cf7b
+  zh: 01dcf5027bd523d9
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/oem-switch:
+  en: 16f81719d517ed83
+  zh: 26e50369adb224dc
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/sdkwork-cloudrouter-attribute-relay-records:
+  en: 3b4deacb194f93ff
+  zh: f79621657612188a
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/proposal/end-to-end-flow:
+  en: 76c2903b5d502a77
+  zh: fcbb3d959f5bdb0f
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/regression-and-resilience-verification:
+  en: 755fd86d8f36308b
+  zh: d7570994376f379c
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/regression-and-resilience-verification/fault-injection-matrix:
+  en: 650008e1d08475fe
+  zh: b9c93ffcda248ba7
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/regression-and-resilience-verification/test-layers-and-continuous-gates:
+  en: 62e6629004cbfb61
+  zh: dfd6f6d87238cd31
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/alternatives-considered:
+  en: 77b6752feb6ff083
+  zh: d95a6df8f8ef189a
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/acceptance-criteria:
+  en: bbf3287c56be3199
+  zh: 5ea42c171dc78534
+/agent-note-organization-login-session-sync-to-sdkwork-agents-and-cloudrouter-attribution/risks:
+  en: 1214b4fdbf6e0467
+  zh: 327d2420a01766c0

@@ -96,6 +96,17 @@ export type CommandUiSpec = PopupSelectSpec | ActionSpec
 export interface CommandContribution {
   /** Command name without the leading slash (unique across contributions). */
   readonly name: string
+  /**
+   * Parent contribution name whose row reveals this contribution in a hover
+   * submenu. Nested rows stay out of the empty-query menu; typing a matching
+   * query still finds them so keyboard users can reach the same actions.
+   */
+  readonly parent?: string
+  /**
+   * Order among siblings sharing one parent. Siblings without a value keep
+   * their registration order after the ordered rows.
+   */
+  readonly parentOrder?: number
   /** Localized menu row title; the name itself when absent. */
   label?(): string
   /** Localized menu row description; the row shows none when absent. */

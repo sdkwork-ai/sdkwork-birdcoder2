@@ -1,11 +1,12 @@
 /**
  * Deterministic staged-rollout bucketing.
  *
- * The server also emits `stagingPercentage` in the feed, but the client decides
- * whether to *check* at all: an install outside the configured percentage keeps
- * its current version and retries on the next scheduled check. The bucket must
- * match Deploy's `sdkwork-deploy-feed::stable_bucket` byte for byte, otherwise
- * the two sides disagree about which installs are included.
+ * The server leaves the rollout decision to the client and deliberately omits
+ * `stagingPercentage` from the feed, so the client decides whether to *check*
+ * at all: an install outside the configured percentage keeps its current
+ * version and retries on the next scheduled check. The bucket must match
+ * Deploy's `sdkwork-deploy-feed::stable_bucket` byte for byte, otherwise the
+ * two sides disagree about which installs are included.
  */
 
 import { createHash } from 'node:crypto'

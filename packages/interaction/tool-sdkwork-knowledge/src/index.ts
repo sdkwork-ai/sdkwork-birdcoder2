@@ -17,6 +17,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import { HarnessError } from '@deepseek-ai/dsh-error'
 import { scopeTarget } from '@deepseek-ai/dsh-scope'
 import { ToolArgsError, ToolContextUnavailableError, defineTool } from '@deepseek-ai/dsh-tools'
+import type { JsonValue } from '@deepseek-ai/dsh-util-values'
 import type {} from '@deepseek-ai/dsh-fs'
 import type {} from '@deepseek-ai/dsh-working-directory'
 import type {
@@ -25,6 +26,7 @@ import type {
   SdkworkKnowledgeArticle,
   SdkworkKnowledgeRequestEvent,
   SdkworkKnowledgeResult,
+  SdkworkKnowledgeSearchHit,
   SdkworkMediaArticle,
   SdkworkMediaCapability,
   SdkworkPublishMode,
@@ -44,16 +46,20 @@ import {
   type HostMediaAccount,
   type MediaPublishPayload,
 } from './media.ts'
+import { registerKnowledgeAutoRag } from './rag.ts'
 
 export type {
   KnowledgeArticleVisibility,
   MediaPlatform,
   SdkworkKnowledgeAction,
   SdkworkKnowledgeArticle,
+  SdkworkKnowledgeCitation,
   SdkworkKnowledgeFailureStage,
   SdkworkKnowledgeRequestEvent,
   SdkworkKnowledgeResult,
+  SdkworkKnowledgeSearchHit,
   SdkworkKnowledgeSpace,
+  SdkworkKnowledgeTarget,
   SdkworkMediaAccount,
   SdkworkMediaArticle,
   SdkworkMediaCapability,
@@ -121,6 +127,13 @@ interface RelayExecution {
 
 const KNOWLEDGE_WRITE = 'sdkwork_knowledge_write'
 const CONTENT_PUBLISH = 'sdkwork_content_publish'
+const KNOWLEDGE_SEARCH = 'sdkwork_knowledge_search'
+
+/** Hard cap the model can raise one search to; the service accepts up to 64. */
+const SEARCH_MAX_TOP_K = 20
+
+/** Longest query forwarded to the retrieval endpoint. */
+const MAX_SEARCH_QUERY_CHARS = 2_000
 
 /**
  * Register the knowledge article and media publishing tools.
@@ -290,6 +303,55 @@ export function apply(ctx: Context): void {
       return unsupportedPlatform(platform, args.action)
     },
   }))
+
+  ctx.tools.register(defineTool({
+    name: KNOWLEDGE_SEARCH,
+    description: 'Search the signed-in user\'s SDKWork Knowledge Bases with RAG. When the user attaches knowledge bases to this conversation from the composer\'s Knowledge picker, each user question already includes an automatically retrieved RAG context with its cited files; use it and cite those files. '
+      + 'Call this tool for a more specific or follow-up query, or when you need more passages. Omit `spaceIds` to search the knowledge bases attached to this conversation; '
+      + 'set `all: true` to search every knowledge base the signed-in user can access; pass `spaceIds` to search named knowledge bases, which you can discover with `sdkwork_knowledge_write` action `list_spaces`. '
+      + 'Every result carries ranked passages and the citation of the file each passage came from (title, documentId, spaceId, sourceUri, locator). '
+      + 'In your final answer, name each file you used with its title and document id and never invent a source or an id. '
+      + 'If no knowledge base is attached the tool reports NO_KNOWLEDGE_SCOPE; ask the user to attach one from the Knowledge picker instead of guessing.',
+    parameters: {
+      query: {
+        type: 'string',
+        required: true,
+        description: 'The user\'s question or the terms to retrieve passages for.',
+      },
+      spaceIds: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Specific knowledge space ids to search. Omit to use the knowledge bases attached to this conversation.',
+      },
+      all: {
+        type: 'boolean',
+        description: 'Search every knowledge base the signed-in user can access instead of the conversation\'s attached scope.',
+      },
+      topK: {
+        type: 'integer',
+        description: 'Maximum number of passages to return, from 1 to 20. Defaults to 5.',
+      },
+    },
+    timeoutMs: OPERATION_TIMEOUT_MS,
+    output: {
+      schema: RESULT_SCHEMA,
+      render: (_args, value) => [{ type: 'text', text: describeResult(value) }],
+      presentationMeta: (args, value) => ({
+        knowledgeSearch: knowledgeSearchMeta(args, value as KnowledgeDescribeValue) as unknown as JsonValue,
+      }),
+    },
+    async execute(args, exec) {
+      if (exec.agent === undefined) {
+        throw new ToolContextUnavailableError(`${KNOWLEDGE_SEARCH} requires an agent Session`)
+      }
+      exec.signal.throwIfAborted()
+      return relay(ctx, exec, normalizeSearchRequest(args, exec.agent))
+    },
+  }))
+
+  // Every user turn whose conversation carries a knowledge scope retrieves the
+  // turn's grounding passages before the model request is assembled.
+  registerKnowledgeAutoRag(ctx)
 }
 
 /** One article row shared by the list and single-write outputs. */
@@ -376,6 +438,54 @@ const RESULT_SCHEMA = {
         titles: { type: 'array', items: { type: 'string' } },
         remoteIds: { type: 'array', items: { type: 'string' } },
         message: { type: 'string' },
+      },
+    },
+    retrievalId: { type: 'string' },
+    retrievalIds: { type: 'array', items: { type: 'string' } },
+    citationsAvailable: { type: 'boolean' },
+    targets: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          id: { type: 'string', required: true },
+          name: { type: 'string', required: true },
+        },
+      },
+    },
+    hits: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          chunkId: { type: 'string', required: true },
+          documentId: { type: 'string', required: true },
+          documentVersionId: { type: 'string' },
+          spaceId: { type: 'string', required: true },
+          spaceName: { type: 'string' },
+          title: { type: 'string', required: true },
+          content: { type: 'string', required: true },
+          score: { type: 'number' },
+          rank: { type: 'integer', required: true },
+          tokenCount: { type: 'integer' },
+          retrievalMethod: { type: 'string' },
+          citation: {
+            type: 'object',
+            required: true,
+            additionalProperties: false,
+            properties: {
+              documentId: { type: 'string', required: true },
+              documentVersionId: { type: 'string' },
+              chunkId: { type: 'string' },
+              title: { type: 'string', required: true },
+              sourceUri: { type: 'string' },
+              locator: { type: 'string' },
+              score: { type: 'number' },
+            },
+          },
+        },
       },
     },
     stage: { type: 'string' },
@@ -681,6 +791,46 @@ function normalizeArticleRequest(
 }
 
 /**
+ * Validate one knowledge retrieval request and carry the calling Session id so
+ * the browser can resolve the conversation's attached knowledge scope.
+ * @param args - validated tool arguments.
+ * @param agent - calling agent whose Session supplies the selection key.
+ * @returns one retrieval request.
+ */
+function normalizeSearchRequest(
+  args: {
+    query?: string
+    spaceIds?: string[]
+    all?: boolean
+    topK?: number
+  },
+  agent: Agent,
+): SdkworkKnowledgeRequestEvent & { agent: Agent } {
+  const query = requireText(KNOWLEDGE_SEARCH, args.query, 'query')
+  if (characterCount(query) > MAX_SEARCH_QUERY_CHARS) {
+    throw new ToolArgsError([`query is limited to ${String(MAX_SEARCH_QUERY_CHARS)} characters`])
+  }
+  const spaceIds = [...new Set((args.spaceIds ?? []).map(id => id.trim()).filter(id => id !== ''))]
+  if (args.all === true && spaceIds.length > 0) {
+    throw new ToolArgsError(['pass either spaceIds or all, not both'])
+  }
+  const topK = args.topK
+  if (topK !== undefined && (!Number.isInteger(topK) || topK < 1 || topK > SEARCH_MAX_TOP_K)) {
+    throw new ToolArgsError([`topK must be an integer from 1 to ${String(SEARCH_MAX_TOP_K)}`])
+  }
+  const sessionId = typeof agent.session?.id === 'string' ? agent.session.id : ''
+  return {
+    action: 'retrieval.search',
+    query,
+    ...(spaceIds.length > 0 ? { spaceIds } : {}),
+    ...(args.all === true ? { all: true } : {}),
+    ...(topK === undefined ? {} : { topK }),
+    ...(sessionId === '' ? {} : { sessionId }),
+    agent,
+  }
+}
+
+/**
  * Validate a media request, resolve the platform, and embed a local cover image
  * as a data URI the publish contract accepts.
  * @param ctx - context supplying the filesystem and working directory.
@@ -941,6 +1091,11 @@ export interface KnowledgeDescribeValue {
     remoteIds?: string[]
     message?: string
   }
+  hits?: SdkworkKnowledgeSearchHit[]
+  retrievalId?: string
+  retrievalIds?: string[]
+  targets?: { id: string; name: string }[]
+  citationsAvailable?: boolean
   stage?: string
   code?: string
   message?: string
@@ -1016,6 +1171,32 @@ export function describeResult(value: KnowledgeDescribeValue): string {
       lines.push('Publication completes asynchronously on the platform; an accepted submit is not a live article yet.')
     }
   }
+  if (value.hits !== undefined) {
+    const targets = value.targets?.map(target => target.name === '' ? target.id : `${target.name} (id ${target.id})`).join(', ') ?? ''
+    if (value.hits.length === 0) {
+      lines.push('No knowledge passages matched the query.')
+    } else {
+      lines.push(`Retrieved ${String(value.hits.length)} knowledge passage${value.hits.length === 1 ? '' : 's'}${targets === '' ? '' : ` from ${targets}`}:`)
+      for (const [index, hit] of value.hits.entries()) {
+        const score = hit.score === undefined ? '' : ` · score ${String(Math.round(hit.score * 1000) / 1000)}`
+        lines.push(`[${String(index + 1)}] "${hit.title}" (document ${hit.documentId}, space ${hit.spaceId}${hit.spaceName === undefined ? '' : ` ${hit.spaceName}`}${score})`)
+        lines.push(hit.content)
+      }
+      lines.push('Cited files (name these in the answer with their title and document id; never invent a source):')
+      const seen = new Set<string>()
+      for (const hit of value.hits) {
+        const citation = hit.citation
+        if (seen.has(citation.documentId)) continue
+        seen.add(citation.documentId)
+        const extra = [
+          hit.spaceName === undefined ? `space ${hit.spaceId}` : `space ${hit.spaceName} (id ${hit.spaceId})`,
+          citation.sourceUri === undefined ? '' : `source ${citation.sourceUri}`,
+          citation.locator === undefined ? '' : `locator ${citation.locator}`,
+        ].filter(part => part !== '').join(', ')
+        lines.push(`- "${citation.title}" (document ${citation.documentId}; ${extra})`)
+      }
+    }
+  }
   return lines.length === 0 ? `${value.action} completed` : lines.join('\n')
 }
 
@@ -1024,4 +1205,100 @@ function describeArticleIdentity(article: Pick<SdkworkKnowledgeArticle, 'documen
   if (article.documentId !== undefined) return `document ${article.documentId}`
   if (article.conceptId !== undefined) return `concept ${article.conceptId}`
   return 'identity not reported yet'
+}
+
+/** One distinct cited file in a knowledge-search result. */
+export interface KnowledgeSearchSourceMeta {
+  /** Stable id of the cited document. */
+  readonly documentId: string
+  /** Document title shown in the conversation. */
+  readonly title: string
+  /** Knowledge space the document lives in. */
+  readonly spaceId: string
+  /** Display name of that space, when known. */
+  readonly spaceName?: string
+  /** Source URI of the document, when the retrieval reported it. */
+  readonly sourceUri?: string
+  /** Location inside the source, when reported. */
+  readonly locator?: string
+  /** Best score among the passages from this file. */
+  readonly score?: number
+  /** Passages returned from this file. */
+  readonly passages: number
+}
+
+/** Conversation-card summary of one knowledge search, from its tool result. */
+export interface KnowledgeSearchMeta {
+  /** The query the model searched for. */
+  readonly query: string
+  /** Retrieval trace id of the first batch, when reported. */
+  readonly retrievalId?: string
+  /** Distinct cited files in result order. */
+  readonly sources: KnowledgeSearchSourceMeta[]
+  /** Reported failure carried by a non-throwing result. */
+  readonly error?: {
+    readonly stage?: string
+    readonly code?: string
+    readonly message?: string
+  }
+}
+
+/** Mutable builder used while grouping hits by document. */
+type MutableKnowledgeSearchSource = {
+  -readonly [K in keyof KnowledgeSearchSourceMeta]: KnowledgeSearchSourceMeta[K]
+}
+
+/**
+ * Build the presentation metadata of a knowledge-search result: the distinct
+ * cited files with their provenance, never the passage bodies. The conversation
+ * card renders this so the user can see which files a turn was grounded on
+ * without parsing the model-facing text.
+ * @param args - the tool arguments naming the query.
+ * @param value - the canonical result the tool returned.
+ * @returns the `knowledgeSearch` presentation payload.
+ */
+export function knowledgeSearchMeta(
+  args: { query?: string },
+  value: KnowledgeDescribeValue,
+): KnowledgeSearchMeta {
+  const byDocument = new Map<string, MutableKnowledgeSearchSource>()
+  for (const hit of value.hits ?? []) {
+    const citation = hit.citation
+    const existing = byDocument.get(citation.documentId)
+    const score = citation.score ?? hit.score
+    if (existing === undefined) {
+      byDocument.set(citation.documentId, {
+        documentId: citation.documentId,
+        title: citation.title,
+        spaceId: hit.spaceId,
+        ...(hit.spaceName === undefined ? {} : { spaceName: hit.spaceName }),
+        ...(citation.sourceUri === undefined ? {} : { sourceUri: citation.sourceUri }),
+        ...(citation.locator === undefined ? {} : { locator: citation.locator }),
+        ...(score === undefined ? {} : { score }),
+        passages: 1,
+      })
+      continue
+    }
+    existing.passages += 1
+    if (existing.sourceUri === undefined && citation.sourceUri !== undefined) existing.sourceUri = citation.sourceUri
+    if (existing.locator === undefined && citation.locator !== undefined) existing.locator = citation.locator
+    if (score !== undefined && (existing.score === undefined || score > existing.score)) existing.score = score
+  }
+  const sources = [...byDocument.values()].sort((left, right) => (
+    (right.score ?? 0) - (left.score ?? 0) || left.documentId.localeCompare(right.documentId)
+  ))
+  return {
+    query: args.query?.trim() ?? '',
+    ...(value.retrievalId === undefined ? {} : { retrievalId: value.retrievalId }),
+    sources,
+    ...(value.ok
+      ? {}
+      : {
+        error: {
+          ...(value.stage === undefined ? {} : { stage: value.stage }),
+          ...(value.code === undefined ? {} : { code: value.code }),
+          ...(value.message === undefined ? {} : { message: value.message }),
+        },
+      }),
+  }
 }

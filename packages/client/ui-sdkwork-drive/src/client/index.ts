@@ -7,6 +7,8 @@
  * page can mount.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
+// Type-only: pulls the runtime's `ctx.slots` service augmentation into this program.
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 // Type-only: the rail-entry slot contract (ui-sdkwork-app-modes' declaration) and
 // the AppModeId vocabulary (ui-layout's frame contract).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
@@ -26,6 +28,7 @@ import type {
   DriveHostTheme,
 } from './driveHost.ts'
 import { configureDriveHost } from './driveHost.ts'
+import { createDriveFileCatalog, type DriveFileCatalog } from './driveFiles.ts'
 import { DriveRailEntry, type DriveRailEntryInjected } from './RailEntry.tsx'
 import { DrivePage, type DrivePageInjected } from './DrivePage.tsx'
 import { en, zh, type DriveKey } from './locales.ts'
@@ -37,6 +40,14 @@ export type {
   DriveRailEntryInjected, DriveRailEntryProps,
 } from './RailEntry.tsx'
 export type { DriveKey } from './locales.ts'
+export type { DriveFileCatalog, DriveFileSummary } from './driveFiles.ts'
+
+declare module '@deepseek-ai/cordis' {
+  interface Context {
+    /** Readable Drive files the composer's remote-file picker can attach. */
+    driveFiles: DriveFileCatalog
+  }
+}
 
 declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface LocaleNamespaceMap {
@@ -89,6 +100,7 @@ export function apply(ctx: ClientContext): void {
     ctx.sdkworkTokenManager,
   )
   ctx.effect(() => () => { adapter.dispose() }, 'ui-sdkwork-drive: SDKWork host adapter')
+  ctx.provide('driveFiles', createDriveFileCatalog({ client: () => adapter.driveClient() }))
 
   ctx.slots.inject('mode.rail.entry', () => ctx.slots.register({
     name: 'mode.rail.entry',
