@@ -15,7 +15,7 @@ service.
 | Inline editor | the detail pane's Edit control, or a double-click on the title or body | Edits a prompt or document item's title and text in place and saves it through `collections.update` with the loaded `version`. |
 | Tag filter | the button at the right of the search field | Opens a searchable multi-select menu of the caller's tags with carrying-item counts. Selected tags narrow the list server-side to items carrying every tag; active filters stay visible as removable chips under the search field. |
 | Tag editor | the new-collection dialog, the inline editor, and the detail pane's tag control | Adds an existing tag from the suggestion list or creates a new one with Enter or comma. Both keyboards and pointer selection are supported; tags are trimmed, lower-cased and de-duplicated so casing variants stay one group. |
-| Detail header | the detail pane's Copy and Remove controls | Copies a link's address or a text item's body through the shared clipboard helper (the label confirms for one second), and removes the open item. |
+| Detail header | the detail pane's Copy, Duplicate and Remove controls | Copies a link's address or a text item's body through the shared clipboard helper (the label confirms for one second), duplicates the open item as a new capture and opens the copy, and removes the open item. |
 | New-collection dialog | the page's own `New` control | Creates any of the six kinds: prompt, link, file, image, video, document. |
 | Left-column row | `ctx.sdkworkSidebar.registerPage` | Opens the Collections mode. |
 | Message save control | `conversation.chat.message.leading` | Renders **before** the copy control on finalized assistant turns; bookmark outline → filled once saved, and reports a failed capture instead of swallowing it. |
@@ -35,7 +35,9 @@ The service API (`/app/v3/api/collections`) exposes `collections.items.list`,
 `collections.items.update`, `collections.items.delete`,
 `collections.items.check` and `collections.tags.list`. A capture that repeats
 the same `sourceMessageId` returns the existing item, so a double-clicked save
-is idempotent.
+is idempotent. A duplicate goes through `collections.items.create` without
+the source ids, so the service stores a new row instead of returning the
+already-captured item.
 
 The inline editor is limited to the two text kinds (`prompt` and `document`),
 whose body is the user's own copy. Its save carries `expectedVersion`, so an

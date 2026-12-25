@@ -327,6 +327,67 @@ describe('collections store', () => {
     expect(port.calls.updated).toEqual([])
   })
 
+  it('duplicates a loaded item as a new manual capture without its source ids', async () => {
+    // Forwarding `sourceMessageId` would make the service return the item
+    // already stored, so the capture must omit both source ids.
+    const original = item({
+      id: 'clc_1',
+      source: 'conversation',
+      sourceConversationId: 'conv-1',
+      sourceMessageId: 'msg-1',
+      tags: ['react'],
+    })
+    const port = fakePort([original])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+
+    const copy = await store.actions.duplicateItem('clc_1')
+
+    expect(port.calls.created).toEqual([{
+      kind: 'prompt',
+      source: 'manual',
+      title: 'Summarize the diff',
+      textContent: 'Summarize the diff',
+      tags: ['react'],
+    }])
+    expect(copy.id).not.toBe('clc_1')
+    expect(store.getSnapshot().items.map(entry => entry.id)).toEqual([copy.id, 'clc_1'])
+    expect(store.getSnapshot().openId).toBe(copy.id)
+    expect(store.getSnapshot().availableTags).toEqual([{ tag: 'react', count: 2 }])
+  })
+
+  it('carries a link address into the duplicate', async () => {
+    const link = item({
+      id: 'clc_link',
+      kind: 'link',
+      title: 'Docs',
+      textContent: undefined,
+      url: 'https://example.com/docs',
+    })
+    const port = fakePort([link])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.duplicateItem('clc_link')
+
+    expect(port.calls.created).toEqual([{
+      kind: 'link',
+      source: 'manual',
+      title: 'Docs',
+      url: 'https://example.com/docs',
+    }])
+  })
+
+  it('refuses to duplicate an item that is no longer loaded', async () => {
+    const port = fakePort()
+    const store = createCollectionsStore({ port })
+
+    await expect(store.actions.duplicateItem('clc_missing'))
+      .rejects.toThrow('no longer loaded')
+    expect(port.calls.created).toEqual([])
+  })
+
   it('keeps the stored row when the remote update fails', async () => {
     const port = fakePort([item({ id: 'clc_1' })])
     const store = createCollectionsStore({ port })

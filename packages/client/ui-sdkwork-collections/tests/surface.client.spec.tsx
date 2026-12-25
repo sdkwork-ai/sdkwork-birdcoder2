@@ -20,6 +20,7 @@ import { createCollectionsStore } from '../src/client/store.ts'
 import type {
   CollectionItemView,
   CollectionsPort,
+  CreateCollectionItemInput,
   ListCollectionItemsQuery,
 } from '../src/client/collectionsPort.ts'
 
@@ -347,6 +348,8 @@ describe('detail header', () => {
     const { view } = await mountOpenItem([file])
 
     expect(view.queryByRole('button', { name: en.copy })).toBeNull()
+    // A binary item has nothing to copy or edit, but it can still duplicate.
+    expect(view.getByRole('button', { name: en.duplicate })).toBeTruthy()
   })
 
   it('keeps the label when the clipboard refuses the write', async () => {
@@ -363,6 +366,90 @@ describe('detail header', () => {
     } finally {
       restoreClipboard()
     }
+  })
+
+  it('duplicates the open item and opens the copy', async () => {
+    const createDuplicate = vi.fn(async (input: CreateCollectionItemInput) => item({
+      id: 'clc_2',
+      kind: input.kind,
+      title: input.title ?? '',
+      textContent: input.textContent,
+      tags: input.tags ?? [],
+      source: 'manual',
+    }))
+    const { view, store } = await mountOpenItem(
+      [item({ sourceConversationId: 'conv-1', sourceMessageId: 'msg-1' })],
+      { create: createDuplicate },
+    )
+
+    fireEvent.click(view.getByRole('button', { name: en.duplicate }))
+
+    await waitFor(() => { expect(store.getSnapshot().openId).toBe('clc_2') })
+    expect(createDuplicate).toHaveBeenCalledWith(expect.objectContaining({
+      kind: 'prompt',
+      source: 'manual',
+      title: 'Kept prompt',
+      textContent: 'the captured body',
+    }))
+    // The source ids must not ride along: the service would answer a repeated
+    // source message with the original item instead of storing the copy.
+    expect(createDuplicate.mock.calls[0]?.[0]).not.toHaveProperty('sourceMessageId')
+    expect(createDuplicate.mock.calls[0]?.[0]).not.toHaveProperty('sourceConversationId')
+    expect(store.getSnapshot().items).toHaveLength(2)
+    expect(view.getByText(en.sourceManual)).toBeTruthy()
+  })
+
+  it('ignores a second duplicate click while the capture is in flight', async () => {
+    let resolveCreate: ((value: CollectionItemView) => void) | undefined
+    const pending = new Promise<CollectionItemView>((resolve) => { resolveCreate = resolve })
+    const createDuplicate = vi.fn(() => pending)
+    const { view, store } = await mountOpenItem([item()], { create: createDuplicate })
+
+    fireEvent.click(view.getByRole('button', { name: en.duplicate }))
+    const busy = await waitFor(() => view.getByRole('button', { name: en.duplicating }))
+    fireEvent.click(busy)
+
+    // A duplicate is not idempotent, so the repeat click must not store again.
+    expect(createDuplicate).toHaveBeenCalledTimes(1)
+
+    resolveCreate?.(item({ id: 'clc_2', source: 'manual' }))
+    await waitFor(() => { expect(store.getSnapshot().openId).toBe('clc_2') })
+  })
+
+  it('keeps the original item and reports a failed duplicate', async () => {
+    const { view, store } = await mountOpenItem([item()], {
+      create: async () => { throw new Error('network down') },
+    })
+
+    fireEvent.click(view.getByRole('button', { name: en.duplicate }))
+
+    const alert = await waitFor(() => view.getByRole('alert'))
+    expect(alert.textContent).toBe('network down')
+    expect(store.getSnapshot().openId).toBe('clc_1')
+    expect(store.getSnapshot().items).toHaveLength(1)
+    expect(view.getByRole('button', { name: en.duplicate })).toBeTruthy()
+  })
+
+  it('falls back to the localized failure when the duplicate cause carries no message', async () => {
+    const { view } = await mountOpenItem([item()], {
+      create: async () => { throw new Error('') },
+    })
+
+    fireEvent.click(view.getByRole('button', { name: en.duplicate }))
+
+    const alert = await waitFor(() => view.getByRole('alert'))
+    expect(alert.textContent).toBe(en.duplicateFailed)
+  })
+
+  it('reports a non-error duplicate rejection with the localized failure', async () => {
+    const { view } = await mountOpenItem([item()], {
+      create: async () => { throw 'boom' },
+    })
+
+    fireEvent.click(view.getByRole('button', { name: en.duplicate }))
+
+    const alert = await waitFor(() => view.getByRole('alert'))
+    expect(alert.textContent).toBe(en.duplicateFailed)
   })
 })
 

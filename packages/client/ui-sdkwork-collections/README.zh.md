@@ -12,7 +12,7 @@ SDKWork 收藏：一个微信式收藏面，用于提示词、链接、文件、
 | 行内编辑器 | 详情面板的「编辑」控件，或双击标题／正文 | 就地编辑提示词或文档条目的标题与正文，并以载入时的 `version` 经 `collections.update` 保存。 |
 | 标签筛选 | 搜索框右侧的按钮 | 打开调用者标签的可搜索多选菜单，并显示携带条目的计数。选中的标签在服务端把列表收窄到携带每个标签的条目；活动筛选在搜索框下方以可移除的标签片保持可见。 |
 | 标签编辑器 | 新建收藏对话框、行内编辑器与详情面板的标签控件 | 从建议列表添加已有标签，或用 Enter 或逗号创建新标签。键盘与指针选择均支持；标签会去空格、转小写并去重，使大小写变体保持为一组。 |
-| 详情头部 | 详情面板的「复制」与「移除」控件 | 通过共享剪贴板助手复制链接地址或文本条目正文（标签确认一秒），并移除当前条目。 |
+| 详情头部 | 详情面板的「复制」「复制一份」与「移除」控件 | 通过共享剪贴板助手复制链接地址或文本条目正文（标签确认一秒），把当前条目复制为一条新收藏并打开副本，并移除当前条目。 |
 | 新建收藏对话框 | 页面自带的「新建」控件 | 创建六种类型之一：提示词、链接、文件、图片、视频、文档。 |
 | 左栏行 | `ctx.sdkworkSidebar.registerPage` | 打开收藏模式。 |
 | 消息保存控件 | `conversation.chat.message.leading` | 在已完成的助手轮次上渲染于复制控件**之前**；书签轮廓 → 保存后填充，捕获失败时上报而不是吞掉。 |
@@ -23,7 +23,7 @@ SDKWork 收藏：一个微信式收藏面，用于提示词、链接、文件、
 
 每次调用都经过 `CollectionsPort`，由 `RemoteCollectionsPort` 基于 `@sdkwork/collections-app-sdk` 实现。适配器用 `ctx.env`（`apiBaseUrl`、`accessToken`）构造生成的客户端，并用 `ctx.iam` 为共享的 SDKWork token 管理器播种，因此这个面自己从不签发 HTTP 请求或认证头。
 
-服务 API（`/app/v3/api/collections`）暴露 `collections.list`、`collections.create`、`collections.retrieve`、`collections.update`、`collections.delete` 与 `collections.check`。重复同一 `sourceMessageId` 的采集会返回既有条目，因此双击保存是幂等的。
+服务 API（`/app/v3/api/collections`）暴露 `collections.list`、`collections.create`、`collections.retrieve`、`collections.update`、`collections.delete` 与 `collections.check`。重复同一 `sourceMessageId` 的采集会返回既有条目，因此双击保存是幂等的。复制一份经 `collections.create` 创建且不带来源标识，服务因此存入新行，而不是返回已收藏的原条目。
 
 行内编辑器只限两种文本类型（`prompt` 与 `document`），其正文是用户自己的副本。它的保存携带 `expectedVersion`，因此另一台设备改过的条目会写入失败，而不是覆盖较新的文本。失败时草稿留在屏幕上，并在旁边上报。
 

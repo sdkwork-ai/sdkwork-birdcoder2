@@ -99,6 +99,17 @@ export interface CollectionsActions {
    * @returns the stored item after the update.
    */
   updateItem(itemId: string, patch: UpdateItemPatch): Promise<CollectionItemView>
+  /**
+   * Duplicate one loaded item as a new capture and open the copy.
+   *
+   * The copy carries the item's kind, title, payload and tags, but none of
+   * its source ids: the service answers a repeated `sourceMessageId` with
+   * the item already stored, so forwarding them would hand back the
+   * original instead of a new row.
+   * @param itemId - item being duplicated.
+   * @returns the stored copy.
+   */
+  duplicateItem(itemId: string): Promise<CollectionItemView>
   /** Remove one item and drop it from the list. */
   remove(itemId: string): Promise<void>
   /** Capture a message as a prompt collection; returns the stored item. */
@@ -439,6 +450,35 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
       })
       await refreshTags()
       return updated
+    },
+
+    async duplicateItem(itemId) {
+      const current = snapshot.items.find(item => item.id === itemId)
+      if (current === undefined) {
+        throw new Error('collections: the item is no longer loaded')
+      }
+      const copy = await port.create({
+        kind: current.kind,
+        source: 'manual',
+        title: current.title,
+        ...(current.textContent === undefined ? {} : { textContent: current.textContent }),
+        ...(current.url === undefined ? {} : { url: current.url }),
+        ...(current.driveNodeId === undefined ? {} : { driveNodeId: current.driveNodeId }),
+        ...(current.driveSpaceId === undefined ? {} : { driveSpaceId: current.driveSpaceId }),
+        ...(current.mimeType === undefined ? {} : { mimeType: current.mimeType }),
+        ...(current.sizeBytes === undefined ? {} : { sizeBytes: current.sizeBytes }),
+        ...(current.tags.length === 0 ? {} : { tags: [...current.tags] }),
+      })
+      const visible = matchesFilter(copy)
+      const known = snapshot.items.some(existing => existing.id === copy.id)
+      const items = !visible
+        ? snapshot.items
+        : known
+          ? snapshot.items.map(existing => (existing.id === copy.id ? copy : existing))
+          : [copy, ...snapshot.items]
+      publish({ items, ...(visible ? { openId: copy.id } : {}) })
+      await refreshTags()
+      return copy
     },
 
     async remove(itemId) {

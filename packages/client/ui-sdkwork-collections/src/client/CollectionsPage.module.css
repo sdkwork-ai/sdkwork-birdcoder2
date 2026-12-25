@@ -456,9 +456,14 @@
   cursor: pointer;
 }
 
-.detailAction:hover {
+.detailAction:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
   color: var(--dsw-alias-label-primary);
+}
+
+.detailAction:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 
 .detailAction:focus-visible {
