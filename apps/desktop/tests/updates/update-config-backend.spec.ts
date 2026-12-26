@@ -68,7 +68,7 @@ interface SourceHarness {
   body?: string
   status?: number
   fetchImpl?: typeof fetch
-  configUrl?: string
+  configUrl?: string | undefined
   allowedHosts?: readonly string[]
   currentVersion?: string
   platform?: 'windows' | 'macos' | 'linux'
@@ -96,8 +96,8 @@ async function harness(options: SourceHarness = {}) {
     currentVersion: options.currentVersion ?? LOCAL_VERSION,
     fetchImpl,
     now: options.now ?? (() => 1_000),
-    ttlMs: options.ttlMs,
-    requestTimeoutMs: options.requestTimeoutMs,
+    ...(options.ttlMs === undefined ? {} : { ttlMs: options.ttlMs }),
+    ...(options.requestTimeoutMs === undefined ? {} : { requestTimeoutMs: options.requestTimeoutMs }),
   })
   return { source, fetchImpl, paths, body }
 }
@@ -508,7 +508,6 @@ describe('update feed application', () => {
     const { updater, calls } = recordingUpdater()
     applyFeed(updater, resolvedFeed({
       provider: 'github',
-      url: undefined,
       owner: 'sdkwork-ai',
       repo: 'sdkwork-birdcoder2',
       channel: 'nightly',

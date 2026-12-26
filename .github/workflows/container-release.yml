@@ -54,6 +54,16 @@ on:
         required: false
         type: string
         default: 'false'
+      only-container-image:
+        description: 'Set true to rebuild only the container image lanes (bundle + native), skipping desktop targets'
+        required: false
+        type: string
+        default: 'false'
+      repair-container-run:
+        description: Run id providing replacement birdcoder-container-image-* artifacts for repaired container lanes
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -77,6 +87,7 @@ jobs:
       repair: ${{ steps.version.outputs.repair }}
       repair-desktop-run-id: ${{ steps.version.outputs.repair-desktop-run-id }}
       repair-artifacts: ${{ steps.version.outputs.repair-artifacts }}
+      only-container-image: ${{ steps.version.outputs.only-container-image }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -94,6 +105,8 @@ jobs:
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
           REPAIR_DESKTOP_RUNS: ${{ inputs.repair-desktop-runs }}
           REPAIR_TARGETS: ${{ inputs.repair-targets }}
+          REPAIR_CONTAINER_RUN: ${{ inputs.repair-container-run }}
+          ONLY_CONTAINER_IMAGE: ${{ inputs.only-container-image }}
         run: |
           set -euo pipefail
           # A tag push carries no dispatch inputs, so the repository's own
@@ -120,15 +133,39 @@ jobs:
           }
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "release-tag=birdcoder-v$version" >> "$GITHUB_OUTPUT"
+          if [[ "$ONLY_CONTAINER_IMAGE" == 'true' ]]; then
+            test "$GITHUB_EVENT_NAME" = workflow_dispatch
+            echo 'only-container-image=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'only-container-image=false' >> "$GITHUB_OUTPUT"
+          fi
           # A repair only makes sense from a tag dispatch; a partial repair
           # would otherwise publish artifacts from unrelated runs.
-          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" || -n "$REPAIR_DESKTOP_RUNS" ]]; then
+          if [[ -n "$REPAIR_BASE_RUN" || -n "$REPAIR_MAC_X64_RUN" || -n "$REPAIR_DESKTOP_RUN" || -n "$REPAIR_DESKTOP_RUNS" || -n "$REPAIR_CONTAINER_RUN" ]]; then
             test "$GITHUB_EVENT_NAME" = workflow_dispatch
-            # Three mutually exclusive repair forms:
-            #   legacy:  base-run + mac-x64-run  (single desktop lane)
-            #   modern:  base-run + desktop-run   (all six desktop lanes)
-            #   per-run: base-run + desktop-runs  (each target from its own green run)
-            if [[ -n "$REPAIR_DESKTOP_RUNS" ]]; then
+            # Mutually exclusive repair forms:
+            #   legacy:    base-run + mac-x64-run  (single desktop lane)
+            #   modern:    base-run + desktop-run   (all six desktop lanes)
+            #   per-run:   base-run + desktop-runs  (each target from its own green run)
+            #   container: base-run + container-run (repaired container image lanes)
+            if [[ -n "$REPAIR_CONTAINER_RUN" ]]; then
+              test -n "$REPAIR_BASE_RUN" || {
+                echo "repair-container-run requires repair-base-run (desktop source)" >&2
+                exit 1
+              }
+              test -z "$REPAIR_MAC_X64_RUN$REPAIR_DESKTOP_RUN$REPAIR_DESKTOP_RUNS" || {
+                echo "repair-container-run cannot be combined with desktop repair inputs" >&2
+                exit 1
+              }
+              [[ "$REPAIR_BASE_RUN" =~ ^[0-9]+$ && "$REPAIR_CONTAINER_RUN" =~ ^[0-9]+$ ]] || {
+                echo "repair run ids must be numeric" >&2
+                exit 1
+              }
+              test "$REPAIR_BASE_RUN" != "$REPAIR_CONTAINER_RUN"
+              echo 'repair=true' >> "$GITHUB_OUTPUT"
+              echo "repair-desktop-run-id=" >> "$GITHUB_OUTPUT"
+              echo "repair-artifacts=" >> "$GITHUB_OUTPUT"
+            elif [[ -n "$REPAIR_DESKTOP_RUNS" ]]; then
               test -n "$REPAIR_BASE_RUN" || {
                 echo "repair-desktop-runs requires repair-base-run (container source)" >&2
                 exit 1
@@ -241,7 +278,7 @@ jobs:
   desktop:
     name: Package Desktop targets
     needs: resolve
-    if: needs.resolve.outputs.repair != 'true'
+    if: needs.resolve.outputs.repair != 'true' && needs.resolve.outputs.only-container-image != 'true'
     uses: ./.github/workflows/desktop-release.yml
     with:
       version: ${{ needs.resolve.outputs.version }}
@@ -668,6 +705,24 @@ jobs:
           path: artifacts
           run-id: ${{ needs.resolve.outputs.repair == 'true' && inputs.repair-base-run || github.run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Replace the repaired container image artifacts
+        if: needs.resolve.outputs.repair == 'true' && inputs.repair-container-run != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPAIR_CONTAINER_RUN: ${{ inputs.repair-container-run }}
+          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            artifact="birdcoder-container-image-${RELEASE_VERSION}-linux-${arch}"
+            rm -rf "artifacts/$artifact"
+            gh run download "$REPAIR_CONTAINER_RUN" \
+              --repo "$GITHUB_REPOSITORY" \
+              --name "$artifact" \
+              --dir "artifacts/$artifact"
+          done
 
       - name: Assemble and verify exact release assets
         run: pnpm exec tsx scripts/release/assemble-github-release.ts --input artifacts --output release-assets --version ${{ needs.resolve.outputs.version }}
