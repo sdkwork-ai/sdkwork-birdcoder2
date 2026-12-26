@@ -182,6 +182,10 @@ function WorkspaceField({ label, renderFactorySlot }: PropsRenderFactories & { l
 }
 ```
 
+### The reusable Workspace/Session picker
+
+A dialog or other surface offers the existing-Session choice through the root-scoped `workspace.sessionPicker` Component Factory instead of drawing its own project list. Its caller input, `WorkspaceSessionPickerInput` from `ui-workspace/client`, is `selectedSessionId` (highlighted like the browser's current row, with its project open by default) and `onPickSession(sessionId)`. Each occurrence renders the browser's project groups and rows: folder and hover chevron, Session title, leading status dot, relative time, pinned mark, the **Show N more sessions** watermark, and the header search and order controls; clicking a project folds or unfolds its sessions, clicking a Session reports it without navigating, and the injected **Add workspace** control adopts a picked directory as a Workspace. The Factory registers directly in `apply` and leaves with this plugin; a caller uses only `renderFactorySlot` and the type-only `ui-workspace/client` import.
+
 ### Session row actions
 
 Built-in Session menu actions register structured contributions through `ctx.contextMenus`: pin (100), rename (200), read/unread (250), fork (300), copy ID (450), and archive (600). Native directory reveal belongs to ui-open-in-app (500). Rename, read/unread, fork, and archive associate existing command IDs for live shortcut display; clicks retain their captured Session and invoke the existing business callback. Pin and archive also retain their hover-button Slot entries.

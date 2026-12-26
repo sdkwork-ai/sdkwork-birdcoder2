@@ -297,6 +297,17 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
       locale: 'workspace'
       children: { 'workspace.picker.directoryFlow': { kind: 'single'; scope: 'root' } }
     }
+    /**
+     * Reusable Workspace-and-Session picker matching the sidebar browser's
+     * tree and row visuals. The caller owns which Session is highlighted and
+     * what choosing one means.
+     */
+    'workspace.sessionPicker': {
+      scope: 'root'
+      props: WorkspaceSessionPickerInput
+      inject: WorkspaceSessionPickerInjected
+      locale: 'workspace'
+    }
   }
 }
 
@@ -742,3 +753,26 @@ export type WorkspacePickerInput = EmptyWorkspaceOwnerProps
 
 /** Complete props of the `workspace.picker` Factory definition. */
 export type WorkspacePickerFactoryProps = FactoryComponentPropsOf<'workspace.picker'>
+
+/**
+ * Caller input of one `workspace.sessionPicker` occurrence: the chosen
+ * Session, highlighted like the sidebar's current row, and the pick report.
+ */
+export interface WorkspaceSessionPickerInput {
+  /** Selected Session id; undefined leaves every row unselected. */
+  readonly selectedSessionId?: SessionId | undefined
+  /** Report one clicked Session row. */
+  readonly onPickSession: (sessionId: SessionId) => void
+}
+
+/** Injected actions of the `workspace.sessionPicker` Factory definition. */
+export interface WorkspaceSessionPickerInjected {
+  /**
+   * Adopt a directory the user picks as a new Workspace, from the picker's
+   * add control. Absent hides the control.
+   */
+  readonly addWorkspace?: (() => Promise<void>) | undefined
+}
+
+/** Complete props of the `workspace.sessionPicker` Factory definition. */
+export type WorkspaceSessionPickerProps = FactoryComponentPropsOf<'workspace.sessionPicker'>

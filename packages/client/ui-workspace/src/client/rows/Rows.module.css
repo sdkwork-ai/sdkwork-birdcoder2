@@ -292,6 +292,16 @@
   color: var(--dsw-alias-label-tertiary);
 }
 
+/* Reusable picker rows keep their trailing time while hovered: the picker has
+   no action strip to swap in, so the sidebar's hover-hide rule does not apply. */
+.pickerResting {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .rowResting .pinIndicator {
   margin-left: 0;
 }

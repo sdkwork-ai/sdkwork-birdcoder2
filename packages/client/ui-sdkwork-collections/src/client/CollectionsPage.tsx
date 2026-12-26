@@ -18,6 +18,12 @@ import {
   useClipboardCopy,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type {
+  SessionId,
+  SessionListState,
+  WorkspaceListState,
+} from '@deepseek-ai/dsh-client-runtime/client'
 
 import type { CollectionItemView, CollectionTagCountView } from './collectionsPort.ts'
 import type {
@@ -29,6 +35,7 @@ import type {
 } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { NewItemDialog } from './NewItemDialog.tsx'
+import { SendToSessionDialog } from './SendToSessionDialog.tsx'
 import { TagEditor } from './TagEditor.tsx'
 import {
   CollectionsAddIcon,
@@ -47,6 +54,16 @@ export interface CollectionsPageProps {
   actions: CollectionsActions
   /** Store creation action for the new-item dialog. */
   create: (input: CreateItemInput) => Promise<void>
+  /** Open a new task with the prompt in the composer. */
+  startNewTask: (prompt: string) => void
+  /** Queue the prompt into one existing Session. */
+  sendToSession: (sessionId: SessionId, prompt: string) => Promise<void>
+  /** Selector hook over the live Session list. */
+  useSessions: SnapshotSelectorHook<SessionListState>
+  /** Selector hook over the live Workspace list. */
+  useWorkspaces: SnapshotSelectorHook<WorkspaceListState>
+  /** Framework Factory renderer for the reusable workspace/session picker. */
+  renderFactorySlot: RenderFactorySlot
   /** Localized copy seat. */
   t: (key: CollectionsKey) => string
 }
@@ -286,6 +303,8 @@ function CollectionDetail({
   onRemove,
   onEdit,
   onDuplicate,
+  onNewTask,
+  onSendToSession,
 }: {
   item: CollectionItemView
   availableTags: readonly CollectionTagCountView[]
@@ -294,9 +313,13 @@ function CollectionDetail({
   onRemove: () => void
   onEdit: () => void
   onDuplicate: () => Promise<void>
+  onNewTask: () => void
+  onSendToSession: () => void
 }): ReactNode {
   const kindCopy = KIND_LABEL[item.kind] ?? UNKNOWN_KIND_KEY
   const editable = isTextItem(item)
+  // Only a prompt carries text meant to start a task or travel to a Session.
+  const hasPrompt = item.kind === 'prompt' && item.textContent !== undefined && item.textContent.trim() !== ''
   // A link's address is what the user wants on the clipboard; text kinds copy
   // their body. Binary kinds carry neither, so they offer no copy control.
   const copyText = item.url ?? item.textContent ?? ''
@@ -358,6 +381,16 @@ function CollectionDetail({
           {item.title === '' ? t('untitled') : item.title}
         </div>
         <div className={css.detailActions}>
+          {hasPrompt && (
+            <>
+              <button type="button" className={css.detailAction} onClick={onNewTask}>
+                {t('actionNewTask')}
+              </button>
+              <button type="button" className={css.detailAction} onClick={onSendToSession}>
+                {t('actionSendToSession')}
+              </button>
+            </>
+          )}
           {copyText !== '' && (
             <button type="button" className={css.detailAction} onClick={onCopy}>
               {copied ? t('copied') : t('copy')}
@@ -574,9 +607,21 @@ function CollectionEditor({
  * @param props - snapshot, actions and localized copy.
  * @returns the page element.
  */
-export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPageProps): ReactNode {
+export function CollectionsPage({
+  snapshot,
+  actions,
+  create,
+  startNewTask,
+  sendToSession,
+  useSessions,
+  useWorkspaces,
+  renderFactorySlot,
+  t,
+}: CollectionsPageProps): ReactNode {
   const openItem = snapshot.items.find(item => item.id === snapshot.openId)
   const [composing, setComposing] = useState(false)
+  /** Prompt text staged for the send-to-session dialog, when it is open. */
+  const [sendPrompt, setSendPrompt] = useState<string | undefined>(undefined)
   const filtering = snapshot.query.trim() !== '' || snapshot.selectedTags.length > 0
   /**
    * Item whose detail pane is in edit mode. A row selection that lands on a
@@ -796,6 +841,10 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
                 onDuplicate={async () => {
                   await actions.duplicateItem(openItem.id)
                 }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the new-task prompt is the open item.
+                onNewTask={() => { startNewTask(openItem.textContent ?? '') }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the dialog stages the open prompt.
+                onSendToSession={() => { setSendPrompt(openItem.textContent ?? '') }}
               />
             )}
       </section>
@@ -806,6 +855,19 @@ export function CollectionsPage({ snapshot, actions, create, t }: CollectionsPag
           availableTags={snapshot.availableTags}
           // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- closing the sheet is local state.
           onClose={() => { setComposing(false) }}
+          t={t}
+        />
+      )}
+
+      {sendPrompt !== undefined && (
+        <SendToSessionDialog
+          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the delivery target is the staged prompt.
+          onSend={async (sessionId) => { await sendToSession(sessionId, sendPrompt) }}
+          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- closing the dialog is local state.
+          onClose={() => { setSendPrompt(undefined) }}
+          useSessions={useSessions}
+          useWorkspaces={useWorkspaces}
+          renderFactorySlot={renderFactorySlot}
           t={t}
         />
       )}

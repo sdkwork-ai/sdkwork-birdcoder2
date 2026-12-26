@@ -674,3 +674,23 @@
     transition: none;
   }
 }
+
+/* Picker occurrence outside the sidebar: owns the sidebar's row variables
+   and fills the height its caller supplies. */
+.root.picker {
+  --dsh-sidebar-inline-padding: 8px;
+  --dsh-sidebar-row-padding: 12px;
+  --dsh-sidebar-label-gap: 6px;
+  --dsh-sidebar-paint-inset: 3px;
+  --dsh-scrollbar-width: 5px;
+  flex: 1;
+  height: 100%;
+  max-height: none;
+  min-height: 0;
+  padding: 6px var(--dsh-sidebar-inline-padding);
+  box-sizing: border-box;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-specific-sidebar-fill);
+  color: var(--dsw-alias-label-primary);
+  font-size: 14px;
+}

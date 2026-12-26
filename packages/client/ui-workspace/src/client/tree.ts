@@ -445,6 +445,7 @@ function sessionNode(
  * @param rowState - registry-global pin and archive sets plus the archived filter.
  * @param statuses - unified UI status by Session.
  * @param view - local expansion arrays.
+ * @param currentOverride - selected Session for highlighting when the owner is not the sidebar; `null` selects none.
  * @returns group sections in render order.
  */
 export function deriveGroups(
@@ -453,11 +454,14 @@ export function deriveGroups(
   rowState: SessionRowState,
   statuses: SessionStatuses,
   view: TreeView,
+  currentOverride?: SessionId | null,
 ): GroupNode[] {
   const archived = new Set(rowState.archivedSessionIds)
   const pinned = new Set(rowState.pinnedSessionIds)
   const expandedGroups = new Set(view.expandedGroups)
-  const current = currentRowSessionId(list)
+  const current = currentOverride === undefined
+    ? currentRowSessionId(list)
+    : currentOverride === null ? undefined : currentOverride
   const currentGroup = current === undefined
     ? undefined
     : owningGroupKey(workspaces, current)

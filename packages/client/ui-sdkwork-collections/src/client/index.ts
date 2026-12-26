@@ -25,6 +25,9 @@ import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import type {} from '@deepseek-ai/dsh-client-ui-slots/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+// Type-only: pulls `ctx.uiWorkspace`, `ctx.sessions` and `ctx.workspaces`.
+import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 
 import { RemoteCollectionsPort, type CollectionsPort } from './collectionsPort.ts'
 import { createCollectionsStore, type CreateItemInput } from './store.ts'
@@ -34,6 +37,7 @@ import { SaveMessageAction, type SaveMessageActionInjected } from './SaveMessage
 import { ComposerEntry, type ComposerEntryInjected } from './ComposerEntry.tsx'
 import { CollectionsRailEntry, type CollectionsRailEntryInjected } from './RailEntry.tsx'
 import { CollectionsNoticeHost, type CollectionsNoticeInjected } from './NoticeHost.tsx'
+import { createPromptDispatch } from './promptDispatch.ts'
 import { en, zh, type CollectionsKey } from './locales.ts'
 
 export type { CollectionItemView, CollectionKind, CollectionsPort } from './collectionsPort.ts'
@@ -51,7 +55,10 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 const NS = 'collections'
 
 /** Services required by the Collections plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager']
+export const inject = [
+  'slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager',
+  'sessions', 'workspaces', 'uiWorkspace',
+]
 
 /**
  * Render a rejection as one line of diagnostic text.
@@ -92,6 +99,13 @@ export function apply(ctx: ClientContext): void {
 
   const store = createCollectionsStore({ port })
   const t = ctx.locale.bind(NS)
+  const promptDispatch = createPromptDispatch({
+    sessions: ctx.sessions,
+    uiWorkspace: ctx.uiWorkspace,
+    layout: ctx.layout,
+    notify: (notice) => { store.actions.notify(notice) },
+    t,
+  })
 
   /** Observable source the renderer binds to `useCollections`. */
   const collectionsSource = {
@@ -109,6 +123,8 @@ export function apply(ctx: ClientContext): void {
       actions: store.actions,
       ensureLoaded: () => { void store.actions.reload() },
       create: async (input: CreateItemInput) => { await store.actions.createItem(input) },
+      startNewTask: (prompt) => { promptDispatch.startNewTask(prompt) },
+      sendToSession: async (sessionId, prompt) => { await promptDispatch.sendToSession(sessionId, prompt) },
     }),
   }, CollectionsMode))
 

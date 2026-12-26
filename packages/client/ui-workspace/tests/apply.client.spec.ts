@@ -1039,6 +1039,19 @@ describe('ui-workspace apply', () => {
     expect(b.slots.spec('workspace.picker.directoryFlow')).toBeUndefined()
   })
 
+  it('registers the reusable session picker Factory', async () => {
+    const b = await bench()
+    const fiber = b.ctx.plugin({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    await fiber.await()
+    expect(b.slots.snapshot('factory:workspace.sessionPicker')).toMatchObject([{
+      type: 'factory',
+      name: 'workspace.sessionPicker',
+      scope: 'root',
+    }])
+    await fiber.dispose()
+    expect(b.slots.snapshot('factory:workspace.sessionPicker')).toEqual([])
+  })
+
   it('rejects the browser search callback on a Session Controller business error', async () => {
     const b = await bench()
     b.search.mockImplementationOnce(async () => ({

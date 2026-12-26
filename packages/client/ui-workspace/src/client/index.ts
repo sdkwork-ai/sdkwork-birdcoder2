@@ -39,6 +39,7 @@ import {
   menuOpenStateFactory, type PinSessionInjected, type SessionArchiveConfirmInjected, type SessionArchiveConfirmRequest,
   type RenameSessionInjected, type RowToast, type RowToastInjected, type RowToastState, type SessionRenameDialogInjected,
   type WorkspaceActionRequest, type SessionIdInjected, type WorkspaceBrowserInjected, type WorkspacePickerInjected,
+  type WorkspaceSessionPickerInjected,
 } from './contract/slots.ts'
 import { EditProjectDialog } from './EditProjectDialog.tsx'
 import { createWorkspaceShortcutControls, installWorkspaceShortcuts } from './shortcuts.ts'
@@ -53,6 +54,7 @@ import { SessionRenameDialog } from './session-actions/RenameSession.tsx'
 import { RowActionToast } from './session-actions/RowActionToast.tsx'
 import { registerToasts } from './toast/register.ts'
 import { WorkspacePicker, WorkspacePickerFactory } from './WorkspacePicker.tsx'
+import { WorkspaceSessionPicker } from './WorkspaceSessionPicker.tsx'
 import { en, ja, es, fr, de, ru, pt, zh, type WorkspaceKey } from './locales.ts'
 
 export type { StartSessionOptions, UiWorkspace } from './navigation.ts'
@@ -62,6 +64,7 @@ export type {
   SessionRowScheduleOwnerProps,
   WorkspaceBrowserProps, WorkspaceHeaderActionOwnerProps,
   WorkspacePickerInjected, WorkspacePickerInput, WorkspacePickerProps,
+  WorkspaceSessionPickerInjected, WorkspaceSessionPickerInput,
 } from './contract/slots.ts'
 export type { WorkspaceKey } from './locales.ts'
 
@@ -547,6 +550,24 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     inject: pickerInjected(factoryFlowSource),
     locale: NS,
   }, WorkspacePickerFactory)
+  // Reusable Workspace/Session picker for other surfaces (for example a
+  // prompt picker dialog): same rows and selection treatment as the browser.
+  ctx.slots.registerFactory({
+    name: 'workspace.sessionPicker',
+    scope: 'root',
+    inject: (): WorkspaceSessionPickerInjected => ({
+      addWorkspace: async () => {
+        try {
+          const path = await uiWorkspace.pickDirectory()
+          if (path === null || path.trim() === '') return
+          await workspaces.create({ path })
+        } catch (reason: unknown) {
+          console.warn('workspace session picker: could not add workspace:', reason)
+        }
+      },
+    }),
+    locale: NS,
+  }, WorkspaceSessionPicker)
 }
 
 /**

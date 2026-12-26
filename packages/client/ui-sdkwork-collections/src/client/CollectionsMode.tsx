@@ -6,9 +6,14 @@
  * no subscriptions and never reaches for ctx.
  */
 import type { ReactNode } from 'react'
+import type { InjectFace, PropsLocale, PropsRenderFactories, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
+// Type-only: pulls ui-layout's SlotMap merge ('mode.page' owner share) and
+// the runtime global hooks (`useSessions`, `useWorkspaces`).
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
+import type {} from '@deepseek-ai/dsh-client-runtime/client'
 
+import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 import type { CollectionsActions, CollectionsSnapshot, CreateItemInput } from './store.ts'
-import type { CollectionsKey } from './locales.ts'
 import { CollectionsPage } from './CollectionsPage.tsx'
 
 /** Injected face the mode page reads. */
@@ -27,22 +32,18 @@ export interface CollectionsPageInjected {
   ensureLoaded: () => void
   /** Store creation action for the new-item dialog. */
   create: (input: CreateItemInput) => Promise<void>
+  /** Open a new task with the prompt in the composer. */
+  startNewTask: (prompt: string) => void
+  /** Queue the prompt into one existing Session. */
+  sendToSession: (sessionId: SessionId, prompt: string) => Promise<void>
 }
 
 /** Props rendered by the collections mode page. */
-export interface CollectionsModeProps {
-  /** Live store snapshot. */
-  /** Selector hook over the plugin store snapshot. */
-  useCollections: <T>(selector: (snapshot: CollectionsSnapshot) => T) => T
-  /** Store mutation API. */
-  actions: CollectionsActions
-  /** Loads the first page when the page mounts. */
-  ensureLoaded: () => void
-  /** Store creation action for the new-item dialog. */
-  create: (input: CreateItemInput) => Promise<void>
-  /** Localized copy seat. */
-  t: (key: CollectionsKey) => string
-}
+export type CollectionsModeProps =
+  PropsRuntime<'mode.page'>
+  & PropsRenderFactories
+  & InjectFace<CollectionsPageInjected>
+  & PropsLocale<'collections'>
 
 /**
  * Render the collections mode page.
@@ -54,6 +55,11 @@ export function CollectionsMode({
   actions,
   ensureLoaded,
   create,
+  startNewTask,
+  sendToSession,
+  useSessions,
+  useWorkspaces,
+  renderFactorySlot,
   t,
 }: CollectionsModeProps): ReactNode {
   const snapshot = useCollections(state => state)
@@ -62,5 +68,17 @@ export function CollectionsMode({
   if (snapshot.page === 0 && !snapshot.loading && snapshot.error === undefined) {
     ensureLoaded()
   }
-  return <CollectionsPage snapshot={snapshot} actions={actions} create={create} t={t} />
+  return (
+    <CollectionsPage
+      snapshot={snapshot}
+      actions={actions}
+      create={create}
+      startNewTask={startNewTask}
+      sendToSession={sendToSession}
+      useSessions={useSessions}
+      useWorkspaces={useWorkspaces}
+      renderFactorySlot={renderFactorySlot}
+      t={t}
+    />
+  )
 }

@@ -183,6 +183,10 @@ function WorkspaceField({ label, renderFactorySlot }: PropsRenderFactories & { l
 }
 ```
 
+### 可复用的 Workspace/Session 选择器
+
+对话框或其他界面通过 root 作用域的 `workspace.sessionPicker` Component Factory 提供已有 Session 选择，而不是自行绘制项目列表。其调用方输入即 `ui-workspace/client` 中的 `WorkspaceSessionPickerInput`：`selectedSessionId`（按浏览器当前行的方式高亮，其所属项目默认展开）与 `onPickSession(sessionId)`。每个实例渲染浏览器的项目分组与行：文件夹与悬停箭头、Session 标题、前置状态点、相对时间、置顶标记、「展开其余 N 个会话」水位线，以及区头的搜索与排序控件；点击项目折叠或展开其会话，点击会话只上报而不导航，注入的添加工作区控件把选中的目录接纳为 Workspace。该 Factory 直接在 `apply` 中注册并随本插件卸载；调用方只需 `renderFactorySlot` 与纯类型 `ui-workspace/client` import。
+
 <a id="session-row-actions"></a>
 ### Session 行 action
 
