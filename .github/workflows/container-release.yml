@@ -670,7 +670,8 @@ jobs:
         if: >-
           needs.resolve.outputs.repair == 'true' &&
           needs.resolve.outputs.repair-desktop-run-id == '' &&
-          needs.resolve.outputs.repair-artifacts == ''
+          needs.resolve.outputs.repair-artifacts == '' &&
+          inputs.repair-container-run == ''
         uses: actions/download-artifact@v4
         with:
           name: dsh-desktop-macos-x64
