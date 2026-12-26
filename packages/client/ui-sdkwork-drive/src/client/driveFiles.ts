@@ -23,6 +23,12 @@ export interface DriveFileSummary {
   readonly contentType?: string
   /** Byte length as a decimal string, when Drive reports it. */
   readonly contentLength?: string
+  /** Drive space kind; personal spaces feed the "My Drive" picker tab. */
+  readonly spaceType?: DriveNode['spaceType']
+  /** Normalized file extension without the leading dot, when reported. */
+  readonly fileExtension?: string
+  /** Last modification timestamp reported by Drive. */
+  readonly updatedAt?: string
 }
 
 /** The file source service registered as `ctx.driveFiles`. */
@@ -103,6 +109,13 @@ function summaryOf(node: DriveNode, spaceNames: ReadonlyMap<string, string>): Dr
       ? {}
       : { contentType: node.contentType }),
     ...(node.contentLength === undefined ? {} : { contentLength: node.contentLength }),
+    ...(node.spaceType === undefined ? {} : { spaceType: node.spaceType }),
+    ...(node.fileExtension === undefined || node.fileExtension.trim() === ''
+      ? {}
+      : { fileExtension: node.fileExtension }),
+    ...(node.updatedAt === undefined || node.updatedAt.trim() === ''
+      ? {}
+      : { updatedAt: node.updatedAt }),
   }
 }
 

@@ -1,11 +1,10 @@
 /**
- * The three composer capability contributions.
+ * Composer capability contributions: three top-level picker rows plus the
+ * Drive and Knowledge Base rows nested under the composer's File submenu.
  *
- * Each row is one `ctx.commandUi` contribution in the composer's Add section:
- * it loads its own catalog when the popup opens, maps it to popupSelect rows
- * (options.ts), and settles the pick into the draft (insertion.ts). The
- * contribution shell owns the picker search, keyboard, and focus behavior;
- * this module owns only what the row means.
+ * Skills, MCP, and knowledge rows load their catalog when the popup opens and
+ * settle the pick into the draft. The two remote file rows open the shared
+ * picker modal, which owns browsing, multi-select, and batch intake.
  */
 
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
@@ -14,17 +13,15 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { DriveFileCatalog } from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
 import type { KnowledgeBaseCatalog, KnowledgeRagSelection } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import {
   IconCordisPluginOutlineRegular, IconDatabaseOutlineRegular, IconFolderOpenOutlineRegular,
   IconSkillOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { knowledgeDocumentCatalog, type FileSourceDeps, type RemoteFileSource } from './fileSources.ts'
 import { mcpInsertion, skillInsertion } from './insertion.ts'
-import {
-  ALL_KNOWLEDGE_ID, driveFileOptions, knowledgeDocumentOptions, knowledgeOptions, mcpOptions, skillOptions,
-} from './options.ts'
+import { ALL_KNOWLEDGE_ID, knowledgeOptions, mcpOptions, skillOptions } from './options.ts'
 
 /**
  * Capabilities the rows reach.
@@ -33,7 +30,7 @@ import {
  * stay a pure translation of catalog → popup → draft and tests drive them with
  * fakes.
  */
-export interface CapabilityRowDeps {
+export interface CapabilityRowDeps extends FileSourceDeps {
   /** Translator of this plugin's dictionary namespace. */
   readonly t: TranslateNS<'composerCapabilities'>
   /**
@@ -51,17 +48,12 @@ export interface CapabilityRowDeps {
   loadSkills(sessionId: SessionId, signal: AbortSignal): Promise<readonly SkillEntry[]>
   /** Read the managed MCP servers. @param signal - cancels the stream. @returns one view per server. */
   loadMcpServers(signal: AbortSignal): Promise<readonly McpManagedServerView[]>
-  /** @returns the knowledge base catalog, or undefined when the deployment has no Knowledge Base. */
-  knowledgeBases(): KnowledgeBaseCatalog | undefined
-  /** @returns the Drive file catalog, or undefined when SDKWork Drive is unavailable. */
-  driveFiles(): DriveFileCatalog | undefined
   /**
-   * Add downloaded or generated browser files to the target Session's draft.
-   * @param sessionId - target session.
-   * @param files - files to upload or reference through the composer pipeline.
-   * @returns localized refusal text when the draft rejects the batch, else null.
+   * Open the shared remote file picker modal for one source.
+   * @param source - Drive or Knowledge Base file source.
+   * @param sessionId - conversation that receives the selected files.
    */
-  addFiles(sessionId: SessionId, files: readonly File[]): string | null
+  openFilePicker(source: RemoteFileSource, sessionId: SessionId): void
   /** @param sessionId - session whose draft is read. @returns the current draft text. */
   readDraft(sessionId: SessionId): string
   /**
@@ -295,37 +287,7 @@ function knowledgeRow(deps: CapabilityRowDeps): CommandContribution {
 }
 
 /**
- * Resolve the knowledge catalog only when it also exposes the document
- * catalog used by the knowledge-file source.
- * @param deps - row capabilities.
- * @returns the catalog, or undefined for a catalog without document access.
- */
-function knowledgeDocumentCatalog(deps: CapabilityRowDeps): KnowledgeBaseCatalog | undefined {
-  const catalog = deps.knowledgeBases()
-  return catalog !== undefined
-    && typeof catalog.listDocuments === 'function'
-    && typeof catalog.readDocument === 'function'
-    ? catalog
-    : undefined
-}
-
-/**
- * Turn a knowledge document title into a safe Markdown attachment name.
- * @param title - document title reported by the knowledge application.
- * @returns a non-empty file name with a single `.md` suffix.
- */
-function knowledgeDocumentFileName(title: string): string {
-  const sanitized = title
-    .replace(/[<>:"/\\|?*\u0000-\u001F]/gu, '_')
-    .replace(/[. ]+$/u, '')
-    .trim()
-  const name = sanitized.slice(0, 120).replace(/[. ]+$/u, '') || 'knowledge-document'
-  return /\.md$/iu.test(name) ? name : `${name}.md`
-}
-
-/**
- * Build the Drive file row: choose one readable Drive file and add it to the
- * current conversation through the normal composer attachment pipeline.
+ * Build the Drive file row: open the shared picker modal on the Drive source.
  * @param deps - row capabilities.
  * @returns the `file.drive` contribution.
  */
@@ -340,37 +302,15 @@ function fileDriveRow(deps: CapabilityRowDeps): CommandContribution {
     icon: IconFolderOpenOutlineRegular,
     available: session => deps.available(session) && deps.driveFiles() !== undefined,
     ui: {
-      kind: 'popupSelect',
-      searchLabels: () => searchLabels(t('label.file.drive'), t('search.empty.driveFile'), t),
-      options: (_session, signal) => {
-        const catalog = deps.driveFiles()
-        if (catalog === undefined) return Promise.reject(new Error(t('notice.fileSourceUnavailable')))
-        return loadRows(
-          catalogSignal => catalog.list(catalogSignal),
-          files => driveFileOptions(files),
-          signal,
-          t,
-        )
-      },
-      onSelect: async (option, session) => {
-        const catalog = deps.driveFiles()
-        if (catalog === undefined) throw new Error(t('notice.fileSourceUnavailable'))
-        let file: File
-        try {
-          file = await catalog.download(option.id)
-        } catch (error) {
-          throw new Error(t('notice.fileAddFailed'), { cause: error })
-        }
-        const refusal = deps.addFiles(session.sessionId, [file])
-        if (refusal !== null) throw new Error(refusal)
-      },
+      kind: 'action',
+      run: (session) => { deps.openFilePicker('drive', session.sessionId) },
     },
   }
 }
 
 /**
- * Build the knowledge-file row: choose one ready knowledge document, convert
- * its Markdown into a browser file, and add that file to the current draft.
+ * Build the knowledge-file row: open the shared picker modal on the Knowledge
+ * Base source.
  * @param deps - row capabilities.
  * @returns the `file.knowledge` contribution.
  */
@@ -385,35 +325,8 @@ function fileKnowledgeRow(deps: CapabilityRowDeps): CommandContribution {
     icon: IconDatabaseOutlineRegular,
     available: session => deps.available(session) && knowledgeDocumentCatalog(deps) !== undefined,
     ui: {
-      kind: 'popupSelect',
-      searchLabels: () => searchLabels(t('label.file.knowledge'), t('search.empty.knowledgeFile'), t),
-      options: (_session, signal) => {
-        const catalog = knowledgeDocumentCatalog(deps)
-        if (catalog === undefined) return Promise.reject(new Error(t('notice.fileSourceUnavailable')))
-        return loadRows(
-          catalogSignal => catalog.listDocuments(catalogSignal),
-          documents => knowledgeDocumentOptions(documents),
-          signal,
-          t,
-          error => knowledgeFailureMessage(error, t),
-        )
-      },
-      onSelect: async (option, session) => {
-        const catalog = knowledgeDocumentCatalog(deps)
-        if (catalog === undefined) throw new Error(t('notice.fileSourceUnavailable'))
-        let document: Awaited<ReturnType<KnowledgeBaseCatalog['readDocument']>>
-        try {
-          document = await catalog.readDocument(option.id, new AbortController().signal)
-        } catch (error) {
-          throw new Error(t('notice.fileAddFailed'), { cause: error })
-        }
-        if (document.markdown.trim() === '') throw new Error(t('notice.fileEmpty'))
-        const file = new File([document.markdown], knowledgeDocumentFileName(document.title || option.label), {
-          type: 'text/markdown;charset=utf-8',
-        })
-        const refusal = deps.addFiles(session.sessionId, [file])
-        if (refusal !== null) throw new Error(refusal)
-      },
+      kind: 'action',
+      run: (session) => { deps.openFilePicker('knowledge', session.sessionId) },
     },
   }
 }

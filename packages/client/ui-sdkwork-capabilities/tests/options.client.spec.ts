@@ -3,9 +3,7 @@ import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remo
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { KnowledgeBaseSummary } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import { zh } from '../src/client/locales.ts'
-import {
-  driveFileOptions, knowledgeDocumentOptions, knowledgeOptions, mcpOptions, skillOptions,
-} from '../src/client/options.ts'
+import { knowledgeOptions, mcpOptions, skillOptions } from '../src/client/options.ts'
 
 const t = makeTranslate(zh)
 
@@ -145,36 +143,5 @@ describe('knowledge base rows', () => {
       spaces: [{ id: '22', name: 'Personal Notes' }],
     }, t)
     expect(spaces.map(row => row.active === true)).toEqual([false, false, true])
-  })
-})
-
-describe('file source rows', () => {
-  it('keeps Drive file order and groups rows under their space', () => {
-    expect(driveFileOptions([
-      { id: 'a', name: 'Plan.pdf', spaceId: 'one', spaceName: 'Team', contentType: 'application/pdf' },
-      { id: 'b', name: 'Notes.txt', spaceId: 'two' },
-    ])).toEqual([
-      {
-        id: 'a',
-        label: 'Plan.pdf',
-        detail: 'application/pdf',
-        group: { name: 'drive-space:one', label: 'Team' },
-      },
-      { id: 'b', label: 'Notes.txt' },
-    ])
-  })
-
-  it('keeps knowledge document order and groups rows under their space', () => {
-    expect(knowledgeDocumentOptions([
-      { id: 'd1', title: 'Handbook', spaceId: 'kb1', spaceName: 'Engineering' },
-      { id: 'd2', title: 'Loose note', spaceId: 'kb2', mimeType: 'text/markdown' },
-    ])).toEqual([
-      {
-        id: 'd1',
-        label: 'Handbook',
-        group: { name: 'knowledge-space:kb1', label: 'Engineering' },
-      },
-      { id: 'd2', label: 'Loose note' },
-    ])
   })
 })

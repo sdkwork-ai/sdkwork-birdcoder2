@@ -1,9 +1,10 @@
 /**
- * Composer capability rows, browser half: three `ctx.commandUi` contributions
- * (`skills`, `mcp`, `knowledge`) that the composer's Add section renders, each
- * opening the shared popupSelect shell over its own catalog and settling the
- * pick into the current draft. Wiring only — row behavior lives in
- * `rows.ts`, option mapping in `options.ts`, and draft text in `insertion.ts`.
+ * Composer capability rows, browser half: three `ctx.commandUi` top-level
+ * contributions plus the File submenu's Drive and Knowledge Base rows. Remote
+ * file sources open one shared picker modal hosted on `shell.overlay`; wiring
+ * only — row behavior lives in `rows.ts`, source adaptation in `fileSources.ts`,
+ * picker presentation in `FilePickerDialog.tsx`, and draft text in
+ * `insertion.ts`.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 // Type-only: pulls `ctx.remote` and the remote namespace types the option
@@ -19,8 +20,14 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 // Type-only: pulls `ctx.driveFiles` (the SDKWork Drive file catalog).
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
+// Type-only: pulls the shell.overlay slot declaration.
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
+import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { FilePickerDialog, type FilePickerDialogInjected } from './FilePickerDialog.tsx'
+import { createFilePickerUiStore } from './filePickerStore.ts'
+import type { FileSourceDeps, RemoteFileSource } from './fileSources.ts'
 import { en, NS, zh } from './locales.ts'
 import { createCapabilityRows, type CapabilityRowDeps } from './rows.ts'
 
@@ -33,6 +40,7 @@ export const inject = [
   'remote.mcpManager',
   'remote.skills',
   'sessions',
+  'slots',
 ]
 
 /**
@@ -45,9 +53,22 @@ export function apply(ctx: ClientContext): void {
   const sessions = ctx.get('sessions')
   if (sessions === undefined) throw new Error('ui-sdkwork-capabilities: sessions service unavailable')
   const conversation = ctx.get('conversation')
+  const pickerStore = createFilePickerUiStore()
+  let boundPicker: BoundActions<typeof pickerStore> | undefined
+
+  const fileSourceDeps: FileSourceDeps = {
+    driveFiles: () => ctx.get('driveFiles'),
+    knowledgeBases: () => ctx.get('knowledgeBases'),
+    addFiles: (sessionId: SessionId, files: readonly File[]): string | null => {
+      const binding = sessions.binding(sessionId)
+      if (binding === undefined || conversation === undefined) return t('notice.sessionUnavailable')
+      return conversation.input.addFiles(sessionId, files)
+    },
+  }
 
   const deps: CapabilityRowDeps = {
     t,
+    ...fileSourceDeps,
     available: (session) => {
       if (sessions.subagentAddress(session.sessionId) !== undefined) return false
       return sessions.binding(session.sessionId) !== undefined
@@ -70,12 +91,8 @@ export function apply(ctx: ClientContext): void {
         stream.dispose()
       }
     },
-    knowledgeBases: () => ctx.get('knowledgeBases'),
-    driveFiles: () => ctx.get('driveFiles'),
-    addFiles: (sessionId: SessionId, files: readonly File[]): string | null => {
-      const binding = sessions.binding(sessionId)
-      if (binding === undefined || conversation === undefined) return t('notice.sessionUnavailable')
-      return conversation.input.addFiles(sessionId, files)
+    openFilePicker: (source: RemoteFileSource, sessionId: SessionId): void => {
+      boundPicker?.openPicker({ source, sessionId })
     },
     readDraft: (sessionId: SessionId): string => {
       const binding = sessions.binding(sessionId)
@@ -95,6 +112,20 @@ export function apply(ctx: ClientContext): void {
       conversation.input.for(binding.ctx).focus()
     },
   }
+
+  ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+    name: 'shell.overlay',
+    id: 'composer-file-picker',
+    locale: NS,
+    store: pickerStore,
+    inject: (actions): FilePickerDialogInjected => {
+      boundPicker = actions
+      return {
+        deps: fileSourceDeps,
+        onClose: () => { actions.closePicker() },
+      }
+    },
+  }, FilePickerDialog))
 
   for (const row of createCapabilityRows(deps)) {
     ctx.effect(() => ctx.commandUi.register(row), `composer capabilities: ${row.name}`)

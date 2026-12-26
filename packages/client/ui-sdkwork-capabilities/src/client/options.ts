@@ -11,9 +11,8 @@
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
 import type { SelectOption } from '@deepseek-ai/dsh-client-ui-commands/client'
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
-import type { DriveFileSummary } from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
 import type {
-  KnowledgeBaseKind, KnowledgeBaseSummary, KnowledgeDocumentSummary, KnowledgeRagSelection,
+  KnowledgeBaseKind, KnowledgeBaseSummary, KnowledgeRagSelection,
 } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 
 /** Translator of this plugin's dictionary namespace. */
@@ -139,38 +138,4 @@ export function knowledgeOptions(
     ...(selection?.mode === 'all' ? { active: true } : {}),
   }
   return [all, ...[...groups.values()].flat()]
-}
-
-/**
- * Build the Drive file rows. Files keep Drive's returned order and are grouped
- * under their space title when the spaces list resolved one.
- * @param files - readable Drive files from `ctx.driveFiles`.
- * @returns one row per Drive file.
- */
-export function driveFileOptions(files: readonly DriveFileSummary[]): readonly SelectOption[] {
-  return files.map(file => ({
-    id: file.id,
-    label: file.name,
-    ...(file.spaceName === undefined
-      ? {}
-      : { group: { name: `drive-space:${file.spaceId}`, label: file.spaceName } }),
-    ...(file.contentType === undefined ? {} : { detail: file.contentType }),
-  }))
-}
-
-/**
- * Build the knowledge document rows grouped by their knowledge space.
- * @param documents - ready documents from `ctx.knowledgeBases`.
- * @returns one row per selectable document.
- */
-export function knowledgeDocumentOptions(
-  documents: readonly KnowledgeDocumentSummary[],
-): readonly SelectOption[] {
-  return documents.map(document => ({
-    id: document.id,
-    label: document.title,
-    ...(document.spaceName === undefined
-      ? {}
-      : { group: { name: `knowledge-space:${document.spaceId}`, label: document.spaceName } }),
-  }))
 }

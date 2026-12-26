@@ -83,6 +83,8 @@ describe('Drive file catalog', () => {
         spaceName: 'Team Drive',
         contentType: 'application/pdf',
         contentLength: '42',
+        spaceType: 'personal',
+        updatedAt: '2026-01-01T00:00:00Z',
       },
       {
         id: 'n6',
@@ -90,6 +92,8 @@ describe('Drive file catalog', () => {
         spaceId: 'space-2',
         spaceName: 'Personal',
         contentType: 'text/plain',
+        spaceType: 'personal',
+        updatedAt: '2026-01-01T00:00:00Z',
       },
     ])
     expect(fake.search).toHaveBeenNthCalledWith(1, { q: '', pageSize: '200' }, { signal })

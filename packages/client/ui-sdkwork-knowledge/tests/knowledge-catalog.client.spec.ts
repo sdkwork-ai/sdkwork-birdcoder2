@@ -176,9 +176,12 @@ describe('knowledge base document catalog', () => {
     const signal = new AbortController().signal
 
     await expect(catalog.listDocuments(signal)).resolves.toEqual([
-      { id: 'd1', title: 'Handbook', spaceId: '11', spaceName: 'Team Handbook', mimeType: 'text/markdown' },
-      { id: 'd4', title: 'Notes', spaceId: '11', spaceName: 'Team Handbook' },
-      { id: 'd5', title: 'Private', spaceId: '22', spaceName: 'Personal Notes' },
+      {
+        id: 'd1', title: 'Handbook', spaceId: '11', spaceName: 'Team Handbook', spaceKind: 'team',
+        mimeType: 'text/markdown',
+      },
+      { id: 'd4', title: 'Notes', spaceId: '11', spaceName: 'Team Handbook', spaceKind: 'team' },
+      { id: 'd5', title: 'Private', spaceId: '22', spaceName: 'Personal Notes', spaceKind: 'personal' },
     ])
     expect(list).toHaveBeenCalledWith({ spaceId: '11', pageSize: 100 }, { signal })
     expect(list).toHaveBeenCalledWith({ spaceId: '11', pageSize: 100, cursor: 'next-11' }, { signal })

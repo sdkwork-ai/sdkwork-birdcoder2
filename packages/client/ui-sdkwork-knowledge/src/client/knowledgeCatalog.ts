@@ -56,6 +56,8 @@ export interface KnowledgeDocumentSummary {
   readonly spaceId: string
   /** Owning knowledge space title, when the catalog resolves it. */
   readonly spaceName?: string
+  /** Whether the owning space is personal or shared with the team. */
+  readonly spaceKind?: KnowledgeBaseKind
   /** Declared MIME type, when the application reports one. */
   readonly mimeType?: string
 }
@@ -291,6 +293,7 @@ export function createKnowledgeBaseCatalog(deps: KnowledgeBaseCatalogDeps): Know
               title,
               spaceId: document.spaceId,
               spaceName: base.name,
+              spaceKind: base.kind,
               ...(typeof document.mimeType === 'string' && document.mimeType.trim() !== ''
                 ? { mimeType: document.mimeType }
                 : {}),

@@ -96,6 +96,7 @@ interface Harness {
   readonly rag: KnowledgeBaseCatalog['rag']
   readonly appendDraft: ReturnType<typeof vi.fn>
   readonly addFiles: ReturnType<typeof vi.fn>
+  readonly openFilePicker: ReturnType<typeof vi.fn>
 }
 
 /**
@@ -138,6 +139,7 @@ function harness(
   const rag = createRagStore()
   const appendDraft = vi.fn()
   const addFiles = vi.fn((_sessionId: SessionId, _files: readonly File[]): string | null => null)
+  const openFilePicker = vi.fn()
   const deps: CapabilityRowDeps = {
     t,
     available: () => true,
@@ -152,11 +154,12 @@ function harness(
     }),
     driveFiles: () => drive,
     addFiles,
+    openFilePicker,
     readDraft: () => '',
     appendDraft,
     ...overrides,
   }
-  return { deps, catalog, drive, rag, appendDraft, addFiles }
+  return { deps, catalog, drive, rag, appendDraft, addFiles, openFilePicker }
 }
 
 /**
@@ -166,6 +169,11 @@ function harness(
  */
 function popupOf(row: CommandContribution): PopupSelectSpec {
   if (row.ui.kind !== 'popupSelect') throw new Error('expected a popupSelect contribution')
+  return row.ui
+}
+
+function actionOf(row: CommandContribution) {
+  if (row.ui.kind !== 'action') throw new Error('expected an action contribution')
   return row.ui
 }
 
@@ -438,110 +446,33 @@ describe('knowledge row', () => {
   })
 })
 
-describe('Drive file row', () => {
-  it('is a File submenu row that lists Drive files and downloads the pick into the draft', async () => {
-    const file = new File(['quarterly report'], 'report.pdf', { type: 'application/pdf' })
-    const { deps, drive, addFiles } = harness({}, {
-      driveFiles: [{
-        id: 'node-1',
-        name: 'report.pdf',
-        spaceId: 'space-1',
-        spaceName: 'Team Drive',
-        contentType: 'application/pdf',
-      }],
-      driveDownloads: { 'node-1': file },
-    })
-    const rows = createCapabilityRows(deps)
-    const row = rows[3]
+describe('file source rows', () => {
+  it('opens the Drive picker modal as a File submenu action', () => {
+    const { deps, openFilePicker } = harness()
+    const row = createCapabilityRows(deps)[3]!
+    expect(row.name).toBe('file.drive')
     expect(row.parent).toBe('file')
     expect(row.parentOrder).toBe(1)
-    const popup = popupOf(row)
-
-    await expect(popup.options(session, signal())).resolves.toEqual([{
-      id: 'node-1',
-      label: 'report.pdf',
-      detail: 'application/pdf',
-      group: { name: 'drive-space:space-1', label: 'Team Drive' },
-    }])
-    expect(drive.list).toHaveBeenCalledWith(expect.any(AbortSignal))
-
-    await popup.onSelect({ id: 'node-1', label: 'report.pdf' }, session)
-    expect(drive.download).toHaveBeenCalledWith('node-1')
-    expect(addFiles).toHaveBeenCalledWith(session.sessionId, [file])
+    actionOf(row).run(session)
+    expect(openFilePicker).toHaveBeenCalledWith('drive', session.sessionId)
   })
 
-  it('hides the row without a Drive catalog and reports a failed download without adding', async () => {
-    const missing = harness({ driveFiles: () => undefined })
-    expect(createCapabilityRows(missing.deps)[3]?.available(session)).toBe(false)
-
-    const { deps, drive, addFiles } = harness()
-    drive.download.mockRejectedValueOnce(new Error('offline'))
-    const popup = popupOf(createCapabilityRows(deps)[3])
-    await expect(popup.onSelect({ id: 'node-1', label: 'report.pdf' }, session))
-      .rejects.toThrow('文件添加失败，请重试')
-    expect(addFiles).not.toHaveBeenCalled()
-  })
-
-  it('surfaces a composer intake refusal as the pick error', async () => {
-    const file = new File(['content'], 'notes.txt', { type: 'text/plain' })
-    const { deps, addFiles } = harness({}, {
-      driveFiles: [{ id: 'node-1', name: 'notes.txt', spaceId: 'space-1' }],
-      driveDownloads: { 'node-1': file },
-    })
-    addFiles.mockReturnValueOnce('当前无法添加附件')
-    const popup = popupOf(createCapabilityRows(deps)[3])
-    await expect(popup.onSelect({ id: 'node-1', label: 'notes.txt' }, session))
-      .rejects.toThrow('当前无法添加附件')
-  })
-})
-
-describe('knowledge file row', () => {
-  it('is a File submenu row that lists documents and adds a selected document as Markdown', async () => {
-    const { deps, catalog, addFiles } = harness({}, {
-      documents: [{ id: 'doc-1', title: 'Release/Notes', spaceId: 'space-1', spaceName: 'Handbook' }],
-      documentContents: {
-        'doc-1': { id: 'doc-1', title: 'Release/Notes', markdown: '# Release notes\n\nShipped.' },
-      },
-    })
-    const rows = createCapabilityRows(deps)
-    const row = rows[4]
+  it('opens the Knowledge Base picker modal as a File submenu action', () => {
+    const { deps, openFilePicker } = harness()
+    const row = createCapabilityRows(deps)[4]!
+    expect(row.name).toBe('file.knowledge')
     expect(row.parent).toBe('file')
     expect(row.parentOrder).toBe(2)
-    const popup = popupOf(row)
-
-    await expect(popup.options(session, signal())).resolves.toEqual([{
-      id: 'doc-1',
-      label: 'Release/Notes',
-      group: { name: 'knowledge-space:space-1', label: 'Handbook' },
-    }])
-    expect(catalog.listDocuments).toHaveBeenCalledWith(expect.any(AbortSignal))
-
-    await popup.onSelect({ id: 'doc-1', label: 'Release/Notes' }, session)
-    expect(catalog.readDocument).toHaveBeenCalledWith('doc-1', expect.any(AbortSignal))
-    expect(addFiles).toHaveBeenCalledTimes(1)
-    const file = addFiles.mock.calls[0]?.[1]?.[0] as File
-    expect(file.name).toBe('Release_Notes.md')
-    expect(file.type).toBe('text/markdown;charset=utf-8')
-    await expect(file.text()).resolves.toBe('# Release notes\n\nShipped.')
+    actionOf(row).run(session)
+    expect(openFilePicker).toHaveBeenCalledWith('knowledge', session.sessionId)
   })
 
-  it('rejects an empty document without adding and localizes a read failure', async () => {
-    const { deps, catalog, addFiles } = harness({}, {
-      documents: [{ id: 'doc-1', title: 'Empty', spaceId: 'space-1' }],
-      documentContents: { 'doc-1': { id: 'doc-1', title: 'Empty', markdown: '  \n' } },
-    })
-    const popup = popupOf(createCapabilityRows(deps)[4])
-    await expect(popup.onSelect({ id: 'doc-1', label: 'Empty' }, session))
-      .rejects.toThrow('该知识库文档没有可添加的内容')
-    expect(addFiles).not.toHaveBeenCalled()
-
-    catalog.readDocument.mockRejectedValueOnce(new Error('expired'))
-    await expect(popup.onSelect({ id: 'doc-1', label: 'Empty' }, session))
-      .rejects.toThrow('文件添加失败，请重试')
-    expect(addFiles).not.toHaveBeenCalled()
+  it('hides the Drive row without a Drive catalog', () => {
+    const { deps } = harness({ driveFiles: () => undefined })
+    expect(createCapabilityRows(deps)[3]?.available(session)).toBe(false)
   })
 
-  it('hides the row when the catalog does not expose document access', () => {
+  it('hides the knowledge row when the catalog does not expose document access', () => {
     const { deps, catalog, rag } = harness()
     const old: KnowledgeBaseCatalog = {
       list: catalog.list,
