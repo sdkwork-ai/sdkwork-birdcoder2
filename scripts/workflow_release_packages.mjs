@@ -36,6 +36,7 @@
  *   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
  *   --verify-local          Run `pnpm run build` and boot `pnpm dsh web` locally first
  *   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
+ *   --keep-tag              Leave the tag untouched; repackage from pushed main and replace the release assets
  *   --repair-only           Reuse the existing tag run and rebuild only failed lanes from pushed main
  *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
  *   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
@@ -750,6 +751,7 @@ Options:
   --keep-releases <n>     Keep only the latest N GitHub releases (default 10)
   --verify-local          Run pnpm run build and verify pnpm dsh web starts locally first
   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
+  --keep-tag              Leave the tag untouched; repackage from pushed main and replace the release assets
   --repair-only           Keep the existing tag in place and repair only failed lanes from main
   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
@@ -773,6 +775,7 @@ async function main() {
         status: { type: 'boolean', default: false },
         'verify-local': { type: 'boolean', default: false },
         'refresh-tag': { type: 'boolean', default: false },
+        'keep-tag': { type: 'boolean', default: false },
         'repair-only': { type: 'boolean', default: false },
         'rerun-non-desktop': { type: 'boolean', default: false },
         'sync-modelscope': { type: 'boolean', default: false },
@@ -817,7 +820,13 @@ async function main() {
   }
 
   const refreshTag = values['refresh-tag'] === true
-  log(`repository=${repo} tag=${tag} version=${version} oem=${oemKey} (${oemDomain}) refreshTag=${String(refreshTag)}`)
+  const keepTag = values['keep-tag'] === true
+  if (refreshTag && keepTag) fail('--refresh-tag and --keep-tag are mutually exclusive')
+  const dispatchRef = keepTag ? sourceRef : tag
+  const isOurRun = run => keepTag
+    ? run.head_branch === sourceRef && run.head_sha === sourceSha
+    : run.head_branch === tag && (!refreshTag || run.head_sha === sourceSha)
+  log(`repository=${repo} tag=${tag} version=${version} oem=${oemKey} (${oemDomain}) refreshTag=${String(refreshTag)} keepTag=${String(keepTag)}`)
 
   if (values.status === true) {
     const release = getRelease(repo, tag)
@@ -837,7 +846,7 @@ async function main() {
   }
 
   const beforeState = releaseIsComplete(repo, tag, expectedSection)
-  if (beforeState.ok && refreshTag !== true && values.status !== true) {
+  if (beforeState.ok && refreshTag !== true && keepTag !== true && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
     return
@@ -851,7 +860,12 @@ async function main() {
   } else {
     sourceSha = runGit(['rev-parse', sourceRef]).trim()
   }
-  if (values['repair-only'] === true) {
+  if (keepTag) {
+    // Repackage from pushed main while leaving the version tag pinned at its
+    // existing commit; the workflow publishes the replacement assets to the
+    // same versioned release without moving the tag.
+    log('keep-tag: leaving the existing tag in place; repackaging from pushed main to replace release assets')
+  } else if (values['repair-only'] === true) {
     // The tag is already on origin at the prior packaging commit; moving it
     // would trigger a fresh full tag run and repackage every successful lane.
     log('repair-only: keeping the existing tag in place; replacement lanes come from pushed main')
@@ -861,7 +875,7 @@ async function main() {
   log(`sourceRef=${sourceRef} sourceSha=${sourceSha.slice(0, 12)}`)
 
   const allTagRuns = () => listWorkflowRuns(repo, RELEASE_WORKFLOW)
-    .filter(run => run.head_branch === tag && (!refreshTag || run.head_sha === sourceSha))
+    .filter(isOurRun)
     .sort((left, right) => right.id - left.id)
 
   let tagRuns = allTagRuns()
@@ -870,7 +884,7 @@ async function main() {
     const beforeIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
     // A fresh tag push already started a `push` run; give it a short window to
     // appear before falling back to workflow_dispatch with the explicit OEM.
-    const pushDeadline = Date.now() + 45 * 1000
+    const pushDeadline = keepTag ? 0 : Date.now() + 45 * 1000
     let pushedRun
     while (Date.now() < pushDeadline) {
       pushedRun = allTagRuns().find(run => run.event === 'push' && run.head_sha === sourceSha)
@@ -880,12 +894,15 @@ async function main() {
     if (pushedRun !== undefined) {
       baseRun = await watchRun(repo, pushedRun.id, pollSeconds, timeoutMinutes, 'release')
     } else {
-      dispatchWorkflow(repo, RELEASE_WORKFLOW, tag, { version, oem_domain: oemDomain }, values['dry-run'])
+      const inputs = keepTag
+        ? { version, oem_domain: oemDomain, publish: 'true' }
+        : { version, oem_domain: oemDomain }
+      dispatchWorkflow(repo, RELEASE_WORKFLOW, dispatchRef, inputs, values['dry-run'])
       if (values['dry-run'] === true) return
       const created = await waitForNewRun(
         repo,
         RELEASE_WORKFLOW,
-        run => run.head_branch === tag && (!refreshTag || run.head_sha === sourceSha),
+        isOurRun,
         beforeIds,
         'release packaging',
       )
@@ -991,12 +1008,12 @@ async function main() {
   }
 
   const beforeRepairIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
-  dispatchWorkflow(repo, RELEASE_WORKFLOW, tag, repairInputs, values['dry-run'])
+  dispatchWorkflow(repo, RELEASE_WORKFLOW, dispatchRef, repairInputs, values['dry-run'])
   if (values['dry-run'] === true) return
   const repairRun = await waitForNewRun(
     repo,
     RELEASE_WORKFLOW,
-    run => run.head_branch === tag,
+    isOurRun,
     beforeRepairIds,
     'repair release',
   )

@@ -49,6 +49,11 @@ on:
         description: Explicit OEM domain selected for this release build (required; never a catalog default)
         required: true
         type: string
+      publish:
+        description: 'Set true to publish the assembled assets to the versioned release from a main dispatch, without moving the tag'
+        required: false
+        type: string
+        default: 'false'
 
 permissions:
   contents: read
@@ -580,7 +585,8 @@ jobs:
        (needs.desktop.result == 'success' && needs.container-bundle.result == 'success' &&
         needs.container-image.result == 'success')) &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
-      (startsWith(github.ref, 'refs/tags/birdcoder-v') || needs.resolve.outputs.repair == 'true')
+      (startsWith(github.ref, 'refs/tags/birdcoder-v') ||
+       needs.resolve.outputs.repair == 'true' || inputs.publish == 'true')
     needs: [resolve, desktop, container-bundle, container-image]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
