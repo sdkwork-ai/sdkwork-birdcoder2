@@ -1,7 +1,7 @@
 {
   "name": "@sdkwork/capability-cli",
   "description": "Host-neutral sdkwork-capability CLI for SDKWork Agent Skills: login, session reuse, and generated app-api invocation.",
-  "version": "0.1.0",
+  "version": "0.4.0-rc.1",
   "private": true,
   "type": "module",
   "bin": {
