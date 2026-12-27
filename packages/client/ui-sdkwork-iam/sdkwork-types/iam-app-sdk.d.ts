@@ -71,6 +71,18 @@ export interface IamUserPersonaUpdateCommand {
   promptDismissed?: boolean
 }
 
+/** Request options accepted by generated operations. */
+export interface SdkworkAppOperationRequestOptions {
+  signal?: AbortSignal
+  timeout?: number
+}
+
+/** Page envelope returned by generated list operations. */
+export interface SdkworkAppPage<TItem> {
+  items: TItem[]
+  pageInfo?: Record<string, unknown>
+}
+
 /** Raw transport request the desktop login binds for its at-most-once legs. */
 export interface SdkworkAppRequestOptions {
   method?: string
@@ -124,6 +136,18 @@ export interface SdkworkAppClient {
     }
     personaCatalog: {
       retrieve(): Promise<IamPersonaCatalog>
+    }
+    organizations: {
+      list(
+        params?: { page?: number; pageSize?: number; cursor?: string; sort?: string; q?: string },
+        requestOptions?: SdkworkAppOperationRequestOptions,
+      ): Promise<SdkworkAppPage<Record<string, unknown>>>
+      tree: {
+        retrieve(requestOptions?: SdkworkAppOperationRequestOptions): Promise<Record<string, unknown>>
+      }
+      enterpriseCertification: {
+        retrieve(organizationId: string, requestOptions?: SdkworkAppOperationRequestOptions): Promise<Record<string, unknown>>
+      }
     }
   }
   oauth: {

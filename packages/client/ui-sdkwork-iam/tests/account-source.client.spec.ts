@@ -57,6 +57,92 @@ describe('toAccountProfile', () => {
     expect(profile).toEqual({ signedIn: true, username: 'Bird Coder' })
   })
 
+  it('publishes the enterprise account kind, organization name, and certification state', () => {
+    const profile = toAccountProfile({
+      ...ANONYMOUS,
+      isAuthenticated: true,
+      status: 'authenticated',
+      user: { id: 'u2', username: 'acme-admin' },
+    }, {
+      signedIn: true,
+      displayName: 'Acme Admin',
+      email: '',
+      username: 'acme-admin',
+      accountId: 'u2',
+      organizationId: 'org-1',
+      organizationName: 'Acme Works',
+      organizationVerificationStatus: 'unverified',
+      tenantId: 'tenant-1',
+      accountKind: 'enterprise',
+      enterpriseCertificationUrl: 'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
+      enterpriseSeats: undefined,
+      appId: 'sdkwork-birdcoder',
+      environment: 'production',
+      managementCenterUrl: 'https://platform.birdcoder.com',
+      signOutAvailable: true,
+      signOutUrl: 'https://platform.birdcoder.com/oauth/sign-out',
+    })
+    expect(profile).toMatchObject({
+      signedIn: true,
+      username: 'acme-admin',
+      accountKind: 'enterprise',
+      organizationId: 'org-1',
+      organizationName: 'Acme Works',
+      enterpriseVerificationStatus: 'unverified',
+      enterpriseCertificationAvailable: true,
+    })
+  })
+
+  it('publishes enterprise seat facts on the account profile', () => {
+    const enterpriseSeats = {
+      ownSeatKnown: true,
+      assignment: {
+        seatNo: 3,
+        state: 'active' as const,
+        assignedAt: '2026-11-01T12:34:56Z',
+        primarySource: 'direct' as const,
+        supportingSources: ['direct' as const],
+        firstSource: 'direct' as const,
+      },
+      pool: {
+        hasSubscription: true,
+        planName: 'Team Pro',
+        status: 'active',
+        expiresAt: '2027-01-01T00:00:00Z',
+        seatsPurchased: 5,
+        seatsUsed: 2,
+        seatsAvailable: 3,
+        managementScope: 'all_organization' as const,
+        inScopeSeatsUsed: 2,
+      },
+    }
+    const profile = toAccountProfile({
+      ...ANONYMOUS,
+      isAuthenticated: true,
+      status: 'authenticated',
+      user: { id: 'u2', username: 'acme-admin' },
+    }, {
+      signedIn: true,
+      displayName: 'Acme Admin',
+      email: '',
+      username: 'acme-admin',
+      accountId: 'u2',
+      organizationId: 'org-1',
+      organizationName: 'Acme Works',
+      organizationVerificationStatus: 'verified',
+      tenantId: 'tenant-1',
+      accountKind: 'enterprise',
+      enterpriseCertificationUrl: 'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
+      enterpriseSeats,
+      appId: 'sdkwork-birdcoder',
+      environment: 'production',
+      managementCenterUrl: 'https://platform.birdcoder.com',
+      signOutAvailable: true,
+      signOutUrl: 'https://platform.birdcoder.com/oauth/sign-out',
+    })
+    expect(profile.enterpriseSeats).toEqual(enterpriseSeats)
+  })
+
   it('falls back through username, email, then id', () => {
     expect(toAccountProfile({
       ...ANONYMOUS,
@@ -87,6 +173,8 @@ function envOf(profile: Partial<{ apiBaseUrl: string; appId: string; appKey: str
     appId: () => current.appId,
     appKey: () => current.appKey,
     accessToken: () => current.accessToken,
+    cloudRouterUrl: () => 'https://platform.birdcoder.com',
+    currentEnvironment: () => 'production',
     subscribe: () => () => {},
   } as unknown as EnvService
 }
@@ -109,7 +197,7 @@ describe('createIamAccountSource', () => {
       user: { id: 'u1', displayName: 'Bird' },
     })
     const second = source.getSnapshot()
-    expect(second).toEqual({ signedIn: true, username: 'Bird' })
+    expect(second).toEqual({ signedIn: true, username: 'Bird', accountKind: 'personal' })
     expect(second).not.toBe(first)
   })
 

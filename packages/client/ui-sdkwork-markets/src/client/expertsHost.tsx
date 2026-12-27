@@ -63,7 +63,9 @@ import { createClient as createMemoryClient } from '@sdkwork/memory-app-sdk'
 import { createClient as createSkillsClient } from '@sdkwork/skills-app-sdk'
 import type { MarketsHostEnvironment, MarketsHostIam, MarketsHostLocale, MarketsHostSession } from './marketsHost.ts'
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
-import type { MarketsKey } from './locales.ts'
+import { expertDivisionLabels, type MarketsKey } from './locales.ts'
+import { createExpertAuthoringAgentsClient } from './expertAuthoringClient.ts'
+import { expertDivisionCategories } from './expertCreation.ts'
 import '../../../../../../sdkwork-agents/apps/sdkwork-agents-pc/src/index.css'
 
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
@@ -76,9 +78,24 @@ import '../../../../../../sdkwork-agents/apps/sdkwork-agents-pc/src/index.css'
 // editor's dependency closure (chat input, model and memory pickers), the
 // root barrel's chat and home surfaces stay out of the bundle, and hosts
 // that never open the flow never pay for it.
-const CreateAgentModal = lazy(async () => {
+const CreateExpertDialog = lazy(async () => {
   const module = await loadAgentsCreateModule()
-  return { default: module.CreateAgentModal }
+  return {
+    default: function CreateExpertDialogSurface(props: {
+      onClose: () => void
+      onSuccess: (agentId?: string) => void
+      categories: ReturnType<typeof expertDivisionCategories>
+    }): ReactNode {
+      return createElement(module.AgentCreationFlow, {
+        open: true,
+        onClose: props.onClose,
+        categories: props.categories,
+        baseConfig: { type: 'normal' },
+        onCompleted: (agent) => { props.onSuccess(agent.id) },
+        onContinueToEditor: (agent) => { props.onSuccess(agent.id) },
+      })
+    },
+  }
 })
 
 const CreateAgentView = lazy(async () => {
@@ -168,14 +185,20 @@ function readHostUserId(session: MarketsHostSession | null | undefined): string 
 }
 
 /**
+ * Key one signed-in create-flow surface by tenant, organization and user.
  * @param session - current host IAM session, or null when signed out.
- * @returns the signed-in identity (`tenant:user`), or an empty string when the
- * session names neither a tenant nor a user.
+ * @returns the signed-in identity key, or an empty string when the session
+ * names neither a tenant nor a user.
  */
 function hostIdentityKey(session: MarketsHostSession | null | undefined): string {
   const tenantId = session?.context?.tenantId?.trim() ?? ''
   const userId = (session?.context?.userId ?? readHostUserId(session) ?? '').trim()
-  return tenantId === '' || userId === '' ? '' : `${tenantId}:${userId}`
+  if (tenantId === '' || userId === '') return ''
+  const rawOrganizationId = session?.context?.organizationId
+  const organizationId = typeof rawOrganizationId === 'string' ? rawOrganizationId.trim() : ''
+  return organizationId === '' || organizationId === '0'
+    ? `${tenantId}:${userId}`
+    : `${tenantId}:${organizationId}:${userId}`
 }
 
 /**
@@ -270,9 +293,10 @@ export interface ExpertsCreateHostRuntime extends ExpertsCreateHostAdapter {
   /** @returns the readiness snapshot for the create affordance. */
   getSnapshot(): ExpertsCreateHostSnapshot
   /**
-   * @returns the signed-in identity (`tenant:user`) the create flow belongs to,
-   * so an account switch remounts the editor instead of continuing the previous
-   * account's draft.
+   * @returns the signed-in identity key (`tenant:user` for a TENANT login,
+   * `tenant:organization:user` for an ORGANIZATION login) the create flow
+   * belongs to, so an account or scope switch remounts the editor instead of
+   * continuing the previous scope's draft.
    */
   getIdentityKey(): string
   /** @returns the active SDKWork locale tag. */
@@ -389,7 +413,11 @@ class ExpertsCreateHostRuntimeImpl implements ExpertsCreateHostRuntime {
     const skillsConfig: SdkworkSkillsAppClientConfig = { baseUrl, platform: 'pc', tokenManager, interceptors }
     const voiceConfig: SdkworkVoiceAppClientConfig = { baseUrl, platform: 'pc', tokenManager, interceptors }
     const knowledgebaseConfig: SdkworkKnowledgebaseAppClientConfig = { baseUrl, platform: 'pc', tokenManager, interceptors }
-    configureAgentsAppSdkClientProvider(() => createAgentsClient(agentsConfig))
+    // Expert authoring goes through the same shared creation flow as the
+    // standalone Agents app; this adapter rewrites its agent create/update
+    // payloads into the expert-catalog managed-agent shape so a BirdCoder
+    // expert is the same record the enterprise-admin expert flow creates.
+    configureAgentsAppSdkClientProvider(() => createExpertAuthoringAgentsClient(createAgentsClient(agentsConfig)))
     configureMemoryAppSdkClientProvider(() => createMemoryClient(memoryConfig))
     configureSkillsAppSdkClientProvider(() => createSkillsClient(skillsConfig))
     // The voice and knowledgebase clients have no provider seam: the singleton
@@ -505,7 +533,14 @@ export function ExpertsCreateDialog({ onClose, onSuccess }: ExpertsCreateDialogP
       createElement(
         Suspense,
         { fallback: null },
-        createElement(CreateAgentModal, { isOpen: true, onClose, onSuccess }),
+        createElement(CreateExpertDialog, {
+          onClose,
+          onSuccess,
+          categories: expertDivisionCategories(
+            expertDivisionLabels,
+            adapter.resolveHostLanguage() === 'zh-CN' ? 'zh' : 'en',
+          ),
+        }),
       ),
     ),
   )

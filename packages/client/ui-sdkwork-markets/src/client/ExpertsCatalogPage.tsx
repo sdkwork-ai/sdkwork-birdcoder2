@@ -290,6 +290,114 @@ function localizedText(locale: string, zh: string, en: string | undefined): stri
 }
 
 /**
+ * Return a curated collection label only when it names the expert rather than
+ * echoing a machine identifier.
+ *
+ * A shelf written without an explicit member display name can carry the
+ * member's managed-agent id (`agent.expert.<slug>`) in both label fields. It
+ * is an identifier, not display copy, so callers treat it as absent and
+ * resolve the expert's own catalog name instead.
+ */
+function curatedCollectionLabel(
+  label: string | undefined,
+  item: Pick<ExpertCollectionItemRecord, 'expertSlug' | 'expertAgentId'>,
+): string {
+  const text = label?.trim() ?? ''
+  if (text === '') return ''
+  const agentId = item.expertAgentId.trim()
+  const slug = item.expertSlug.trim()
+  if (
+    text === agentId
+    || (slug !== '' && (text === slug || text === `agent.expert.${slug}`))
+    || text.startsWith('agent.expert.')
+  ) {
+    return ''
+  }
+  return text
+}
+
+/** A collection member's curated label pair with raw identifiers treated as absent. */
+function curatedCollectionLabelPair(
+  item: ExpertCollectionItemRecord,
+): { zh: string; en?: string } | undefined {
+  const zh = curatedCollectionLabel(item.label, item)
+  const en = curatedCollectionLabel(item.labelEn, item)
+  if (zh === '' && en === '') return undefined
+  return en === '' ? { zh } : { zh, en }
+}
+
+const EXPERT_AGENT_ID_PREFIX = 'agent.expert.'
+
+/** Recover an expert slug from its managed-agent id when the catalog leaves it blank. */
+function derivedExpertSlug(agentId: string): string {
+  const trimmed = agentId.trim()
+  return trimmed.startsWith(EXPERT_AGENT_ID_PREFIX)
+    ? trimmed.slice(EXPERT_AGENT_ID_PREFIX.length).trim()
+    : ''
+}
+
+/**
+ * Fill in one roster row's slug from its managed-agent id when the manifest
+ * carried no `expert.slug`. The detail dialog and summon hand-off identify the
+ * expert by slug, so an empty value would otherwise break both.
+ */
+function withResolvedExpertSlug(expert: ExpertRecord): ExpertRecord {
+  if (expert.slug.trim() !== '') return expert
+  const slug = derivedExpertSlug(expert.agentId)
+  return slug === '' ? expert : { ...expert, slug }
+}
+
+/**
+ * Resolve one catalog member row to its loaded expert record.
+ *
+ * The collection item's slug is derived from the same manifest field as the
+ * roster slug, but an older or incomplete manifest can leave it empty. The
+ * managed-agent id is the stable key both payloads carry, so it backs up the
+ * slug lookup and can also recover `<slug>` from `agent.expert.<slug>`.
+ */
+function findCatalogExpert(
+  item: Pick<ExpertCollectionItemRecord, 'expertSlug' | 'expertAgentId'>,
+  expertBySlug: ReadonlyMap<string, ExpertRecord>,
+  expertByAgentId: ReadonlyMap<string, ExpertRecord>,
+): ExpertRecord | undefined {
+  const slug = item.expertSlug.trim()
+  if (slug !== '') {
+    const bySlug = expertBySlug.get(slug)
+    if (bySlug !== undefined) return bySlug
+  }
+  const agentId = item.expertAgentId.trim()
+  if (agentId === '') return undefined
+  const byAgentId = expertByAgentId.get(agentId)
+  if (byAgentId !== undefined) return byAgentId
+  const derivedSlug = derivedExpertSlug(agentId)
+  return derivedSlug === '' ? undefined : expertBySlug.get(derivedSlug)
+}
+
+/**
+ * Resolve the display name for one curated collection member.
+ *
+ * A meaningful curated label wins because it may override the roster name on
+ * a shelf. When the catalog only echoes the member's id, the expert's own
+ * catalog name supplies the display text instead.
+ */
+function collectionMemberName(
+  locale: string,
+  item: ExpertCollectionItemRecord,
+  expert: ExpertRecord | undefined,
+): string {
+  const curated = curatedCollectionLabelPair(item)
+  if (curated !== undefined) {
+    const label = localizedText(locale, curated.zh, curated.en)
+    if (label !== '') return label
+  }
+  if (expert !== undefined) {
+    const name = localizedExpertName(locale, expert)
+    if (name.trim() !== '') return name
+  }
+  return localizedText(locale, item.label, item.labelEn).trim()
+}
+
+/**
  * Normalize one division code to the bare catalog vocabulary.
  *
  * The API serves bare codes; a deployment whose Agents build predates that
@@ -703,18 +811,20 @@ function CatalogSkeleton({ label }: { label: string }): ReactElement {
  * @param props.t - the page's translator, for the collection and edge labels.
  * @param props.onOpenCollection - open one collection's full expert list.
  * @param props.onOpen - open one curated expert's details.
- * @param props.hasExpert - whether the catalog can resolve that slug to a card.
+ * @param props.expertBySlug - the loaded catalog indexed by expert slug.
+ * @param props.expertByAgentId - the loaded catalog indexed by managed-agent id.
  * @returns the shelf section with its edge bands.
  */
 function CollectionShelf({
-  collections, locale, t, onOpenCollection, onOpen, hasExpert,
+  collections, locale, t, onOpenCollection, onOpen, expertBySlug, expertByAgentId,
 }: {
   collections: readonly ExpertCollectionRecord[]
   locale: string
   t: ExpertsTranslate
   onOpenCollection: (collection: ExpertCollectionRecord) => void
   onOpen: (item: ExpertCollectionItemRecord) => void
-  hasExpert: (slug: string) => boolean
+  expertBySlug: ReadonlyMap<string, ExpertRecord>
+  expertByAgentId: ReadonlyMap<string, ExpertRecord>
 }): ReactElement {
   const railRef = useRef<HTMLDivElement | null>(null)
   const [edges, setEdges] = useState({ left: false, right: false })
@@ -835,19 +945,23 @@ function CollectionShelf({
                 {localizedText(locale, collection.name, collection.nameEn)}
               </h3>
               <ul className={css.collectionList}>
-                {collection.experts.slice(0, FEATURED_EXPERTS).map(item => (
-                  <li key={item.expertAgentId}>
-                    <button
-                      type="button"
-                      className={css.collectionLink}
-                      onClick={() => { onOpen(item) }}
-                      disabled={!hasExpert(item.expertSlug)}
-                    >
-                      {localizedText(locale, item.label, item.labelEn)}
-                      <span className={css.collectionArrow} aria-hidden="true">↗</span>
-                    </button>
-                  </li>
-                ))}
+                {collection.experts.slice(0, FEATURED_EXPERTS).map((item, index) => {
+                  const expert = findCatalogExpert(item, expertBySlug, expertByAgentId)
+                  const name = collectionMemberName(locale, item, expert)
+                  return (
+                    <li key={item.expertAgentId || item.expertSlug || index}>
+                      <button
+                        type="button"
+                        className={css.collectionLink}
+                        onClick={() => { onOpen(item) }}
+                        disabled={expert === undefined}
+                      >
+                        {name}
+                        <span className={css.collectionArrow} aria-hidden="true">↗</span>
+                      </button>
+                    </li>
+                  )
+                })}
               </ul>
             </article>
           ))}
@@ -904,16 +1018,18 @@ function CollectionShelf({
  * directly from the list.
  *
  * @param props.collection - the collection the shelf card opened.
- * @param props.expertBySlug - the loaded catalog, used to resolve details.
+ * @param props.expertBySlug - the loaded catalog indexed by expert slug.
+ * @param props.expertByAgentId - the loaded catalog indexed by managed-agent id.
  * @param props.onClose - dismiss the collection dialog.
  * @param props.onOpenExpert - replace this dialog with one expert's details.
  * @param props.onSummon - summon one curated entry without leaving the list.
  */
 function CollectionExpertsDialog({
-  collection, expertBySlug, locale, t, onClose, onOpenExpert, onSummon,
+  collection, expertBySlug, expertByAgentId, locale, t, onClose, onOpenExpert, onSummon,
 }: {
   collection: ExpertCollectionRecord
   expertBySlug: ReadonlyMap<string, ExpertRecord>
+  expertByAgentId: ReadonlyMap<string, ExpertRecord>
   locale: string
   t: ExpertsTranslate
   onClose: () => void
@@ -933,23 +1049,15 @@ function CollectionExpertsDialog({
         <p className={css.collectionEmpty}>{t('experts.catalog.collections.empty')}</p>
       ) : (
         <ul className={css.collectionExpertList}>
-          {collection.experts.map((item) => {
-            const expert = expertBySlug.get(item.expertSlug)
-            // The collection row carries the catalog's localized display label;
-            // the roster record can still be in the other language on
-            // deployments whose translations are incomplete. Prefer the label
-            // the card itself shows so the dialog never switches language.
-            const curatedName = localizedText(locale, item.label, item.labelEn)
-            const rosterName = expert === undefined
-              ? ''
-              : localizedExpertName(locale, expert)
-            const name = curatedName === '' ? rosterName : curatedName
+          {collection.experts.map((item, index) => {
+            const expert = findCatalogExpert(item, expertBySlug, expertByAgentId)
+            const name = collectionMemberName(locale, item, expert)
             const emoji = expert === undefined ? '' : expert.emoji.trim()
             return (
               <li
-                key={item.expertAgentId}
+                key={item.expertAgentId || item.expertSlug || index}
                 className={css.collectionExpertRow}
-                data-collection-expert={item.expertSlug}
+                data-collection-expert={item.expertSlug || item.expertAgentId}
               >
                 <button
                   type="button"
@@ -1040,7 +1148,7 @@ export function ExpertsCatalogPage({
       controller.signal,
     ).then((experts) => {
       if (!active) return
-      partial.experts = experts
+      partial.experts = experts.map(withResolvedExpertSlug)
       publish()
       setLoading(false)
     }).catch(fail)
@@ -1100,7 +1208,19 @@ export function ExpertsCatalogPage({
 
   const expertBySlug = useMemo(() => {
     const index = new Map<string, ExpertRecord>()
-    for (const expert of catalog?.experts ?? []) index.set(expert.slug, expert)
+    for (const expert of catalog?.experts ?? []) {
+      const slug = expert.slug.trim()
+      if (slug !== '') index.set(slug, expert)
+    }
+    return index
+  }, [catalog])
+
+  const expertByAgentId = useMemo(() => {
+    const index = new Map<string, ExpertRecord>()
+    for (const expert of catalog?.experts ?? []) {
+      const agentId = expert.agentId.trim()
+      if (agentId !== '') index.set(agentId, expert)
+    }
     return index
   }, [catalog])
 
@@ -1161,7 +1281,9 @@ export function ExpertsCatalogPage({
         || (team.divisionCode !== null && team.divisionCode !== undefined
           ? bareDivisionCode(team.divisionCode) === division
           : team.members.some(
-            member => bareDivisionCode(expertBySlug.get(member.expertSlug)?.divisionCode ?? '') === division,
+            member => bareDivisionCode(
+              findCatalogExpert(member, expertBySlug, expertByAgentId)?.divisionCode ?? '',
+            ) === division,
           ))
       return inDivision && matchesQuery(query, team.name, team.description, team.teamId, ...team.tags)
     })
@@ -1172,7 +1294,7 @@ export function ExpertsCatalogPage({
       sort === 'latest' ? left.teamId.localeCompare(right.teamId) : left.name.localeCompare(right.name)
     ))
     return sorted
-  }, [catalog, division, expertBySlug, query, sort])
+  }, [catalog, division, expertByAgentId, expertBySlug, query, sort])
 
   const hasFilter = division !== '' || debouncedQuery !== ''
   // The deployment's catalog may hold nothing at all: no divisions and no
@@ -1183,15 +1305,15 @@ export function ExpertsCatalogPage({
     onClearSearch?.()
   }, [onClearSearch])
   const openCollectionExpert = useCallback((item: ExpertCollectionItemRecord): void => {
-    const expert = expertBySlug.get(item.expertSlug)
+    const expert = findCatalogExpert(item, expertBySlug, expertByAgentId)
     if (expert === undefined) return
+    const label = curatedCollectionLabelPair(item)
     setSelectedCollection(null)
     setSelectedExpert({
       expert: localizedExpertRecord(expert),
-      label: { zh: item.label, en: item.labelEn },
+      ...(label === undefined ? {} : { label }),
     })
-  }, [expertBySlug])
-  const hasExpert = useCallback((slug: string): boolean => expertBySlug.has(slug), [expertBySlug])
+  }, [expertByAgentId, expertBySlug])
   const openCollection = useCallback((collection: ExpertCollectionRecord): void => {
     setSelectedCollection(collection)
   }, [])
@@ -1200,15 +1322,21 @@ export function ExpertsCatalogPage({
   }, [])
   const summonCollectionExpert = useCallback((item: ExpertCollectionItemRecord): void => {
     // The collection row is itself enough to summon: the surface needs only the
-    // slug, name and avatar. Falling back to the curated label keeps the list
-    // actionable even when the roster has not resolved that slug yet.
-    const resolved = expertBySlug.get(item.expertSlug)
+    // slug, name and avatar. Falling back to a curated label keeps the list
+    // actionable even when the roster has not resolved that slug yet, while a
+    // raw-id label never becomes the summoned expert's name.
+    const resolved = findCatalogExpert(item, expertBySlug, expertByAgentId)
+    const curated = curatedCollectionLabelPair(item)
+    const fallbackZh = curated?.zh ?? ''
+    const fallbackEn = curated?.en ?? ''
+    const agentId = item.expertAgentId.trim()
+    const slug = item.expertSlug.trim() || derivedExpertSlug(agentId)
     const expert = resolved === undefined
       ? {
-        slug: item.expertSlug,
+        slug,
         agentId: item.expertAgentId,
-        name: item.label,
-        nameEn: item.labelEn,
+        name: fallbackZh || fallbackEn || agentId,
+        nameEn: fallbackEn || fallbackZh || agentId,
         description: '',
         descriptionEn: '',
         emoji: '',
@@ -1218,7 +1346,7 @@ export function ExpertsCatalogPage({
       : localizedExpertRecord(resolved)
     setSelectedCollection(null)
     onSummonExpert?.(expert)
-  }, [expertBySlug, onSummonExpert])
+  }, [expertByAgentId, expertBySlug, onSummonExpert])
   const retryReload = useCallback((): void => {
     setReloadNonce(nonce => nonce + 1)
   }, [])
@@ -1288,7 +1416,8 @@ export function ExpertsCatalogPage({
           t={t}
           onOpenCollection={openCollection}
           onOpen={openCollectionExpert}
-          hasExpert={hasExpert}
+          expertBySlug={expertBySlug}
+          expertByAgentId={expertByAgentId}
         />
       )}
 
@@ -1444,6 +1573,7 @@ export function ExpertsCatalogPage({
         <CollectionExpertsDialog
           collection={selectedCollection}
           expertBySlug={expertBySlug}
+          expertByAgentId={expertByAgentId}
           locale={locale}
           t={t}
           onClose={closeCollection}
@@ -1562,11 +1692,13 @@ export function ExpertsCatalogPage({
             {selectedTeam.members.length === 0 ? null : (
               <ul className={css.memberList}>
                 {selectedTeam.members.map((member) => {
-                  const row = expertBySlug.get(member.expertSlug)
+                  const row = findCatalogExpert(member, expertBySlug, expertByAgentId)
                   return (
                     <li key={member.expertAgentId} className={css.memberRow}>
                       <span className={css.memberName}>
-                        {row === undefined ? member.expertSlug : localizedExpertName(locale, row)}
+                        {row === undefined
+                          ? (member.expertSlug || member.expertAgentId)
+                          : localizedExpertName(locale, row)}
                       </span>
                       <span className={css.memberDuty}>{member.duty}</span>
                     </li>

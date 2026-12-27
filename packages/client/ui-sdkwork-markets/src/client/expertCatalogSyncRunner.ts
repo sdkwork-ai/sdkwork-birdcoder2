@@ -57,7 +57,8 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
   const log = options.log ?? ((message, error) =>{  console.warn(`[sdkwork-markets] ${message}`, error) })
   const retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS
   let disposed = false
-  let inFlight = false
+  let inFlight: Promise<ExpertCatalogSyncSummary | undefined> | undefined
+  let activeToken: symbol | undefined
   let retryIndex = 0
   let lastKey = ''
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -81,40 +82,57 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
     }, delay)
   }
 
-  const syncNow = async (): Promise<ExpertCatalogSyncSummary | undefined> => {
+  const performSync = async (force: boolean): Promise<ExpertCatalogSyncSummary | undefined> => {
     if (disposed) return undefined
     const snapshot = options.adapter.getSnapshot()
     const identity = options.adapter.getIdentityKey()
     if (!snapshot.configured || identity === '') return undefined
+    const locale = options.adapter.resolveHostLanguage() === 'en-US' ? 'en-US' : 'zh-CN'
+    const key = `${identity}|${locale}|${snapshot.configured}`
+    if (!force && key === lastKey) return undefined
+    if (inFlight !== undefined) {
+      if (!force) return undefined
+      // A forced refresh (for example before summoning a just-created agent)
+      // waits for the running sync to settle, then reads the catalog again so
+      // the overlay includes the new record instead of keeping an older page.
+      await inFlight.catch(() => undefined)
+      if (disposed) return undefined
+      // The in-flight sync may have already finished the same key; a forced
+      // refresh still performs a fresh read so newly created records land.
+    }
     const remote = options.resolveRemote()
     if (remote === undefined) {
       scheduleRetry()
       return undefined
     }
-    const locale = options.adapter.resolveHostLanguage() === 'en-US' ? 'en-US' : 'zh-CN'
-    const key = `${identity}|${locale}|${snapshot.configured}`
-    if (key === lastKey) return undefined
-    if (inFlight) return undefined
-    inFlight = true
-    try {
-      const summary = await syncExpertCatalogFromSdkworkAgents({
-        client: options.readClient(),
-        remote,
-        locale: locale,
-      })
-      lastKey = key
-      retryIndex = 0
-      clearTimer()
-      return summary
-    } catch (error) {
-      log('expert catalog sync failed; keeping the bundled roster', error)
-      return undefined
-    } finally {
-      inFlight = false
-    }
+    const token = Symbol('expert-catalog-sync')
+    activeToken = token
+    const next = (async (): Promise<ExpertCatalogSyncSummary | undefined> => {
+      try {
+        const summary = await syncExpertCatalogFromSdkworkAgents({
+          client: options.readClient(),
+          remote,
+          locale,
+        })
+        lastKey = key
+        retryIndex = 0
+        clearTimer()
+        return summary
+      } catch (error) {
+        log('expert catalog sync failed; keeping the bundled roster', error)
+        return undefined
+      } finally {
+        if (activeToken === token) {
+          activeToken = undefined
+          inFlight = undefined
+        }
+      }
+    })()
+    inFlight = next
+    return next
   }
 
-  const run = (): Promise<ExpertCatalogSyncSummary | undefined> => syncNow()
+  const run = (): Promise<ExpertCatalogSyncSummary | undefined> => performSync(false)
 
   off = options.adapter.subscribe(() => {
     retryIndex = 0
@@ -125,7 +143,7 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
   return {
     async syncNow() {
       lastKey = ''
-      return run()
+      return performSync(true)
     },
     dispose() {
       disposed = true

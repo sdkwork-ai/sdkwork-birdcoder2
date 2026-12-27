@@ -8,7 +8,10 @@ import { zh } from '../src/client/locales.ts'
 afterEach(cleanup)
 
 /** Shipped Chinese copy — the component spec asserts user-visible copy. */
-const t = (key: string): string => (zh as Record<string, string>)[key] ?? key
+const t = (key: string, params?: Record<string, string>): string => {
+  const template = (zh as Record<string, string>)[key] ?? key
+  return params === undefined ? template : template.replace(/\{(\w+)\}/gu, (_, name: string) => params[name] ?? `{${name}}`)
+}
 
 const PERSONAL: IamProfileSnapshot = {
   signedIn: true,
@@ -17,8 +20,12 @@ const PERSONAL: IamProfileSnapshot = {
   username: 'momo',
   accountId: 'user-1',
   organizationId: undefined,
+  organizationName: undefined,
+  organizationVerificationStatus: undefined,
   tenantId: '100001',
   accountKind: 'personal',
+  enterpriseCertificationUrl: undefined,
+  enterpriseSeats: undefined,
   appId: 'sdkwork-birdcoder',
   environment: 'production',
   managementCenterUrl: 'https://platform.birdcoder.com',
@@ -36,16 +43,18 @@ function section(over: Overrides = {}) {
   const requestSignOut = vi.fn()
   const signIn = vi.fn()
   const openExternal = vi.fn()
+  const openEnterpriseCertification = vi.fn()
   const useProfile = vi.fn((selector: (snapshot: IamProfileSnapshot) => IamProfileSnapshot) => selector(profile))
   const props = {
     useProfile: useProfile as never,
     requestSignOut,
     signIn,
     openExternal,
+    openEnterpriseCertification,
     t,
   }
   render(<ProfileSection {...props as unknown as ProfileSectionComponentProps} />)
-  return { requestSignOut, signIn, openExternal }
+  return { requestSignOut, signIn, openExternal, openEnterpriseCertification }
 }
 
 describe('ProfileSection', () => {
@@ -61,7 +70,7 @@ describe('ProfileSection', () => {
     // The name and the personal badge each appear in the header and in the
     // account-information rows, so both are matched as a set.
     expect(screen.getAllByText('momo').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('个人版').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('个人').length).toBeGreaterThan(0)
     expect(screen.getAllByText('momo@example.com').length).toBeGreaterThan(0)
     expect(screen.getByText('user-1')).not.toBeNull()
     expect(screen.getByText('production')).not.toBeNull()
@@ -78,20 +87,86 @@ describe('ProfileSection', () => {
     expect(screen.queryByText('组织 ID')).toBeNull()
   })
 
-  it('shows the organization and tenant ids for an enterprise session', () => {
+  it('shows the organization name and certification status for an enterprise session', () => {
+    const { openEnterpriseCertification } = section({
+      profile: {
+        ...PERSONAL,
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        organizationVerificationStatus: 'unverified',
+        enterpriseCertificationUrl: 'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
+        tenantId: 'tenant-9',
+        username: '',
+      },
+    })
+    expect(screen.getAllByText('企业').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('Acme Works').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('未认证').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: '企业' }))
+    expect(screen.getByText('org-1')).not.toBeNull()
+    expect(screen.getByText('tenant-9')).not.toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /前往企业认证/ }))
+    expect(openEnterpriseCertification).toHaveBeenCalledTimes(1)
+  })
+
+  it('hides the enterprise certification action once certified', () => {
     section({
       profile: {
         ...PERSONAL,
         accountKind: 'enterprise',
         organizationId: 'org-1',
-        tenantId: 'tenant-9',
-        username: '',
+        organizationName: 'Acme Works',
+        organizationVerificationStatus: 'verified',
+        enterpriseCertificationUrl: 'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
       },
     })
-    expect(screen.getAllByText('企业版').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('已认证').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByRole('tab', { name: '企业' }))
-    expect(screen.getByText('org-1')).not.toBeNull()
-    expect(screen.getByText('tenant-9')).not.toBeNull()
+    expect(screen.queryByRole('button', { name: /前往企业认证/ })).toBeNull()
+  })
+
+  it('shows the enterprise seat allocation, assignment detail, and pool in the enterprise tab', () => {
+    section({
+      profile: {
+        ...PERSONAL,
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        organizationVerificationStatus: 'verified',
+        enterpriseSeats: {
+          ownSeatKnown: true,
+          assignment: {
+            seatNo: 3,
+            state: 'active',
+            assignedAt: '2026-11-01T12:34:56Z',
+            primarySource: 'dept_auto',
+            supportingSources: ['dept_auto'],
+            firstSource: 'direct',
+          },
+          pool: {
+            hasSubscription: true,
+            planName: 'Team Pro',
+            status: 'active',
+            expiresAt: '2027-01-01T00:00:00Z',
+            seatsPurchased: 5,
+            seatsUsed: 2,
+            seatsAvailable: 3,
+            managementScope: 'all_organization',
+            inScopeSeatsUsed: 2,
+          },
+        },
+      },
+    })
+    expect(screen.getAllByText('已分配').length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('tab', { name: '企业' }))
+    expect(screen.getByText('席位 3')).not.toBeNull()
+    expect(screen.getByText('生效中')).not.toBeNull()
+    expect(screen.getByText('部门自动分配')).not.toBeNull()
+    expect(screen.getByText('2026-11-01')).not.toBeNull()
+    expect(screen.getByText('已用 2 / 共 5 · 剩余 3')).not.toBeNull()
+    expect(screen.getByText('Team Pro')).not.toBeNull()
+    expect(screen.getByText('2027-01-01')).not.toBeNull()
   })
 
   it('routes the footer sign-out button through the confirmation gesture', () => {

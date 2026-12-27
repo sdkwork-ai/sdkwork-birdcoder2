@@ -81,6 +81,41 @@ const summonBindingSnapshotSchema = z.object({
   sessionId: z.string(),
   experts: z.array(summonedExpertSchema).max(8),
 })
+const localExpertPackageDescriptorSchema = z.object({
+  agentId: z.string().trim().min(1).max(192),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,95}$/u),
+  engine: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,95}$/u),
+  version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/u),
+  entrypoint: z.string().trim().min(1).max(512),
+  fileName: z.string().trim().min(1).max(255),
+  archiveUrl: z.string().min(1).max(2048).regex(/^https?:\/\//u),
+  checksum: z.string().regex(/^[a-f0-9]{64}$/iu).optional(),
+  sizeBytes: z.number().int().min(1).max(512 * 1024 * 1024).optional(),
+}).strict()
+const localExpertInstalledVersionSchema = z.object({
+  version: z.string().min(1),
+  engine: z.string().min(1),
+  entrypoint: z.string().min(1),
+  installedAt: z.string().min(1),
+  checksum: z.string().optional(),
+  files: z.number().int().min(0),
+  bytes: z.number().int().min(0),
+})
+const localExpertPackageStateSchema = z.object({
+  agentId: z.string().min(1),
+  slug: z.string().min(1),
+  engine: z.string().min(1),
+  activeVersion: z.string().nullable(),
+  versions: z.array(localExpertInstalledVersionSchema).max(200),
+})
+const localExpertPackageListSchema = z.object({
+  packages: z.array(localExpertPackageStateSchema).max(500),
+})
+const localExpertPackageInstallResultSchema = z.object({
+  package: localExpertPackageStateSchema,
+  installedVersion: z.string().min(1),
+  reused: z.boolean(),
+})
 const revisionParameter = jsonParameter('expectedRevision', 'number', z.number().int().min(0))
 const customSlugParameter = jsonParameter('slug', 'string', z.string().regex(CUSTOM_EXPERT_SLUG))
 
@@ -195,5 +230,23 @@ export const AGENCY_AGENTS_DESCRIPTORS = [
     invocation: { kind: 'direct' },
     parameters: [jsonParameter('sessionId', 'string', z.string().trim().min(1).max(128))],
     result: strictCodec('SummonBindingSnapshot', summonBindingSnapshotSchema),
+  },
+  {
+    id: '@deepseek-ai/dsh-client-ui-sdkwork-experts#sdkworkExperts/listLocalExpertPackages',
+    service: 'sdkworkExperts',
+    namespace: 'sdkworkExperts',
+    method: 'listLocalExpertPackages',
+    invocation: { kind: 'direct' },
+    parameters: [],
+    result: strictCodec('LocalExpertPackages', localExpertPackageListSchema),
+  },
+  {
+    id: '@deepseek-ai/dsh-client-ui-sdkwork-experts#sdkworkExperts/installLocalExpertPackage',
+    service: 'sdkworkExperts',
+    namespace: 'sdkworkExperts',
+    method: 'installLocalExpertPackage',
+    invocation: { kind: 'direct' },
+    parameters: [jsonParameter('descriptor', 'LocalExpertPackageDescriptor', localExpertPackageDescriptorSchema)],
+    result: strictCodec('LocalExpertPackageInstallResult', localExpertPackageInstallResultSchema),
   },
 ] as const satisfies readonly InvocationDescriptor[]

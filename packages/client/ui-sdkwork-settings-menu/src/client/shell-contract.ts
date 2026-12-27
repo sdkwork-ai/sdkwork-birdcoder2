@@ -104,6 +104,10 @@ export type SettingsMenuRootInjected = {
   signIn: () => void
   /** End the session through the account provider. */
   logout: () => void
+  /** Re-read account facts that may have changed while the menu was closed. */
+  refreshAccount: () => void
+  /** Open the platform's enterprise certification page through the account provider. */
+  openEnterpriseCertification: () => void
   /** Ask the desktop updater for a check (no-op without the preload surface). */
   checkForUpdates: () => void
   /** Whether the desktop update surface exists (web compositions hide the row). */

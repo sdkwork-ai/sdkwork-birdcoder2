@@ -95,6 +95,7 @@ import {
   type ExpertsCreateHostIam,
 } from './expertsHost.tsx'
 import { getAgentsAppSdkClient } from '@sdkwork/agents-pc-core/sdk/agentsAppSdkClient'
+import { getDriveAppSdkClient } from '@sdkwork/agents-pc-core/sdk/driveAppSdkClient'
 import type { ExpertCatalogSyncRemote } from './expertCatalogSync.ts'
 import { startExpertCatalogSync } from './expertCatalogSyncRunner.ts'
 export type { OfficialItem } from './configItems.ts'
@@ -113,6 +114,13 @@ import { createConfigForms, isServed, namespaceOfEntry } from './settingsForms.t
 import { createPluginStore } from './pluginStore.ts'
 import { createPluginNavigation } from './plugin-navigation.ts'
 import { EXPERT_LIBRARY_PANEL_ID } from './expertUsage.ts'
+import {
+  managedAgentFailureKey,
+  validateManagedAgentLive,
+  type ManagedAgentRecord,
+  type SummonableManagedAgent,
+} from './managedAgents.ts'
+import type { MineExpertsActions, MineExpertsLocalPackageState } from './MineExpertsPage.tsx'
 import { createMcpConnectorPanelSource, MCP_CONNECTOR_PANEL_ID } from './mcpConnectorPanel.ts'
 import { createMcpConnectorBridge } from './connectorBridge.ts'
 import { en, zh, type MarketsKey } from './locales.ts'
@@ -122,7 +130,7 @@ import {
 } from './expertUsage.ts'
 import { createSkillsToastSource, SkillsToast } from './SkillsToast.tsx'
 import { createSummonToastSource, SummonToast } from './SummonToast.tsx'
-import { createSummonAction, type SummonFailure } from './summonExpertAction.ts'
+import { createSummonAction, type SummonFailure, type SummonSelectionInput } from './summonExpertAction.ts'
 import { focusComposerWhenReady } from './composerFocus.ts'
 
 export type {
@@ -405,6 +413,86 @@ export function apply(ctx: ClientContext): void {
     }, options),
   }
 
+  // The My-experts roster reads every managed agent the caller created in
+  // `sdkwork-agents`; both conversation and local-execution agents are
+  // validatable and summonable through the same action as catalog experts.
+  // Local-execution agents also expose their archive package version: the
+  // market resolves the Drive download URL and asks the Host package service
+  // to verify, extract and activate it locally.
+  interface LocalExpertPackagesRemote {
+    listLocalExpertPackages?(): Promise<
+      | { ok: true; value: { packages: readonly MineExpertsLocalPackageState[] } }
+      | { ok: false; error?: { message?: string } }
+    >
+    installLocalExpertPackage?(descriptor: {
+      agentId: string
+      slug: string
+      engine: string
+      version: string
+      entrypoint: string
+      fileName: string
+      archiveUrl: string
+      checksum?: string
+      sizeBytes?: number
+    }): Promise<
+      | { ok: true; value: { package: MineExpertsLocalPackageState; installedVersion: string; reused: boolean } }
+      | { ok: false; error?: { message?: string } }
+    >
+  }
+  const localExpertPackagesRemote = (): LocalExpertPackagesRemote | undefined =>
+    ctx.get('remote.sdkworkExperts') as LocalExpertPackagesRemote | undefined
+
+  const resolveLocalPackageArchiveUrl = async (driveUri: string): Promise<string> => {
+    const match = /^drive:\/\/spaces\/[^/]+\/nodes\/([^/]+)$/u.exec(driveUri.trim())
+    const nodeId = match?.[1]
+    if (nodeId === undefined || nodeId === '') throw new Error('本地安装包 Drive 地址无效')
+    const grant = await getDriveAppSdkClient().drive.nodes.downloadUrls.retrieve(nodeId)
+    const signed = typeof grant.signedSourceUrl === 'string' ? grant.signedSourceUrl.trim() : ''
+    if (signed !== '') return signed
+    const url = typeof grant.downloadUrl === 'string' ? grant.downloadUrl.trim() : ''
+    if (url === '') throw new Error('无法获取本地安装包下载地址')
+    return url
+  }
+
+  const mineExperts: MineExpertsActions = {
+    listMyAgents: (params, options) => getAgentsAppSdkClient().ai.agents.list({
+      ...params,
+      scope: 'mine',
+    }, options) as Promise<{ items: ManagedAgentRecord[]; pageInfo?: { hasMore?: boolean; totalItems?: string } }>,
+    listLocalExpertPackages: async () => {
+      const remote = localExpertPackagesRemote()
+      if (remote?.listLocalExpertPackages === undefined) return { packages: [] }
+      const result = await remote.listLocalExpertPackages()
+      if (!result.ok) throw new Error(result.error?.message ?? '无法读取本地专家安装包状态')
+      return result.value
+    },
+    installLocalExpertPackage: async (agent) => {
+      const localPackage = agent.localPackage
+      if (localPackage?.driveUri === undefined || localPackage.entrypoint === '') {
+        throw new Error('该专家尚未上传可下载的本地安装包')
+      }
+      const remote = localExpertPackagesRemote()
+      if (remote?.installLocalExpertPackage === undefined) {
+        throw new Error('本地专家安装包服务不可用，请重新加载专家插件')
+      }
+      const archiveUrl = await resolveLocalPackageArchiveUrl(localPackage.driveUri)
+      const version = localPackage.version.trim() === '' ? '1.0.0' : localPackage.version.trim()
+      const result = await remote.installLocalExpertPackage({
+        agentId: agent.agentId,
+        slug: agent.slug,
+        engine: agent.runtimeEngine?.trim() ?? 'openclaw',
+        version,
+        entrypoint: localPackage.entrypoint,
+        fileName: localPackage.fileName ?? `${agent.slug}-${version}.zip`,
+        archiveUrl,
+        ...(localPackage.checksum === undefined ? {} : { checksum: localPackage.checksum }),
+        ...(localPackage.sizeBytes === undefined ? {} : { sizeBytes: localPackage.sizeBytes }),
+      })
+      if (!result.ok) throw new Error(result.error?.message ?? '本地专家安装包下载失败')
+      return { installedVersion: result.value.installedVersion }
+    },
+  }
+
   // "Use this expert" enables the expert in the built-in package and starts a
   // conversation that mentions it. The mention text is the package's own
   // contract (`@<display name>` + a no-break space), so a conversation started
@@ -419,6 +507,24 @@ export function apply(ctx: ClientContext): void {
   const useExpert = (expert: ExpertRecord): void => {
     void (async () => {
       const name = expertDisplayName(expert)
+      try {
+        await validateSummonSelection({
+          kind: 'expert',
+          slug: expert.slug,
+          name,
+          emoji: expert.emoji,
+          ...(expert.agentId === undefined || expert.agentId.trim() === '' ? {} : { agentId: expert.agentId }),
+        })
+      } catch (error) {
+        console.warn('[markets] catalog expert failed validation:', error)
+        const detail = error instanceof Error ? error.message.trim() : ''
+        summonToast.report(t('experts.summon.failed.validate', {
+          kind: t('experts.summon.kind.expert'),
+          name,
+          reason: detail === '' ? t('experts.summon.failed.unknownReason') : detail,
+        }))
+        return
+      }
       try {
         const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
         if (remote === undefined) throw new Error(t('experts.summon.failed.remoteUnavailable'))
@@ -651,6 +757,8 @@ export function apply(ctx: ClientContext): void {
       : typeof failure.error === 'string' ? failure.error : ''
     const reason = rawReason.trim() === '' ? t('experts.summon.failed.unknownReason') : rawReason.trim()
     switch (failure.phase) {
+      case 'validate':
+        return t('experts.summon.failed.validate', { kind, name: failure.selection.name, reason })
       case 'enable':
         return t('experts.summon.failed.enable', { kind, name: failure.selection.name, reason })
       case 'open':
@@ -664,7 +772,48 @@ export function apply(ctx: ClientContext): void {
     }
   }
 
+  /**
+   * Confirm a managed agent is still legitimate in `sdkwork-agents` before the
+   * summon opens a conversation or pins it. The live read catches an agent that
+   * was disabled, deleted or moved out of the caller's scope after the catalog
+   * loaded. A deployment without a configured gateway keeps the previous
+   * catalog-only behavior for seeded experts.
+   */
+  const validateSummonSelection = async (
+    selection: SummonSelectionInput,
+  ): Promise<SummonSelectionInput | void> => {
+    if (selection.kind !== 'expert') return
+    if (!expertsAdapter.getSnapshot().configured) return
+    const agentId = (selection.agentId ?? '').trim()
+    if (agentId === '') return
+    const client = getAgentsAppSdkClient()
+    if (typeof client.ai?.agents?.retrieve !== 'function') return
+    const result = await validateManagedAgentLive(
+      { ai: { agents: { retrieve: id => client.ai.agents.retrieve(id) } } },
+      agentId,
+    )
+    if (!result.ok) {
+      throw new Error(t(managedAgentFailureKey(result.reason) as MarketsKey))
+    }
+    // A just-created agent may not be in the Host overlay yet: refresh the
+    // catalog before the enable write names its slug.
+    try {
+      await expertCatalogSync.syncNow()
+    } catch (error) {
+      console.warn('[markets] could not refresh the expert catalog before summon:', error)
+    }
+    return {
+      ...selection,
+      slug: selection.slug.trim() === '' ? result.agent.slug : selection.slug,
+      agentId: result.agent.agentId,
+      agentKind: result.agent.agentKind,
+      source: 'agent',
+      emoji: selection.emoji === undefined && result.agent.emoji !== '' ? result.agent.emoji : selection.emoji,
+    }
+  }
+
   const summon = createSummonAction({
+    validate: validateSummonSelection,
     enable: async (selection) => {
       const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
       if (remote === undefined) throw new Error(t('experts.summon.failed.remoteUnavailable'))
@@ -733,6 +882,9 @@ export function apply(ctx: ClientContext): void {
         // has exactly one declarer, so declaring them here too fails at
         // registration with "slot is already declared".
         'connectors.builtin': { kind: 'single', scope: 'root' },
+        // The Connectors header's add dropdown, contributed by the connectors
+        // package so its add and import dialogs stay package-owned.
+        'connectors.add': { kind: 'single', scope: 'root' },
       },
       inject: (): MarketsPageInjected => ({
         mode: 'markets',
@@ -744,9 +896,27 @@ export function apply(ctx: ClientContext): void {
         bundleRequest: pluginNavigation.hooks.bundleRequest,
         onBundleRequestHandled: () => { pluginNavigation.handled() },
         expertsCatalog,
+        mineExperts,
         onUseExpert: useExpert,
         onSummonExpert: (expert) => {
-          summon({ kind: 'expert', slug: expert.slug, name: expertDisplayName(expert), emoji: expert.emoji })
+          summon({
+            kind: 'expert',
+            slug: expert.slug,
+            name: expertDisplayName(expert),
+            emoji: expert.emoji,
+            ...(expert.agentId === undefined || expert.agentId.trim() === '' ? {} : { agentId: expert.agentId }),
+          })
+        },
+        onSummonAgent: (agent: SummonableManagedAgent) => {
+          summon({
+            kind: 'expert',
+            slug: agent.slug,
+            name: agent.name,
+            emoji: agent.emoji,
+            agentId: agent.agentId,
+            agentKind: agent.agentKind,
+            source: 'agent',
+          })
         },
         onUseTeam: (team) => {
           summon({ kind: 'team', slug: team.teamId, name: team.name })
@@ -813,6 +983,15 @@ export function apply(ctx: ClientContext): void {
     // (voice input opens its bundle's configuration through it) keeps working
     // without knowing which plugin owns the surface.
     yield ctx.reflect.provide('pluginNavigation', {
+      openList: () => {
+        ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets')
+      },
+      openItem: () => {
+        ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets')
+      },
+      openSection: () => {
+        ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets')
+      },
       openBundle: (packageName: string) => {
         // The request opens the page from somewhere else (voice input), not
         // from this row: the page opens, and the row is what the column will

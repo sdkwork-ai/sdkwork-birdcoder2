@@ -8,6 +8,7 @@
  */
 
 import { createClient, type SdkworkAppClient } from '@sdkwork/iam-app-sdk'
+import { createClient as createMembershipClient, type SdkworkAppClient as MembershipAppClient } from '@sdkwork/membership-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import type {
   SdkworkIamRuntimeAuthRuntimeLike,
@@ -19,6 +20,8 @@ import type { IamStoredSession, IamTokenStore } from './iam-token-store.ts'
 export interface CreateIamAuthRuntimeOptions {
   /** The IAM app-api origin (non-empty by the time the runtime is created). */
   baseUrl: string
+  /** Gateway app-api origin used for enterprise seat reads; absent when seat reads are unavailable. */
+  membershipBaseUrl?: string
   /** The browser-local token store persisting the session across reloads. */
   tokenStore: IamTokenStore
   /** Shared token manager keeping the SDK client's transport credentials current. */
@@ -35,6 +38,8 @@ export interface CreateIamAuthRuntimeOptions {
 export interface IamAuthRuntime extends SdkworkIamRuntimeAuthRuntimeLike {
   /** Generated IAM app client carrying the shared transport credentials. */
   readonly client: SdkworkAppClient
+  /** Generated membership app client sharing the gateway credentials, when a gateway origin is configured. */
+  readonly membershipClient?: MembershipAppClient
   /**
    * The error the last `sessions.current.retrieve` failed with, or undefined
    * when it last succeeded (or has not run yet).
@@ -83,6 +88,15 @@ export function createIamAuthRuntime(options: CreateIamAuthRuntimeOptions): IamA
     platform: 'pc',
     tokenManager,
   })
+  const membershipBaseUrl = options.membershipBaseUrl?.trim() ?? ''
+  const membershipClient: MembershipAppClient | undefined = membershipBaseUrl === ''
+    ? undefined
+    : createMembershipClient({
+      authMode: 'dual-token',
+      baseUrl: membershipBaseUrl,
+      platform: 'pc',
+      tokenManager,
+    })
 
   // Latest failed session validation; the getter below reports it to the
   // bootstrap path, which needs the reason the auth stack swallowed.
@@ -114,6 +128,7 @@ export function createIamAuthRuntime(options: CreateIamAuthRuntimeOptions): IamA
 
   return {
     client,
+    ...(membershipClient === undefined ? {} : { membershipClient }),
     get lastSessionValidationError() {
       return lastSessionValidationError
     },

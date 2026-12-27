@@ -110,6 +110,8 @@ async function bench(settings: Partial<UiIamSettings> = {}, envProfile: Partial<
     appId: () => envProfileValue.appId,
     appKey: () => 'sdkwork-birdcoder',
     accessToken: () => '',
+    cloudRouterUrl: () => 'https://platform.birdcoder.com',
+    currentEnvironment: () => 'production',
     subscribe: (listener: () => void) => { envListeners.add(listener); return () => { envListeners.delete(listener) } },
   } as never)
   const layout = {
@@ -161,7 +163,7 @@ describe('ui-sdkwork-iam client plugin', () => {
       authToken: 'auth',
       user: { id: 'u1', displayName: 'Bird' },
     })
-    expect(source.getSnapshot()).toEqual({ signedIn: true, username: 'Bird' })
+    expect(source.getSnapshot()).toEqual({ signedIn: true, username: 'Bird', accountKind: 'personal' })
   })
 
   it('keeps the sign-in row advertised while the environment is unconfigured', async () => {

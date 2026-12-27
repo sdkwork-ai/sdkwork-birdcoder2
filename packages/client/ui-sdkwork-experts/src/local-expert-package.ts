@@ -1,0 +1,523 @@
+/**
+ * Local-expert package store owned by the DSH Host.
+ *
+ * A local-execution expert from `sdkwork-agents` is distributed as a ZIP
+ * archive (`manifest.distribution`). The market resolves its Drive archive URL
+ * and hands the descriptor to this service through the `sdkworkExperts`
+ * Remote. The Host downloads, verifies and extracts the archive under the
+ * profile home, keeps every installed version for rollback, and records which
+ * version is active.
+ *
+ * Nothing here trusts the archive: the download is bounded by time and size,
+ * the optional SHA-256 is verified, entry paths are confined to the staging
+ * directory, and the entrypoint manifest must exist before a version becomes
+ * active.
+ *
+ * @module @deepseek-ai/dsh-client-ui-sdkwork-experts/local-expert-package
+ */
+import { createHash, randomUUID } from 'node:crypto'
+import { existsSync, type Dirent } from 'node:fs'
+import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve, sep } from 'node:path'
+import { inflateRawSync } from 'node:zlib'
+
+/** Service key the Host registers the local package store under. */
+export const LOCAL_EXPERT_PACKAGES_SERVICE = 'sdkworkLocalExpertPackages'
+
+/** Largest archive downloaded for one local expert package. */
+export const LOCAL_EXPERT_ARCHIVE_MAX_BYTES = 512 * 1024 * 1024
+/** Largest total inflated bytes accepted from one archive. */
+export const LOCAL_EXPERT_ARCHIVE_MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+/** Largest single inflated file accepted from one archive. */
+export const LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES = 64 * 1024 * 1024
+/** Largest number of files accepted from one archive. */
+export const LOCAL_EXPERT_ARCHIVE_MAX_FILES = 20_000
+const DEFAULT_TIMEOUT_MS = 120_000
+const STATE_FILE = 'state.json'
+const PACKAGE_SEGMENT = /^[a-z0-9][a-z0-9._-]{0,95}$/u
+const PACKAGE_VERSION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/u
+const CHECKSUM_PATTERN = /^[a-f0-9]{64}$/iu
+const INSTRUCTION_FILES = [
+  'INSTRUCTIONS.md', 'instructions.md', 'SYSTEM_PROMPT.md', 'system-prompt.md',
+  'system_prompt.md', 'PROMPT.md', 'prompt.md', 'AGENTS.md', 'agent.md',
+  'PERSONA.md', 'persona.md',
+] as const
+
+/** Install request resolved by the client from one managed local agent. */
+export interface LocalExpertPackageDescriptor {
+  readonly agentId: string
+  readonly slug: string
+  readonly engine: string
+  readonly version: string
+  readonly entrypoint: string
+  readonly fileName: string
+  readonly archiveUrl: string
+  readonly checksum?: string
+  readonly sizeBytes?: number
+}
+
+/** One extracted local package version kept on disk. */
+export interface LocalExpertInstalledVersion {
+  readonly version: string
+  readonly engine: string
+  readonly entrypoint: string
+  readonly installedAt: string
+  readonly checksum?: string
+  readonly files: number
+  readonly bytes: number
+}
+
+/** Installed versions and active pointer of one local expert. */
+export interface LocalExpertPackageState {
+  readonly agentId: string
+  readonly slug: string
+  readonly engine: string
+  readonly activeVersion: string | null
+  readonly versions: readonly LocalExpertInstalledVersion[]
+}
+
+/** Result of one install/activate request. */
+export interface LocalExpertPackageInstallResult {
+  readonly package: LocalExpertPackageState
+  readonly installedVersion: string
+  readonly reused: boolean
+}
+
+/** Host service face the Remote and persona resolver consume. */
+export interface LocalExpertPackageService {
+  list(): Promise<LocalExpertPackageState[]>
+  install(descriptor: LocalExpertPackageDescriptor): Promise<LocalExpertPackageInstallResult>
+  readActiveInstructions(slug: string): Promise<string | undefined>
+}
+
+interface StoredState {
+  readonly agentId: string
+  readonly slug: string
+  readonly engine: string
+  readonly activeVersion: string | null
+  readonly versions: LocalExpertInstalledVersion[]
+}
+
+interface ZipEntry {
+  readonly path: string
+  readonly method: number
+  readonly compressedSize: number
+  readonly uncompressedSize: number
+  readonly localHeaderOffset: number
+}
+
+function invalid(message: string): Error {
+  return new Error(`local-expert-package: ${message}`)
+}
+
+function safeSegment(value: unknown, field: string, preserveCase = false): string {
+  const raw = typeof value === 'string' ? value.trim() : ''
+  const segment = preserveCase ? raw : raw.toLowerCase()
+  if (!(preserveCase ? PACKAGE_VERSION_SEGMENT : PACKAGE_SEGMENT).test(segment)) {
+    throw invalid(`${field} is not a safe identifier`)
+  }
+  return segment
+}
+
+function normalizeEntrypoint(value: unknown): string {
+  if (typeof value !== 'string') throw invalid('entrypoint must be a relative archive path')
+  const candidate = value.trim().replaceAll('\\', '/').replace(/^\.\//u, '')
+  if (candidate === '' || candidate.startsWith('/') || candidate.includes('\0')) {
+    throw invalid('entrypoint must be a relative archive path')
+  }
+  if (candidate.split('/').some(segment => segment === '' || segment === '.' || segment === '..')) {
+    throw invalid('entrypoint must be a normalized relative archive path')
+  }
+  return candidate
+}
+
+function normalizeEntryPath(raw: string): string {
+  const candidate = raw.replaceAll('\\', '/').replace(/^\.\//u, '')
+  if (candidate === '' || candidate.startsWith('/') || candidate.includes('\0')) {
+    throw invalid(`archive entry path is invalid: ${raw}`)
+  }
+  if (/^[a-z]:\//iu.test(candidate)) throw invalid(`archive entry path is absolute: ${raw}`)
+  if (candidate.split('/').some(segment => segment === '' || segment === '.' || segment === '..')) {
+    throw invalid(`archive entry path is not normalized: ${raw}`)
+  }
+  return candidate
+}
+
+function readZipEntries(bytes: Uint8Array): Map<string, ZipEntry> {
+  if (bytes.byteLength < 22) throw invalid('archive is not a valid ZIP file')
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const minOffset = Math.max(0, bytes.byteLength - 65_557)
+  let eocd = -1
+  for (let offset = bytes.byteLength - 22; offset >= minOffset; offset -= 1) {
+    if (view.getUint32(offset, true) === 0x06054b50) {
+      eocd = offset
+      break
+    }
+  }
+  if (eocd < 0) throw invalid('archive is not a valid ZIP file')
+  const disk = view.getUint16(eocd + 4, true)
+  const centralDisk = view.getUint16(eocd + 6, true)
+  const diskEntries = view.getUint16(eocd + 8, true)
+  const totalEntries = view.getUint16(eocd + 10, true)
+  if (disk !== 0 || centralDisk !== 0 || diskEntries !== totalEntries) {
+    throw invalid('multi-disk ZIP archives are not supported')
+  }
+  if (totalEntries === 0xffff) throw invalid('ZIP64 archives are not supported')
+  if (totalEntries > LOCAL_EXPERT_ARCHIVE_MAX_FILES) throw invalid('archive has too many files')
+  const centralSize = view.getUint32(eocd + 12, true)
+  const centralOffset = view.getUint32(eocd + 16, true)
+  if (centralOffset + centralSize > bytes.byteLength) throw invalid('ZIP central directory extends past the archive')
+  const decoder = new TextDecoder('utf-8', { fatal: false })
+  const entries = new Map<string, ZipEntry>()
+  let offset = centralOffset
+  let totalUncompressed = 0
+  for (let index = 0; index < totalEntries; index += 1) {
+    if (offset + 46 > bytes.byteLength) throw invalid('ZIP central directory is truncated')
+    if (view.getUint32(offset, true) !== 0x02014b50) throw invalid('ZIP central directory is corrupted')
+    const flags = view.getUint16(offset + 8, true)
+    const method = view.getUint16(offset + 10, true)
+    const compressedSize = view.getUint32(offset + 20, true)
+    const uncompressedSize = view.getUint32(offset + 24, true)
+    const nameLength = view.getUint16(offset + 28, true)
+    const extraLength = view.getUint16(offset + 30, true)
+    const commentLength = view.getUint16(offset + 32, true)
+    const localOffset = view.getUint32(offset + 42, true)
+    const nameStart = offset + 46
+    const nameEnd = nameStart + nameLength
+    if (nameEnd + extraLength + commentLength > bytes.byteLength) throw invalid('ZIP central directory entry is truncated')
+    if ((flags & 0x0001) !== 0) throw invalid('encrypted ZIP entries are not supported')
+    const rawName = decoder.decode(bytes.subarray(nameStart, nameEnd))
+    offset = nameEnd + extraLength + commentLength
+    if (rawName.endsWith('/')) continue
+    const path = normalizeEntryPath(rawName)
+    if (method !== 0 && method !== 8) throw invalid(`unsupported ZIP method ${String(method)} for ${path}`)
+    if (compressedSize === 0xffffffff || uncompressedSize === 0xffffffff || localOffset === 0xffffffff) {
+      throw invalid('ZIP64 entries are not supported')
+    }
+    if (uncompressedSize > LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES) throw invalid(`archive entry is too large: ${path}`)
+    totalUncompressed += uncompressedSize
+    if (totalUncompressed > LOCAL_EXPERT_ARCHIVE_MAX_UNCOMPRESSED_BYTES) throw invalid('archive expands past the size limit')
+    if (entries.has(path)) throw invalid(`archive carries a duplicate entry: ${path}`)
+    entries.set(path, { path, method, compressedSize, uncompressedSize, localHeaderOffset: localOffset })
+  }
+  return entries
+}
+
+function readEntryBytes(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+  const offset = entry.localHeaderOffset
+  if (offset + 30 > bytes.byteLength) throw invalid(`ZIP entry ${entry.path} is truncated`)
+  if (view.getUint32(offset, true) !== 0x04034b50) throw invalid(`ZIP local header for ${entry.path} is corrupted`)
+  const nameLength = view.getUint16(offset + 26, true)
+  const extraLength = view.getUint16(offset + 28, true)
+  const dataStart = offset + 30 + nameLength + extraLength
+  const dataEnd = dataStart + entry.compressedSize
+  if (dataEnd > bytes.byteLength) throw invalid(`ZIP entry ${entry.path} extends past the archive`)
+  const raw = bytes.subarray(dataStart, dataEnd)
+  if (entry.method === 0) return raw
+  try {
+    const output = inflateRawSync(raw)
+    if (output.byteLength > LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES) throw invalid(`archive entry expands too large: ${entry.path}`)
+    return new Uint8Array(output.buffer, output.byteOffset, output.byteLength)
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith('local-expert-package:')) throw error
+    throw invalid(`ZIP entry ${entry.path} could not be inflated`)
+  }
+}
+
+function resolveInside(root: string, relative: string): string {
+  const target = resolve(root, relative)
+  const prefix = resolve(root) + sep
+  if (target !== resolve(root) && !target.startsWith(prefix)) throw invalid(`archive entry escapes the target directory: ${relative}`)
+  return target
+}
+
+async function readOptionalText(file: string): Promise<string | undefined> {
+  try {
+    return await readFile(file, 'utf8')
+  } catch (error: unknown) {
+    // A missing optional file is an expected state while resolving candidates.
+    void error
+    return undefined
+  }
+}
+
+async function readJson<T>(file: string): Promise<T | undefined> {
+  const text = await readOptionalText(file)
+  if (text === undefined) return undefined
+  try {
+    return JSON.parse(text) as T
+  } catch (error: unknown) {
+    // A malformed optional JSON file is ignored by the caller's fallback.
+    void error
+    return undefined
+  }
+}
+
+async function writeState(slugDir: string, state: StoredState): Promise<void> {
+  const target = join(slugDir, STATE_FILE)
+  const staging = `${target}.${randomUUID()}.tmp`
+  await writeFile(staging, JSON.stringify(state, null, 2), 'utf8')
+  await rename(staging, target)
+}
+
+function copyState(state: StoredState): LocalExpertPackageState {
+  return {
+    agentId: state.agentId,
+    slug: state.slug,
+    engine: state.engine,
+    activeVersion: state.activeVersion,
+    versions: [...state.versions].sort((left, right) => right.version.localeCompare(left.version, undefined, { numeric: true })),
+  }
+}
+
+function validateDescriptor(value: LocalExpertPackageDescriptor): {
+  agentId: string
+  slug: string
+  engine: string
+  version: string
+  entrypoint: string
+  archiveUrl: string
+  checksum?: string
+  sizeBytes?: number
+} {
+  const agentId = value.agentId.trim()
+  if (agentId === '' || agentId.length > 192) throw invalid('agentId is required')
+  const slug = safeSegment(value.slug, 'slug')
+  const engine = safeSegment(value.engine, 'engine')
+  const version = safeSegment(value.version, 'version', true)
+  const entrypoint = normalizeEntrypoint(value.entrypoint)
+  let url: URL
+  try {
+    url = new URL(value.archiveUrl)
+  } catch {
+    throw invalid('archiveUrl must be an absolute URL')
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') throw invalid('archiveUrl must be an http(s) URL')
+  if (url.username !== '' || url.password !== '') throw invalid('archiveUrl must not carry credentials')
+  const rawChecksum = typeof value.checksum === 'string' ? value.checksum.trim() : ''
+  const checksum = rawChecksum === '' ? undefined : rawChecksum.toLowerCase()
+  if (checksum !== undefined && !CHECKSUM_PATTERN.test(checksum)) {
+    throw invalid('checksum must be 64 hex characters')
+  }
+  const sizeBytes = typeof value.sizeBytes === 'number' && Number.isFinite(value.sizeBytes) && value.sizeBytes > 0
+    ? Math.trunc(value.sizeBytes)
+    : undefined
+  if (sizeBytes !== undefined && sizeBytes > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) {
+    throw invalid('declared archive size exceeds the limit')
+  }
+  return {
+    agentId,
+    slug,
+    engine,
+    version,
+    entrypoint,
+    archiveUrl: url.href,
+    ...(checksum === undefined ? {} : { checksum }),
+    ...(sizeBytes === undefined ? {} : { sizeBytes }),
+  }
+}
+
+async function downloadArchive(
+  descriptor: ReturnType<typeof validateDescriptor>,
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): Promise<Uint8Array> {
+  const response = await fetchImpl(descriptor.archiveUrl, {
+    method: 'GET',
+    redirect: 'follow',
+    signal: AbortSignal.timeout(timeoutMs),
+    headers: { accept: 'application/zip, application/octet-stream;q=0.9, */*;q=0.1' },
+  })
+  if (!response.ok) throw invalid(`archive download failed with HTTP ${String(response.status)}`)
+  const declared = Number(response.headers.get('content-length') ?? '')
+  if (Number.isFinite(declared) && declared > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) {
+    throw invalid(`archive is ${String(declared)} bytes, over the ${String(LOCAL_EXPERT_ARCHIVE_MAX_BYTES)} byte limit`)
+  }
+  const body = response.body
+  if (body === null) throw invalid('archive response carried no body')
+  const reader = body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) throw invalid('archive exceeds the download size limit')
+    chunks.push(value)
+  }
+  const output = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    output.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return output
+}
+
+async function readOptionalDirectory(rootDir: string): Promise<Dirent[]> {
+  try {
+    return await readdir(rootDir, { withFileTypes: true })
+  } catch (error: unknown) {
+    // The package root is created on first install; absent means none installed.
+    void error
+    return []
+  }
+}
+
+async function listStates(rootDir: string): Promise<StoredState[]> {
+  const entries = await readOptionalDirectory(rootDir)
+  const states: StoredState[] = []
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue
+    const state = await readJson<StoredState>(join(rootDir, entry.name, STATE_FILE))
+    if (state === undefined || state.slug !== entry.name || !Array.isArray(state.versions)) continue
+    states.push(state)
+  }
+  return states
+}
+
+async function readPackageInstructions(slugDir: string, state: StoredState): Promise<string | undefined> {
+  const version = state.activeVersion
+  if (version === null) return undefined
+  const versionDir = join(slugDir, version)
+  const entrypoint = state.versions.find(item => item.version === version)?.entrypoint ?? 'manifest.json'
+  const manifest = await readJson<Record<string, unknown>>(join(versionDir, entrypoint))
+  if (manifest !== undefined) {
+    for (const key of ['systemPrompt', 'system_prompt', 'instructions', 'prompt', 'persona']) {
+      const value = manifest[key]
+      if (typeof value === 'string' && value.trim() !== '') return value.trim()
+    }
+    const declared = manifest.instructionsFile ?? manifest.instructions_file
+    if (typeof declared === 'string' && declared.trim() !== '') {
+      const text = await readOptionalText(join(versionDir, dirname(entrypoint), declared.trim()))
+      if (text !== undefined && text.trim() !== '') return text.trim()
+    }
+  }
+  const entryDirectory = join(versionDir, dirname(entrypoint))
+  for (const candidate of INSTRUCTION_FILES) {
+    for (const directory of [entryDirectory, versionDir]) {
+      const text = await readOptionalText(join(directory, candidate))
+      if (text !== undefined && text.trim() !== '') return text.trim()
+    }
+  }
+  return undefined
+}
+
+/**
+ * Create the Host local-expert package store rooted at one directory.
+ * @param rootDir - directory holding `<slug>/<version>/` extracts.
+ * @param options - download override and timeout for tests and embeddings.
+ */
+export function createLocalExpertPackageService(
+  rootDir: string,
+  options: { readonly fetchImpl?: typeof fetch; readonly timeoutMs?: number } = {},
+): LocalExpertPackageService {
+  const root = resolve(rootDir)
+  const fetchImpl = options.fetchImpl ?? fetch
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+  const locks = new Map<string, Promise<unknown>>()
+
+  const serialize = async <T>(key: string, work: () => Promise<T>): Promise<T> => {
+    const previous = locks.get(key) ?? Promise.resolve()
+    const next = previous.catch(() => undefined).then(work)
+    locks.set(key, next)
+    try {
+      return await next
+    } finally {
+      if (locks.get(key) === next) locks.delete(key)
+    }
+  }
+
+  const readState = async (slug: string): Promise<StoredState | undefined> => {
+    const state = await readJson<StoredState>(join(root, slug, STATE_FILE))
+    if (state === undefined || state.slug !== slug || !Array.isArray(state.versions)) return undefined
+    return state
+  }
+
+  return {
+    async list() {
+      const states = await listStates(root)
+      return states.map(copyState).sort((left, right) => left.slug.localeCompare(right.slug))
+    },
+
+    async install(rawDescriptor) {
+      const descriptor = validateDescriptor(rawDescriptor)
+      return serialize(descriptor.slug, async () => {
+        const slugDir = join(root, descriptor.slug)
+        const versionDir = join(slugDir, descriptor.version)
+        const entryFile = join(versionDir, descriptor.entrypoint)
+        const existing = await readState(descriptor.slug)
+        if (existing !== undefined && existsSync(entryFile)) {
+          const installed = existing.versions.find(item => item.version === descriptor.version)
+          if (installed !== undefined) {
+            const next: StoredState = {
+              ...existing,
+              agentId: descriptor.agentId,
+              engine: descriptor.engine,
+              activeVersion: descriptor.version,
+            }
+            await writeState(slugDir, next)
+            return { package: copyState(next), installedVersion: descriptor.version, reused: true }
+          }
+        }
+        const bytes = await downloadArchive(descriptor, fetchImpl, timeoutMs)
+        if (descriptor.checksum !== undefined) {
+          const digest = createHash('sha256').update(bytes).digest('hex')
+          if (digest !== descriptor.checksum) throw invalid(`archive checksum mismatch: expected ${descriptor.checksum}, got ${digest}`)
+        }
+        const entries = readZipEntries(bytes)
+        if (!entries.has(descriptor.entrypoint)) {
+          throw invalid(`archive is missing the declared entrypoint ${descriptor.entrypoint}`)
+        }
+        const staging = join(slugDir, `.staging-${randomUUID()}`)
+        let fileCount = 0
+        let byteCount = 0
+        try {
+          for (const entry of entries.values()) {
+            const content = readEntryBytes(bytes, entry)
+            const target = resolveInside(staging, entry.path)
+            await mkdir(dirname(target), { recursive: true })
+            await writeFile(target, content)
+            fileCount += 1
+            byteCount += content.byteLength
+          }
+          await mkdir(slugDir, { recursive: true })
+          if (existsSync(versionDir)) {
+            await rm(versionDir, { recursive: true, force: true })
+          }
+          await rename(staging, versionDir)
+        } catch (error) {
+          await rm(staging, { recursive: true, force: true }).catch(() => undefined)
+          throw error
+        }
+        const installed: LocalExpertInstalledVersion = {
+          version: descriptor.version,
+          engine: descriptor.engine,
+          entrypoint: descriptor.entrypoint,
+          installedAt: new Date().toISOString(),
+          ...(descriptor.checksum === undefined ? {} : { checksum: descriptor.checksum }),
+          files: fileCount,
+          bytes: byteCount,
+        }
+        const previousVersions = existing?.versions.filter(item => item.version !== descriptor.version) ?? []
+        const next: StoredState = {
+          agentId: descriptor.agentId,
+          slug: descriptor.slug,
+          engine: descriptor.engine,
+          activeVersion: descriptor.version,
+          versions: [...previousVersions, installed],
+        }
+        await writeState(slugDir, next)
+        return { package: copyState(next), installedVersion: descriptor.version, reused: false }
+      })
+    },
+
+    async readActiveInstructions(slug) {
+      const safe = safeSegment(slug, 'slug')
+      const state = await readState(safe)
+      if (state === undefined) return undefined
+      return readPackageInstructions(join(root, safe), state)
+    },
+  }
+}

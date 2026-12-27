@@ -1,0 +1,187 @@
+import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { deflateRawSync } from 'node:zlib'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  createLocalExpertPackageService,
+  type LocalExpertPackageDescriptor,
+} from '../src/local-expert-package.ts'
+
+function buildZip(entries: Record<string, string>, compress = false): Uint8Array {
+  const encoder = new TextEncoder()
+  const localParts: Uint8Array[] = []
+  const centralParts: Uint8Array[] = []
+  let offset = 0
+  for (const [name, content] of Object.entries(entries)) {
+    const nameBytes = encoder.encode(name)
+    const raw = encoder.encode(content)
+    const body = compress ? deflateRawSync(raw) : raw
+    const method = compress ? 8 : 0
+    const local = new Uint8Array(30 + nameBytes.length + body.length)
+    const localView = new DataView(local.buffer)
+    localView.setUint32(0, 0x04034b50, true)
+    localView.setUint16(4, 20, true)
+    localView.setUint16(6, 0x0800, true)
+    localView.setUint16(8, method, true)
+    localView.setUint32(18, body.length, true)
+    localView.setUint32(22, raw.length, true)
+    localView.setUint16(26, nameBytes.length, true)
+    local.set(nameBytes, 30)
+    local.set(body, 30 + nameBytes.length)
+    localParts.push(local)
+
+    const central = new Uint8Array(46 + nameBytes.length)
+    const centralView = new DataView(central.buffer)
+    centralView.setUint32(0, 0x02014b50, true)
+    centralView.setUint16(4, 20, true)
+    centralView.setUint16(6, 20, true)
+    centralView.setUint16(8, 0x0800, true)
+    centralView.setUint16(10, method, true)
+    centralView.setUint32(20, body.length, true)
+    centralView.setUint32(24, raw.length, true)
+    centralView.setUint16(28, nameBytes.length, true)
+    centralView.setUint32(42, offset, true)
+    central.set(nameBytes, 46)
+    centralParts.push(central)
+    offset += local.length
+  }
+  const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0)
+  const eocd = new Uint8Array(22)
+  const eocdView = new DataView(eocd.buffer)
+  eocdView.setUint32(0, 0x06054b50, true)
+  eocdView.setUint16(8, centralParts.length, true)
+  eocdView.setUint16(10, centralParts.length, true)
+  eocdView.setUint32(12, centralSize, true)
+  eocdView.setUint32(16, offset, true)
+  const output = new Uint8Array(offset + centralSize + eocd.length)
+  let cursor = 0
+  for (const part of [...localParts, ...centralParts, eocd]) {
+    output.set(part, cursor)
+    cursor += part.length
+  }
+  return output
+}
+
+function checksum(bytes: Uint8Array): string {
+  return createHash('sha256').update(bytes).digest('hex')
+}
+
+const tempDirs: string[] = []
+
+async function tempRoot(): Promise<string> {
+  const dir = await mkdtemp(join(tmpdir(), 'sdkwork-local-expert-'))
+  tempDirs.push(dir)
+  return dir
+}
+
+afterEach(async () => {
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()
+    if (dir !== undefined) await rm(dir, { recursive: true, force: true })
+  }
+})
+
+function descriptor(version: string, archiveUrl: string, archiveChecksum: string): LocalExpertPackageDescriptor {
+  return {
+    agentId: 'agent.expert.local-reviewer',
+    slug: 'local-reviewer',
+    engine: 'openclaw',
+    version,
+    entrypoint: 'openclaw/manifest.json',
+    fileName: `local-reviewer-${version}.zip`,
+    archiveUrl,
+    checksum: archiveChecksum,
+  }
+}
+
+describe('local expert package host service', () => {
+  it('downloads, verifies, extracts and activates a package version', async () => {
+    const root = await tempRoot()
+    const archive = buildZip({
+      'openclaw/manifest.json': JSON.stringify({ version: '1.2.0', systemPrompt: 'You review contracts.' }),
+      'openclaw/notes.txt': 'supporting material',
+    }, true)
+    const fetchImpl = (async () => new Response(archive, { status: 200 })) as typeof fetch
+    const service = createLocalExpertPackageService(root, { fetchImpl })
+
+    const installed = await service.install(descriptor('1.2.0', 'https://drive.example/archive.zip', checksum(archive)))
+    expect(installed.reused).toBe(false)
+    expect(installed.package.activeVersion).toBe('1.2.0')
+    expect(installed.package.versions).toHaveLength(1)
+    expect(await readFile(join(root, 'local-reviewer', '1.2.0', 'openclaw', 'notes.txt'), 'utf8')).toBe('supporting material')
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('You review contracts.')
+
+    // Installing the same version again reuses the extracted directory.
+    const reused = await service.install(descriptor('1.2.0', 'https://drive.example/archive.zip', checksum(archive)))
+    expect(reused.reused).toBe(true)
+    expect(reused.package.versions).toHaveLength(1)
+  })
+
+  it('keeps prior versions when upgrading and activates the new one', async () => {
+    const root = await tempRoot()
+    const v1 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ version: '1.0.0', prompt: 'v1 instructions' }) })
+    const v2 = buildZip({
+      'openclaw/manifest.json': JSON.stringify({ version: '2.0.0' }),
+      'openclaw/INSTRUCTIONS.md': 'v2 instructions',
+    })
+    const archives = new Map([
+      ['https://drive.example/v1.zip', v1],
+      ['https://drive.example/v2.zip', v2],
+    ])
+    const fetchImpl = (async (input: string | URL | Request) => {
+      let url: string
+      if (typeof input === 'string') url = input
+      else if (input instanceof URL) url = input.href
+      else url = input.url
+      const archive = archives.get(url)
+      if (archive === undefined) return new Response(null, { status: 404 })
+      return new Response(archive, { status: 200 })
+    }) as typeof fetch
+    const service = createLocalExpertPackageService(root, { fetchImpl })
+
+    await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(v1)))
+    const upgraded = await service.install(descriptor('2.0.0', 'https://drive.example/v2.zip', checksum(v2)))
+    expect(upgraded.package.activeVersion).toBe('2.0.0')
+    expect(upgraded.package.versions.map(item => item.version)).toEqual(['2.0.0', '1.0.0'])
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('v2 instructions')
+
+    // Returning to the older version keeps both extracts and activates v1.
+    const rolledBack = await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(v1)))
+    expect(rolledBack.reused).toBe(true)
+    expect(rolledBack.package.activeVersion).toBe('1.0.0')
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('v1 instructions')
+
+    const listed = await service.list()
+    expect(listed).toHaveLength(1)
+    expect(listed[0]?.slug).toBe('local-reviewer')
+  })
+
+  it('rejects checksum mismatches, missing entrypoints and path traversal entries', async () => {
+    const root = await tempRoot()
+    const archive = buildZip({ 'openclaw/manifest.json': '{}' })
+    const service = createLocalExpertPackageService(root, {
+      fetchImpl: (async () => new Response(archive, { status: 200 })) as typeof fetch,
+    })
+    await expect(
+      service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', '0'.repeat(64))),
+    ).rejects.toThrow(/checksum mismatch/u)
+
+    const missingEntrypoint = buildZip({ 'other/manifest.json': '{}' })
+    const serviceMissing = createLocalExpertPackageService(root, {
+      fetchImpl: (async () => new Response(missingEntrypoint, { status: 200 })) as typeof fetch,
+    })
+    await expect(
+      serviceMissing.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(missingEntrypoint))),
+    ).rejects.toThrow(/missing the declared entrypoint/u)
+
+    const traversal = buildZip({ '../escape.txt': 'x', 'openclaw/manifest.json': '{}' })
+    const serviceTraversal = createLocalExpertPackageService(root, {
+      fetchImpl: (async () => new Response(traversal, { status: 200 })) as typeof fetch,
+    })
+    await expect(
+      serviceTraversal.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(traversal))),
+    ).rejects.toThrow(/not normalized/u)
+  })
+})

@@ -134,7 +134,8 @@ function skill(overrides: Partial<SkillRecord> = {}): SkillRecord {
     uuid: 'uuid-alpha',
     tenantId: 'tenant',
     organizationId: 'org',
-    skillKey: 'alpha',
+    skillKey: 'skill.alpha',
+    packageKey: 'alpha',
     packageId: 'package-alpha',
     name: 'Alpha',
     summary: 'Alpha summary',
@@ -616,7 +617,13 @@ describe('SkillsCatalogPage', () => {
   it('renders a curated collection and adds only the members it owns', async () => {
     const mocks = catalogClient()
     mocks.marketplace.mockResolvedValue(skillsPage([
-      skill({ id: 'skill-1', packageId: 'agents-storyboard', name: '叙事短片导演分镜', featured: true }),
+      skill({
+        id: '9300000000001',
+        packageId: '9200000000001',
+        packageKey: 'agents-storyboard',
+        name: '叙事短片导演分镜',
+        featured: false,
+      }),
     ]))
     mocks.listFeaturedShelves.mockResolvedValue({
       items: [
@@ -628,6 +635,8 @@ describe('SkillsCatalogPage', () => {
           kind: 'collection',
           title: '短视频创作三件套',
           description: '从分镜到成片：三个高频视频技能一次装齐。',
+          titleLocales: {},
+          descriptionLocales: {},
           sortOrder: 10,
           items: [
             { itemKey: 'agents-storyboard', sortOrder: 10, installWithCollection: true },

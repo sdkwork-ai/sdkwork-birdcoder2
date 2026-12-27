@@ -71,6 +71,73 @@
   color: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
 }
 
+.titleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.kindBadge {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+.kindBadgeEnterprise {
+  color: var(--dsw-alias-link, var(--dsw-alias-label-primary));
+}
+
+.enterpriseIdentity {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 460px;
+}
+
+.enterpriseName {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.verificationStatus {
+  flex: none;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.verificationVerified {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.verificationPending {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.verificationDanger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.verificationNeutral {
+  color: var(--dsw-alias-label-secondary);
+}
+
+.certificationAction {
+  margin-top: 4px;
+}
+
 .signOut {
   margin-top: 12px;
 }

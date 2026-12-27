@@ -58,7 +58,17 @@ export type { SettingsDocumentActionInjected, SettingsDocumentActionProps } from
 export type { SettingsDocumentState } from './settings-document-store.ts'
 export { SettingsDocumentStore } from './settings-document-store.ts'
 export type { SettingsMenuKey } from './locales.ts'
-export type { AccountProfile, AccountRuntime, AccountSource } from './account.ts'
+export type {
+  AccountKind,
+  AccountProfile,
+  AccountRuntime,
+  AccountSource,
+  EnterpriseSeatAssignment,
+  EnterpriseSeatPool,
+  EnterpriseSeatProfile,
+  EnterpriseSeatSource,
+  EnterpriseVerificationStatus,
+} from './account.ts'
 export type { FeedbackProfile, FeedbackRuntime, FeedbackSource } from './feedback.ts'
 export type { PersonaMenuProfile, PersonaMenuSource, PersonaRuntime } from './persona.ts'
 
@@ -244,6 +254,8 @@ export function apply(ctx: ClientContext): void {
     setTheme: (id) => { ctx.theme.setTheme(id) },
     signIn: () => { void account.signIn() },
     logout: () => { void account.logout() },
+    refreshAccount: () => { account.refresh() },
+    openEnterpriseCertification: () => { account.openEnterpriseCertification() },
     openFeedback: () => { feedback.open() },
     openPersona: () => { persona.open() },
     openAbout: () => { aboutService()?.open() },

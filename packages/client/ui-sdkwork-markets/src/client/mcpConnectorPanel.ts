@@ -75,12 +75,13 @@ export const MCP_CONNECTOR_PING_METHOD = 'ping'
  * rename upstream is what the bundle acceptance spec pins.
  *
  * The host owns the connector's chrome when the page is framed: the market
- * header carries the view switch, search, add, refresh and category rail, while
- * the installed list opens under a full-column page header with its own back
+ * header carries the view switch, search, refresh and category rail, while the
+ * header's add dropdown opens the connectors package's own dialogs, and the
+ * installed list opens under a full-column page header with its own back
  * control and title (the Skills installed page's arrangement). The protocol
  * therefore carries both halves of that contract: the host sends toolbar state
  * and commands down (`hostToolbar`, `hostView`, `hostSearch`, `hostCategory`,
- * `hostAdd`, `hostLocale`) and the page reports what it shows, including the
+ * `hostAdd`, `hostRefresh`, `hostLocale`) and the page reports what it shows, including the
  * rail it expects the host to draw, through `hostState`.
  */
 export const MCP_CONNECTOR_FRAME_TYPES = {
@@ -108,10 +109,12 @@ export const MCP_CONNECTOR_FRAME_TYPES = {
    * never reaches the page, because the host draws that surface itself.
    */
   hostCategory: 'mcp-connector:host-category',
-  /** Host frame → embedded page: open the add-connection dialog. */
+  /** Host frame → embedded page: open the add-connection dialog; retained for frame parsers, while the market header opens the connectors package dialogs. */
   hostAdd: 'mcp-connector:host-add',
   /** Host frame → embedded page: reload the shelf from the cloud catalog. */
   hostRefresh: 'mcp-connector:host-refresh',
+  /** Host frame → embedded page: the Host replaced the catalog after a credential or scope change. */
+  hostCatalogChanged: 'mcp-connector:host-catalog-changed',
   /** Embedded page → host frame: the active view, the rail and the two counts. */
   hostState: 'mcp-connector:host-state',
   /** Embedded page → host frame: what language is the application showing? */

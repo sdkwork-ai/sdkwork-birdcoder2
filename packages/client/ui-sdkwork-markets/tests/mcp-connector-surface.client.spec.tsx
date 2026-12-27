@@ -59,7 +59,6 @@ function surface(options: {
   category?: string
   query?: string
   locale?: 'zh-CN' | 'en'
-  addSeq?: number
   refreshSeq?: number
   credential?: { apiBaseUrl: string; accessToken: string; authToken: string }
 } = {}) {
@@ -74,7 +73,6 @@ function surface(options: {
       category={options.category ?? ''}
       query={options.query ?? ''}
       locale={options.locale ?? 'zh-CN'}
-      addSeq={options.addSeq ?? 0}
       refreshSeq={options.refreshSeq ?? 0}
       onState={(state) => { reported.push(state) }}
       credential={options.credential}
@@ -196,7 +194,7 @@ describe('McpConnectorSurface', () => {
     expect(posts.every(post => post.targetOrigin === window.location.origin)).toBe(true)
   })
 
-  it('forwards the header view, search and add actions as commands', () => {
+  it('forwards the header view, search and refresh actions as commands', () => {
     const view = surface()
     const frame = frameOf(view)
     const posts = recordPosts(frame)
@@ -223,7 +221,6 @@ describe('McpConnectorSurface', () => {
         category=""
         query="wind"
         locale="zh-CN"
-        addSeq={0}
         refreshSeq={0}
         onState={() => {}}
       />,
@@ -245,7 +242,6 @@ describe('McpConnectorSurface', () => {
         category="enterprise-data"
         query="wind"
         locale="zh-CN"
-        addSeq={0}
         refreshSeq={0}
         onState={() => {}}
       />,
@@ -265,13 +261,12 @@ describe('McpConnectorSurface', () => {
         category="enterprise-data"
         query="wind"
         locale="zh-CN"
-        addSeq={1}
-        refreshSeq={0}
+        refreshSeq={1}
         onState={() => {}}
       />,
     )
-    expect(posts.map(post => post.message)).toEqual([{ type: MCP_CONNECTOR_FRAME_TYPES.hostAdd }])
-    // The same counter is the same request: no second dialog.
+    expect(posts.map(post => post.message)).toEqual([{ type: MCP_CONNECTOR_FRAME_TYPES.hostRefresh }])
+    // The same counter is the same request: no second reload.
     posts.length = 0
     view.rerender(
       <McpConnectorSurface
@@ -283,8 +278,7 @@ describe('McpConnectorSurface', () => {
         category="enterprise-data"
         query="wind"
         locale="zh-CN"
-        addSeq={1}
-        refreshSeq={0}
+        refreshSeq={1}
         onState={() => {}}
       />,
     )
@@ -437,6 +431,109 @@ describe('McpConnectorSurface', () => {
     }
   })
 
+  it('refreshes the framed catalog after the Host accepts a credential change', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const view = surface()
+      const frame = frameOf(view)
+      fireEvent.load(frame)
+      const posts = recordPosts(frame)
+      view.rerender(
+        <McpConnectorSurface
+          t={t}
+          panel={panel}
+          bridge={bridge()}
+          colorScheme="light"
+          view="market"
+          category=""
+          query=""
+          locale="zh-CN"
+          refreshSeq={0}
+          onState={() => undefined}
+          credential={{
+            apiBaseUrl: 'https://gw.example',
+            accessToken: 'static-token',
+            authToken: 'iam-token',
+          }}
+        />,
+      )
+      await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+      await waitFor(() => {
+        expect(posts.map(post => post.message))
+          .toContainEqual({ type: MCP_CONNECTOR_FRAME_TYPES.hostCatalogChanged })
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('replays the catalog reload when the frame loads after credentials arrive', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const view = surface({
+        credential: {
+          apiBaseUrl: 'https://gw.example',
+          accessToken: 'static-token',
+          authToken: 'iam-token',
+        },
+      })
+      await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+      const frame = frameOf(view)
+      const posts = recordPosts(frame)
+      fireEvent.load(frame)
+      expect(posts.map(post => post.message))
+        .toContainEqual({ type: MCP_CONNECTOR_FRAME_TYPES.hostCatalogChanged })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('clears the Host credential and catalog when the session signs out', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+    try {
+      const view = surface({
+        credential: {
+          apiBaseUrl: 'https://gw.example',
+          accessToken: 'static-token',
+          authToken: 'iam-token',
+        },
+      })
+      await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(1) })
+      const frame = frameOf(view)
+      fireEvent.load(frame)
+      const posts = recordPosts(frame)
+      view.rerender(
+        <McpConnectorSurface
+          t={t}
+          panel={panel}
+          bridge={bridge()}
+          colorScheme="light"
+          view="market"
+          category=""
+          query=""
+          locale="zh-CN"
+          refreshSeq={0}
+          onState={() => undefined}
+        />,
+      )
+      await waitFor(() => { expect(fetchMock).toHaveBeenCalledTimes(2) })
+      const [, init] = fetchMock.mock.calls[1] as [string, RequestInit]
+      expect(JSON.parse(String(init.body))).toEqual({
+        method: 'setCredentials',
+        params: { apiBaseUrl: '', accessToken: '', authToken: '' },
+      })
+      await waitFor(() => {
+        expect(posts.map(post => post.message))
+          .toContainEqual({ type: MCP_CONNECTOR_FRAME_TYPES.hostCatalogChanged })
+      })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('repaints the open panel when the application scheme changes', () => {
     vi.mocked(applyConnectorTheme).mockClear()
     const view = surface({ colorScheme: 'light' })
@@ -454,7 +551,6 @@ describe('McpConnectorSurface', () => {
         category=""
         query=""
         locale="zh-CN"
-        addSeq={0}
         refreshSeq={0}
         onState={() => undefined}
       />,

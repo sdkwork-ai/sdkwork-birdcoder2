@@ -363,7 +363,12 @@ export async function apply(ctx, config) {
 
   /** 缓存归属键：换网关后旧缓存不会被误当作新目录。 */
   function catalogSourceKey(source) {
-    return `sdkwork-mcp:${source?.apiBaseUrl ?? ''}`;
+    // The connector catalog is resolved per login scope on the server, so a
+    // TENANT and an ORGANIZATION session must never share one disk cache entry.
+    // A one-way credential fingerprint keys the scope without decoding the JWT.
+    const authFingerprint = source?.authToken ? shortHash(source.authToken) : 'anonymous';
+    const accessFingerprint = source?.accessToken ? shortHash(source.accessToken) : '';
+    return `sdkwork-mcp:${source?.apiBaseUrl ?? ''}:${authFingerprint}:${accessFingerprint}`;
   }
 
   /**
@@ -2075,13 +2080,20 @@ export async function apply(ctx, config) {
       const changed = next.apiBaseUrl !== sessionCredential.apiBaseUrl
         || next.accessToken !== sessionCredential.accessToken
         || next.authToken !== sessionCredential.authToken;
-      sessionCredential = next;
       if (!changed) return { ok: true, message: t('凭据未变化，目录保持现状') };
+      sessionCredential = next;
+      catalogController?.abort();
+      clearTimeout(catalogTimer);
+      catalogBackgroundCache = undefined;
+      // A tenant/organization switch or sign-out must invalidate the previous
+      // scope's catalog state before fetching, so a failed refresh never leaves
+      // another scope's entries on screen.
+      state.remoteConnectors = [];
+      await recomputeMerged();
       if (!next.authToken) return { ok: true, message: t('已清除 IAM 会话凭据') };
       // 目录首次加载发生在面板挂载时，那时会话往往还没送达；收到凭据后立刻
       // 重取一次，让市场不必等用户手动刷新。
       try {
-        clearTimeout(catalogTimer);
         await updateRemoteCatalog();
         const visibleCount = listCatalog(state.merged, { publishedOnly: true }).length;
         return { ok: true, message: t(`凭据已生效，市场共 {count} 个连接器`, { count: visibleCount }) };

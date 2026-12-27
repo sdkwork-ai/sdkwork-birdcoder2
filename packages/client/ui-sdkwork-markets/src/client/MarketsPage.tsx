@@ -87,7 +87,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { ModeIconProps } from '@deepseek-ai/dsh-client-ui-sdkwork-app-modes/client'
 import {
   CheckPlateIcon, ConnectorsIcon, ExpertsIcon, InstalledIcon, OfficialIcon, MineIcon, PluginsIcon,
-  PlusIcon, RefreshIcon, StarIcon,
+  RefreshIcon, StarIcon,
   SkillsIcon,
 } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
@@ -118,7 +118,8 @@ import type {
 } from './ExpertsCatalogPage.tsx'
 import { findInstallation } from './pluginInstallation.ts'
 import { SurfaceBoundary } from './SurfaceBoundary.tsx'
-import { MineExpertsPage } from './MineExpertsPage.tsx'
+import { MineExpertsPage, type MineExpertsActions } from './MineExpertsPage.tsx'
+import type { SummonableManagedAgent } from './managedAgents.ts'
 import { PluginInstallDialog } from './PluginInstallDialog.tsx'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
 import { MarketsSearch } from './MarketsSearch.tsx'
@@ -247,6 +248,7 @@ type MarketsSeats =
   | 'plugins.detail.badge'
   | 'plugins.detail.section'
   | 'connectors.builtin'
+  | 'connectors.add'
 
 /**
  * Contain render crashes of the embedded market page: the shared
@@ -300,6 +302,8 @@ export interface MarketsPageInjected {
    * seat, so the page never falls back to a bundled roster of its own.
    */
   expertsCatalog: ExpertsCatalogActions
+  /** Managed-agent roster reads for the My-experts page. */
+  mineExperts?: MineExpertsActions
   /**
    * Start a conversation with one catalog expert. The plugin half enables the
    * expert first, so the mention resolves in the new conversation.
@@ -311,6 +315,11 @@ export interface MarketsPageInjected {
    * task in that conversation is delegated to it.
    */
   onSummonExpert: (expert: ExpertRecord) => void
+  /**
+   * Summon one managed agent from My experts. The plugin half validates the
+   * live agent, enables it and pins it to a fresh conversation.
+   */
+  onSummonAgent?: (agent: SummonableManagedAgent) => void
   /** Assemble one catalog team in a fresh conversation. */
   onUseTeam: (team: ExpertTeamRecord) => void
   /**
@@ -440,7 +449,7 @@ export type MarketsPageProps =
 export function MarketsPage({
   mode, t, dispatchPrompt, store, ledger, configForms, onConfigure,
   bundleRequest, onBundleRequestHandled,
-  expertsCatalog, onUseExpert, onUseTeam, resolveTeamAvatarUrl, mcpConnectorPanel, connectorBridge, renderSlot,
+  expertsCatalog, mineExperts, onUseExpert, onSummonAgent, onUseTeam, resolveTeamAvatarUrl, mcpConnectorPanel, connectorBridge, renderSlot,
   onSummonExpert,
   useHostSnapshot, skillsCatalog, requestSignIn, onSkillAdded, onSkillImported, onSkillAddFailed,
   onTrySkill, onEditInstalledSkill, onOpenInstalledFolder,
@@ -519,9 +528,8 @@ export function MarketsPage({
   const [connectorCategories, setConnectorCategories] = useState<readonly McpConnectorCategory[]>([])
   const [connectorQuery, setConnectorQuery] = useState('')
   const [connectorCounts, setConnectorCounts] = useState({ market: 0, installed: 0 })
-  // One-shot commands reach the frame through counters, so a second press is a
-  // new event rather than the same value.
-  const [connectorAddSeq, setConnectorAddSeq] = useState(0)
+  // The marketplace connector header's add dropdown owns the MCP server dialogs;
+  // the framed SDKWork panel keeps its view, search, refresh and category frame commands.
   const [connectorRefreshSeq, setConnectorRefreshSeq] = useState(0)
   const connectorOfficial = connectorCategory === MCP_CONNECTOR_OFFICIAL_CATEGORY
   const onConnectorState = useCallback((state: McpConnectorHostState) => {
@@ -721,6 +729,8 @@ export function MarketsPage({
         t={t}
         dispatchPrompt={dispatchPrompt}
         onBack={closeMineExperts}
+        {...(mineExperts === undefined ? {} : { actions: mineExperts })}
+        {...(onSummonAgent === undefined ? {} : { onSummon: onSummonAgent })}
       />
     )
   }
@@ -957,65 +967,69 @@ export function MarketsPage({
           )}
           {/* The Connectors tab's row is the page's whole chrome: the view
               chips with the counts the page reports, the search field it obeys,
-              and the add and refresh actions that open its dialogs. The framed
-              page drops those controls when the host declares them, so this row
-              is the only one. It hides while the local official-connector
-              category is selected: that surface carries its own heading and its
-              own add action. */}
-          {tab === 'connectors' && connectorReady && !connectorOfficial && !connectorInstalledOpen && (
+              the add dropdown that opens the MCP server dialogs, and the
+              refresh action. The framed page drops those controls when the host
+              declares them, so this row is the only one. The official category
+              keeps the add dropdown at the top because the built-in view no
+              longer repeats those actions at its foot. */}
+          {tab === 'connectors' && !connectorInstalledOpen && (connectorReady || connectorOfficial) && (
             <>
-              <div
-                className={css.connectorViews}
-                role="tablist"
-                aria-label={t('connectors.views.label')}
-                data-connector-views=""
-              >
-                {CONNECTOR_VIEW_IDS.map(id => (
-                  <button
-                    key={id}
-                    type="button"
-                    role="tab"
-                    aria-selected={connectorView === id}
-                    className={clsx(css.connectorViewChip, connectorView === id && css.connectorViewChipActive)}
-                    data-connector-view={id}
-                    onClick={() => {
-                      if (id === 'installed') openConnectorInstalled()
-                      else setConnectorView(id)
-                    }}
+              {!connectorOfficial && (
+                <>
+                  <div
+                    className={css.connectorViews}
+                    role="tablist"
+                    aria-label={t('connectors.views.label')}
+                    data-connector-views=""
                   >
-                    {t(CONNECTOR_VIEW_KEYS[id])}
-                    {id === 'installed' && (
-                      <span className={css.connectorViewCount}>{connectorCounts[id]}</span>
-                    )}
-                  </button>
-                ))}
-              </div>
-              <MarketsSearch
-                name="connectors"
-                value={connectorQuery}
-                label={t('search.connectors')}
-                clearLabel={t('search.clear')}
-                onChange={setConnectorQuery}
-              />
-              <button
-                type="button"
-                className={clsx(css.mineButton, css.mineButtonLive)}
-                data-markets-add="connectors"
-                onClick={() => { setConnectorAddSeq(sequence => sequence + 1) }}
-              >
-                <PlusIcon size={14} className={css.mineIcon} />
-                {t('connectors.add')}
-              </button>
-              <button
-                type="button"
-                className={css.connectorRefresh}
-                data-connector-refresh=""
-                title={t('connectors.refresh')}
-                aria-label={t('connectors.refresh')}
-                onClick={() => { setConnectorRefreshSeq(sequence => sequence + 1) }}
-              >
-                <RefreshIcon size={15} />
-              </button>
+                    {CONNECTOR_VIEW_IDS.map(id => (
+                      <button
+                        key={id}
+                        type="button"
+                        role="tab"
+                        aria-selected={connectorView === id}
+                        className={clsx(css.connectorViewChip, connectorView === id && css.connectorViewChipActive)}
+                        data-connector-view={id}
+                        onClick={() => {
+                          if (id === 'installed') openConnectorInstalled()
+                          else setConnectorView(id)
+                        }}
+                      >
+                        {t(CONNECTOR_VIEW_KEYS[id])}
+                        {id === 'installed' && (
+                          <span className={css.connectorViewCount}>{connectorCounts[id]}</span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                  <MarketsSearch
+                    name="connectors"
+                    value={connectorQuery}
+                    label={t('search.connectors')}
+                    clearLabel={t('search.clear')}
+                    onChange={setConnectorQuery}
+                  />
+                </>
+              )}
+              <span className={css.connectorAdd} data-markets-add="connectors">
+                {renderSlot('connectors.add', {
+                  label: t('connectors.add'),
+                  addLabel: t('connectors.add.mcp'),
+                  importLabel: t('connectors.add.import'),
+                })}
+              </span>
+              {!connectorOfficial && (
+                <button
+                  type="button"
+                  className={css.connectorRefresh}
+                  data-connector-refresh=""
+                  title={t('connectors.refresh')}
+                  aria-label={t('connectors.refresh')}
+                  onClick={() => { setConnectorRefreshSeq(sequence => sequence + 1) }}
+                >
+                  <RefreshIcon size={15} />
+                </button>
+              )}
             </>
           )}
         </div>
@@ -1071,15 +1085,13 @@ export function MarketsPage({
                           </button>
                         )}
                       </div>
-                      <button
-                        type="button"
-                        className={css.connectorInstalledTool}
-                        data-connector-installed-add=""
-                        onClick={() => { setConnectorAddSeq(sequence => sequence + 1) }}
-                      >
-                        <PlusIcon size={14} className={css.connectorInstalledToolIcon} />
-                        {t('connectors.add')}
-                      </button>
+                      <span className={css.connectorInstalledAdd} data-connector-installed-add="">
+                        {renderSlot('connectors.add', {
+                          label: t('connectors.add'),
+                          addLabel: t('connectors.add.mcp'),
+                          importLabel: t('connectors.add.import'),
+                        })}
+                      </span>
                       <button
                         type="button"
                         className={clsx(css.connectorInstalledTool, css.connectorInstalledIconTool)}
@@ -1141,7 +1153,6 @@ export function MarketsPage({
                       category={connectorCategory}
                       query={connectorQuery}
                       locale={hostSnapshot.locale.startsWith('zh') ? 'zh-CN' : 'en'}
-                      addSeq={connectorAddSeq}
                       refreshSeq={connectorRefreshSeq}
                       onState={onConnectorState}
                       credential={connectorCredential}

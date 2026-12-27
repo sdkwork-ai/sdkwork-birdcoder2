@@ -89,6 +89,20 @@ function menuShell(): HTMLElement {
   return shell
 }
 
+/** Build a viewport rect for geometry-driven menu assertions. */
+function rect(left: number, top: number, right: number, bottom: number): DOMRect {
+  return {
+    left, top, right, bottom,
+    width: right - left, height: bottom - top, x: left, y: top,
+    toJSON: () => ({}),
+  } as DOMRect
+}
+
+/** Stub one element's viewport rect without depending on jsdom layout. */
+function stubRect(element: Element, box: DOMRect): void {
+  element.getBoundingClientRect = () => box
+}
+
 /** The non-interactive group title rows (role=presentation), in document order. */
 function titles(container: HTMLElement): string[] {
   return [...container.querySelectorAll('div[role="presentation"][data-source]')]
@@ -228,7 +242,7 @@ describe('MenuView', () => {
     expect(screen.getByRole('listbox').getAttribute('aria-activedescendant')).toBeNull()
   })
 
-  it('opens a hover submenu under the pointer and routes the child pick', () => {
+  it('opens a wider hover submenu at the pointer with descriptions and routes the child pick', () => {
     const { onPick } = mount(openState({
       groups: [{
         source: 'command',
@@ -237,8 +251,8 @@ describe('MenuView', () => {
           name: 'file',
           label: '文件',
           submenu: [
-            { name: 'file.local', label: '本地文件' },
-            { name: 'file.drive', label: '网盘文件' },
+            { name: 'file.local', label: '本地文件', description: '从本机选择一个文件' },
+            { name: 'file.drive', label: '网盘文件', description: '从网盘选择一个文件加入当前会话' },
             { name: 'file.knowledge', label: '知识库文件' },
           ],
         }],
@@ -251,16 +265,49 @@ describe('MenuView', () => {
     fireEvent.pointerEnter(row, { pointerType: 'mouse', clientX: 120, clientY: 160 })
     const menu = screen.getByRole('menu', { name: '文件' })
     expect(menu.style.left).toBe('120px')
-    // jsdom reports no layout size, so the view falls back to the flyout's
-    // designed height; the anchor still sits directly below the pointer.
-    expect(menu.style.top).toBe('166px')
+    expect(menu.style.top).toBe('164px')
+    expect(menu.style.width).toBe('280px')
     expect(row.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual([
-      '本地文件', '网盘文件', '知识库文件',
+      '本地文件从本机选择一个文件', '网盘文件从网盘选择一个文件加入当前会话', '知识库文件',
     ])
 
     fireEvent.mouseDown(screen.getAllByRole('menuitem')[1]!)
     expect(onPick).toHaveBeenCalledWith('command', 0, 'pick', 1)
+  })
+
+  it('keeps the submenu across the row-to-card bridge and closes it immediately when the pointer leaves both', () => {
+    mount(openState({
+      groups: [{
+        source: 'command',
+        status: 'ready',
+        items: [{
+          name: 'file',
+          label: '文件',
+          submenu: [
+            { name: 'file.local', label: '本地文件' },
+            { name: 'file.drive', label: '网盘文件' },
+          ],
+        }],
+      }],
+    }))
+    const row = screen.getByRole('option')
+    stubRect(row, rect(100, 200, 700, 234))
+    fireEvent.pointerEnter(row, { pointerType: 'mouse', clientX: 160, clientY: 232 })
+    const menu = screen.getByRole('menu')
+    expect(menu.style.left).toBe('160px')
+    expect(menu.style.top).toBe('236px')
+    stubRect(menu, rect(160, 236, 440, 332))
+
+    // Crossing the gap just below the row keeps the card open.
+    fireEvent.pointerMove(document.body, { clientX: 300, clientY: 235 })
+    expect(screen.queryByRole('menu')).not.toBeNull()
+    fireEvent.pointerMove(menu, { clientX: 200, clientY: 260 })
+    expect(screen.queryByRole('menu')).not.toBeNull()
+
+    // Leaving the row/card/bridge closes on that very pointermove, without a grace timer.
+    fireEvent.pointerMove(document.body, { clientX: 500, clientY: 100 })
+    expect(screen.queryByRole('menu')).toBeNull()
   })
 
   it('clamps a pointer submenu inside the right edge and keeps touch from opening it', () => {
@@ -278,36 +325,31 @@ describe('MenuView', () => {
 
     fireEvent.pointerEnter(row, { pointerType: 'mouse', clientX: 1000, clientY: 100 })
     const menu = screen.getByRole('menu')
+    expect(menu.style.left).toBe('736px')
+    expect(menu.style.top).toBe('104px')
     const left = Number.parseFloat(menu.style.left)
     const width = Number.parseFloat(menu.style.width)
     expect(left + width).toBeLessThanOrEqual(window.innerWidth - 8)
   })
 
-  it('keeps a near-bottom submenu below the pointer with a capped scrolling height', () => {
-    mount(openState({
-      groups: [{
-        source: 'command',
-        status: 'ready',
-        items: [{
-          name: 'file',
-          label: '文件',
-          submenu: [
-            { name: 'file.local', label: '本地文件' },
-            { name: 'file.drive', label: '网盘文件' },
-            { name: 'file.knowledge', label: '知识库文件' },
-          ],
-        }],
-      }],
+  it('flips above the pointer near the bottom edge and caps a tall flyout to the available height', () => {
+    const items = Array.from({ length: 20 }, (_, index) => ({
+      name: `file.${String(index)}`,
+      label: `文件 ${String(index + 1)}`,
     }))
-    const pointerY = window.innerHeight - 68
+    mount(openState({
+      groups: [{ source: 'command', status: 'ready', items: [{ name: 'file', label: '文件', submenu: items }] }],
+    }))
+    const pointerY = window.innerHeight - 20
     fireEvent.pointerEnter(screen.getByRole('option'), {
       pointerType: 'mouse',
-      clientX: 80,
+      clientX: 120,
       clientY: pointerY,
     })
     const menu = screen.getByRole('menu')
-    expect(Number.parseFloat(menu.style.top)).toBe(pointerY + 6)
-    expect(Number.parseFloat(menu.style.maxHeight)).toBe(window.innerHeight - 8 - (pointerY + 6))
+    expect(menu.style.left).toBe('120px')
+    expect(menu.style.top).toBe('8px')
+    expect(menu.style.maxHeight).toBe(`${String(pointerY - 4 - 8)}px`)
   })
 
   it('scrolls on refresh only when the highlighted candidate moves', () => {

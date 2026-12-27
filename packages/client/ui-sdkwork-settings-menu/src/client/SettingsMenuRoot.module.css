@@ -238,6 +238,131 @@
   white-space: nowrap;
 }
 
+/* Account identity block: username with the personal/enterprise badge and,
+   for enterprise sessions, the organization name and certification state. */
+.accountIdentity {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.accountIdentityRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.accountUsername {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.accountKindBadge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.accountKindEnterprise {
+  color: var(--dsw-alias-link, var(--dsw-alias-label-primary));
+}
+
+.enterpriseIdentityRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.enterpriseName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 12px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enterpriseStatus {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.statusVerified {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.statusPending {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.statusDanger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.statusUnverified {
+  color: var(--dsw-alias-label-secondary);
+}
+
+/* Enterprise seat facts under the organization row: allocation state, own
+   assignment detail, and a compact pool balance. */
+.enterpriseSeatBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 0.5px solid var(--dsw-alias-border-l3);
+}
+
+.enterpriseSeatRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.enterpriseSeatLabel {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.enterpriseSeatStatus {
+  color: var(--dsw-alias-label-primary);
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 500;
+}
+
+.enterpriseSeatDetail {
+  overflow: hidden;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 11px;
+  line-height: 16px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* Trailing check marker on the selected appearance row (upstream Menu has no submenu selection). */
 .check {
   margin-left: 8px;

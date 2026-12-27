@@ -1121,6 +1121,19 @@
   background: var(--dsw-alias-interactive-bg-hover);
 }
 
+.connectorAdd,
+.connectorInstalledAdd {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.connectorInstalledAdd > span > button {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
 .connectorInstalledTool {
   display: inline-flex;
   align-items: center;

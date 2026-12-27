@@ -17,6 +17,13 @@ import { AGENCY_LIBRARY_SERVICE, type AgencyExpertLibrary } from './expert-libra
 import type { CatalogSnapshot, CustomExpertInput } from './expert-contract.js'
 import { SDKWORK_CATALOG_SYNC_SERVICE, type SdkworkCatalogSync } from './sdkwork-catalog-sync.js'
 import { AGENCY_SUMMON_SERVICE, type SummonBinding, type SummonBindingSnapshot, type SummonedExpert } from './summon-binding.js'
+import {
+  LOCAL_EXPERT_PACKAGES_SERVICE,
+  type LocalExpertPackageDescriptor,
+  type LocalExpertPackageInstallResult,
+  type LocalExpertPackageService,
+  type LocalExpertPackageState,
+} from './local-expert-package.js'
 
 export { readExpertPrompt, readLocalizedExpertPrompt } from './index.js'
 
@@ -133,23 +140,11 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
     return this.library().deleteCustom(slug, expectedRevision)
   }
 
-  /** 返回配置中记录的启用项以兼容旧调用方；实际可召唤项请读取 getCatalog().enabled。 */
+  /** 返回当前名册中实际可用的启用项，避免已删除或冲突的旧记录阻塞新的启用。 */
   @Remote('getEnabled')
-  getEnabled(): { enabled: string[]; revision: number } {
-    const settings = this.ctx.settings as {
-      get?: (namespace: typeof AGENCY_SETTINGS_NAMESPACE) => unknown
-      describe: () => ReadonlyArray<{ ns: typeof AGENCY_SETTINGS_NAMESPACE; revision: number; value?: { enabled?: unknown } }>
-    }
-    const descriptor = settings.describe().find(candidate => candidate.ns === AGENCY_SETTINGS_NAMESPACE)
-    if (descriptor === undefined) throw new Error(formatHost('zh', 'error.settingsMissing'))
-    const stored = typeof settings.get === 'function'
-      ? settings.get(AGENCY_SETTINGS_NAMESPACE) as { enabled?: unknown } | undefined
-      : descriptor.value
-    const enabled = stored?.enabled
-    return {
-      enabled: Array.isArray(enabled) ? enabled.filter((slug): slug is string => typeof slug === 'string') : [],
-      revision: descriptor.revision,
-    }
+  async getEnabled(): Promise<{ enabled: string[]; revision: number }> {
+    const snapshot = await this.library().catalog()
+    return { enabled: [...snapshot.enabled], revision: snapshot.revision }
   }
 
   /** 整体替换启用的专家 slug 列表。 */
@@ -203,5 +198,23 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   @Remote('getSummoned')
   async getSummoned(sessionId: string): Promise<SummonBindingSnapshot> {
     return { sessionId, experts: [...this.summon().of(sessionId)] }
+  }
+
+  private localPackages(): LocalExpertPackageService {
+    const service = this.ctx.get(LOCAL_EXPERT_PACKAGES_SERVICE) as LocalExpertPackageService | undefined
+    if (service === undefined) throw new Error('本地专家安装包服务不可用，请重新加载专家插件')
+    return service
+  }
+
+  /** List every local expert package version installed under the profile home. */
+  @Remote('listLocalExpertPackages')
+  async listLocalExpertPackages(): Promise<{ packages: LocalExpertPackageState[] }> {
+    return { packages: await this.localPackages().list() }
+  }
+
+  /** Download, verify, extract and activate one local expert package version. */
+  @Remote('installLocalExpertPackage')
+  async installLocalExpertPackage(descriptor: LocalExpertPackageDescriptor): Promise<LocalExpertPackageInstallResult> {
+    return this.localPackages().install(descriptor)
   }
 }

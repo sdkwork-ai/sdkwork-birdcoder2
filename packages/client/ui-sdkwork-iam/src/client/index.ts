@@ -65,7 +65,14 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export type { IamProfileSnapshot, IamSignOutConfirmActions } from './iam-service.ts'
+export type {
+  EnterpriseSeatAssignment,
+  EnterpriseSeatPool,
+  EnterpriseSeatProfile,
+  EnterpriseSeatSource,
+  IamProfileSnapshot,
+  IamSignOutConfirmActions,
+} from './iam-service.ts'
 
 export {
   AuthenticatedModeShell,
@@ -188,6 +195,7 @@ export function apply(ctx: ClientContext): void {
       // confirmation the settings surfaces use instead of ending the session
       // on the first click.
       onSignOut: () => { service.requestSignOut() },
+      openEnterpriseCertification: () => { service.openEnterpriseCertification() },
       locale: localeOf(),
       hooks: {
         available: {
@@ -197,6 +205,10 @@ export function apply(ctx: ClientContext): void {
         authState: {
           getSnapshot: () => service.controller.getState(),
           subscribe: listener => service.controller.subscribe(listener),
+        },
+        profile: {
+          getSnapshot: () => service.profileSnapshot(),
+          subscribe: listener => service.subscribe(listener),
         },
         theme: {
           getSnapshot: () => theme.getTheme(),

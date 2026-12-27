@@ -1860,6 +1860,10 @@
       void refreshFromSource();
       return;
     }
+    if (event.data?.type === 'mcp-connector:host-catalog-changed') {
+      void refresh();
+      return;
+    }
     if (event.data?.type === WORKSPACE_CONTEXT_RESULT_TYPE) {
       const workspace = event.data.workspace;
       const previousWorkspaceId = currentWorkspace?.workspaceId ?? null;

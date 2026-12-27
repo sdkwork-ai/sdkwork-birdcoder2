@@ -38,7 +38,7 @@ SDKWork MCP 连接器把 MCP Server 的连接配置、授权、跨连接工具�
 2. `ui-sdkwork-env` 设置段里当前环境的 profile（`apiBaseUrl`、`accessToken`）；
 3. 宿主进程的 SDKWork 环境变量（`SDKWORK_BIRDCODER_PLATFORM_API_GATEWAY_HTTP_URL` 等，以及 `SDKWORK_ACCESS_TOKEN`）。
 
-随后通过生成的 SDK 调用 `mcp.listCatalogEntries`，翻到最后一页，把每条记录映射成连接器描述符（`entry_key` → `id`，`auth` 原样透传，`servers[]`、`prompts[]`），再交给原本为随包目录服务的审计与合并流水线。本地上下架覆盖、配置注入的描述符与本地安装的描述符保持原有优先级；最近一次成功加载的目录按产出它的网关归属缓存在插件的 storage domain 里，因此重启后面板先渲染货架、再等网络回答。
+随后通过生成的 SDK 调用 `mcp.listCatalogEntries`，翻到最后一页，把每条记录映射成连接器描述符（`entry_key` → `id`，`auth` 原样透传，`servers[]`、`prompts[]`），再交给原本为随包目录服务的审计与合并流水线。本地上下架覆盖、配置注入的描述符与本地安装的描述符保持原有优先级；最近一次成功加载的目录按产出它的网关加上当前凭据的单向指纹归属缓存在插件的 storage domain 里，因此 TENANT 与 ORGANIZATION 会话不会共用一份缓存；重启后面板先渲染货架、再等网络回答。凭据变化时会先清空旧作用域的目录，再发起下一次请求。
 
 分享功能的信任根也跟着云端目录走：可分享的连接模板只能引用当前部署确实在发布中的已上架条目。
 

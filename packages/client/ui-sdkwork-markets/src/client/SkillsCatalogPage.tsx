@@ -28,6 +28,7 @@ import type { MouseEvent } from 'react'
 import clsx from 'clsx'
 import { Button, IconNewChatOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type {
+  FeaturedShelfRecord,
   PageInfo,
   SdkworkSkillsAppClient,
   SkillCategoryRecord,
@@ -172,29 +173,11 @@ const NOOP = (): void => {}
 type SkillsApi = SdkworkSkillsAppClient['skills']
 type SkillPackageApi = SkillsApi['skillPackages']
 
-/**
- * One member of a curated shelf as the featured-shelves route returns it.
- *
- * The route answers a structural shape: the SDK build this repository links
- * lags that route, so the page states the members it reads instead of taking a
- * generated type that does not describe them yet.
- */
-interface FeaturedShelfRouteItem {
-  itemKey: string
-  sortOrder: number
-  installWithCollection?: boolean
-  displayName?: string | null
-  displayDescription?: string | null
-}
-
-/**
- * Featured-shelf list route. Typed here rather than through the generated
- * client: the SDK build lags the route, and the page only needs this shape.
- */
+/** Curated-shelf list callback of the Skills App API. */
 export type FeaturedShelvesList = (
-  params?: { scope?: string },
+  params?: { scope?: 'skill' },
   options?: { signal?: AbortSignal },
-) => Promise<{ items?: readonly FeaturedShelfRouteItem[] }>
+) => Promise<{ items?: readonly FeaturedShelfRecord[] }>
 
 /** Skills SDK callbacks used by the cloud catalog. */
 export interface SkillsCatalogActions {
@@ -1132,6 +1115,7 @@ export function SkillsCatalogPage({
     const byKey = new Map<string, SkillRecord>()
     for (const skill of records) {
       byKey.set(skill.id, skill)
+      byKey.set(skill.packageKey, skill)
       byKey.set(skill.packageId, skill)
       byKey.set(skill.skillKey, skill)
       const coordinate = skillSource(skill)

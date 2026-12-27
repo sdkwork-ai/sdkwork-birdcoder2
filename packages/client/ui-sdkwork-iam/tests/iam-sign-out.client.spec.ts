@@ -8,7 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OEM_BOOT_GLOBAL } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { IamService } from '../src/client/iam-service.ts'
+import { buildEnterpriseCertificationUrl, IamService } from '../src/client/iam-service.ts'
 import type { SettingsScope } from '@deepseek-ai/dsh-client-runtime/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import { DEFAULT_UI_IAM_SETTINGS, type UiIamSettings } from '../src/iam-settings.ts'
@@ -283,5 +283,478 @@ describe('IamService profile snapshot', () => {
       managementCenterUrl: undefined,
       signOutUrl: 'https://platform.birdcoder.com/oauth/sign-out',
     })
+  })
+
+  it('builds the platform enterprise certification URL with the reused flow path', () => {
+    expect(buildEnterpriseCertificationUrl('https://platform.birdcoder.com/', 'org-1', 'unverified'))
+      .toBe('https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user')
+    expect(buildEnterpriseCertificationUrl('https://platform.birdcoder.com', 'org-1', 'rejected'))
+      .toBe('https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=true&returnTo=/console/user')
+    expect(buildEnterpriseCertificationUrl('', 'org-1', 'unverified')).toBeUndefined()
+    expect(buildEnterpriseCertificationUrl('https://platform.birdcoder.com', undefined, 'unverified')).toBeUndefined()
+  })
+
+  it('loads the enterprise organization name and certification state and opens the hosted flow', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({
+        items: [{ organizationId: 'org-1', name: 'Acme Works', verificationStatus: 'unverified' }],
+        pageInfo: {},
+      })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'pending' })),
+      },
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({ client: { iam: { organizations } } }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const listener = vi.fn()
+    const unsubscribe = service.subscribe(listener)
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationVerificationStatus).toBe('pending')
+    })
+    expect(service.profileSnapshot()).toMatchObject({
+      accountKind: 'enterprise',
+      organizationId: 'org-1',
+      organizationName: 'Acme Works',
+      organizationVerificationStatus: 'pending',
+      enterpriseCertificationUrl: 'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
+    })
+    expect(listener).toHaveBeenCalled()
+    expect(organizations.enterpriseCertification.retrieve).toHaveBeenCalledWith('org-1', { timeout: 10_000 })
+    const open = stubWindowOpen()
+    service.openEnterpriseCertification()
+    expect(open).toHaveBeenCalledWith(
+      'https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user',
+      '_blank',
+      'noopener,noreferrer',
+    )
+    organizations.enterpriseCertification.retrieve.mockResolvedValue({
+      organizationId: 'org-1',
+      verificationStatus: 'verified',
+    })
+    service.refreshEnterpriseProfile()
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationVerificationStatus).toBe('verified')
+    })
+    expect(organizations.enterpriseCertification.retrieve).toHaveBeenCalledTimes(2)
+    unsubscribe()
+  })
+
+  it('keeps the last known enterprise facts when a refresh fails', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({
+        items: [{ organizationId: 'org-1', name: 'Acme Works' }],
+        pageInfo: {},
+      })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'unverified' })),
+      },
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({ client: { iam: { organizations } } }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationVerificationStatus).toBe('unverified')
+    })
+    organizations.list.mockRejectedValue(new Error('offline'))
+    organizations.enterpriseCertification.retrieve.mockRejectedValue(new Error('offline'))
+    service.refreshEnterpriseProfile()
+    await vi.waitFor(() => {
+      expect(organizations.list).toHaveBeenCalledTimes(2)
+    })
+    expect(service.profileSnapshot()).toMatchObject({
+      organizationName: 'Acme Works',
+      organizationVerificationStatus: 'unverified',
+    })
+    unsubscribe()
+  })
+
+  it('retries an enterprise profile that failed to load on the next subscriber', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => { throw new Error('offline') }),
+      tree: { retrieve: vi.fn(async () => { throw new Error('offline') }) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => { throw new Error('offline') }),
+      },
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({ client: { iam: { organizations } } }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const onFailure = vi.fn()
+    const first = service.subscribe(onFailure)
+    await vi.waitFor(() => {
+      expect(onFailure).toHaveBeenCalled()
+    })
+    expect(organizations.enterpriseCertification.retrieve).toHaveBeenCalledTimes(1)
+    expect(service.profileSnapshot().organizationVerificationStatus).toBeUndefined()
+    organizations.list.mockResolvedValue({
+      items: [{ organizationId: 'org-1', name: 'Acme Works' }],
+      pageInfo: {},
+    })
+    organizations.enterpriseCertification.retrieve.mockResolvedValue({
+      organizationId: 'org-1',
+      verificationStatus: 'verified',
+    })
+    const second = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationVerificationStatus).toBe('verified')
+    })
+    expect(service.profileSnapshot().organizationName).toBe('Acme Works')
+    first()
+    second()
+  })
+
+  it('falls back to the certification legal name when the directory is unavailable', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => { throw new Error('forbidden') }),
+      tree: { retrieve: vi.fn(async () => { throw new Error('forbidden') }) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({
+          organizationId: 'org-1',
+          verificationStatus: 'verified',
+          certification: { legalName: 'Acme Works Ltd' },
+        })),
+      },
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({ client: { iam: { organizations } } }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationVerificationStatus).toBe('verified')
+    })
+    expect(service.profileSnapshot().organizationName).toBe('Acme Works Ltd')
+    expect(service.profileSnapshot().enterpriseCertificationUrl)
+      .toBe('https://platform.birdcoder.com/console/enterprise-certification?organizationId=org-1&resubmit=false&returnTo=/console/user')
+    unsubscribe()
+  })
+
+  it('falls back to the organization tree when the directory list is unavailable', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => { throw new Error('forbidden') }),
+      tree: {
+        retrieve: vi.fn(async () => ({
+          items: [{ organizationId: 'org-1', displayName: 'Acme Works', verificationStatus: 'verified' }],
+        })),
+      },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'verified' })),
+      },
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({ client: { iam: { organizations } } }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().organizationName).toBe('Acme Works')
+    })
+    expect(service.profileSnapshot().organizationVerificationStatus).toBe('verified')
+    unsubscribe()
+  })
+
+  it('loads the signed-in member seat assignment and the full organization seat pool', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({
+        items: [{ organizationId: 'org-1', name: 'Acme Works' }],
+        pageInfo: {},
+      })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'verified' })),
+      },
+    }
+    const teamSeatOverview = {
+      retrieve: vi.fn(async () => ({
+        organizationId: 'org-1',
+        hasSubscription: true,
+        managementScope: 'all_organization' as const,
+        inScopeSeatsUsed: 2,
+        organizationSeatsAvailable: 3,
+        seatsPurchased: 5,
+        seatsUsed: 2,
+        subscriptionStatus: 'active',
+        subscriptionExpiresAt: '2027-01-01T00:00:00Z',
+      })),
+    }
+    const teamSeats = {
+      retrieve: vi.fn(async () => ({
+        userId: 'u2',
+        firstSource: 'direct' as const,
+        supportingSources: ['direct' as const, 'dept_auto' as const],
+        supportingCount: 2,
+        primarySource: 'direct' as const,
+        state: 'active' as const,
+        currentAssignment: {
+          assignmentId: 'a-1',
+          userId: 'u2',
+          seatNo: 3,
+          assignedAt: '2026-11-01T12:34:56Z',
+          state: 'active' as const,
+          supportingSources: ['direct' as const, 'dept_auto' as const],
+          supportingCount: 2,
+          primarySource: 'direct' as const,
+          firstSource: 'direct' as const,
+        },
+      })),
+    }
+    const teamSubscription = {
+      retrieve: vi.fn(async () => ({
+        organizationId: 'org-1',
+        hasSubscription: true,
+        planName: 'Team Pro',
+        status: 'active',
+        expiresAt: '2027-01-01T00:00:00Z',
+        seatsPurchased: 5,
+        seatsUsed: 2,
+        seatsAvailable: 3,
+        seatPolicy: 'strict' as const,
+        autoAssignSeat: true,
+      })),
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({
+        client: { iam: { organizations } },
+        membershipClient: { memberships: { teamSeatOverview, teamSeats, teamSubscription } },
+      }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Admin' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().enterpriseSeats?.pool?.planName).toBe('Team Pro')
+    })
+    expect(service.profileSnapshot().enterpriseSeats).toEqual({
+      ownSeatKnown: true,
+      assignment: {
+        seatNo: 3,
+        state: 'active',
+        assignedAt: '2026-11-01T12:34:56Z',
+        primarySource: 'direct',
+        supportingSources: ['direct', 'dept_auto'],
+        firstSource: 'direct',
+      },
+      pool: {
+        hasSubscription: true,
+        planName: 'Team Pro',
+        status: 'active',
+        expiresAt: '2027-01-01T00:00:00Z',
+        seatsPurchased: 5,
+        seatsUsed: 2,
+        seatsAvailable: 3,
+        managementScope: 'all_organization',
+        inScopeSeatsUsed: 2,
+      },
+    })
+    expect(teamSeats.retrieve).toHaveBeenCalledWith('u2', { timeout: 10_000 })
+    expect(teamSeatOverview.retrieve).toHaveBeenCalledWith({ timeout: 10_000 })
+    expect(teamSubscription.retrieve).toHaveBeenCalledWith({ timeout: 10_000 })
+    unsubscribe()
+  })
+
+  it('resolves a full-organization member with no seat history as unallocated', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({ items: [{ organizationId: 'org-1', name: 'Acme Works' }], pageInfo: {} })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'verified' })),
+      },
+    }
+    const teamSeatOverview = {
+      retrieve: vi.fn(async () => ({
+        organizationId: 'org-1',
+        hasSubscription: true,
+        managementScope: 'all_organization' as const,
+        inScopeSeatsUsed: 1,
+        organizationSeatsAvailable: 4,
+        seatsPurchased: 5,
+        seatsUsed: 1,
+        subscriptionStatus: 'active',
+        subscriptionExpiresAt: null,
+      })),
+    }
+    const teamSeats = {
+      retrieve: vi.fn(async () => {
+        throw Object.assign(new Error('seat_assignment_not_found'), { httpStatus: 404 })
+      }),
+    }
+    const teamSubscription = {
+      retrieve: vi.fn(async () => {
+        throw new Error('offline')
+      }),
+    }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({
+        client: { iam: { organizations } },
+        membershipClient: { memberships: { teamSeatOverview, teamSeats, teamSubscription } },
+      }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Member' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().enterpriseSeats?.pool?.seatsPurchased).toBe(5)
+    })
+    expect(service.profileSnapshot().enterpriseSeats).toMatchObject({
+      ownSeatKnown: true,
+      assignment: undefined,
+      pool: {
+        hasSubscription: true,
+        seatsPurchased: 5,
+        seatsUsed: 1,
+        seatsAvailable: 4,
+        managementScope: 'all_organization',
+      },
+    })
+    unsubscribe()
+  })
+
+  it('reports unreadable seat facts when the caller lacks seat read permission', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({ items: [{ organizationId: 'org-1', name: 'Acme Works' }], pageInfo: {} })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'verified' })),
+      },
+    }
+    const forbidden = () => {
+      throw Object.assign(new Error('seat_management_forbidden'), { httpStatus: 403 })
+    }
+    const teamSeatOverview = { retrieve: vi.fn(async () => forbidden()) }
+    const teamSeats = { retrieve: vi.fn(async () => forbidden()) }
+    const teamSubscription = { retrieve: vi.fn(async () => forbidden()) }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({
+        client: { iam: { organizations } },
+        membershipClient: { memberships: { teamSeatOverview, teamSeats, teamSubscription } },
+      }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Member' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().enterpriseSeats).toEqual({
+        ownSeatKnown: false,
+        assignment: undefined,
+        pool: undefined,
+      })
+    })
+    expect(teamSubscription.retrieve).not.toHaveBeenCalled()
+    unsubscribe()
+  })
+
+  it('keeps the scoped seat pool for a department-limited seat reader', async () => {
+    const service = new IamService(scopeWith('https://api.birdcoder.com'), envOf(), layout())
+    const organizations = {
+      list: vi.fn(async () => ({ items: [{ organizationId: 'org-1', name: 'Acme Works' }], pageInfo: {} })),
+      tree: { retrieve: vi.fn(async () => ({})) },
+      enterpriseCertification: {
+        retrieve: vi.fn(async () => ({ organizationId: 'org-1', verificationStatus: 'verified' })),
+      },
+    }
+    const teamSeatOverview = {
+      retrieve: vi.fn(async () => ({
+        organizationId: 'org-1',
+        hasSubscription: true,
+        managementScope: 'departments' as const,
+        inScopeSeatsUsed: 1,
+        organizationSeatsAvailable: 2,
+        seatsPurchased: 5,
+        seatsUsed: 3,
+        subscriptionStatus: 'active',
+        subscriptionExpiresAt: '2027-01-01T00:00:00Z',
+      })),
+    }
+    const teamSeats = {
+      retrieve: vi.fn(async () => {
+        throw Object.assign(new Error('seat_assignment_not_found'), { httpStatus: 404 })
+      }),
+    }
+    const teamSubscription = { retrieve: vi.fn(async () => ({})) }
+    Object.defineProperty(service, 'readRuntime', {
+      value: () => ({
+        client: { iam: { organizations } },
+        membershipClient: { memberships: { teamSeatOverview, teamSeats, teamSubscription } },
+      }),
+    })
+    service.controller.applySession({
+      accessToken: 'at',
+      authToken: 'auth',
+      context: { organizationId: 'org-1', tenantId: 'tenant-9' },
+      user: { id: 'u2', displayName: 'Acme Manager' },
+    })
+    const unsubscribe = service.subscribe(() => {})
+    await vi.waitFor(() => {
+      expect(service.profileSnapshot().enterpriseSeats?.pool?.managementScope).toBe('departments')
+    })
+    expect(service.profileSnapshot().enterpriseSeats).toEqual({
+      ownSeatKnown: false,
+      assignment: undefined,
+      pool: {
+        hasSubscription: true,
+        planName: undefined,
+        status: 'active',
+        expiresAt: '2027-01-01T00:00:00Z',
+        seatsPurchased: undefined,
+        seatsUsed: undefined,
+        seatsAvailable: 2,
+        managementScope: 'departments',
+        inScopeSeatsUsed: 1,
+      },
+    })
+    expect(teamSubscription.retrieve).not.toHaveBeenCalled()
+    unsubscribe()
   })
 })

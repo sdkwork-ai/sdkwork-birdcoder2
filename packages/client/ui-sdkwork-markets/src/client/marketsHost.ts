@@ -29,7 +29,8 @@ import {
 } from '@sdkwork/appstore-pc-embed'
 import type { PluginArtifactSource, PluginRecord, SdkworkPluginsAppClient } from '@sdkwork/plugins-app-sdk'
 import { createPluginsAppClient } from '@sdkwork/plugins-app-sdk'
-import { MarketplacePage, type MarketplaceInstallationState } from '@sdkwork/plugins-pc-marketplace'
+import { MarketplacePage, type MarketplaceAppClient, type MarketplaceInstallationState } from '@sdkwork/plugins-pc-marketplace'
+import { createMarketplaceClientView } from './pluginMarketplaceClient.ts'
 import type { SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
 import { createDriveAppClient } from '@sdkwork/drive-app-sdk'
 import type { SkillRecord, SdkworkSkillsAppClient } from '@sdkwork/skills-app-sdk'
@@ -37,7 +38,7 @@ import { createSkillsAppClient } from '@sdkwork/skills-app-sdk'
 import { parsePluginSource, pluginSourceSpec, parsePluginSourceSpec } from '@deepseek-ai/dsh-plugin-manager/source'
 import type { PluginStore } from './pluginStore.ts'
 import type { MarketsKey } from './locales.ts'
-import { SkillsCatalogPage, type FeaturedShelvesList, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
+import { SkillsCatalogPage, type SkillsCatalogActions } from './SkillsCatalogPage.tsx'
 import type { InstalledSkillItem } from './InstalledSkillsView.tsx'
 import type { InstalledSkillIdentity, SkillTryTarget } from './skillPrompts.ts'
 import { skillCatalogKey, type SkillCatalogArtifact } from './skillArtifacts.ts'
@@ -87,6 +88,9 @@ const ARTIFACT_TRANSPORT = {
    the session/port adaptation. */
 /** Session data supplied to the SDKWork App Store runtime. */
 export type MarketsHostSessionSnapshot = AppstoreMarketsSurfaceSession
+
+/** Normalized application context the App Store runtime accepts. */
+type MarketsHostSessionContext = NonNullable<AppstoreMarketsSurfaceSession['context']>
 
 /** Environment values consumed by the SDKWork host adapter. */
 export interface MarketsHostEnvironment {
@@ -151,17 +155,7 @@ export interface MarketsHostSession {
   sessionId?: string
   user?: unknown
   /** Signed-in identity context the host derives the remount key from. */
-  context?: {
-    tenantId?: string
-    userId?: string
-    organizationId?: string | null
-    sessionId?: string
-    appId?: string
-    environment?: string
-    deploymentMode?: string
-    authLevel?: string
-    dataScope?: string[]
-    permissionScope?: string[]
+  context?: Partial<MarketsHostSessionContext> & {
     actorId?: string
     actorKind?: string
     deviceId?: string
@@ -202,18 +196,32 @@ function hostSessionsEqual(
     && left.authToken === right.authToken
     && left.refreshToken === right.refreshToken
     && left.sessionId === right.sessionId
+    && stableJson(left.context) === stableJson(right.context)
     && stableJson(left.user) === stableJson(right.user)
 }
 
 /**
+ * Key one signed-in catalog surface by tenant, organization and user.
+ *
+ * An ORGANIZATION session includes its positive organization id so switching
+ * between a TENANT and an ORGANIZATION login (or between organizations) with
+ * the same user remounts every cloud catalog and reloads the scope-specific
+ * data. The `0` sentinel is the TENANT login and keeps the historical
+ * `tenant:user` form.
+ *
  * @param session - current host IAM session, or null when signed out.
- * @returns the signed-in identity (`tenant:user`), or an empty string when the
- * session names neither a tenant nor a user.
+ * @returns the signed-in identity key, or an empty string when the session
+ * names neither a tenant nor a user.
  */
 function hostIdentityKey(session: MarketsHostSession | null | undefined): string {
   const tenantId = session?.context?.tenantId?.trim() ?? ''
   const userId = (session?.context?.userId ?? readHostUserId(session) ?? '').trim()
-  return tenantId === '' || userId === '' ? '' : `${tenantId}:${userId}`
+  if (tenantId === '' || userId === '') return ''
+  const rawOrganizationId = session?.context?.organizationId
+  const organizationId = typeof rawOrganizationId === 'string' ? rawOrganizationId.trim() : ''
+  return organizationId === '' || organizationId === '0'
+    ? `${tenantId}:${userId}`
+    : `${tenantId}:${organizationId}:${userId}`
 }
 
 /** Snapshot consumed by the embedded market page renderer. */
@@ -242,9 +250,14 @@ export interface MarketsHostRenderSnapshot {
   authenticated: boolean
 }
 
-/** SDKWork app client and install callback bound to the active host account. */
+/**
+ * SDKWork app client and install callback bound to the active host account.
+ *
+ * `client` is the marketplace catalog view over the generated Plugins client:
+ * it also resolves curated featured-shelf members into the featured list.
+ */
 export interface PluginsMarketplaceHost {
-  readonly client: Pick<SdkworkPluginsAppClient, 'plugins'>
+  readonly client: MarketplaceAppClient
   readonly canInstall: boolean
   install(plugin: PluginRecord, store: PluginStore): Promise<void>
   /** Install the catalog version over the installed one. */
@@ -480,8 +493,9 @@ export async function pinMarketplaceGitSpec(plugin: PluginRecord, spec: string):
 
 /**
  * Convert the host IAM state into SDKWork's session format.
- * The host forwards credentials only; the embedded surface derives identity
- * from JWT claims and lets session tokens supersede env bootstrap.
+ * The host forwards credentials plus the server-projected application context
+ * (tenant, organization, session) so catalog surfaces scope their data and
+ * remount keys the same way the signed-in account does.
  * @param session - current host IAM session, or null when signed out.
  * @param staticAccessToken - ui-sdkwork-env access token used by non-interactive deployments.
  * @returns a credential snapshot, or null when no tokens are available.
@@ -503,6 +517,32 @@ export function toMarketsSession(
     : (typeof session?.user === 'object' && session.user !== null && 'id' in session.user
       ? session.user
       : { id: userId })
+  const hostContext = session?.context
+  const context = hostContext?.appId === undefined
+    || hostContext.authLevel === undefined
+    || hostContext.dataScope === undefined
+    || hostContext.deploymentMode === undefined
+    || hostContext.environment === undefined
+    || hostContext.permissionScope === undefined
+    || hostContext.sessionId === undefined
+    || hostContext.tenantId === undefined
+    || hostContext.userId === undefined
+    ? undefined
+    : {
+      appId: hostContext.appId,
+      authLevel: hostContext.authLevel,
+      dataScope: hostContext.dataScope,
+      deploymentMode: hostContext.deploymentMode,
+      environment: hostContext.environment,
+      permissionScope: hostContext.permissionScope,
+      sessionId: hostContext.sessionId,
+      tenantId: hostContext.tenantId,
+      userId: hostContext.userId,
+      ...(hostContext.loginScope === undefined ? {} : { loginScope: hostContext.loginScope }),
+      ...(hostContext.organizationId == null ? {} : { organizationId: hostContext.organizationId }),
+      ...(hostContext.standardRoleCodes === undefined ? {} : { standardRoleCodes: hostContext.standardRoleCodes }),
+      ...(hostContext.userSurface === undefined ? {} : { userSurface: hostContext.userSurface }),
+    }
 
   return {
     ...(authToken ? { authToken } : {}),
@@ -510,6 +550,7 @@ export function toMarketsSession(
     ...(refreshToken ? { refreshToken } : {}),
     ...(session?.sessionId === undefined ? {} : { sessionId: session.sessionId }),
     ...(user === undefined ? {} : { user }),
+    ...(context === undefined ? {} : { context }),
   }
 }
 
@@ -539,9 +580,9 @@ export interface MarketsHostRuntime extends MarketsHostAdapter {
   /** @returns the revision used to remount after an environment switch. */
   getEnvironmentRevision(): number
   /**
-   * @returns the signed-in identity (`tenant:user`) used to remount the surface
-   * after an account switch, so the previous account's catalog and drafts are
-   * not kept on screen.
+   * @returns the signed-in identity key (`tenant:user` for a TENANT login,
+   * `tenant:organization:user` for an ORGANIZATION login) used to remount the
+   * surface after an account or scope switch.
    */
   getIdentityKey(): string
   /** @returns the current host session for the SDKWork session store. */
@@ -566,6 +607,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
   private offTheme: (() => void) | undefined
   private disposed = false
   private pluginsClient: SdkworkPluginsAppClient | undefined
+  private pluginsMarketplaceClient: MarketplaceAppClient | undefined
   private pluginsClientBaseUrl: string | undefined
   private skillsClient: SdkworkSkillsAppClient | undefined
   private skillsClientBaseUrl: string | undefined
@@ -586,16 +628,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     listArtifacts: (...args) => this.getSkillsCatalogClient().skills.skillPackages.artifacts.list(...args),
     createInstallation: (...args) => this.getSkillsCatalogClient().skills.skillPackages.installations.create(...args),
     installArtifact: (skill, artifact) => this.installSkillArtifact(skill, artifact),
-    // The featured-shelves route is newer than the generated client this build
-    // links, so the method is read structurally at call time. A client without
-    // it answers an empty list, which makes the catalog fall back to `featured`.
-    listFeaturedShelves: (...args) => {
-      const skills = this.getSkillsCatalogClient().skills as unknown as {
-        featuredShelves?: { list: FeaturedShelvesList }
-      }
-      const shelves = skills.featuredShelves
-      return shelves === undefined ? Promise.resolve({ items: [] }) : shelves.list(...args)
-    },
+    listFeaturedShelves: (...args) => this.getSkillsCatalogClient().skills.featuredShelves.list(...args),
   }
 
   constructor(private readonly options: ConfigureMarketsHostOptions) {}
@@ -623,7 +656,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     return this.environmentRevision
   }
 
-  /** @returns `tenant:user` of the signed-in host session, or an empty string. */
+  /** @returns `tenant:user` or `tenant:organization:user` of the signed-in host session, or an empty string. */
   getIdentityKey(): string {
     return hostIdentityKey(this.options.iam.controller.getState().session)
   }
@@ -698,6 +731,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     const baseUrl = this.options.env.apiBaseUrl().trim()
     const staticAccessToken = this.options.env.accessToken()
     if (baseUrl === '') throw new Error('ui-sdkwork-markets: SDKWork base URL is not configured')
+    let marketplaceClient = this.pluginsMarketplaceClient
     if (this.pluginsClient === undefined || this.pluginsClientBaseUrl !== baseUrl) {
       this.pluginsClientBaseUrl = baseUrl
       this.pluginsClient = createPluginsAppClient({
@@ -706,12 +740,18 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         tokenManager: this.options.tokenManager,
         ...CATALOG_TRANSPORT,
       })
+      marketplaceClient = createMarketplaceClientView(this.pluginsClient)
+      this.pluginsMarketplaceClient = marketplaceClient
     }
     const client = this.pluginsClient
+    if (marketplaceClient === undefined) {
+      marketplaceClient = createMarketplaceClientView(client)
+      this.pluginsMarketplaceClient = marketplaceClient
+    }
     const driveClient = this.getDriveClient()
     const canInstall = this.options.iam.controller.getState().session !== null || staticAccessToken.trim() !== ''
     return {
-      client,
+      client: marketplaceClient,
       canInstall,
       install: async (plugin, store) => {
         if (!canInstall) {
@@ -966,6 +1006,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     this.offLocale = undefined
     this.offTheme = undefined
     this.pluginsClient = undefined
+    this.pluginsMarketplaceClient = undefined
     this.pluginsClientBaseUrl = undefined
     this.skillsClient = undefined
     this.skillsClientBaseUrl = undefined
@@ -1376,6 +1417,7 @@ export function SdkworkPluginsMarketplace({
       Fragment,
       null,
       createElement(MarketplacePage, {
+        key: `${snapshot.environmentRevision}:${snapshot.identityKey}`,
         appClient: host.client,
         locale: snapshot.locale === 'zh-CN' ? 'zh-CN' : 'en-US',
         showSectionNavigation: false,

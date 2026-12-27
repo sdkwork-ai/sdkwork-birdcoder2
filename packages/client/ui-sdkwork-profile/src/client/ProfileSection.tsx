@@ -16,6 +16,11 @@ import {
   IconGlobeOutlineRegular, IconLinkOutlineRegular, IconRightUpOutlineRegular,
   IconUserOutlineRegular, IconUsersOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import type {
+  EnterpriseSeatAssignment,
+  EnterpriseSeatPool,
+  EnterpriseSeatSource,
+} from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 import type { HostObservable, InjectFace, PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: pulls the settings.section SlotMap row into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -43,6 +48,8 @@ export interface ProfileSectionInjected {
   signIn: () => void
   /** Open a management-center URL in the system browser (desktop) or a new tab (web). */
   openExternal: (url: string) => void
+  /** Open the platform's hosted enterprise-certification flow for this organization. */
+  openEnterpriseCertification: () => void
   hooks: {
     /** The signed-in account facts; identity is stable until a fact moves. */
     profile: HostObservable<IamProfileSnapshot>
@@ -66,6 +73,72 @@ function accountInitials(profile: IamProfileSnapshot): string {
   return `${first}${second}`.toUpperCase()
 }
 
+/** Localized label key for one enterprise certification status. */
+function verificationKey(status: IamProfileSnapshot['organizationVerificationStatus']): ProfileKey {
+  switch (status) {
+    case 'verified': return 'status.verified'
+    case 'pending': return 'status.pending'
+    case 'rejected': return 'status.rejected'
+    case 'expired': return 'status.expired'
+    case 'revoked': return 'status.revoked'
+    case 'unverified': return 'status.unverified'
+    default: return 'status.unknown'
+  }
+}
+
+/** Semantic color treatment for the certification-state pill. */
+function verificationToneClass(status: IamProfileSnapshot['organizationVerificationStatus']): string {
+  switch (status) {
+    case 'verified': return css.statusVerified
+    case 'pending': return css.statusPending
+    case 'rejected':
+    case 'expired':
+    case 'revoked': return css.statusDanger
+    default: return css.statusNeutral
+  }
+}
+
+/** Localized label key for one seat allocation source. */
+function seatSourceKey(source: EnterpriseSeatSource): ProfileKey {
+  switch (source) {
+    case 'direct': return 'seat.source.direct'
+    case 'dept_auto': return 'seat.source.dept_auto'
+    case 'dept_login': return 'seat.source.dept_login'
+    case 'external': return 'seat.source.external'
+  }
+}
+
+/** Localized label key for one occupied seat state. */
+function seatStateKey(state: EnterpriseSeatAssignment['state']): ProfileKey {
+  return state === 'suspended' ? 'seat.state.suspended' : 'seat.state.active'
+}
+
+/** Display only the calendar date of an ISO timestamp. */
+function seatDate(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  const match = /^(\d{4}-\d{2}-\d{2})/u.exec(value)
+  return match?.[1] ?? value
+}
+
+/** Summarize one readable seat pool using the scoped counts the caller received. */
+function seatPoolLabel(
+  pool: EnterpriseSeatPool,
+  t: (key: ProfileKey, params?: Record<string, string>) => string,
+): string {
+  if (!pool.hasSubscription) return t('seat.pool.noSubscription')
+  if (pool.managementScope === 'departments') {
+    return t('seat.pool.restricted', {
+      used: String(pool.inScopeSeatsUsed ?? 0),
+      available: String(pool.seatsAvailable ?? 0),
+    })
+  }
+  return t('seat.pool.all', {
+    used: String(pool.seatsUsed ?? 0),
+    total: String(pool.seatsPurchased ?? 0),
+    available: String(pool.seatsAvailable ?? 0),
+  })
+}
+
 /**
  * Render one label/value pair inside an information card.
  * @param props - the localized label and the value to show.
@@ -86,7 +159,7 @@ function InfoRow({ label, value }: { label: string; value: string }) {
  * @returns the section element tree.
  */
 export function ProfileSection(props: ProfileSectionComponentProps) {
-  const { useProfile, requestSignOut, signIn, openExternal, t } = props
+  const { useProfile, requestSignOut, signIn, openExternal, openEnterpriseCertification, t } = props
   const profile = useProfile(snapshot => snapshot)
   const [tab, setTab] = useState<ProfileTab>('personal')
   const empty = t('account.empty')
@@ -112,6 +185,16 @@ export function ProfileSection(props: ProfileSectionComponentProps) {
 
   const enterprise = profile.accountKind === 'enterprise'
   const managementCenterUrl = profile.managementCenterUrl
+  const seats = enterprise ? profile.enterpriseSeats : undefined
+  const assignment = seats?.assignment
+  const pool = seats?.pool
+  const seatAllocation = seats === undefined
+    ? undefined
+    : seats.ownSeatKnown
+      ? t(assignment === undefined ? 'seat.unassigned' : 'seat.assigned')
+      : t('seat.unknown')
+  const assignedDate = seatDate(assignment?.assignedAt)
+  const expiresDate = seatDate(pool?.expiresAt)
 
   return (
     <div className={css.section} data-testid="profile-section">
@@ -125,6 +208,24 @@ export function ProfileSection(props: ProfileSectionComponentProps) {
             </span>
           </div>
           <p className={css.email}>{profile.email || profile.username || empty}</p>
+          {enterprise ? (
+            <div className={css.enterpriseSummary}>
+              <span className={css.enterpriseOrganization} title={profile.organizationName ?? profile.organizationId}>
+                {profile.organizationName ?? profile.organizationId ?? empty}
+              </span>
+              <span className={clsx(css.badge, css.badgeVerification, verificationToneClass(profile.organizationVerificationStatus))}>
+                {t(verificationKey(profile.organizationVerificationStatus))}
+              </span>
+              {seats !== undefined && (
+                <span
+                  className={clsx(css.badge, css.badgeSeat, assignment !== undefined && css.badgeSeatAssigned)}
+                  data-seat-allocation={seats.ownSeatKnown ? (assignment === undefined ? 'unassigned' : 'assigned') : 'unknown'}
+                >
+                  {seatAllocation}
+                </span>
+              )}
+            </div>
+          ) : null}
         </div>
         {managementCenterUrl === undefined
           ? null
@@ -214,9 +315,50 @@ export function ProfileSection(props: ProfileSectionComponentProps) {
             <section className={css.card}>
               <h3 className={css.cardTitle}>{t('enterprise.section')}</h3>
               <div className={css.rows}>
+                <InfoRow label={t('enterprise.organizationName')} value={profile.organizationName ?? empty} />
+                <InfoRow label={t('enterprise.certification')} value={t(verificationKey(profile.organizationVerificationStatus))} />
                 <InfoRow label={t('enterprise.organizationId')} value={profile.organizationId ?? empty} />
                 <InfoRow label={t('enterprise.tenantId')} value={profile.tenantId ?? empty} />
+                {seats !== undefined && (
+                  <>
+                    <InfoRow label={t('enterprise.seatAllocation')} value={seatAllocation ?? empty} />
+                    {assignment !== undefined && (
+                      <>
+                        <InfoRow label={t('enterprise.seatNo')} value={t('seat.number', { no: String(assignment.seatNo) })} />
+                        <InfoRow label={t('enterprise.seatState')} value={t(seatStateKey(assignment.state))} />
+                        {assignment.primarySource !== undefined && (
+                          <InfoRow label={t('enterprise.seatSource')} value={t(seatSourceKey(assignment.primarySource))} />
+                        )}
+                        {assignedDate !== undefined && (
+                          <InfoRow label={t('enterprise.seatAssignedAt')} value={assignedDate} />
+                        )}
+                      </>
+                    )}
+                    {pool !== undefined && (
+                      <>
+                        <InfoRow label={t('enterprise.seatPool')} value={seatPoolLabel(pool, t)} />
+                        {pool.planName !== undefined && (
+                          <InfoRow label={t('enterprise.seatPlan')} value={pool.planName} />
+                        )}
+                        {expiresDate !== undefined && (
+                          <InfoRow label={t('enterprise.seatExpiresAt')} value={expiresDate} />
+                        )}
+                      </>
+                    )}
+                  </>
+                )}
               </div>
+              {profile.organizationVerificationStatus !== 'verified'
+                && profile.enterpriseCertificationUrl !== undefined ? (
+                  <button
+                    type="button"
+                    className={css.secondaryButton}
+                    onClick={openEnterpriseCertification}
+                  >
+                    {t('enterprise.certify')}
+                    <IconRightUpOutlineRegular size={14} />
+                  </button>
+                ) : null}
             </section>
           ) : (
             <section className={css.card}>

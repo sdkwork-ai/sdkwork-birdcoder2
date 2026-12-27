@@ -66,6 +66,7 @@ describe('mcpConnectorPanel', () => {
       hostCategory: 'mcp-connector:host-category',
       hostAdd: 'mcp-connector:host-add',
       hostRefresh: 'mcp-connector:host-refresh',
+      hostCatalogChanged: 'mcp-connector:host-catalog-changed',
       hostState: 'mcp-connector:host-state',
       hostLocaleRequest: 'mcp-connector:host-locale-request',
       hostLocale: 'mcp-connector:host-locale',

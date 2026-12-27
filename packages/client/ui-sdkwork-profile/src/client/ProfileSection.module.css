@@ -84,6 +84,51 @@
   white-space: nowrap;
 }
 
+.enterpriseSummary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.enterpriseOrganization {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--dsw-alias-label-secondary);
+  font-size: 13px;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.badgeVerification {
+  align-self: center;
+}
+
+.badgeSeat {
+  align-self: center;
+}
+
+.badgeSeatAssigned {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.statusVerified {
+  color: var(--dsw-alias-state-success-primary);
+}
+
+.statusPending {
+  color: var(--dsw-alias-state-warn-label);
+}
+
+.statusDanger {
+  color: var(--dsw-alias-state-error-primary);
+}
+
+.statusNeutral {
+  color: var(--dsw-alias-label-secondary);
+}
+
 /* Secondary action shared by the header and the enterprise panel. */
 .secondaryButton {
   display: inline-flex;

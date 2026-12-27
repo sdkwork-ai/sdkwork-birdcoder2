@@ -236,6 +236,7 @@ describe('ui-sdkwork-markets apply', () => {
     // `connectors.custom`) belong to the view's registration, not this page's:
     // one declarer per slot.
     expect(b.slots.spec('connectors.builtin')).toMatchObject({ kind: 'single', scope: 'root' })
+    expect(b.slots.spec('connectors.add')).toMatchObject({ kind: 'single', scope: 'root' })
     expect(b.slots.spec('connectors.actions')).toBeUndefined()
     expect(b.slots.spec('connectors.custom')).toBeUndefined()
     const overlays = b.slots.entries(OVERLAY)
@@ -275,8 +276,12 @@ describe('ui-sdkwork-markets apply', () => {
     // is provided beside the page declaration (the only production consumer is
     // voice input, which opens its own bundle's configuration through it) and
     // the page consumes the request it publishes.
-    const navigation = b.ctx.get('pluginNavigation') as { openBundle(name: string): void } | undefined
+    const navigation = b.ctx.get('pluginNavigation') as {
+      openBundle(name: string): void
+      openSection(sectionId: string, entryId: string): void
+    } | undefined
     expect(typeof navigation?.openBundle).toBe('function')
+    expect(typeof navigation?.openSection).toBe('function')
     navigation?.openBundle('@deepseek-ai/dsh-experimental-voice-input-bundle')
     // The request opens the market page from outside the sidebar, and the
     // column shows the market, so the market row is what carries the selection.

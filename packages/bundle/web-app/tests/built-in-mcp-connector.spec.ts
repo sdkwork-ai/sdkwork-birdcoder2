@@ -78,6 +78,7 @@ const HOST_TOOLBAR_MESSAGES = [
   'mcp-connector:host-category',
   'mcp-connector:host-add',
   'mcp-connector:host-refresh',
+  'mcp-connector:host-catalog-changed',
   'mcp-connector:host-state',
   'mcp-connector:host-locale',
 ]

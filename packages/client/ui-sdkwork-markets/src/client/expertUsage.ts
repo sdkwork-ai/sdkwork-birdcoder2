@@ -45,6 +45,8 @@ export interface ExpertTeamEnablement {
 /** The `sdkworkExperts` Remote slice these actions call. */
 export interface AgencyExpertsRemote {
   getEnabled(): Promise<ExpertRemoteResult<{ enabled: string[]; revision: number }>>
+  /** Authoritative catalog read: `enabled` lists only currently available experts. */
+  getCatalog?(): Promise<ExpertRemoteResult<{ experts: readonly unknown[]; enabled: string[]; revision: number }>>
   setEnabled(enabled: string[], expectedRevision: number): Promise<ExpertRemoteResult<{ enabled: string[]; revision: number }>>
   getTeams?(): Promise<ExpertRemoteResult<ExpertTeamEnablement>>
   setTeamEnabled?(id: string, enabled: boolean, expectedRevision: number): Promise<ExpertRemoteResult<ExpertTeamEnablement>>
@@ -69,7 +71,12 @@ function valueOf<T>(result: ExpertRemoteResult<T> | undefined, fallback: string)
  *   expert cannot be enabled.
  */
 export async function enableExpert(remote: AgencyExpertsRemote, slug: string): Promise<void> {
-  const current = valueOf(await remote.getEnabled(), '无法读取专家启用状态。')
+  // The catalog snapshot filters the stored enabled list against the live
+  // roster, so a stale or conflicted old slug cannot block enabling a valid
+  // expert. Older plugin builds expose only getEnabled; fall back to it.
+  const current = remote.getCatalog === undefined
+    ? valueOf(await remote.getEnabled(), '无法读取专家启用状态。')
+    : valueOf(await remote.getCatalog(), '无法读取专家名册。')
   if (current.enabled.includes(slug)) return
   const next = valueOf(await remote.setEnabled([...current.enabled, slug], current.revision), '无法保存专家启用状态。')
   if (!next.enabled.includes(slug)) throw new Error('专家启用后仍未出现在名册中。')

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { createElement } from 'react'
+import { createElement, useEffect } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createTokenManager } from '@sdkwork/sdk-common'
 import { act, cleanup, fireEvent, render } from '@testing-library/react'
@@ -7,6 +7,12 @@ import { act, cleanup, fireEvent, render } from '@testing-library/react'
 // The embed double records the props this adapter hands the catalog, so a case
 // can drive the install port the plugins page receives.
 const embed = vi.hoisted(() => ({ props: undefined as unknown }))
+const marketplace = vi.hoisted(() => ({
+  mounts: 0,
+  unmounts: 0,
+  props: [] as Array<Record<string, unknown>>,
+  lastClient: undefined as unknown,
+}))
 const skillsPage = vi.hoisted(() => ({
   render: vi.fn((_props: {
     actions: unknown
@@ -18,7 +24,14 @@ const skillsPage = vi.hoisted(() => ({
 }))
 const sdkMocks = vi.hoisted(() => ({
   pluginsClient: { plugins: { list: vi.fn(), listCategories: vi.fn(), syncInstallation: vi.fn() } },
-  skillsClient: { skills: {}, http: { request: vi.fn() } },
+  skillsClient: {
+    skills: {
+      featuredShelves: {
+        list: vi.fn(async (): Promise<{ items: Array<{ shelfCode: string }> }> => ({ items: [] })),
+      },
+    },
+    http: { request: vi.fn() },
+  },
   driveClient: { drive: { nodes: { downloadUrls: { retrieve: vi.fn() } }, downloadPackages: { create: vi.fn() } } },
   tokenManager: {},
   createPluginsAppClient: vi.fn(),
@@ -36,6 +49,18 @@ vi.mock('@sdkwork/appstore-pc-embed', () => ({
 
 vi.mock('@sdkwork/plugins-app-sdk', () => ({
   createPluginsAppClient: sdkMocks.createPluginsAppClient.mockReturnValue(sdkMocks.pluginsClient),
+}))
+
+vi.mock('@sdkwork/plugins-pc-marketplace', () => ({
+  MarketplacePage: (props: Record<string, unknown>) => {
+    useEffect(() => {
+      marketplace.mounts += 1
+      return () => { marketplace.unmounts += 1 }
+    }, [])
+    marketplace.props.push(props)
+    marketplace.lastClient = props.appClient
+    return null
+  },
 }))
 
 vi.mock('@sdkwork/skills-app-sdk', () => ({
@@ -84,6 +109,10 @@ beforeEach(() => {
   sdkMocks.createSkillsAppClient.mockClear()
   sdkMocks.syncTokens.mockClear()
   skillsPage.render.mockClear()
+  marketplace.mounts = 0
+  marketplace.unmounts = 0
+  marketplace.props.length = 0
+  marketplace.lastClient = undefined
 })
 afterEach(() => {
   cleanup()
@@ -185,6 +214,50 @@ describe('toMarketsSession', () => {
     expect(toMarketsSession(null, '')).toBeNull()
     expect(toMarketsSession({ user: { id: 'u' } }, '')).toBeNull()
   })
+
+  it('forwards the signed-in tenant, organization and session context', () => {
+    expect(toMarketsSession({
+      accessToken: ' access ',
+      authToken: 'auth',
+      user: { id: 'user' },
+      context: {
+        appId: 'sdkwork-birdcoder',
+        authLevel: 'password',
+        dataScope: ['app'],
+        deploymentMode: 'saas',
+        environment: 'prod',
+        permissionScope: ['iam:self'],
+        sessionId: 'session',
+        tenantId: 'tenant',
+        userId: 'user',
+        organizationId: '42',
+        loginScope: 'ORGANIZATION',
+      },
+    }, '')).toEqual({
+      authToken: 'auth',
+      accessToken: 'access',
+      user: { id: 'user' },
+      context: {
+        appId: 'sdkwork-birdcoder',
+        authLevel: 'password',
+        dataScope: ['app'],
+        deploymentMode: 'saas',
+        environment: 'prod',
+        permissionScope: ['iam:self'],
+        sessionId: 'session',
+        tenantId: 'tenant',
+        userId: 'user',
+        organizationId: '42',
+        loginScope: 'ORGANIZATION',
+      },
+    })
+    // A partial context still identifies the account for remounting but is not
+    // forwarded as an application context to the embedded session store.
+    expect(toMarketsSession({
+      accessToken: 'access',
+      context: { tenantId: 'tenant', userId: 'user' },
+    }, '')).toEqual({ accessToken: 'access' })
+  })
 })
 
 describe('MarketsHostRuntime', () => {
@@ -193,7 +266,8 @@ describe('MarketsHostRuntime', () => {
     const adapter = createMarketsHostRuntime(h)
     const marketplace = adapter.getPluginsMarketplaceHost()
 
-    expect(marketplace.client).toBe(sdkMocks.pluginsClient)
+    expect(typeof marketplace.client.plugins.list).toBe('function')
+    expect(marketplace.client).toBe(adapter.getPluginsMarketplaceHost().client)
     expect(marketplace.canInstall).toBe(true)
     expect(sdkMocks.createPluginsAppClient).toHaveBeenCalledWith(expect.objectContaining({
       baseUrl: 'https://gw.example/',
@@ -216,8 +290,23 @@ describe('MarketsHostRuntime', () => {
     })
     expect(adapter.skillsCatalog.listMarketplace).toBeTypeOf('function')
     expect(adapter.skillsCatalog.createInstallation).toBeTypeOf('function')
+    expect(adapter.skillsCatalog.listFeaturedShelves).toBeTypeOf('function')
     expect(sdkMocks.createSkillsAppClient).not.toHaveBeenCalled()
     expect(sdkMocks.syncTokens).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  it('reads curated skill shelves through the Skills App API', async () => {
+    const h = harness({ baseUrl: 'https://gw.example' })
+    const adapter = createMarketsHostRuntime(h)
+    const shelves = sdkMocks.skillsClient.skills.featuredShelves.list
+    shelves.mockClear()
+    shelves.mockResolvedValue({ items: [{ shelfCode: 'picks' }] })
+
+    const result = await adapter.skillsCatalog.listFeaturedShelves?.({ scope: 'skill' })
+
+    expect(shelves).toHaveBeenCalledWith({ scope: 'skill' })
+    expect(result?.items).toEqual([{ shelfCode: 'picks' }])
     adapter.dispose()
   })
 
@@ -484,6 +573,42 @@ describe('MarketsHostRuntime', () => {
     expect(runtime.getIdentityKey()).toBe('tenant:user-b')
     expect(runtime.getHostSnapshot().identityKey).toBe('tenant:user-b')
     expect(runtime.getEnvironmentRevision()).toBe(0)
+    runtime.dispose()
+  })
+
+  it('distinguishes TENANT and ORGANIZATION scopes for the same user', () => {
+    const h = harness({
+      baseUrl: 'https://gw.example',
+      session: {
+        accessToken: 'tenant-token',
+        authToken: 'auth',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '0' },
+      },
+    })
+    const runtime = createMarketsHostRuntime(h)
+    runtime.start()
+    expect(runtime.getIdentityKey()).toBe('tenant:user-a')
+
+    h.iam.controller.getState = () => ({
+      session: {
+        accessToken: 'org-token',
+        authToken: 'auth',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '42' },
+      },
+    })
+    h.fireIam()
+    expect(runtime.getIdentityKey()).toBe('tenant:42:user-a')
+    expect(runtime.getHostSnapshot().identityKey).toBe('tenant:42:user-a')
+
+    h.iam.controller.getState = () => ({
+      session: {
+        accessToken: 'org-b-token',
+        authToken: 'auth',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '43' },
+      },
+    })
+    h.fireIam()
+    expect(runtime.getIdentityKey()).toBe('tenant:43:user-a')
     runtime.dispose()
   })
 
@@ -934,6 +1059,49 @@ describe('MarketsApp', () => {
       adapter.dispose()
       cleanup()
     }
+  })
+
+  it('remounts the plugins marketplace when the login scope or organization changes', () => {
+    const h = harness({
+      baseUrl: 'https://gw.example',
+      session: {
+        accessToken: 'tenant-token',
+        authToken: 'auth',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '0' },
+      },
+    })
+    const adapter = configureMarketsHost(h)
+    const props = {
+      t,
+      store: settledStore() as never,
+      managementAvailable: true,
+      installBusy: false,
+      installationOf: () => undefined,
+      searchQuery: '',
+      onSearchChange: vi.fn(),
+      onManage: vi.fn(),
+      onAdd: vi.fn(),
+      onSectionChange: vi.fn(),
+    }
+    const view = render(createElement(SdkworkPluginsMarketplace, props))
+    expect(marketplace.mounts).toBe(1)
+    expect(marketplace.unmounts).toBe(0)
+    const tenantClient = marketplace.lastClient
+
+    h.iam.controller.getState = () => ({
+      session: {
+        accessToken: 'org-token',
+        authToken: 'auth',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '42' },
+      },
+    })
+    act(() => { h.fireIam() })
+    view.rerender(createElement(SdkworkPluginsMarketplace, props))
+
+    expect(marketplace.mounts).toBe(2)
+    expect(marketplace.unmounts).toBe(1)
+    expect(marketplace.lastClient).toBe(tenantClient)
+    adapter.dispose()
   })
 
   it('gates the plugins marketplace on the same user bearer', () => {

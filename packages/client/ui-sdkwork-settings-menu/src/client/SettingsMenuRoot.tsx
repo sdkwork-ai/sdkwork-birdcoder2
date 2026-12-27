@@ -43,7 +43,73 @@ import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/c
 import { MENU_FLYOUT_WIDTH, SubmenuMenu, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsMenuRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
+import type {
+  AccountProfile,
+  EnterpriseSeatAssignment,
+  EnterpriseSeatPool,
+  EnterpriseSeatSource,
+} from './account.ts'
+import type { SettingsMenuKey } from './locales.ts'
 import css from './SettingsMenuRoot.module.css'
+
+/** Localized copy key naming one enterprise certification state. */
+function verificationLabelKey(status: AccountProfile['enterpriseVerificationStatus']): SettingsMenuKey {
+  switch (status) {
+    case 'verified': return 'enterprise.verification.verified'
+    case 'pending': return 'enterprise.verification.pending'
+    case 'rejected': return 'enterprise.verification.rejected'
+    case 'expired': return 'enterprise.verification.expired'
+    case 'revoked': return 'enterprise.verification.revoked'
+    case 'unverified': return 'enterprise.verification.unverified'
+    default: return 'enterprise.verification.unknown'
+  }
+}
+
+/** Semantic color treatment shared by the enterprise status pill. */
+function verificationToneClass(status: AccountProfile['enterpriseVerificationStatus']): string {
+  switch (status) {
+    case 'verified': return css.statusVerified
+    case 'pending': return css.statusPending
+    case 'rejected':
+    case 'expired':
+    case 'revoked': return css.statusDanger
+    default: return css.statusUnverified
+  }
+}
+
+/** Localized label key for one seat allocation source. */
+function seatSourceKey(source: EnterpriseSeatSource): SettingsMenuKey {
+  switch (source) {
+    case 'direct': return 'seat.source.direct'
+    case 'dept_auto': return 'seat.source.dept_auto'
+    case 'dept_login': return 'seat.source.dept_login'
+    case 'external': return 'seat.source.external'
+  }
+}
+
+/** Localized label key for one occupied seat state. */
+function seatStateKey(state: EnterpriseSeatAssignment['state']): SettingsMenuKey {
+  return state === 'suspended' ? 'seat.state.suspended' : 'seat.state.active'
+}
+
+/** Compact seat-pool summary for the narrow identity block. */
+function seatPoolSummary(
+  pool: EnterpriseSeatPool,
+  t: (key: SettingsMenuKey, params?: Record<string, string>) => string,
+): string {
+  if (!pool.hasSubscription) return t('seat.pool.noSubscription')
+  if (pool.managementScope === 'departments') {
+    return t('seat.pool.restrictedCompact', {
+      used: String(pool.inScopeSeatsUsed ?? 0),
+      available: String(pool.seatsAvailable ?? 0),
+    })
+  }
+  return t('seat.pool.compact', {
+    used: String(pool.seatsUsed ?? 0),
+    total: String(pool.seatsPurchased ?? 0),
+    available: String(pool.seatsAvailable ?? 0),
+  })
+}
 
 /** Nav glyph by section id; unknown ids fall back to the settings gear. */
 function navIcon(id: string) {
@@ -153,12 +219,20 @@ function SettingsPanel({ rows, renderSlot, activeId, focusProvider, onSelect, on
 export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
   const {
     useSections, useOnboardingSteps, useTheme, useAccount, useSessions, useFeedback, usePersona,
-    renderSlot, setTheme, signIn, logout, checkForUpdates, openFeedback, openPersona, openAbout, aboutAvailable,
+    renderSlot, setTheme, signIn, logout, refreshAccount, openEnterpriseCertification, checkForUpdates,
+    openFeedback, openPersona, openAbout, aboutAvailable,
     updatesAvailable,
     openDesktopPlugins, desktopPluginsAvailable, desktopPluginsUsable, quitApp, quitAvailable, t,
     useStore, actions,
   } = props
   const [menuOpen, setMenuOpen] = useState(false)
+  // The menu re-reads provider facts on each open so a certification completed
+  // in the system browser shows its new state without reloading the page.
+  const menuWasOpen = useRef(false)
+  useEffect(() => {
+    if (menuOpen && !menuWasOpen.current) refreshAccount()
+    menuWasOpen.current = menuOpen
+  }, [menuOpen, refreshAccount])
   const [apiKeysOpen, setApiKeysOpen] = useState(false)
   const [officialAccountsOpen, setOfficialAccountsOpen] = useState(false)
   const [miniProgramsOpen, setMiniProgramsOpen] = useState(false)
@@ -218,7 +292,81 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
   const items = useMemo<readonly MenuEntry[]>(() => {
     const entries: MenuEntry[] = []
     if (account.signedIn && account.username !== undefined) {
-      entries.push({ type: 'label', id: 'account-identity', text: account.username })
+      const organizationLabel = account.organizationName ?? account.organizationId
+      const seats = account.accountKind === 'enterprise' ? account.enterpriseSeats : undefined
+      const assignment = seats?.assignment
+      const pool = seats?.pool
+      const seatAllocationLabel = seats === undefined
+        ? undefined
+        : seats.ownSeatKnown
+          ? t(assignment === undefined ? 'seat.unassigned' : 'seat.assigned')
+          : t('seat.unknown')
+      entries.push({
+        type: 'block',
+        id: 'account-identity',
+        node: (
+          <div className={css.accountIdentity} data-account-kind={account.accountKind}>
+            <div className={css.accountIdentityRow}>
+              <span className={css.accountUsername}>{account.username}</span>
+              {account.accountKind !== undefined && (
+                <span
+                  className={clsx(
+                    css.accountKindBadge,
+                    account.accountKind === 'enterprise' && css.accountKindEnterprise,
+                  )}
+                >
+                  {t(account.accountKind === 'enterprise' ? 'account.kind.enterprise' : 'account.kind.personal')}
+                </span>
+              )}
+            </div>
+            {account.accountKind === 'enterprise' && (
+              <div className={css.enterpriseIdentityRow}>
+                {organizationLabel !== undefined && (
+                  <span className={css.enterpriseName} title={organizationLabel}>{organizationLabel}</span>
+                )}
+                <span
+                  className={clsx(
+                    css.enterpriseStatus,
+                    verificationToneClass(account.enterpriseVerificationStatus),
+                  )}
+                  data-verification-status={account.enterpriseVerificationStatus ?? 'unknown'}
+                >
+                  {t(verificationLabelKey(account.enterpriseVerificationStatus))}
+                </span>
+              </div>
+            )}
+            {account.accountKind === 'enterprise' && seats !== undefined && (
+              <div
+                className={css.enterpriseSeatBlock}
+                data-seat-allocation={seats.ownSeatKnown ? (assignment === undefined ? 'unassigned' : 'assigned') : 'unknown'}
+              >
+                <div className={css.enterpriseSeatRow}>
+                  <span className={css.enterpriseSeatLabel}>{t('account.seatAllocation')}</span>
+                  <span className={css.enterpriseSeatStatus}>{seatAllocationLabel}</span>
+                </div>
+                {assignment !== undefined && (
+                  <div className={css.enterpriseSeatDetail}>
+                    {t('seat.number', { no: String(assignment.seatNo) })}
+                    {' · '}
+                    {t(seatStateKey(assignment.state))}
+                    {assignment.primarySource === undefined
+                      ? null
+                      : <> {' · '}{t(seatSourceKey(assignment.primarySource))}</>}
+                  </div>
+                )}
+                {pool !== undefined && (
+                  <div className={css.enterpriseSeatDetail}>{seatPoolSummary(pool, t)}</div>
+                )}
+                {pool?.planName !== undefined && (
+                  <div className={css.enterpriseSeatDetail} title={pool.planName}>
+                    {t('account.seatPlan')} · {pool.planName}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        ),
+      })
     }
     // The account card sits directly under the identity row, above every
     // command: in this fork the sidebar cost trigger is hidden by default, so
@@ -243,6 +391,21 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
       id: 'account-plan',
       node: renderSlot('settings.menu.plan', { close: closeMenu, openPointsRecharge }),
     })
+    // An enterprise session that is not certified yet gets the SDKWork
+    // certification entry: clicking it opens the platform's hosted
+    // enterprise-certification page in the system browser.
+    if (
+      account.signedIn
+      && account.accountKind === 'enterprise'
+      && account.enterpriseVerificationStatus !== 'verified'
+      && account.enterpriseCertificationAvailable === true
+    ) {
+      entries.push({
+        id: 'enterprise-certification',
+        label: t('menu.enterpriseCertification'),
+        icon: <IconShieldOutlineRegular size={16} />,
+      })
+    }
     if (!account.signedIn && account.signInAvailable === true) {
       entries.push({ id: 'sign-in', label: t('menu.signIn'), icon: <IconUserOutlineRegular size={14} /> })
     }
@@ -370,8 +533,10 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
     return entries
   }, [
     account.membership, account.points, account.signInAvailable, account.signedIn, account.username,
+    account.accountKind, account.organizationId, account.organizationName,
+    account.enterpriseVerificationStatus, account.enterpriseCertificationAvailable, account.enterpriseSeats,
     feedback.available, aboutAvailable, persona.available, persona.roleLabel, theme.preference, t, renderSlot, closeMenu,
-    openPointsRecharge,
+    openPointsRecharge, openEnterpriseCertification,
     updatesAvailable, desktopPluginsAvailable, desktopPluginsUsable, quitAvailable,
   ])
 
@@ -417,12 +582,17 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
       openDesktopPlugins()
     } else if (id === 'quit-app') {
       quitApp()
+    } else if (id === 'enterprise-certification') {
+      openEnterpriseCertification()
     } else if (id === 'sign-in') {
       signIn()
     } else if (id === 'logout') {
       logout()
     }
-  }, [setTheme, signIn, logout, checkForUpdates, openFeedback, openPersona, openAbout, openDesktopPlugins, quitApp, actions])
+  }, [
+    setTheme, signIn, logout, openEnterpriseCertification, checkForUpdates, openFeedback, openPersona, openAbout,
+    openDesktopPlugins, quitApp, actions,
+  ])
 
   return (
     <>

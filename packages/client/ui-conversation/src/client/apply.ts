@@ -288,7 +288,7 @@ export function apply(ctx: Context, config: SyncedConfig<ConversationConfig>): v
       available: session => inputHub.canPickFiles(session.sessionId),
       ui: { kind: 'action', run: (session) => { inputHub.pickFiles(session.sessionId) } },
     }), 'ui-conversation: File action')
-    scope.effect(() => commands.register({
+    scope.effect(() => scope.commandUi.register({
       name: 'file.local',
       parent: 'file',
       parentOrder: 0,

@@ -4,8 +4,8 @@
  * @see [Keyboard and mouse](../../README.md#keyboard-and-mouse)
  */
 import {
-  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, isInsideRect, MENU_FLYOUT_WIDTH,
-  MenuSurface, ReferenceIconRegular, useAnchoredMaxHeight, usePointerGrace,
+  IconChevronDownOutlineRegular, IconChevronRightOutlineRegular, isInsideRect,
+  MenuSurface, ReferenceIconRegular, useAnchoredMaxHeight,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { CSSProperties, RefObject } from 'react'
@@ -35,11 +35,17 @@ function optionId(source: string, index: number): string {
   return `dsh-slash-option-${source}-${index}`
 }
 
-/** Gap between the pointer and its hover submenu. */
-const POINTER_SUBMENU_GAP = 6
+/** Width of a candidate's hover flyout; wider than the shared side-menu card to fit labels and descriptions. */
+const CANDIDATE_SUBMENU_WIDTH = 280
 
-/** Minimum distance between a pointer-anchored submenu and the viewport edge. */
-const POINTER_SUBMENU_MARGIN = 8
+/** Gap between the owning row and its hover flyout. */
+const CANDIDATE_SUBMENU_GAP = 4
+
+/** Minimum distance between a hover flyout and the viewport edge. */
+const CANDIDATE_SUBMENU_MARGIN = 8
+
+/** Approximate row height used for the unmeasured fallback card height. */
+const CANDIDATE_SUBMENU_ROW_HEIGHT = 44
 
 /** A viewport point used as the hover submenu anchor. */
 interface PointerAnchor {
@@ -47,39 +53,90 @@ interface PointerAnchor {
   readonly y: number
 }
 
-/** Resolved fixed-position geometry for a pointer-anchored submenu. */
-interface PointerSubmenuPlacement {
+/** A rectangle in viewport coordinates. */
+interface SubmenuRect {
+  readonly left: number
+  readonly top: number
+  readonly right: number
+  readonly bottom: number
+}
+
+/** Resolved fixed-position geometry for a pointer-anchored hover submenu. */
+interface CandidateSubmenuPlacement {
   readonly left: number
   readonly top: number
   readonly maxHeight?: number
 }
 
+/** Clamp a number into a range, tolerating an inverted range. */
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(Math.max(value, low), Math.max(low, high))
+}
+
 /**
- * Place a hover submenu directly under the pointer, clamped horizontally into
- * the viewport. Near the bottom edge its height is capped and it scrolls, so
- * the card never jumps away from the pointer to the other side of the row.
+ * Place a hover submenu at the pointer, slightly below it and clamped inside
+ * the viewport. When the card would run past the bottom edge it flips above
+ * the pointer if more room is available there, and otherwise caps its height
+ * and scrolls internally. The card stays close to the pointer the whole time,
+ * so operating the child rows never requires a long horizontal travel.
  * @param anchor - pointer position in viewport coordinates.
  * @param size - measured submenu card size.
  * @param viewport - current viewport size.
  * @returns fixed-position coordinates and an optional height cap.
  */
-function placePointerSubmenu(
+function placeCandidateSubmenu(
   anchor: PointerAnchor,
   size: { readonly width: number; readonly height: number },
   viewport: { readonly width: number; readonly height: number },
-): PointerSubmenuPlacement {
-  const width = Math.min(size.width, Math.max(0, viewport.width - POINTER_SUBMENU_MARGIN * 2))
-  const left = Math.min(
-    Math.max(anchor.x, POINTER_SUBMENU_MARGIN),
-    Math.max(POINTER_SUBMENU_MARGIN, viewport.width - POINTER_SUBMENU_MARGIN - width),
-  )
-  const top = anchor.y + POINTER_SUBMENU_GAP
-  const availableBelow = Math.max(0, viewport.height - POINTER_SUBMENU_MARGIN - top)
+): CandidateSubmenuPlacement {
+  const margin = CANDIDATE_SUBMENU_MARGIN
+  const gap = CANDIDATE_SUBMENU_GAP
+  const usableWidth = Math.max(0, viewport.width - margin * 2)
+  const width = Math.min(size.width, usableWidth)
+  const left = clamp(anchor.x, margin, viewport.width - margin - width)
+  const belowTop = anchor.y + gap
+  const roomBelow = Math.max(0, viewport.height - margin - belowTop)
+  const roomAbove = Math.max(0, anchor.y - gap - margin)
+  const openAbove = size.height > roomBelow && roomAbove > roomBelow
+  const available = openAbove ? roomAbove : roomBelow
+  const top = openAbove
+    ? Math.max(margin, anchor.y - gap - Math.min(size.height, available))
+    : belowTop
   return {
     left,
     top,
-    ...(size.height > availableBelow ? { maxHeight: availableBelow } : {}),
+    ...(size.height > available ? { maxHeight: available } : {}),
   }
+}
+
+/**
+ * The strip between two adjacent boxes, spanning the gap the pointer crosses
+ * when it travels from the owning row into its flyout. Vertical placement
+ * bridges the shared horizontal span; side placement bridges the shared
+ * vertical span.
+ * @param a - first viewport rect.
+ * @param b - second viewport rect.
+ * @returns the bridge rect, or null when the boxes overlap or share no edge span.
+ */
+function submenuBridge(a: SubmenuRect, b: SubmenuRect): SubmenuRect | null {
+  if (a.bottom <= b.top || b.bottom <= a.top) {
+    const upper = a.bottom <= b.top ? a : b
+    const lower = upper === a ? b : a
+    const left = Math.max(a.left, b.left)
+    const right = Math.min(a.right, b.right)
+    return left <= right ? { left, right, top: upper.bottom, bottom: lower.top } : null
+  }
+  if (a.right <= b.left || b.right <= a.left) {
+    const left = a.right <= b.left ? a : b
+    const right = left === a ? b : a
+    return {
+      left: left.right,
+      right: right.left,
+      top: Math.min(a.top, b.top),
+      bottom: Math.max(a.bottom, b.bottom),
+    }
+  }
+  return null
 }
 
 /** Whether a pointer event can open a hover submenu (touch input never does). */
@@ -234,6 +291,7 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                   )
                   : group.items.map((item, index) => {
                     const active = highlight !== null && highlight.source === group.source && highlight.index === index
+                    const submenuOpen = submenu !== null && submenu.source === group.source && submenu.index === index
                     return (
                       <Fragment key={optionId(group.source, index)}>
                         {item.section !== undefined && item.section !== group.items[index - 1]?.section
@@ -244,10 +302,10 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
                           type="button"
                           role="option"
                           aria-selected={active}
-                          className={clsx(css.item, active && css.active)}
+                          className={clsx(css.item, (active || submenuOpen) && css.active)}
                           aria-haspopup={item.submenu !== undefined && item.submenu.length > 0 ? 'menu' : undefined}
                           aria-expanded={item.submenu !== undefined && item.submenu.length > 0
-                            ? submenu !== null && submenu.source === group.source && submenu.index === index
+                            ? submenuOpen
                             : undefined}
                           // mousedown, not click: the textarea keeps focus (combobox
                           // pattern) — preventing default stops the focus steal, and the
@@ -331,9 +389,9 @@ export function MenuView({ menu, headers, onPick, onCrumb, onHover, onDismiss, t
 }
 
 /**
- * One candidate's hover flyout. It portals under the pointer and closes after
- * the shared pointer grace once the pointer leaves both the owning row and the
- * flyout.
+ * One candidate's hover flyout. It portals at the pointer and closes as soon
+ * as the pointer leaves the owning row, the flyout, and the narrow bridge
+ * between them.
  * @param props - owning row identity, pointer anchor, and child rows.
  * @returns the portaled submenu card.
  */
@@ -349,27 +407,15 @@ function CandidateSubmenu({ source, index, anchor, items, label, cardRef, onPick
 }) {
   const rowId = optionId(source, index)
   const { x: anchorX, y: anchorY } = anchor
-  const [placement, setPlacement] = useState<PointerSubmenuPlacement | null>(null)
-  const pointerRef = useRef<{ x: number; y: number } | null>(null)
-  const inside = useCallback((x: number, y: number): boolean | null => {
-    const row = document.getElementById(rowId)
-    const card = cardRef.current
-    if (row === null || card === null) return null
-    return isInsideRect(viewportRect(row), x, y) || isInsideRect(viewportRect(card), x, y)
-  }, [cardRef, rowId])
-  const { arm, cancel } = usePointerGrace(() => {
-    const point = pointerRef.current
-    if (point !== null && inside(point.x, point.y) === true) return
-    onClose()
-  })
+  const [placement, setPlacement] = useState<CandidateSubmenuPlacement | null>(null)
   useLayoutEffect(() => {
     const place = (): void => {
       const card = cardRef.current
       if (card === null) return
       const measured = card.offsetWidth > 0 && card.offsetHeight > 0
         ? { width: card.offsetWidth, height: card.offsetHeight }
-        : { width: MENU_FLYOUT_WIDTH, height: items.length * 36 + 8 }
-      setPlacement(placePointerSubmenu(
+        : { width: CANDIDATE_SUBMENU_WIDTH, height: items.length * CANDIDATE_SUBMENU_ROW_HEIGHT + 8 }
+      setPlacement(placeCandidateSubmenu(
         { x: anchorX, y: anchorY },
         measured,
         { width: window.innerWidth, height: window.innerHeight },
@@ -377,34 +423,42 @@ function CandidateSubmenu({ source, index, anchor, items, label, cardRef, onPick
     }
     place()
     window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
     const card = cardRef.current
     const observer = card !== null && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(place) : null
     if (card !== null) observer?.observe(card)
     return () => {
       window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
       observer?.disconnect()
     }
   }, [anchorX, anchorY, cardRef, items.length])
   useEffect(() => {
     const onMove = (event: PointerEvent): void => {
-      const point = { x: event.clientX, y: event.clientY }
-      pointerRef.current = point
-      const state = inside(point.x, point.y)
-      if (state === null) { onClose(); return }
-      if (state) cancel()
-      else arm()
+      const row = document.getElementById(rowId)
+      const card = cardRef.current
+      if (row === null || card === null) { onClose(); return }
+      const rowRect = viewportRect(row)
+      const cardRect = viewportRect(card)
+      if (isInsideRect(rowRect, event.clientX, event.clientY)
+        || isInsideRect(cardRect, event.clientX, event.clientY)) return
+      const bridge = submenuBridge(rowRect, cardRect)
+      if (bridge !== null && isInsideRect(bridge, event.clientX, event.clientY)) return
+      onClose()
     }
-    document.addEventListener('pointermove', onMove)
+    const onLeaveDocument = (): void => { onClose() }
+    document.addEventListener('pointermove', onMove, true)
+    document.documentElement.addEventListener('pointerleave', onLeaveDocument)
     return () => {
-      document.removeEventListener('pointermove', onMove)
-      cancel()
+      document.removeEventListener('pointermove', onMove, true)
+      document.documentElement.removeEventListener('pointerleave', onLeaveDocument)
     }
-  }, [arm, cancel, inside, onClose])
+  }, [cardRef, onClose, rowId])
   const style: CSSProperties = {
     position: 'fixed',
     left: placement?.left ?? 0,
     top: placement?.top ?? 0,
-    width: MENU_FLYOUT_WIDTH,
+    width: CANDIDATE_SUBMENU_WIDTH,
     visibility: placement === null ? 'hidden' : 'visible',
     ...(placement?.maxHeight === undefined ? {} : { maxHeight: placement.maxHeight }),
   }
@@ -416,6 +470,7 @@ function CandidateSubmenu({ source, index, anchor, items, label, cardRef, onPick
           type="button"
           role="menuitem"
           className={clsx(css.item, css.submenuItem)}
+          title={child.description}
           onMouseDown={(ev) => {
             ev.preventDefault()
             ev.stopPropagation()
@@ -429,7 +484,12 @@ function CandidateSubmenu({ source, index, anchor, items, label, cardRef, onPick
                 : <child.icon size={14} />}
             </span>
           )}
-          <span className={css.itemName}>{child.label ?? child.name}</span>
+          <span className={css.submenuText}>
+            <span className={css.submenuLabel}>{child.label ?? child.name}</span>
+            {child.description !== undefined && (
+              <span className={css.submenuDescription}>{child.description}</span>
+            )}
+          </span>
         </button>
       ))}
     </MenuSurface>,

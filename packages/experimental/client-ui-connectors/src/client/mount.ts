@@ -12,8 +12,9 @@ import { createSnapshotStore } from '@deepseek-ai/dsh-client-store'
 import { ConnectorsController } from './connectors-store.ts'
 import { createConnectorsSectionSource } from './connectors-section-source.ts'
 import { ConnectorDetail, SERVER_ENTRY_PREFIX } from './ConnectorDetail.tsx'
-import { ConnectorsTab, type ConnectorsTabFace } from './ConnectorsTab.tsx'
-import { CustomServersController, type CustomServersFace, type CustomServersState } from './custom-servers-store.ts'
+import { ConnectorsTab } from './ConnectorsTab.tsx'
+import { ConnectorsAddMenu, type ConnectorsAddFace } from './ConnectorsAddMenu.tsx'
+import { CustomServersController, type CustomServersFace } from './custom-servers-store.ts'
 import { CustomServersFailureToast } from './CustomServersFailureToast.tsx'
 import { CustomServersSection } from './CustomServersSection.tsx'
 import { ImportServersController } from './import-store.ts'
@@ -26,13 +27,29 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     /**
      * The Connectors view of a composition that hosts this tab as one surface, such as the SDKWork market's built-in
-     * view: the host declares the seat and passes its own locale, and the surface draws the official connectors and
-     * custom servers with no page of its own.
+     * view: the host declares the seat and passes its own locale, and the surface draws the official connectors with
+     * no page of its own.
      */
     'connectors.builtin': {
       kind: 'single'
       scope: 'root'
       owner: { readonly locale: string }
+    }
+    /**
+     * The Connectors add dropdown of a host that draws its own header, such as the SDKWork market: the host supplies
+     * the localized trigger and row labels, and this package opens its add-MCP-server and import-MCP-servers dialogs.
+     */
+    'connectors.add': {
+      kind: 'single'
+      scope: 'root'
+      owner: {
+        /** Trigger label. */
+        readonly label: string
+        /** Menu row label for adding an MCP server. */
+        readonly addLabel: string
+        /** Menu row label for importing MCP servers. */
+        readonly importLabel: string
+      }
     }
   }
 }
@@ -46,9 +63,9 @@ const SECTION_ID = 'connectors'
 export const inject = ['slots', 'locale', 'remote', 'remote:pluginManager']
 
 /**
- * Contribute the Connectors section to the Installed Plugins sidebar, the fork's built-in Connectors view, and follow
- * the Host's bundle changes, then mount the `connectors` Remote and attach the custom servers detail, import action,
- * and confirmation overlay once the manager's Remote exists.
+ * Contribute the Connectors section to the Installed Plugins sidebar, the fork's built-in Connectors view and add
+ * dropdown, and follow the Host's bundle changes, then mount the `connectors` Remote and attach the custom servers
+ * detail, import action, and confirmation overlay once the manager's Remote exists.
  * @param ctx - the browser plugin context.
  * @param contribution - the generated `connectors` Remote definitions.
  * @returns the disposer that withdraws the custom servers registrations before their Remote.
@@ -69,30 +86,12 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
   const sectionSource = createConnectorsSectionSource(ctx, t, controller)
 
   // FORK DIVERGENCE: the SDKWork market's built-in Connectors view. Upstream's Plugins-page tab became the workspace
-  // section above; this surface mirrors the custom servers controller into the view and forwards its add/import
-  // openers to the overlays registered below.
-  const builtinCustom = createSnapshotStore<CustomServersState>({
-    status: 'unavailable', revision: '', servers: [], saving: false, failure: undefined, probes: {}, pendingEnable: null,
-  })
-  let builtinActions: Pick<CustomServersFace, 'ensure' | 'retry' | 'toggleServer' | 'save' | 'remove' | 'probe'> | undefined
-  let openAdd = (): void => {}
-  let openImport = (): void => {}
+  // section above; this surface shows the official connectors list and leaves the market header's `connectors.add`
+  // seat to open the package's own add and import overlays.
   ctx.slots.inject('connectors.builtin', () => ctx.slots.register({
     name: 'connectors.builtin',
     locale: NS,
-    inject: (): ConnectorsTabFace & { showPages: boolean } => ({
-      ...face,
-      hooks: { ...face.hooks, customServers: builtinCustom },
-      ensureCustom: () => { builtinActions?.ensure() },
-      retryCustom: () => { builtinActions?.retry() },
-      toggleServer: (server, enabled) => { builtinActions?.toggleServer(server, enabled) },
-      save: (draft, id) => builtinActions?.save(draft, id) ?? Promise.resolve(false),
-      remove: (id) => { builtinActions?.remove(id) },
-      probe: (name) => { builtinActions?.probe(name) },
-      openAdd: () => { openAdd() },
-      openImport: () => { openImport() },
-      showPages: false,
-    }),
+    inject: () => ({ ...face, showPages: false }),
   }, ConnectorsTab))
 
   ctx.inject(['pluginSections'], (scope) => {
@@ -110,27 +109,10 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
   }, ConnectorDetail))
 
   const unmountRemote = await ctx.remote.$mount(contribution)
-  // A profile without the MCP manager keeps the official connectors without custom MCP server entries or `+` action.
+  // A profile without the MCP manager keeps the official connectors without custom MCP server entries or add action.
   const custom = ctx.inject(['remote:connectors', 'remote:mcpManager', 'pluginNavigation'], (scope) => {
     const servers = new CustomServersController(scope)
     const section = servers.face()
-    builtinActions = {
-      ensure: section.ensure,
-      retry: section.retry,
-      toggleServer: section.toggleServer,
-      save: section.save,
-      remove: section.remove,
-      probe: section.probe,
-    }
-    scope.effect(() => {
-      const sync = (): void => { builtinCustom.set(servers.store.getSnapshot()) }
-      sync()
-      const off = servers.store.subscribe(sync)
-      return () => {
-        off()
-        builtinActions = undefined
-      }
-    }, 'connectors: builtin view mirror')
     scope.effect(() => async () => {
       sectionSource.setCustomServers(undefined)
       await servers.dispose()
@@ -145,6 +127,15 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
     const importing = imports.face(servers.store)
     const adding = createSnapshotStore(false)
     const closeAdd = (): void => { if (!servers.store.getSnapshot().saving) adding.set(false) }
+    const openAdd = (): void => {
+      section.ensure()
+      section.dismissFailure()
+      adding.set(true)
+    }
+    const openImport = (): void => {
+      section.ensure()
+      importing.openImport()
+    }
     const creation = {
       ...section,
       hooks: { ...section.hooks, addServer: adding },
@@ -154,12 +145,12 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
         scope.pluginNavigation.openSection(SECTION_ID, `${SERVER_ENTRY_PREFIX}mcp-server-${name}`)
       },
     }
-    openAdd = () => { section.dismissFailure(); adding.set(true) }
-    openImport = importing.openImport
-    sectionSource.setCustomServers(servers, section, {
-      add: () => { section.dismissFailure(); adding.set(true) },
-      import: importing.openImport,
-    })
+    const addFace: ConnectorsAddFace = { openAdd, openImport }
+    scope.slots.inject('connectors.add', () => scope.slots.register({
+      name: 'connectors.add',
+      inject: () => addFace,
+    }, ConnectorsAddMenu))
+    sectionSource.setCustomServers(servers, section, { add: openAdd, import: openImport })
     scope.slots.inject('shell.overlay', () => scope.slots.register({
       name: 'shell.overlay', id: 'connectors.add-server', locale: NS, inject: () => creation,
     }, AddServerDialog))
@@ -174,8 +165,6 @@ export async function mountConnectors(ctx: ClientContext, contribution: TypertRe
     }, CustomServersFailureToast))
   })
   return async () => {
-    openAdd = () => {}
-    openImport = () => {}
     await custom.dispose()
     await unmountRemote()
   }

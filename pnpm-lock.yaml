@@ -14102,6 +14102,9 @@ importers:
       '@sdkwork/iam-desktop-auth':
         specifier: workspace:^
         version: link:../../../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-desktop-auth
+      '@sdkwork/membership-app-sdk':
+        specifier: workspace:*
+        version: link:../../../../sdkwork-membership/sdks/sdkwork-membership-app-sdk/sdkwork-membership-app-sdk-typescript
       '@sdkwork/sdk-common':
         specifier: workspace:^
         version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript

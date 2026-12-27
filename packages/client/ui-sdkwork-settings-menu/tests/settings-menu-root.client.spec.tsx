@@ -15,7 +15,10 @@ import type { ThemeMenuSnapshot } from '../src/client/theme-source.ts'
 afterEach(cleanup)
 
 /** Shipped Chinese copy — the component spec asserts user-visible copy. */
-const t = (key: string): string => (zh as Record<string, string>)[key] ?? key
+const t = (key: string, params?: Record<string, string>): string => {
+  const template = (zh as Record<string, string>)[key] ?? key
+  return params === undefined ? template : template.replace(/\{(\w+)\}/gu, (_, name: string) => params[name] ?? `{${name}}`)
+}
 
 const EMPTY_SESSIONS = { phase: 'ready', current: 's1', byId: {} } as { phase: string; current: string | undefined; byId: Record<string, unknown> }
 const EMPTY_ACCOUNT: AccountProfile = { signedIn: false }
@@ -42,6 +45,8 @@ function root(over: RootOverrides = {}) {
   const setTheme = vi.fn()
   const signIn = vi.fn()
   const logout = vi.fn()
+  const refreshAccount = vi.fn()
+  const openEnterpriseCertification = vi.fn()
   const checkForUpdates = vi.fn()
   const openFeedback = vi.fn()
   const openPersona = vi.fn()
@@ -75,6 +80,8 @@ function root(over: RootOverrides = {}) {
     setTheme,
     signIn,
     logout,
+    refreshAccount,
+    openEnterpriseCertification,
     checkForUpdates,
     openFeedback,
     openPersona,
@@ -90,7 +97,8 @@ function root(over: RootOverrides = {}) {
   }
   render(<SettingsMenuRoot {...props as unknown as SettingsMenuRootComponentProps} />)
   return {
-    setTheme, signIn, logout, checkForUpdates, openFeedback, openPersona, openAbout, openDesktopPlugins, quitApp, renderSlot, menu,
+    setTheme, signIn, logout, refreshAccount, openEnterpriseCertification, checkForUpdates, openFeedback, openPersona,
+    openAbout, openDesktopPlugins, quitApp, renderSlot, menu,
   }
 }
 
@@ -448,6 +456,119 @@ describe('SettingsMenuRoot', () => {
     expect((signOut as HTMLButtonElement).disabled).toBe(false)
     act(() => { signOut.click() })
     expect(logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('labels a personal login username with the personal badge', () => {
+    const { refreshAccount } = root({ account: { signedIn: true, username: 'Super Administrator', accountKind: 'personal' } })
+    openMenu()
+    expect(refreshAccount).toHaveBeenCalledTimes(1)
+    expect(screen.getByText('Super Administrator')).not.toBeNull()
+    expect(screen.getByText('个人')).not.toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '企业认证' })).toBeNull()
+  })
+
+  it('shows the enterprise name and certification state and opens the certification page while unverified', () => {
+    const { openEnterpriseCertification } = root({
+      account: {
+        signedIn: true,
+        username: 'Acme Admin',
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        enterpriseVerificationStatus: 'unverified',
+        enterpriseCertificationAvailable: true,
+      },
+    })
+    openMenu()
+    expect(screen.getByText('企业')).not.toBeNull()
+    expect(screen.getByText('Acme Works')).not.toBeNull()
+    expect(screen.getByText('未认证')).not.toBeNull()
+    const certification = screen.getByRole('menuitem', { name: '企业认证' })
+    act(() => { certification.click() })
+    expect(openEnterpriseCertification).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('menu')).toBeNull()
+  })
+
+  it('shows the enterprise seat allocation, assignment detail, and pool in the identity block', () => {
+    root({
+      account: {
+        signedIn: true,
+        username: 'Acme Admin',
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        enterpriseVerificationStatus: 'verified',
+        enterpriseSeats: {
+          ownSeatKnown: true,
+          assignment: {
+            seatNo: 3,
+            state: 'active',
+            assignedAt: '2026-11-01T12:34:56Z',
+            primarySource: 'direct',
+            supportingSources: ['direct'],
+            firstSource: 'direct',
+          },
+          pool: {
+            hasSubscription: true,
+            planName: 'Team Pro',
+            seatsPurchased: 5,
+            seatsUsed: 2,
+            seatsAvailable: 3,
+            managementScope: 'all_organization',
+            inScopeSeatsUsed: 2,
+          },
+        },
+      },
+    })
+    openMenu()
+    expect(screen.getByText('席位')).not.toBeNull()
+    expect(screen.getByText('已分配')).not.toBeNull()
+    expect(screen.getByText('席位 3 · 生效中 · 直接分配')).not.toBeNull()
+    expect(screen.getByText('席位 2/5 · 剩余 3')).not.toBeNull()
+    expect(screen.getByText('套餐 · Team Pro')).not.toBeNull()
+  })
+
+  it('shows the restricted seat state for a department-scoped seat reader', () => {
+    root({
+      account: {
+        signedIn: true,
+        username: 'Acme Manager',
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        enterpriseVerificationStatus: 'verified',
+        enterpriseSeats: {
+          ownSeatKnown: false,
+          assignment: undefined,
+          pool: {
+            hasSubscription: true,
+            seatsAvailable: 2,
+            managementScope: 'departments',
+            inScopeSeatsUsed: 1,
+          },
+        },
+      },
+    })
+    openMenu()
+    expect(screen.getByText('暂不可见')).not.toBeNull()
+    expect(screen.getByText('部门已用 1 · 剩余 2')).not.toBeNull()
+  })
+
+  it('keeps the certification entry away once the enterprise is verified', () => {
+    root({
+      account: {
+        signedIn: true,
+        username: 'Acme Admin',
+        accountKind: 'enterprise',
+        organizationId: 'org-1',
+        organizationName: 'Acme Works',
+        enterpriseVerificationStatus: 'verified',
+        enterpriseCertificationAvailable: true,
+      },
+    })
+    openMenu()
+    expect(screen.getByText('已认证')).not.toBeNull()
+    expect(screen.queryByRole('menuitem', { name: '企业认证' })).toBeNull()
   })
 
   it('shows the sign-in row for a signed-out provider that advertises one and opens the flow on click', () => {

@@ -23,10 +23,16 @@ export interface SummonSelectionInput {
   name: string
   /** The avatar glyph the card showed, carried into the composer chip. */
   emoji?: string
+  /** Managed agent id in `sdkwork-agents`, when the selection is a managed agent. */
+  agentId?: string
+  /** Delivery shape of a managed agent selection. */
+  agentKind?: 'conversation' | 'local-execution'
+  /** Where a managed-agent selection came from. */
+  source?: 'catalog' | 'agent'
 }
 
 /** The step at which a summon failed. */
-export type SummonFailurePhase = 'enable' | 'open' | 'service' | 'bind'
+export type SummonFailurePhase = 'validate' | 'enable' | 'open' | 'service' | 'bind'
 
 /** One failed summon, with the selection and underlying error for the toast. */
 export interface SummonFailure {
@@ -37,6 +43,12 @@ export interface SummonFailure {
 
 /** Everything one summon needs from the surface that owns it. */
 export interface SummonActionDeps {
+  /**
+   * Confirm the selection is a legitimate summonable agent before any session
+   * side effect. Resolving to a refined selection lets a live validation pass
+   * canonical identity; rejection fails the summon with its reason.
+   */
+  validate?(selection: SummonSelectionInput): Promise<SummonSelectionInput | void>
   /** Enable the selection in the built-in package; rejection fails the summon. */
   enable(selection: SummonSelectionInput): Promise<void>
   /** Run the New Session flow and resolve the conversation that landed. */
@@ -61,8 +73,18 @@ export function createSummonAction(deps: SummonActionDeps): (selection: SummonSe
     deps.warn?.(message, failure.error)
     deps.fail(failure)
   }
-  return (selection) => {
+  return (initialSelection) => {
     void (async () => {
+      let selection = initialSelection
+      if (deps.validate !== undefined) {
+        try {
+          const refined = await deps.validate(selection)
+          if (refined !== undefined) selection = refined
+        } catch (error) {
+          fail({ phase: 'validate', selection, error }, '[markets] summoned selection failed validation:')
+          return
+        }
+      }
       try {
         await deps.enable(selection)
       } catch (error) {

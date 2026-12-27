@@ -65,14 +65,18 @@ import { brandString } from '@deepseek-ai/dsh-brand'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { open, readdir, readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
 import { join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { TextDecoder } from 'node:util'
 import { ZH_DIVISION, ZH_NAME } from './names.js'
 export { ZH_NAME }
 import { createAgencyLocaleReader, createHostLocaleReader, formatHost, localizedExpertDescription, localizedExpertName, matchDivision, renderExpertList, renderSummonResults, type LocaleId } from './i18n.js'
-import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation } from './settings-compat.js'
+import { isLiveValue, loadHostModule, readAgencySettings, recoverImportedAgencySettings, settingsNamespaceCompat, setAgencyComposerRecommend, getAgencyEntryLocation, setAgencyEntryLocation, profileHome } from './settings-compat.js'
 import { AGENCY_LIBRARY_SERVICE, createExpertLibrary, type AgencySettings } from './expert-library.js'
+import { createLocalExpertPackageService, LOCAL_EXPERT_PACKAGES_SERVICE } from './local-expert-package.js'
+import type { ExpertSummary } from './expert-contract.js'
+import { renderLocalExpertPrompt } from './expert-prompt-template.js'
 import { SUMMON_MEMBER_TASK_SUFFIX, summonTaskBrief } from './locales/tool-copy.js'
 import { createSdkworkCatalogSync, SDKWORK_CATALOG_SYNC_SERVICE } from './sdkwork-catalog-sync.js'
 import { AGENCY_SUMMON_SERVICE, createSummonBinding, summonBindingContextText, summonBindingText } from './summon-binding.js'
@@ -249,6 +253,10 @@ interface Expert {
   readonly emoji: string
   readonly division: string
   readonly divisionZh: string
+  readonly agentId?: string
+  readonly agentKind?: 'conversation' | 'local-execution'
+  readonly runtimeEngine?: string
+  readonly source?: 'catalog' | 'agent'
 }
 
 /** Plugin config: the persona root, the subagent provider, and the divisions to scan. */
@@ -604,9 +612,14 @@ function normalizeExpertName(value: unknown): string {
 }
 
 /** 仅按本地化名称解析智能体；名称重名时拒绝调用，防止召唤到错误角色。 */
-export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
+export function resolveExpert<T extends { readonly slug: string; readonly name: string; readonly nameEn?: string; readonly agentId?: string }>(experts: readonly T[], query: unknown, locale: LocaleId = 'zh'): T {
   const q = normalizeExpertName(query)
   if (q.length === 0) throw new Error(formatHost(locale, 'error.expertRequired'))
+  // A stable slug or managed agent id resolves directly, so a managed agent
+  // whose display name repeats another roster entry is still addressable.
+  const exactRef = experts.find(expert =>
+    normalizeExpertName(expert.slug) === q || normalizeExpertName(expert.agentId) === q)
+  if (exactRef !== undefined) return exactRef
   const exactNames = experts.filter(expert => normalizeExpertName(expert.name) === q || normalizeExpertName(expert.nameEn) === q)
   if (exactNames.length === 1) return exactNames[0]
   const matches = exactNames.length > 1
@@ -952,6 +965,8 @@ export function apply(ctx: Context, config: Config): void {
     }, 'sdkwork-experts: import legacy settings')
   }
   // 闭包读取当前 source，避免 settings 服务替换时继续持有旧快照。
+  const localExpertsRoot = join(profileHome(ctx) ?? join(homedir(), '.deepseek-harness'), 'local-experts')
+  const localExpertPackages = createLocalExpertPackageService(localExpertsRoot)
   const personaSource: AgencyPersonaSource = {
     async getPrompt(slug, division, locale) {
       if (slug.startsWith('custom-') && settingsSource().customExperts?.some(item => item.slug === slug)) {
@@ -961,11 +976,46 @@ export function apply(ctx: Context, config: Config): void {
       }
       const ingested = sdkworkCatalog.persona(slug, locale)
       if (ingested !== undefined) return { prompt: ingested }
-      return basePersonaSource.getPrompt(slug, division, locale)
+      try {
+        return await basePersonaSource.getPrompt(slug, division, locale)
+      } catch (error: unknown) {
+        // An installed local package carries the authoritative instructions of
+        // a local-execution expert on this machine. Prefer them before the
+        // synced identity fallback.
+        const installedPrompt = await localExpertPackages.readActiveInstructions(slug).catch(() => undefined)
+        if (installedPrompt !== undefined && installedPrompt !== '') return { prompt: installedPrompt }
+        // A managed agent in `sdkwork-agents` carries its role prompt on the
+        // record; when the persona overlay missed it (for example a legacy sync
+        // or an agent created after the last sync), derive a usable persona
+        // from its synced identity instead of failing the summon.
+        let expert: ExpertSummary | undefined
+        try {
+          expert = (await library.catalog()).experts.find(item => item.slug === slug)
+        } catch {
+          throw error
+        }
+        if (expert === undefined) throw error
+        const name = locale === 'en'
+          ? (expert.nameEn.trim() || expert.name)
+          : (expert.name.trim() || expert.nameEn)
+        const description = locale === 'en'
+          ? (expert.descriptionEn.trim() || expert.description)
+          : (expert.description.trim() || expert.descriptionEn)
+        return {
+          prompt: renderLocalExpertPrompt({
+            name,
+            description,
+            ...(expert.runtimeEngine === undefined ? {} : { engine: expert.runtimeEngine }),
+            ...(expert.agentKind === undefined ? {} : { kind: expert.agentKind }),
+            locale: locale === 'en' ? 'en' : 'zh',
+          }),
+        }
+      }
     },
   }
   ctx.reflect.provide(AGENCY_LIBRARY_SERVICE, library)
   ctx.reflect.provide(AGENCY_PERSONA_SERVICE, personaSource)
+  ctx.reflect.provide(LOCAL_EXPERT_PACKAGES_SERVICE, localExpertPackages)
 
 
   type DivisionGroup = { division: string; count: number; experts?: Array<{ name: string; emoji: string; description: string }> }
@@ -1079,6 +1129,14 @@ export function apply(ctx: Context, config: Config): void {
     toolFilter: { deny: string[] }
   }
 
+  const providerIsExternal = (providerName: string): boolean => {
+    const provider = ctx.subagents.getProvider(providerName) as {
+      continuable?: boolean
+      start?: unknown
+    } | undefined
+    return provider !== undefined && provider.continuable !== true && typeof provider.start === 'function'
+  }
+
   async function startSubagentRun(providerName: string, options: ExpertSubagentStart): Promise<SubagentRunHandle> {
     const { slug, persona, toolFilter, label, signal, prompt, parent, maxDepth, agentOptions } = options
     type FlatActivationSpec = Omit<SubagentStartRequest, 'label' | 'signal'> & {
@@ -1095,12 +1153,16 @@ export function apply(ctx: Context, config: Config): void {
     const runSignal = signal ?? new AbortController().signal
     // DSH 0.2.2-rc.2+: 统一通过 startActivation 按 FlatActivationSpec 调用，由持久注册表守护首次启动与后续冷恢复
     if (typeof service.startActivation === 'function') {
-      const childId = brandString<SessionId>(randomUUID())
-      recordSubagentConfig(childId, { slug, persona, toolFilter }, ctx)
+      // An external one-shot provider (codex / claude-code / ...) allocates
+      // its own child id and rejects a reserved `childId`; only local
+      // continuable providers receive the durable child identity.
+      const external = providerIsExternal(providerName)
+      const childId = external ? undefined : brandString<SessionId>(randomUUID())
+      if (childId !== undefined) recordSubagentConfig(childId, { slug, persona, toolFilter }, ctx)
       const spec: FlatActivationSpec = {
         provider: providerName,
         label: label ?? providerName,
-        childId,
+        ...(childId === undefined ? {} : { childId }),
         parent,
         prompt,
         ...(agentOptions === undefined ? {} : { agentOptions }),
@@ -1112,7 +1174,7 @@ export function apply(ctx: Context, config: Config): void {
         return await service.startActivation(spec)
       } catch (error) {
         // 创建失败时撤回记录：幻影条目会占住条目配额与门禁清单，把真实子代理更早挤出去
-        forgetSubagentConfig(childId, ctx)
+        if (childId !== undefined) forgetSubagentConfig(childId, ctx)
         throw error
       }
     }
@@ -1147,17 +1209,64 @@ export function apply(ctx: Context, config: Config): void {
     // 单条与批量召唤共用同一套任务校验，避免单条路径绕过码点上限
     const taskText = normalizeTask(task, locale, undefined, getTaskMaxChars())
     if (exec.agent === undefined) throw new Error(formatHost(locale, 'error.summonRequiresAgent'))
-    const provider = ctx.subagents.getProvider(config.provider)
-    if (provider === undefined) throw new Error(formatHost(locale, 'error.providerMissing', { provider: config.provider }))
-    const caps = provider.capabilities
-    if (maxDepth !== undefined && !caps?.depthLimit) throw new Error(formatHost(locale, 'error.providerNoMaxDepth', { provider: config.provider }))
-    const expert = resolveExpert((await library.catalog()).experts.filter(expert => !expert.conflict), query, locale)
+    const catalog = await library.catalog()
+    let expert: (typeof catalog.experts)[number]
+    const sessionId = exec.agent?.session?.id
+    const pins = typeof sessionId === 'string'
+      ? summonBinding.of(sessionId).filter(selection => selection.kind !== 'team')
+      : []
+    const queryKey = normalizeExpertName(query)
+    const pinned = queryKey === ''
+      ? undefined
+      : pins.find(selection =>
+        normalizeExpertName(selection.slug) === queryKey || normalizeExpertName(selection.name) === queryKey)
+    const pinnedExpert = pinned === undefined
+      ? undefined
+      : catalog.experts.find(item => item.slug === pinned.slug)
+    if (pinnedExpert !== undefined) {
+      expert = pinnedExpert
+    } else {
+      try {
+        expert = resolveExpert(catalog.experts.filter(item => !item.conflict), query, locale)
+      } catch (error: unknown) {
+        // A managed agent whose name repeats another roster entry is still
+        // addressable by its stable slug or agent id.
+        const exact = queryKey === ''
+          ? undefined
+          : catalog.experts.find(item =>
+            normalizeExpertName(item.slug) === queryKey
+            || normalizeExpertName(item.agentId) === queryKey
+            || normalizeExpertName(item.name) === queryKey
+            || normalizeExpertName(item.nameEn) === queryKey)
+        if (exact === undefined) throw error
+        expert = exact
+      }
+    }
+    if (expert.agentKind === 'local-execution' && (expert.runtimeEngine ?? '').trim() === '') {
+      throw new Error(formatHost(locale, 'error.managedAgentInvalid', { name: localizedExpertName(expert, locale) }))
+    }
     if (!enabledSet().has(expert.slug) && !summonedToConversation(exec, expert.slug)) {
       throw new Error(formatHost(locale, 'error.expertDisabled', { name: localizedExpertName(expert, locale) }))
     }
+    // A local-execution managed agent names its Harness engine; when this host
+    // registers that engine as a subagent provider, run through it. Otherwise
+    // (and for hosted conversation agents) the conversation's own subagent
+    // provider runs the agent's synced persona, so every valid agent remains
+    // summonable even on a host without the external engine installed.
+    const engine = expert.agentKind === 'local-execution' ? (expert.runtimeEngine ?? '').trim() : ''
+    const engineProvider = engine === '' ? undefined : ctx.subagents.getProvider(engine)
+    const engineProviderName = engineProvider !== undefined
+      && (maxDepth === undefined || engineProvider.capabilities?.depthLimit)
+      ? engine
+      : undefined
+    const providerName = engineProviderName ?? config.provider
+    const provider = ctx.subagents.getProvider(providerName)
+    if (provider === undefined) throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
+    const caps = provider.capabilities
+    if (maxDepth !== undefined && !caps?.depthLimit) throw new Error(formatHost(locale, 'error.providerNoMaxDepth', { provider: providerName }))
     const agentOptions = await resolveChildModelOptionsCached({
       ctx: ctx as unknown as ModelSelectionContext,
-      providerName: config.provider,
+      providerName,
       agent: exec.agent,
       request: modelRequest,
       locale,
@@ -1166,12 +1275,20 @@ export function apply(ctx: Context, config: Config): void {
       toolStep: (exec as { toolStep?: unknown }).toolStep,
     }, preflightCache)
     const { prompt: persona } = await personaSource.getPrompt(expert.slug, expert.division, locale)
-    const run = await startSubagentRun(config.provider, {
+    const safePersona = sanitize(persona)
+    // An external provider does not run a local child Agent and therefore does
+    // not receive the Host's injected prompt section; the managed agent's
+    // configured system prompt (or rendered local template) travels with the
+    // delegated task instead.
+    const runPrompt = providerIsExternal(providerName)
+      ? `${safePersona}\n\n---\n\n${taskText}`
+      : taskText
+    const run = await startSubagentRun(providerName, {
       slug: expert.slug,
       label: localizedExpertName(expert, locale),
-      prompt: [{ type: 'text', text: taskText }],
+      prompt: [{ type: 'text', text: runPrompt }],
       parent: exec.agent,
-      persona: sanitize(persona),
+      persona: safePersona,
       toolFilter: { deny: [...EXPERT_TOOL_DENY] },
       ...(agentOptions === undefined ? {} : { agentOptions }),
       ...(maxDepth === undefined ? {} : { maxDepth }),

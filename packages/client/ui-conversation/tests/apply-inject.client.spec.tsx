@@ -323,7 +323,11 @@ describe('Conversation inject API', () => {
       },
     } satisfies Pick<CommandUi, 'register'>
     b.runtime.ctx.provide('commandUi', registry)
-    await vi.waitFor(() => { expect(contributions.has('file')).toBe(true) })
+    await vi.waitFor(() => {
+      expect(contributions.has('file')).toBe(true)
+      expect(contributions.has('file.local')).toBe(true)
+    })
+    expect(contributions.get('file.local')?.parent).toBe('file')
     const file = contributions.get('file')!
     const target = { sessionId: ROOT }
     expect(file.label!()).toBe('文件')

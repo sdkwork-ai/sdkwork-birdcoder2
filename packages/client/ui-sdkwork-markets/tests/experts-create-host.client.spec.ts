@@ -377,6 +377,15 @@ describe('ExpertsCreateHostRuntime', () => {
     }))
     expect(profileOnly.getIdentityKey()).toBe('tenant:user-b')
 
+    const organization = createExpertsCreateHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: {
+        accessToken: 'token',
+        context: { tenantId: 'tenant', userId: 'user-a', organizationId: '42' },
+      },
+    }))
+    expect(organization.getIdentityKey()).toBe('tenant:42:user-a')
+
     expect(createExpertsCreateHostRuntime(harness({ baseUrl: 'https://gw.example' })).getIdentityKey()).toBe('')
   })
 

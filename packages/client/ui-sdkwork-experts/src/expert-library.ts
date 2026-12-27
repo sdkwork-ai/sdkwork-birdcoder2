@@ -86,8 +86,15 @@ export function createExpertLibrary(
     division: expert.division, divisionZh: ZH_DIVISION[expert.division] ?? expert.division,
     avatar: expert.avatar, custom: true,
   })
-  const overlaps = (a: ExpertSummary, b: ExpertSummary): boolean => a.slug === b.slug
-    || [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
+  const overlaps = (a: ExpertSummary, b: ExpertSummary): boolean => {
+    if (a.slug === b.slug) return true
+    // A managed agent from `sdkwork-agents` carries its own stable slug and is
+    // addressed by that identity; a display name shared with a bundled roster
+    // entry must not make it un-summonable.
+    if (a.source === 'agent' || b.source === 'agent') return false
+    if (a.agentId !== undefined || b.agentId !== undefined) return false
+    return [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
+  }
   // 只校验当前编辑对象，其他已有冲突不能阻断逐个修复。
   const assertUnique = (expert: ExpertSummary, others: readonly ExpertSummary[]): void => {
     if (others.some(other => overlaps(expert, other))) throw customError('duplicate', locale())
@@ -168,8 +175,15 @@ export function createExpertLibrary(
       checkRevision(expectedRevision)
       const state = read()
       const available = new Set(project(builtins, state).experts.filter(expert => !expert.conflict).map(expert => expert.slug))
-      if (enabled.some(slug => !available.has(slug))) throw customError('unavailable', locale())
-      const next = [...new Set(enabled)]
+      const requested = [...new Set(enabled)]
+      const stored = new Set(state.enabled)
+      // A stale stored slug (an expert removed, disabled or renamed after it
+      // was enabled) must not block enabling another valid expert. Only a slug
+      // newly requested by the caller has to resolve in the live catalog.
+      if (requested.some(slug => !available.has(slug) && !stored.has(slug))) {
+        throw customError('unavailable', locale())
+      }
+      const next = requested.filter(slug => available.has(slug))
       await store.mutate([
         { op: 'set', path: ['customExperts'], value: activeRecords(state.customExperts) },
         { op: 'set', path: ['enabled'], value: next },

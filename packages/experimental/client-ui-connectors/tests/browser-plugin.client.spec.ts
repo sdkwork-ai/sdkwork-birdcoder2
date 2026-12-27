@@ -16,6 +16,7 @@ import type { ImportServersFace } from '../src/client/import-store.ts'
 import { ImportServersOverlay } from '../src/client/ImportServersAction.tsx'
 import { StdioEnableConfirmation } from '../src/client/StdioEnableConfirmation.tsx'
 import type { AddServerDialogFace } from '../src/client/AddServerDialog.tsx'
+import { ConnectorsAddMenu, type ConnectorsAddFace } from '../src/client/ConnectorsAddMenu.tsx'
 import type { CustomServersList } from '../src/types.ts'
 
 const contribution: TypertRemoteContribution = { package: '@deepseek-ai/dsh-client-ui-connectors', descriptors: [] }
@@ -52,6 +53,7 @@ async function bench(
     children: {
       'plugins.section.detail': { kind: 'keyed', scope: 'root' },
       'shell.overlay': { kind: 'list', scope: 'root' },
+      'connectors.add': { kind: 'single', scope: 'root' },
     },
   } as never, () => null)
   const fiber = ctx.plugin({ inject: [...inject], apply: (child: Context) => mountConnectors(child, contribution) })
@@ -160,10 +162,13 @@ it('attaches custom MCP servers, the `+` action, the import action, and the stdi
   const importInjected: object = importOverlay.inject!()
   const importing = importInjected as ImportServersFace
   expect(importing.hooks.customServers).toBe(face.hooks.customServers)
+  const [addMenuEntry] = slots.entries('connectors.add')
+  expect(addMenuEntry).toMatchObject({ component: ConnectorsAddMenu })
+  const addMenu = addMenuEntry!.inject!() as ConnectorsAddFace
   await vi.waitFor(() => { expect(face.hooks.customServers.getSnapshot()).toMatchObject({ status: 'ready', revision: 'r1' }) })
   expect(steps).toEqual(['stream opened'])
   expect(scanImports).not.toHaveBeenCalled()
-  importing.openImport()
+  addMenu.openImport()
   await vi.waitFor(() => { expect(importing.hooks.imports.getSnapshot()).toMatchObject({ phase: 'preview', sources: [] }) })
   const [section] = sectionLedger.source.getSnapshot()
   expect(section?.snapshot.action).toMatchObject({ id: 'add-server', label: 'Add MCP server',
@@ -176,6 +181,9 @@ it('attaches custom MCP servers, the `+` action, the import action, and the stdi
   expect(creation.hooks.addServer.getSnapshot()).toBe(true)
   creation.closeAdd()
   expect(creation.hooks.addServer.getSnapshot()).toBe(false)
+  addMenu.openAdd()
+  expect(creation.hooks.addServer.getSnapshot()).toBe(true)
+  creation.closeAdd()
   section!.snapshot.action!.items![0]!.onSelect()
   const pendingSave = Promise.withResolvers<{ ok: true; value: CustomServersList }>()
   saveServer.mockReturnValueOnce(pendingSave.promise)
@@ -202,6 +210,7 @@ it('attaches custom MCP servers, the `+` action, the import action, and the stdi
 
   await fiber.dispose()
   expect(slots.entries('connectors.custom')).toEqual([])
+  expect(slots.entries('connectors.add')).toEqual([])
   expect(slots.entries('shell.overlay')).toEqual([])
   expect(steps).toEqual(['stream opened', 'stream closed', 'remote unmounted'])
 })

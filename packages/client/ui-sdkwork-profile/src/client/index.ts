@@ -61,6 +61,7 @@ export function apply(ctx: ClientContext): void {
       requestSignOut: () => { iam.requestSignOut() },
       signIn: () => { iam.openSignIn() },
       openExternal: (url: string) => { iam.openExternalUrl(url) },
+      openEnterpriseCertification: () => { iam.openEnterpriseCertification() },
       hooks: {
         profile: {
           getSnapshot: (): IamProfileSnapshot => iam.profileSnapshot(),

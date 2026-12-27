@@ -33,6 +33,12 @@ import {
 } from '../iam-settings.ts'
 import { createIamAuthRuntime, type IamAuthRuntime } from './iam-runtime.ts'
 import type { IamPersonaCatalog, IamUserPersona, IamUserPersonaUpdateCommand } from '@sdkwork/iam-app-sdk'
+import type {
+  TeamSeatAssignment,
+  TeamSeatDetail,
+  TeamSeatOverview,
+  TeamSubscriptionOverview,
+} from '@sdkwork/membership-app-sdk'
 import { createIamTokenStore, type IamStoredSession, type IamTokenStore } from './iam-token-store.ts'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
@@ -50,6 +56,83 @@ import {
   SdkworkSignInRequiredError,
   type SdkworkSignInRequirement,
 } from './sign-in-requirement.ts'
+
+/** Enterprise certification state of the organization a session belongs to. */
+export type EnterpriseVerificationStatus =
+  | 'unverified'
+  | 'pending'
+  | 'verified'
+  | 'rejected'
+  | 'expired'
+  | 'revoked'
+
+/** Closed status vocabulary the platform reports for enterprise certification. */
+const ENTERPRISE_VERIFICATION_STATUSES: readonly EnterpriseVerificationStatus[] = [
+  'unverified', 'pending', 'verified', 'rejected', 'expired', 'revoked',
+]
+
+/** Allocation source vocabulary reported by membership. */
+export type EnterpriseSeatSource = 'direct' | 'dept_auto' | 'dept_login' | 'external'
+
+/** Closed assignment-source vocabulary reported by membership. */
+const ENTERPRISE_SEAT_SOURCES: readonly EnterpriseSeatSource[] = ['direct', 'dept_auto', 'dept_login', 'external']
+
+/** One occupied enterprise seat assignment of the signed-in member. */
+export interface EnterpriseSeatAssignment {
+  /** Licensed seat number inside the organization's pool. */
+  seatNo: number
+  /** Whether the seat currently grants a usable entitlement. */
+  state: 'active' | 'suspended'
+  /** Time membership assigned the occupied grant, when reported. */
+  assignedAt: string | undefined
+  /** Effective primary allocation source, when reported. */
+  primarySource: EnterpriseSeatSource | undefined
+  /** Every active allocation source supporting the occupied grant. */
+  supportingSources: EnterpriseSeatSource[]
+  /** Immutable first acquisition source of the grant, when reported. */
+  firstSource: EnterpriseSeatSource | undefined
+}
+
+/** Organization seat-pool facts readable by the signed-in member. */
+export interface EnterpriseSeatPool {
+  /** Whether the organization currently holds a team subscription. */
+  hasSubscription: boolean
+  /** Subscription plan name, when the caller may read the full subscription. */
+  planName: string | undefined
+  /** Subscription lifecycle status, when reported. */
+  status: string | undefined
+  /** Subscription expiry, when reported. */
+  expiresAt: string | undefined
+  /** Licensed seat capacity, for full-organization readers. */
+  seatsPurchased: number | undefined
+  /** Occupied seat count, for full-organization readers. */
+  seatsUsed: number | undefined
+  /** Remaining licensed capacity the caller may read. */
+  seatsAvailable: number | undefined
+  /** Which management scope the caller's seat read covered. */
+  managementScope: 'all_organization' | 'departments' | undefined
+  /** Occupied seat count inside the caller's management scope. */
+  inScopeSeatsUsed: number | undefined
+}
+
+/** Enterprise seat facts derived from the membership app-api seat endpoints. */
+export interface EnterpriseSeatProfile {
+  /** Whether the signed-in member's own occupancy was resolved as allocated or unallocated. */
+  ownSeatKnown: boolean
+  /** Occupied seat assignment, absent when none is allocated or occupancy is unreadable. */
+  assignment: EnterpriseSeatAssignment | undefined
+  /** Seat-pool facts, absent when the caller may not read a seat overview. */
+  pool: EnterpriseSeatPool | undefined
+}
+
+/** Budget for the best-effort directory and certification reads behind the menu header. */
+const ENTERPRISE_PROFILE_READ_TIMEOUT_MS = 10_000
+
+/** Platform route of the hosted enterprise certification flow. */
+const ENTERPRISE_CERTIFICATION_PATH = '/console/enterprise-certification'
+
+/** Gateway app-api path suffix the generated app clients append themselves. */
+const SDKWORK_APP_API_SUFFIX = '/app/v3/api'
 
 /** The localStorage key owning the durable IAM session blob. */
 const IAM_SESSION_STORAGE_KEY = 'dsh.iam.session'
@@ -165,6 +248,227 @@ function identityText(source: Record<string, unknown> | null | undefined, ...key
     if (typeof value === 'string' && value.trim() !== '') return value
   }
   return undefined
+}
+
+/** Organization directory facts the enterprise header renders. */
+interface EnterpriseOrganizationFacts {
+  name?: string
+  verificationStatus?: EnterpriseVerificationStatus
+}
+
+/** Read one object-shaped wire value. */
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
+}
+
+/** Read a trimmed non-empty string from an unknown wire field. */
+function nonEmptyText(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const trimmed = value.trim()
+  return trimmed === '' ? undefined : trimmed
+}
+
+/** Normalize the platform's verification state onto the closed status vocabulary. */
+function parseEnterpriseVerificationStatus(value: unknown): EnterpriseVerificationStatus | undefined {
+  const normalized = nonEmptyText(value)?.toLowerCase()
+  if (normalized === undefined) return undefined
+  return (ENTERPRISE_VERIFICATION_STATUSES as readonly string[]).includes(normalized)
+    ? normalized as EnterpriseVerificationStatus
+    : undefined
+}
+
+/** Match one IAM organization record against the session's organization id. */
+function matchOrganizationRecord(
+  record: Record<string, unknown>,
+  organizationId: string,
+): EnterpriseOrganizationFacts | undefined {
+  const id = nonEmptyText(record.organizationId) ?? nonEmptyText(record.id)
+  if (id !== organizationId) return undefined
+  const name = nonEmptyText(record.displayName) ?? nonEmptyText(record.name)
+  const verificationStatus = parseEnterpriseVerificationStatus(record.verificationStatus)
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(verificationStatus === undefined ? {} : { verificationStatus }),
+  }
+}
+
+/** Depth-bounded search through the IAM organization tree for one organization. */
+function findOrganizationRecord(
+  value: unknown,
+  organizationId: string,
+  depth = 0,
+): EnterpriseOrganizationFacts | undefined {
+  if (depth > 6) return undefined
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const match = findOrganizationRecord(entry, organizationId, depth + 1)
+      if (match !== undefined) return match
+    }
+    return undefined
+  }
+  const record = recordOf(value)
+  if (record === undefined) return undefined
+  const direct = matchOrganizationRecord(record, organizationId)
+  if (direct !== undefined) return direct
+  for (const entry of Object.values(record)) {
+    const match = findOrganizationRecord(entry, organizationId, depth + 1)
+    if (match !== undefined) return match
+  }
+  return undefined
+}
+
+/**
+ * Build the platform enterprise-certification page URL for one organization.
+ *
+ * The discovered path is the CloudRouter flow route
+ * (`/console/enterprise-certification`), with the organization as the
+ * explicit target and the user page as the return destination.
+ * @param cloudRouterUrl - configured platform origin from `ui-sdkwork-env`.
+ * @param organizationId - target organization id the session belongs to.
+ * @param status - known certification state, which selects a resubmission.
+ * @returns the absolute URL, or undefined when the platform or organization is absent.
+ */
+export function buildEnterpriseCertificationUrl(
+  cloudRouterUrl: string,
+  organizationId: string | undefined,
+  status: EnterpriseVerificationStatus | undefined,
+): string | undefined {
+  const origin = cloudRouterUrl.trim().replace(/\/+$/u, '')
+  const target = organizationId?.trim() ?? ''
+  if (origin === '' || target === '') return undefined
+  const resubmit = status === 'rejected' || status === 'expired'
+  return `${origin}${ENTERPRISE_CERTIFICATION_PATH}?organizationId=${encodeURIComponent(target)}`
+    + `&resubmit=${resubmit ? 'true' : 'false'}&returnTo=/console/user`
+}
+
+/** Normalize a configured app-api origin for a generated client that appends the suffix itself. */
+function appApiOrigin(baseUrl: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/u, '')
+  return trimmed.endsWith(SDKWORK_APP_API_SUFFIX)
+    ? trimmed.slice(0, -SDKWORK_APP_API_SUFFIX.length)
+    : trimmed
+}
+
+/** Normalize one membership seat source label. */
+function parseSeatSource(value: unknown): EnterpriseSeatSource | undefined {
+  const normalized = nonEmptyText(value)
+  return normalized !== undefined && (ENTERPRISE_SEAT_SOURCES as readonly string[]).includes(normalized)
+    ? normalized as EnterpriseSeatSource
+    : undefined
+}
+
+/** Normalize the seat entitlement state; missing states read as active. */
+function parseSeatState(value: unknown): 'active' | 'suspended' {
+  return value === 'suspended' ? 'suspended' : 'active'
+}
+
+/** Read a finite number from a wire field, leaving absent values undefined. */
+function optionalNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined
+}
+
+/** Read an optional non-empty date string from a wire field. */
+function optionalText(value: unknown): string | undefined {
+  return nonEmptyText(value)
+}
+
+/** Project one occupied seat assignment into the identity profile. */
+function toEnterpriseSeatAssignment(
+  current: TeamSeatAssignment,
+  detail: TeamSeatDetail,
+): EnterpriseSeatAssignment {
+  const rawSources = Array.isArray(current.supportingSources)
+    ? current.supportingSources
+    : Array.isArray(detail.supportingSources) ? detail.supportingSources : []
+  const supportingSources = rawSources
+    .map(parseSeatSource)
+    .filter((source): source is EnterpriseSeatSource => source !== undefined)
+  const primarySource = parseSeatSource(current.primarySource)
+    ?? parseSeatSource(detail.primarySource)
+    ?? supportingSources[0]
+  return {
+    seatNo: Math.trunc(optionalNumber(current.seatNo) ?? 0),
+    state: parseSeatState(current.state ?? detail.state),
+    assignedAt: optionalText(current.assignedAt),
+    primarySource,
+    supportingSources,
+    firstSource: parseSeatSource(current.firstSource) ?? parseSeatSource(detail.firstSource),
+  }
+}
+
+/** Project the scoped membership seat overview into the identity profile. */
+function toEnterpriseSeatPool(
+  overview: TeamSeatOverview,
+  subscription: TeamSubscriptionOverview | undefined,
+): EnterpriseSeatPool {
+  const allOrganization = overview.managementScope === 'all_organization'
+  const managementScope = allOrganization
+    ? 'all_organization'
+    : overview.managementScope === 'departments' ? 'departments' : undefined
+  return {
+    hasSubscription: overview.hasSubscription === true,
+    planName: optionalText(subscription?.planName),
+    status: optionalText(subscription?.status) ?? optionalText(overview.subscriptionStatus),
+    expiresAt: optionalText(subscription?.expiresAt) ?? optionalText(overview.subscriptionExpiresAt),
+    seatsPurchased: allOrganization
+      ? optionalNumber(subscription?.seatsPurchased) ?? optionalNumber(overview.seatsPurchased)
+      : undefined,
+    seatsUsed: allOrganization
+      ? optionalNumber(subscription?.seatsUsed) ?? optionalNumber(overview.seatsUsed)
+      : undefined,
+    seatsAvailable: allOrganization
+      ? optionalNumber(subscription?.seatsAvailable) ?? optionalNumber(overview.organizationSeatsAvailable)
+      : optionalNumber(overview.organizationSeatsAvailable),
+    managementScope,
+    inScopeSeatsUsed: optionalNumber(overview.inScopeSeatsUsed),
+  }
+}
+
+/** Whether a seat read failed because the caller lacks access or the target is out of scope. */
+function isSeatAccessError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const record = error as {
+    httpStatus?: unknown
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+    reason?: unknown
+    message?: unknown
+  }
+  const status = [record.httpStatus, record.status, record.statusCode]
+    .find((value): value is number => typeof value === 'number')
+  if (status === 401 || status === 403 || status === 404) return true
+  const code = nonEmptyText(record.code)?.toUpperCase()
+  if (code === 'UNAUTHORIZED' || code === 'FORBIDDEN' || code === 'TOKEN_EXPIRED' || code === 'INVALID_TOKEN') return true
+  const reason = nonEmptyText(record.reason)?.toLowerCase() ?? ''
+  const message = nonEmptyText(record.message)?.toLowerCase() ?? ''
+  return [
+    'organization_scope_required', 'seat_management_forbidden', 'seat_assignment_not_found',
+    'seat_audit_full_scope_required', 'permission_denied', 'forbidden',
+  ].some(token => reason.includes(token) || message.includes(token))
+}
+
+/** Whether a seat read answered that no seat record exists for the member. */
+function isSeatNotFoundError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  const record = error as {
+    httpStatus?: unknown
+    status?: unknown
+    statusCode?: unknown
+    code?: unknown
+    reason?: unknown
+    message?: unknown
+  }
+  const status = [record.httpStatus, record.status, record.statusCode]
+    .find((value): value is number => typeof value === 'number')
+  if (status === 404) return true
+  const reason = nonEmptyText(record.reason)?.toLowerCase() ?? ''
+  const message = nonEmptyText(record.message)?.toLowerCase() ?? ''
+  return reason.includes('seat_assignment_not_found')
+    || message.includes('seat_assignment_not_found')
+    || message.includes('not found')
 }
 
 /**
@@ -354,10 +658,18 @@ export interface IamProfileSnapshot {
   accountId: string
   /** Organization the session was issued for; absent for a personal session. */
   organizationId: string | undefined
+  /** Display name of that organization, once the directory lookup answered. */
+  organizationName: string | undefined
+  /** Enterprise certification state of that organization, when the platform answered. */
+  organizationVerificationStatus: EnterpriseVerificationStatus | undefined
   /** Tenant the session was issued for, when the session reports one. */
   tenantId: string | undefined
   /** Whether the session runs as a personal account or inside an enterprise organization. */
   accountKind: 'personal' | 'enterprise'
+  /** Hosted enterprise-certification page for the session's organization, when available. */
+  enterpriseCertificationUrl: string | undefined
+  /** Enterprise seat allocation and pool facts, once the membership seat reads answered. */
+  enterpriseSeats: EnterpriseSeatProfile | undefined
   /** SDKWork tenant application id of the active environment. */
   appId: string
   /** Active deployment environment id. */
@@ -409,6 +721,21 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   private pendingSignIn: PendingSignIn | undefined
   private signOutConfirm: IamSignOutConfirmActions | undefined
   private profileSnapshotCache: { key: string; snapshot: IamProfileSnapshot } | undefined
+  /** Directory, certification, and seat facts of the current enterprise session. */
+  private enterpriseProfile: {
+    organizationName: string | undefined
+    organizationVerificationStatus: EnterpriseVerificationStatus | undefined
+    enterpriseSeats: EnterpriseSeatProfile | undefined
+  } | undefined
+  /** Key of the session whose enterprise facts were last requested. */
+  private enterpriseProfileKey: string | undefined
+  /** Session identity the stored enterprise facts belong to. */
+  private enterpriseProfileIdentity: string | undefined
+  /** Monotonic token that discards answers for an older session. */
+  private enterpriseRequestSeq = 0
+  /** Listeners re-read the profile snapshot when enterprise facts arrive. */
+  private readonly profileListeners = new Set<() => void>()
+  private readonly offEnvChange: () => void
   private desktopLogin: IamDesktopLogin | undefined
   private desktopLoginKey: string | undefined
   private desktopFailed = false
@@ -443,6 +770,10 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       this.publishTokens()
       // A finished login releases every backend call that was held at the door.
       if (this.isSignedIn()) this.settlePendingSignIn()
+      if (this.profileListeners.size > 0) this.syncEnterpriseProfile()
+    })
+    this.offEnvChange = this.env.subscribe(() => {
+      if (this.profileListeners.size > 0) this.syncEnterpriseProfile()
     })
     void this.seedCredentialsFromStorage()
   }
@@ -668,6 +999,237 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   }
 
   /**
+   * Re-read the enterprise directory and certification facts for the current
+   * session, ignoring a previous answer. Used when a surface re-enters (for
+   * example after the user returns from the hosted certification page).
+   */
+  refreshEnterpriseProfile(): void {
+    this.requestEnterpriseProfile(true)
+  }
+
+  /**
+   * Open the platform's hosted enterprise-certification flow for the signed-in
+   * organization. It reuses the CloudRouter page route configured through the
+   * shared platform origin.
+   */
+  openEnterpriseCertification(): void {
+    const url = this.profileSnapshot().enterpriseCertificationUrl
+    if (url === undefined) return
+    this.openExternalUrl(url)
+  }
+
+  /**
+   * Keep the enterprise directory and certification facts aligned with the
+   * current session. Reading is gated on having a profile subscriber, so a
+   * headless service never calls the directory on its own.
+   */
+  private syncEnterpriseProfile(): void {
+    this.requestEnterpriseProfile(false)
+  }
+
+  /**
+   * Start one enterprise-fact read for the current session.
+   * @param force - re-read even when the session key already has a request.
+   */
+  private requestEnterpriseProfile(force: boolean): void {
+    const state = this.controller.getState()
+    const context = state.session?.context as SdkworkAuthAppContext | undefined
+    const rawOrganizationId = context?.organizationId ?? undefined
+    const organizationId = typeof rawOrganizationId === 'string' ? rawOrganizationId.trim() : ''
+    const enterprise = state.isAuthenticated && organizationId !== '' && organizationId !== '0'
+    if (!enterprise) {
+      this.enterpriseRequestSeq += 1
+      this.enterpriseProfileKey = undefined
+      this.enterpriseProfileIdentity = undefined
+      if (this.enterpriseProfile !== undefined) {
+        this.enterpriseProfile = undefined
+        this.notifyProfileListeners()
+      }
+      return
+    }
+    let baseUrl = ''
+    try {
+      baseUrl = resolveIamBaseUrl(this.env.apiBaseUrl(), readOemIamBaseUrl())
+    } catch {
+      baseUrl = ''
+    }
+    const key = [baseUrl, context?.tenantId ?? '', organizationId, state.user?.id ?? ''].join('|')
+    if (!force && this.enterpriseProfileKey === key) return
+    this.enterpriseProfileKey = key
+    const sequence = ++this.enterpriseRequestSeq
+    if (this.enterpriseProfileIdentity !== key) {
+      this.enterpriseProfileIdentity = key
+      if (this.enterpriseProfile !== undefined) {
+        this.enterpriseProfile = undefined
+        this.notifyProfileListeners()
+      }
+    }
+    void this.fetchEnterpriseProfile(key, sequence, organizationId, state.user?.id ?? '')
+  }
+
+  /**
+   * Read the organization's directory entry, certification state, and seat facts.
+   * @param key - session key the request belongs to.
+   * @param sequence - monotonic request token guarding against stale answers.
+   * @param organizationId - enterprise organization the session belongs to.
+   * @param userId - signed-in account id whose own seat assignment is resolved.
+   */
+  private async fetchEnterpriseProfile(
+    key: string,
+    sequence: number,
+    organizationId: string,
+    userId: string,
+  ): Promise<void> {
+    if (!this.isConfigured()) return
+    let runtime: IamAuthRuntime
+    try {
+      runtime = this.readRuntime()
+    } catch {
+      return
+    }
+    const directory = runtime.client.iam.organizations
+    const requestOptions = { timeout: ENTERPRISE_PROFILE_READ_TIMEOUT_MS }
+    const [organizationResult, certificationResult, seatsResult] = await Promise.allSettled([
+      (async (): Promise<EnterpriseOrganizationFacts> => {
+        let page: Awaited<ReturnType<typeof directory.list>> | undefined
+        try {
+          page = await directory.list({ pageSize: 200 }, requestOptions)
+        } catch (_listError) {
+          // The directory list is permission-gated; the scoped organization tree is the fallback.
+          page = undefined
+        }
+        if (page !== undefined) {
+          const items = Array.isArray(page.items) ? page.items : []
+          for (const item of items) {
+            const record = recordOf(item)
+            if (record === undefined) continue
+            const match = matchOrganizationRecord(record, organizationId)
+            if (match !== undefined) return match
+          }
+        }
+        const tree = await directory.tree.retrieve(requestOptions)
+        return findOrganizationRecord(tree, organizationId) ?? {}
+      })(),
+      directory.enterpriseCertification.retrieve(organizationId, requestOptions),
+      this.fetchEnterpriseSeats(runtime, userId),
+    ])
+    if (sequence !== this.enterpriseRequestSeq || this.enterpriseProfileKey !== key) return
+    const organization = organizationResult.status === 'fulfilled' ? organizationResult.value : undefined
+    let verificationStatus = organization?.verificationStatus
+    let certificationLegalName: string | undefined
+    if (certificationResult.status === 'fulfilled') {
+      const record = recordOf(certificationResult.value)
+      const item = record === undefined ? undefined : recordOf(record.item)
+      const state = item ?? record
+      const status = parseEnterpriseVerificationStatus(state?.verificationStatus)
+        ?? parseEnterpriseVerificationStatus(record?.verificationStatus)
+      if (status !== undefined) verificationStatus = status
+      const certification = recordOf(state?.certification)
+      certificationLegalName = nonEmptyText(certification?.legalName)
+    }
+    const previous = this.enterpriseProfile
+    const fetchedSeats = seatsResult.status === 'fulfilled' ? seatsResult.value : undefined
+    const next = {
+      organizationName: organization?.name ?? certificationLegalName ?? previous?.organizationName,
+      organizationVerificationStatus: verificationStatus ?? previous?.organizationVerificationStatus,
+      enterpriseSeats: fetchedSeats ?? previous?.enterpriseSeats,
+    }
+    if (
+      previous !== undefined
+      && previous.organizationName === next.organizationName
+      && previous.organizationVerificationStatus === next.organizationVerificationStatus
+      && JSON.stringify(previous.enterpriseSeats) === JSON.stringify(next.enterpriseSeats)
+    ) {
+      if (next.organizationVerificationStatus === undefined) this.enterpriseProfileKey = undefined
+      return
+    }
+    this.enterpriseProfile = next
+    // A failed first load leaves no certification state; let a later subscriber
+    // retry instead of treating the missing answer as final.
+    if (next.organizationVerificationStatus === undefined) this.enterpriseProfileKey = undefined
+    this.notifyProfileListeners()
+  }
+
+  /**
+   * Read the signed-in member's enterprise seat assignment and the scoped seat
+   * pool overview from the membership app-api. A missing membership client
+   * (the embed omits it) leaves seat facts absent; a permission refusal yields
+   * an unreadable seat profile instead of claiming the member is unseated.
+   * @param runtime - active IAM runtime carrying the shared gateway credentials.
+   * @param userId - signed-in account id whose seat detail is read.
+   * @returns seat facts, or undefined when the read was unavailable/failed.
+   */
+  private async fetchEnterpriseSeats(
+    runtime: IamAuthRuntime,
+    userId: string,
+  ): Promise<EnterpriseSeatProfile | undefined> {
+    const membership = runtime.membershipClient
+    const trimmedUserId = userId.trim()
+    if (membership === undefined || trimmedUserId === '') return undefined
+    const requestOptions = { timeout: ENTERPRISE_PROFILE_READ_TIMEOUT_MS }
+    const [overviewResult, detailResult] = await Promise.allSettled([
+      membership.memberships.teamSeatOverview.retrieve(requestOptions),
+      membership.memberships.teamSeats.retrieve(trimmedUserId, requestOptions),
+    ])
+    const overview = overviewResult.status === 'fulfilled' ? overviewResult.value : undefined
+    const detail = detailResult.status === 'fulfilled' ? detailResult.value : undefined
+    if (overview === undefined && detail === undefined) {
+      const overviewDenied = overviewResult.status === 'rejected' && isSeatAccessError(overviewResult.reason)
+      const detailDenied = detailResult.status === 'rejected' && isSeatAccessError(detailResult.reason)
+      return overviewDenied || detailDenied
+        ? { ownSeatKnown: false, assignment: undefined, pool: undefined }
+        : undefined
+    }
+    let subscription: TeamSubscriptionOverview | undefined
+    if (
+      overview !== undefined
+      && overview.hasSubscription === true
+      && overview.managementScope === 'all_organization'
+    ) {
+      try {
+        subscription = await membership.memberships.teamSubscription.retrieve(requestOptions)
+      } catch {
+        // The plan name is an enrichment; a refusal keeps the scoped overview.
+        subscription = undefined
+      }
+    }
+    const pool = overview === undefined ? undefined : toEnterpriseSeatPool(overview, subscription)
+    let ownSeatKnown = false
+    let assignment: EnterpriseSeatAssignment | undefined
+    if (detail !== undefined) {
+      ownSeatKnown = true
+      if (detail.currentAssignment !== null && detail.currentAssignment !== undefined) {
+        assignment = toEnterpriseSeatAssignment(detail.currentAssignment, detail)
+      }
+    } else if (overview !== undefined) {
+      if (overview.hasSubscription !== true) {
+        // An organization without a team subscription has no seats to occupy.
+        ownSeatKnown = true
+      } else if (
+        overview.managementScope === 'all_organization'
+        && detailResult.status === 'rejected'
+        && isSeatNotFoundError(detailResult.reason)
+      ) {
+        // A full-organization seat reader gets not-found when the member has
+        // no seat history at all, which resolves as unallocated.
+        ownSeatKnown = true
+      }
+    }
+    return { ownSeatKnown, assignment, pool }
+  }
+
+  /** Publish a profile fact change to surfaces observing this service. */
+  private notifyProfileListeners(): void {
+    for (const listener of [...this.profileListeners]) {
+      try {
+        listener()
+      } catch (error) {
+        console.error('ui-sdkwork-iam: profile listener failed', error)
+      }
+    }
+  }
+
+  /**
    * The signed-in profile snapshot the settings 个人主页 section renders.
    *
    * Snapshot identity is stable until a fact moves: the controller state object
@@ -683,18 +1245,26 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     const authOrigin = this.hostedAuthOrigin()
     const user = state.user
     const context = state.session?.context as SdkworkAuthAppContext | undefined
-    const organizationId = context?.organizationId ?? undefined
+    const rawOrganizationId = context?.organizationId ?? undefined
+    const organizationId = typeof rawOrganizationId === 'string' ? rawOrganizationId.trim() : ''
     const key = [
       environment, appId, cloudRouterUrl, authOrigin,
       state.isAuthenticated ? '1' : '0',
       user?.id ?? '', user?.displayName ?? '', user?.email ?? '', user?.username ?? '',
-      organizationId ?? '', context?.tenantId ?? '',
+      organizationId, context?.tenantId ?? '',
+      this.enterpriseProfile?.organizationName ?? '',
+      this.enterpriseProfile?.organizationVerificationStatus ?? '',
+      JSON.stringify(this.enterpriseProfile?.enterpriseSeats ?? null),
     ].join('\u0000')
     if (this.profileSnapshotCache?.key === key) return this.profileSnapshotCache.snapshot
     // `organizationId` is '0' for a personal session in the IAM login context
     // (an enterprise login always names a real organization), so it reads as
     // personal rather than as a nameless enterprise.
-    const enterprise = organizationId !== undefined && organizationId !== '' && organizationId !== '0'
+    const enterprise = organizationId !== '' && organizationId !== '0'
+    const enterpriseProfile = enterprise ? this.enterpriseProfile : undefined
+    const organizationName = enterpriseProfile?.organizationName
+    const organizationVerificationStatus = enterpriseProfile?.organizationVerificationStatus
+    const enterpriseSeats = enterpriseProfile?.enterpriseSeats
     const snapshot: IamProfileSnapshot = {
       signedIn: state.isAuthenticated,
       displayName: user?.displayName ?? '',
@@ -702,8 +1272,14 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       username: user?.username ?? '',
       accountId: user?.id ?? '',
       organizationId: enterprise ? organizationId : undefined,
+      organizationName: enterprise ? organizationName : undefined,
+      organizationVerificationStatus: enterprise ? organizationVerificationStatus : undefined,
       tenantId: context?.tenantId,
       accountKind: enterprise ? 'enterprise' : 'personal',
+      enterpriseCertificationUrl: enterprise
+        ? buildEnterpriseCertificationUrl(cloudRouterUrl, organizationId, organizationVerificationStatus)
+        : undefined,
+      enterpriseSeats: enterprise ? enterpriseSeats : undefined,
       appId,
       environment,
       managementCenterUrl: cloudRouterUrl === '' ? undefined : cloudRouterUrl,
@@ -867,6 +1443,8 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * @returns the disposer removing this listener.
    */
   subscribe(listener: () => void): () => void {
+    this.profileListeners.add(listener)
+    this.syncEnterpriseProfile()
     const offController = this.controller.subscribe(listener)
     const offScope = this.scope.subscribe(listener)
     const offDesktop = this.subscribeBrowserSignIn(listener)
@@ -875,6 +1453,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       listener()
     })
     return () => {
+      this.profileListeners.delete(listener)
       offController()
       offScope()
       offDesktop()
@@ -1158,6 +1737,12 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * plugin must not leave a second listener answering the same callback.
    */
   dispose(): void {
+    this.offEnvChange()
+    this.enterpriseRequestSeq += 1
+    this.enterpriseProfileKey = undefined
+    this.enterpriseProfileIdentity = undefined
+    this.enterpriseProfile = undefined
+    this.profileListeners.clear()
     this.desktopLogin?.dispose()
     this.desktopLogin = undefined
     this.desktopLoginKey = undefined
@@ -1315,17 +1900,21 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
 
   /** The lazily built runtime adapter for the active environment. */
   private readRuntime(): IamAuthRuntime {
-    const baseUrl = resolveIamBaseUrl(this.env.apiBaseUrl(), readOemIamBaseUrl())
+    const configuredBaseUrl = this.env.apiBaseUrl()
+    const baseUrl = resolveIamBaseUrl(configuredBaseUrl, readOemIamBaseUrl())
     if (baseUrl.trim() === '') {
       throw new Error('ui-sdkwork-iam: IAM baseUrl is not configured')
     }
-    if (this.runtime === undefined || this.runtimeBaseUrl !== baseUrl) {
-      this.runtimeBaseUrl = baseUrl
+    const membershipBaseUrl = appApiOrigin(configuredBaseUrl)
+    const runtimeKey = `${baseUrl}\u0000${membershipBaseUrl}`
+    if (this.runtime === undefined || this.runtimeBaseUrl !== runtimeKey) {
+      this.runtimeBaseUrl = runtimeKey
       // When baseUrl changes, re-seed the token manager so any access-token-only
       // pre-auth endpoints can dispatch under the new environment.
       this.publishTokens()
       this.runtime = createIamAuthRuntime({
         baseUrl,
+        ...(membershipBaseUrl === '' ? {} : { membershipBaseUrl }),
         tokenStore: this.tokenStore,
         tokenManager: this.tokenManager,
       })

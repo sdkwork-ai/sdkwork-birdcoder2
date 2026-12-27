@@ -14,10 +14,11 @@
  *   conversation for an example Prompt, and reports whether a detail view is
  *   open; and
  * - the application's own headers own the connector's chrome — the view
- *   switch, the search field, the add and refresh actions, and the category
- *   rail in the market header, and the back control and title on the installed
- *   page — so this file forwards those controls down as commands and takes the
- *   page's view/category/count report back up for the page to draw.
+ *   switch, the search field, and the refresh action in the market header, the
+ *   add dropdown that opens the connectors package's MCP server dialogs, and
+ *   the category rail in the market header, and the back control and title on
+ *   the installed page — so this file forwards those controls down as commands
+ *   and takes the page's view/category/count report back up for the page to draw.
  *
  * This page draws none of that chrome itself: the framed page keeps it only
  * when no host declares the toolbar (`hostToolbar` is true here, so the panel
@@ -74,15 +75,12 @@ export interface McpConnectorSurfaceProps {
   /** The application's locale, so the framed page speaks the same language. */
   locale: 'zh-CN' | 'en'
   /**
-   * One-shot commands the header raises. A counter (`seq`) makes a repeated
-   * "add" the same value and a new event, so the effect can post it exactly
-   * once per click.
+   * One-shot refresh request the header raises. A counter (`seq`) makes a repeated
+   * refresh the same value and a new event, so the effect can post it exactly once.
    */
-  addSeq: number
+  refreshSeq: number
   /** The page's report of what it is showing, for the header's chips. */
   onState: (state: McpConnectorHostState) => void
-  /** One-shot reload requests, raised by the header's refresh control. */
-  refreshSeq: number
   /**
    * The signed-in application credential, as the connector's Host half needs it.
    *
@@ -195,37 +193,58 @@ function workspaceScope(bridge: McpConnectorBridge): ConnectorWorkspaceMessage {
  * @returns the Connectors tab's panel content.
  */
 export function McpConnectorSurface({
-  t, panel, bridge, colorScheme, view, category, query, locale, addSeq, refreshSeq, onState, credential,
+  t, panel, bridge, colorScheme, view, category, query, locale, refreshSeq, onState, credential,
 }: McpConnectorSurfaceProps) {
   const frame = useRef<HTMLIFrameElement | null>(null)
   const [frameLoaded, setFrameLoaded] = useState(false)
+  const frameReady = useRef(false)
+  const pendingCatalogRefresh = useRef(false)
+  const lastCredentialAuthToken = useRef('')
   const panelSrc = panel?.src
-  useEffect(() => { setFrameLoaded(false) }, [panelSrc])
+  useEffect(() => {
+    frameReady.current = false
+    setFrameLoaded(false)
+  }, [panelSrc])
   // The Host half cannot read this browser's IAM session; hand it over once per
   // credential change. The Host refreshes the catalog when the user token
-  // arrives, which is what makes a connector market load at all.
+  // arrives, which is what makes a connector market load at all. Signing out
+  // sends an empty credential so the Host drops the previous scope's catalog.
   const credentialBaseUrl = credential?.apiBaseUrl ?? ''
   const credentialAccessToken = credential?.accessToken ?? ''
   const credentialAuthToken = credential?.authToken ?? ''
   useEffect(() => {
-    if (credentialAuthToken === '') return
+    const previousAuthToken = lastCredentialAuthToken.current
+    lastCredentialAuthToken.current = credentialAuthToken
+    if (credentialAuthToken === '' && previousAuthToken === '') return
     const controller = new AbortController()
-    void fetch(MCP_CONNECTOR_HOST_API_PATH, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        method: 'setCredentials',
-        params: {
-          apiBaseUrl: credentialBaseUrl,
-          accessToken: credentialAccessToken,
-          authToken: credentialAuthToken,
-        },
-      }),
-      signal: controller.signal,
-    }).catch(() => {
-      // A host without the method keeps its previous static-token path; the
-      // panel reports the empty catalog itself, so this is not a user error.
-    })
+    void (async () => {
+      try {
+        const response = await fetch(MCP_CONNECTOR_HOST_API_PATH, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            method: 'setCredentials',
+            params: {
+              apiBaseUrl: credentialBaseUrl,
+              accessToken: credentialAccessToken,
+              authToken: credentialAuthToken,
+            },
+          }),
+          signal: controller.signal,
+        })
+        if (!response.ok || controller.signal.aborted) return
+        // The Host replaced its in-memory catalog; tell the framed page to
+        // reload from that new scope so it never keeps the previous login's shelf.
+        if (frameReady.current) {
+          postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostCatalogChanged })
+        } else {
+          pendingCatalogRefresh.current = true
+        }
+      } catch {
+        // A host without the method keeps its previous static-token path; the
+        // panel reports the empty catalog itself, so this is not a user error.
+      }
+    })()
     return () => { controller.abort() }
   }, [credentialBaseUrl, credentialAccessToken, credentialAuthToken])
   useEffect(() => {
@@ -255,10 +274,6 @@ export function McpConnectorSurface({
     if (panel === undefined) return
     postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostLocale, locale })
   }, [locale, panel])
-  useEffect(() => {
-    if (panel === undefined || !addSeq) return
-    postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostAdd })
-  }, [addSeq, panel])
   useEffect(() => {
     if (panel === undefined || !refreshSeq) return
     postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostRefresh })
@@ -378,6 +393,7 @@ export function McpConnectorSurface({
         // locale are projected into the page (see connectorTheme.ts and
         // mcpConnectorPanel.ts).
         onLoad={() => {
+          frameReady.current = true
           setFrameLoaded(true)
           applyConnectorTheme(frame.current, readConnectorTheme(globalThis, colorScheme))
           // The host draws the whole chrome, including the category rail it
@@ -389,6 +405,10 @@ export function McpConnectorSurface({
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostSearch, query })
           postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostCategory, category })
           postToPanel(frame.current, workspaceScope(bridge))
+          if (pendingCatalogRefresh.current) {
+            pendingCatalogRefresh.current = false
+            postToPanel(frame.current, { type: MCP_CONNECTOR_FRAME_TYPES.hostCatalogChanged })
+          }
         }}
       />
     </div>

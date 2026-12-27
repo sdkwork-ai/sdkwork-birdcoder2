@@ -2,6 +2,17 @@ import { z } from 'zod'
 
 /** Host 与 Client 共用的自定义专家数据契约，不包含运行时服务依赖。 */
 export const DEFAULT_EXPERT_EMOJI = '🧩'
+/** Harness engines a `local-execution` managed agent may name. */
+export const SUPPORTED_LOCAL_AGENT_ENGINES: readonly string[] = [
+  'openclaw',
+  'workbuddy',
+  'codex',
+  'claude-code',
+  'gemini-cli',
+  'opencode',
+  'hermes',
+  'deepseek-harness',
+]
 export const CUSTOM_EXPERT_LIMIT = 200
 export const CUSTOM_EXPERT_SLUG = /^custom-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
@@ -40,7 +51,19 @@ export const expertSummarySchema = z.object({
   emoji: z.string(), division: z.string(), divisionZh: z.string(),
   conflict: z.boolean().optional(),
   custom: z.boolean().default(false), avatar: z.number().int().min(0).max(35).optional(),
-})
+  /** Managed agent id in `sdkwork-agents`, when the expert is one. */
+  agentId: z.string().min(1).max(192).optional(),
+  /** Delivery shape of the managed agent (`local-execution` runs a engine). */
+  agentKind: z.enum(['conversation', 'local-execution']).optional(),
+  /** Harness engine id of a `local-execution` agent. */
+  runtimeEngine: z.string().min(1).max(128).optional(),
+  /** Where the row came from: seeded catalog or a managed agent. */
+  source: z.enum(['catalog', 'agent']).optional(),
+}).refine(
+  expert => expert.agentKind !== 'local-execution'
+    || SUPPORTED_LOCAL_AGENT_ENGINES.includes((expert.runtimeEngine ?? '').trim()),
+  { message: 'a local-execution agent must name a supported Harness runtime engine' },
+)
 export type ExpertSummary = z.infer<typeof expertSummarySchema>
 export const catalogSnapshotSchema = z.object({
   experts: z.array(expertSummarySchema),

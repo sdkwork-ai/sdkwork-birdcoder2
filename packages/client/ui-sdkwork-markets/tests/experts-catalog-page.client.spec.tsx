@@ -730,8 +730,9 @@ describe('ExpertsCatalogPage', () => {
   })
 
   it('reports a failed load and retries it', async () => {
+    const listDivisions = vi.fn(async () => { throw new Error('gateway down') })
     const failing = {
-      listDivisions: vi.fn(async () => { throw new Error('gateway down') }),
+      listDivisions,
       listExperts: vi.fn(async () => pages([])),
       listTeams: vi.fn(async () => pages([])),
       listCollections: vi.fn(async () => pages([])),
@@ -740,18 +741,22 @@ describe('ExpertsCatalogPage', () => {
     const alert = await view.findByRole('alert')
     expect(within(alert).getByText('gateway down')).toBeTruthy()
     fireEvent.click(within(alert).getByRole('button', { name: 'experts.catalog.retry' }))
-    await waitFor(() => { expect(failing.listDivisions).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(listDivisions).toHaveBeenCalledTimes(2) })
   })
 
   it('names an uninitialized catalog instead of a failed filter', async () => {
-    const catalog = actions({ divisions: [], experts: [], teams: [], collections: [] })
+    const listDivisions = vi.fn(async () => pages([]))
+    const catalog = {
+      ...actions({ divisions: [], experts: [], teams: [], collections: [] }),
+      listDivisions,
+    }
     const view = render(<ExpertsCatalogPage actions={catalog} locale="zh-CN" t={t} />)
     // No divisions and no experts is an initialization state, not "no match":
     // the copy points at initialization and offers a retry.
     await view.findByText('experts.catalog.empty.notInitialized.title')
     expect(view.getByText('experts.catalog.empty.notInitialized.detail')).toBeTruthy()
     fireEvent.click(view.getByRole('button', { name: 'experts.catalog.retry' }))
-    await waitFor(() => { expect(catalog.listDivisions).toHaveBeenCalledTimes(2) })
+    await waitFor(() => { expect(listDivisions).toHaveBeenCalledTimes(2) })
   })
 
   it('offers to clear the filters when nothing matches', async () => {
@@ -902,6 +907,94 @@ describe('ExpertsCatalogPage curated shelf', () => {
     })
   })
 
+  it('resolves raw agent-id collection labels through the loaded roster', async () => {
+    const hi = expert({
+      slug: 'hi-0d2cf95e74634a62',
+      agentId: 'agent.expert.hi-0d2cf95e74634a62',
+      name: '专家测hi是',
+      nameEn: '专家测hi是',
+      description: '专家描述',
+      descriptionEn: '专家描述',
+    })
+    // A custom expert whose manifest has no slug: only the managed-agent id
+    // connects the collection row to its roster record.
+    const local = expert({
+      slug: '',
+      agentId: 'agent.expert.expert-4abd800f45f64609',
+      name: '本地专家',
+      nameEn: '本地专家',
+      description: '本地描述',
+      descriptionEn: '本地描述',
+    })
+    const curated = collection({
+      name: '精选测试',
+      nameEn: 'Featured test',
+      experts: [
+        {
+          expertSlug: hi.slug,
+          expertAgentId: hi.agentId,
+          label: hi.agentId,
+          labelEn: hi.agentId,
+        },
+        {
+          expertSlug: '',
+          expertAgentId: local.agentId,
+          label: local.agentId,
+          labelEn: local.agentId,
+        },
+      ],
+    })
+    const onSummonExpert = vi.fn()
+    const view = render(
+      <ExpertsCatalogPage
+        actions={actions({ experts: [hi, local], collections: [curated] })}
+        locale="zh-CN"
+        t={t}
+        onSummonExpert={onSummonExpert}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-collection-card="collection-ecommerce"]')).not.toBeNull()
+    })
+    const card = view.container.querySelector('[data-collection-card="collection-ecommerce"]') as HTMLElement
+    expect(within(card).getByText('专家测hi是')).toBeTruthy()
+    expect(within(card).getByText('本地专家')).toBeTruthy()
+    expect(card.textContent).not.toContain('agent.expert.')
+
+    // A shelf shortcut opens the expert under the resolved roster name.
+    fireEvent.click(within(card).getByRole('button', { name: '专家测hi是' }))
+    expect((await view.findByRole('dialog')).getAttribute('aria-label')).toBe('专家测hi是')
+    fireEvent.click(view.getAllByRole('button', { name: 'dialog.close' })[0]!)
+
+    // The complete collection dialog resolves both names and keeps the
+    // agent-id-only member actionable.
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const dialog = await view.findByRole('dialog')
+    expect(within(dialog).getByText('专家测hi是')).toBeTruthy()
+    expect(within(dialog).getByText('本地专家')).toBeTruthy()
+    expect(dialog.textContent).not.toContain('agent.expert.')
+    const row = dialog.querySelector(`[data-collection-expert="${local.agentId}"]`) as HTMLElement
+    expect(row).not.toBeNull()
+    const open = within(row).getByRole('button', { name: 'experts.catalog.openExpert' }) as HTMLButtonElement
+    expect(open.disabled).toBe(false)
+    fireEvent.click(open)
+    await waitFor(() => {
+      expect(view.getByRole('dialog').getAttribute('aria-label')).toBe('本地专家')
+    })
+    fireEvent.click(view.getAllByRole('button', { name: 'dialog.close' })[0]!)
+
+    // Summoning recovers the missing slug from the agent id as well.
+    fireEvent.click(within(card).getByRole('button', { name: 'experts.catalog.collections.open' }))
+    const nextDialog = await view.findByRole('dialog')
+    const summonRow = nextDialog.querySelector(`[data-collection-expert="${local.agentId}"]`) as HTMLElement
+    fireEvent.click(within(summonRow).getByRole('button', { name: 'experts.catalog.summonExpert' }))
+    expect(onSummonExpert).toHaveBeenCalledWith(expect.objectContaining({
+      slug: 'expert-4abd800f45f64609',
+      agentId: local.agentId,
+      name: '本地专家',
+    }))
+  })
+
   it('summons a listed expert directly from the collection dialog', async () => {
     const onSummonExpert = vi.fn()
     const listed = collection({
@@ -975,7 +1068,7 @@ describe('ExpertsCatalogPage curated shelf', () => {
     expect(covers.length).toBe(8)
     for (const cover of covers) {
       expect(cover.textContent).toBeTruthy()
-      expect([...cover.textContent!].length).toBeGreaterThan(1)
+      expect((cover.textContent ?? '').length).toBeGreaterThan(1)
     }
     expect(covers[0]!.textContent).toBe('场景 0')
   })

@@ -14,9 +14,16 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/expertCatalogSync
  */
 
+import {
+  asManagedAgentRecord,
+  mergeManagedAgentsIntoCatalog,
+  type ManagedAgentKind,
+  type ManagedAgentRecord,
+} from './managedAgents.ts'
+
 /** One page response of the generated App SDK list methods. */
 export interface ExpertCatalogPage<T> {
-  items: T[]
+  items: readonly T[]
   pageInfo?: { hasMore?: boolean; totalItems?: string }
 }
 
@@ -32,6 +39,18 @@ export interface ExpertCatalogSdkClient {
     }
     expertPersonas: {
       list(params?: { page?: number; pageSize?: number; locale?: ExpertCatalogLocale }): Promise<ExpertCatalogPage<ExpertCatalogPersona>>
+    }
+    /** Managed agents created in `sdkwork-agents` (conversation and local). */
+    agents?: {
+      list?(params?: {
+        page?: number
+        pageSize?: number
+        scope?: 'mine' | 'market' | 'public' | 'published' | 'workspace'
+      }): Promise<{
+        items: readonly unknown[]
+        pageInfo?: { hasMore?: boolean; totalItems?: string }
+      }>
+      retrieve?(agentId: string): Promise<unknown>
     }
   }
 }
@@ -100,6 +119,14 @@ export interface ExpertCatalogSyncExpert {
   division: string
   divisionZh: string
   custom: boolean
+  /** Managed agent id in `sdkwork-agents`, when the expert is one. */
+  agentId?: string
+  /** Delivery shape of the managed agent (`conversation` hosts remotely). */
+  agentKind?: ManagedAgentKind
+  /** Harness engine of a local-execution agent. */
+  runtimeEngine?: string
+  /** Where the row came from: the seeded expert catalog or a managed agent. */
+  source?: 'catalog' | 'agent'
 }
 
 /** The team shape the plugin's overlay accepts (one display language). */
@@ -170,6 +197,55 @@ async function readAllPages<T>(
   return items
 }
 
+/**
+ * Read every page of the managed agents visible to the caller.
+ *
+ * Both the caller's own agents (`scope: 'mine'`) and the active public market
+ * (`scope: 'market'`) are read: a custom agent created in the console is mine,
+ * while a shared expert published by an operator is market-visible. Rows are
+ * deduplicated by agent id. A deployment whose agents list endpoint predates
+ * the `scope` parameter still answers the default owner scope, so a failed
+ * market read degrades to the own list alone rather than failing the catalog.
+ */
+async function readManagedAgents(
+  client: ExpertCatalogSdkClient,
+  pageSize: number,
+): Promise<ManagedAgentRecord[]> {
+  const list = client.ai.agents?.list
+  if (typeof list !== 'function') return []
+  const read = async (scope: 'mine' | 'market'): Promise<ManagedAgentRecord[]> => {
+    const rows = await readAllPages<unknown>(
+      page => list.call(client.ai.agents, { page, pageSize, scope }),
+      pageSize,
+    )
+    const records: ManagedAgentRecord[] = []
+    for (const row of rows) {
+      const record = asManagedAgentRecord(row)
+      if (record !== undefined && record.agentId !== '') records.push(record)
+    }
+    return records
+  }
+  let own: ManagedAgentRecord[] = []
+  try {
+    own = await read('mine')
+  } catch {
+    own = []
+  }
+  let market: ManagedAgentRecord[] = []
+  try {
+    market = await read('market')
+  } catch {
+    market = []
+  }
+  const byId = new Map<string, ManagedAgentRecord>()
+  for (const record of [...own, ...market]) {
+    const id = record.agentId.trim()
+    if (id === '' || byId.has(id)) continue
+    byId.set(id, record)
+  }
+  return [...byId.values()]
+}
+
 /** Unwrap a Remote result or throw its error. */
 function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }): T {
   if (!result.ok) throw new Error(result.error.message)
@@ -206,8 +282,25 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     pageSize,
   )
 
-  const syncExperts: ExpertCatalogSyncExpert[] = experts.map(expert => ({
+  // Managed agents created in `sdkwork-agents` are summonable alongside the
+  // seeded expert catalog. Read the caller's own agents and the public market
+  // so both private custom experts and shared agents are reachable. An older
+  // client without `ai.agents` keeps the seeded catalog alone.
+  const managedAgents = typeof client.ai.agents?.list === 'function'
+    ? await readManagedAgents(client, pageSize)
+    : []
+
+  const localeRows: Record<ExpertCatalogLocale, Map<string, string>> = {
+    'zh-CN': new Map(personasZh
+      .filter(row => row.expertSlug !== '' && row.persona.trim() !== '')
+      .map(row => [row.expertSlug, row.persona])),
+    'en-US': new Map(personasEn
+      .filter(row => row.expertSlug !== '' && row.persona.trim() !== '')
+      .map(row => [row.expertSlug, row.persona])),
+  }
+  const inputExperts = experts.map(expert => ({
     slug: expert.slug,
+    agentId: expert.agentId ?? '',
     // The catalog serves both locales on the same row; each field keeps its own
     // translation and only an empty value falls back to the other locale.
     name: expert.name.trim() === '' ? (expert.nameEn ?? '') : expert.name,
@@ -217,9 +310,32 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     descriptionEn:
       (expert.descriptionEn ?? '').trim() === '' ? expert.description : expert.descriptionEn,
     emoji: expert.emoji,
-    division: expert.divisionCode,
-    divisionZh: divisionName.get(expert.divisionCode) ?? expert.divisionCode,
-    custom: false,
+    divisionCode: expert.divisionCode,
+  }))
+  const retrieveAgent = client.ai.agents?.retrieve
+  const merged = await mergeManagedAgentsIntoCatalog(
+    inputExperts,
+    localeRows,
+    managedAgents,
+    typeof retrieveAgent === 'function'
+      ? (agentId: string) => retrieveAgent.call(client.ai.agents, agentId)
+      : undefined,
+  )
+
+  const syncExperts: ExpertCatalogSyncExpert[] = merged.experts.map(expert => ({
+    slug: expert.slug,
+    name: expert.name,
+    nameEn: expert.nameEn,
+    description: expert.description,
+    descriptionEn: expert.descriptionEn,
+    emoji: expert.emoji,
+    division: expert.division,
+    divisionZh: divisionName.get(expert.division) ?? expert.division,
+    custom: expert.custom,
+    ...(expert.agentId === '' ? {} : { agentId: expert.agentId }),
+    agentKind: expert.agentKind,
+    ...(expert.runtimeEngine === undefined ? {} : { runtimeEngine: expert.runtimeEngine }),
+    source: expert.source,
   }))
 
   const syncTeams: ExpertCatalogSyncTeam[] = teams.map(team => ({
@@ -247,13 +363,15 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
   const delivered = unwrap(await remote.syncSdkworkCatalog({ experts: syncExperts, teams: syncTeams }))
 
   let personas = 0
-  for (const [locale, rows] of [['zh-CN', personasZh], ['en-US', personasEn]] as const) {
-    if (rows.length === 0) continue
+  for (const locale of ['zh-CN', 'en-US'] as const) {
+    const rows = new Map(localeRows[locale])
+    for (const [slug, text] of merged.extraPersonas[locale]) {
+      if (!rows.has(slug)) rows.set(slug, text)
+    }
+    if (rows.size === 0) continue
     const result = await remote.syncSdkworkPersonas({
       locale,
-      personas: rows
-        .filter(row => row.expertSlug !== '' && row.persona.trim() !== '')
-        .map(row => ({ slug: row.expertSlug, text: row.persona })),
+      personas: [...rows.entries()].map(([slug, text]) => ({ slug, text })),
     })
     personas += unwrap(result).count
   }

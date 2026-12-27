@@ -648,6 +648,20 @@ function page(options: {
             </div>
           )
         }
+        // The connector add dropdown's owner labels are asserted through data
+        // attributes; the real control lives in the connectors package.
+        if (slot === 'connectors.add') {
+          const owner = params as { label: string; addLabel: string; importLabel: string }
+          return (
+            <span
+              data-connector-add-stub=""
+              data-add-label={owner.addLabel}
+              data-import-label={owner.importLabel}
+            >
+              {owner.label}
+            </span>
+          )
+        }
         const key = (opts as { entryKey?: string } | undefined)?.entryKey
         return `${slot}:${key ?? 'root'}`
       }}
@@ -869,7 +883,13 @@ describe('MarketsPage', () => {
     ).toEqual(['installed', 'tools'])
     expect(view.container.querySelector('[data-connector-view="market"]')).toBeNull()
     expect(view.getByRole('searchbox', { name: 'search.connectors' })).not.toBeNull()
-    expect(view.container.querySelector('[data-markets-add="connectors"]')).not.toBeNull()
+    const add = view.container.querySelector('[data-markets-add="connectors"]') as HTMLElement
+    expect(add).not.toBeNull()
+    expect(add.querySelector('[data-connector-add-stub]')?.getAttribute('data-add-label'))
+      .toBe('connectors.add.mcp')
+    expect(add.querySelector('[data-connector-add-stub]')?.getAttribute('data-import-label'))
+      .toBe('connectors.add.import')
+    expect(add.textContent).toBe('connectors.add')
     expect(view.container.querySelector('[data-connector-refresh]')).not.toBeNull()
     // The official connectors are the rail's local category, not a view.
     expect(view.container.querySelector('[data-connector-category="official"]')).not.toBeNull()
@@ -1081,6 +1101,9 @@ describe('MarketsPage', () => {
     expect(view.getByRole('button', { name: 'connectors.installed.back' })).toBeTruthy()
     expect(view.getByRole('searchbox', { name: 'connectors.installed.search' })).toBeTruthy()
     expect(view.container.querySelector('[data-connector-installed-add]')).not.toBeNull()
+    expect(
+      view.container.querySelector('[data-connector-installed-add] [data-connector-add-stub]')?.textContent,
+    ).toBe('connectors.add')
     expect(view.container.querySelector('[data-connector-installed-refresh]')).not.toBeNull()
     expect(posts.some(post => post.type === 'mcp-connector:host-view' && post.view === 'installed')).toBe(true)
 
@@ -1100,13 +1123,14 @@ describe('MarketsPage', () => {
     clickTab(view, 'tab.connectors')
     fireEvent.click(view.container.querySelector('[data-connector-category="official"]') as HTMLElement)
     // The official connector list another package registers into this page's
-    // seat replaces the framed page, and the market's tools step aside: that
-    // surface carries its own heading and its own add action.
+    // seat replaces the framed page; the page keeps only the category rail and
+    // the header's add dropdown, which owns the MCP server actions now that the
+    // built-in view no longer draws a custom-servers section.
     expect(view.queryByText('connectors.builtin:root')).not.toBeNull()
     expect(connectorFrameHostOf(view).hasAttribute('hidden')).toBe(true)
     expect(view.container.querySelector('[data-connector-view]')).toBeNull()
     expect(view.queryByRole('searchbox', { name: 'search.connectors' })).toBeNull()
-    expect(view.container.querySelector('[data-markets-add="connectors"]')).toBeNull()
+    expect(view.container.querySelector('[data-markets-add="connectors"]')).not.toBeNull()
     expect(view.container.querySelector('[data-connector-refresh]')).toBeNull()
     // The rail stays: it is the only way back to the catalog.
     expect(view.container.querySelector('[data-connector-categories]')).not.toBeNull()
