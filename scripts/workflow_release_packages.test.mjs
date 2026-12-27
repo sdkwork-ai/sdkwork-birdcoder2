@@ -6,6 +6,7 @@ import {
   changelogVersionHeadings,
   currentVersionChangelogSection,
   classifyReleaseJobs,
+  containerRepairInputs,
   desktopRunCovers,
   failedJobNames,
   normalizeOemDomain,
@@ -113,6 +114,19 @@ describe('workflow_release_packages', () => {
     assert.equal(desktopRunCovers(run, ['mac-x64', 'win-x64']), true)
     assert.equal(desktopRunCovers(run, ['win-arm64']), false)
     assert.equal(desktopRunCovers(run, ['mac-arm64']), false)
+  })
+
+  it('builds container-only repair inputs without touching green desktop lanes', () => {
+    assert.deepEqual(
+      containerRepairInputs('0.4.0-rc.1', 'birdcoder.com', 100, 200, false),
+      {
+        version: '0.4.0-rc.1',
+        oem_domain: 'birdcoder.com',
+        'repair-base-run': '100',
+        'repair-container-run': '200',
+      },
+    )
+    assert.equal(containerRepairInputs('0.4.0-rc.1', 'birdcoder.com', 100, 200, true).publish, 'true')
   })
 
   it('names local-only audit backups for same-version tag moves', () => {

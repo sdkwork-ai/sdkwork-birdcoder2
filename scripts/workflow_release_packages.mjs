@@ -377,6 +377,27 @@ function assertSubmodulesClean() {
  * @param {Date} date - Current date.
  * @returns {string} Local backup tag name.
  */
+/**
+ * Inputs for the workflow's container-only repair form: reuse all six desktop
+ * artifacts and the Container bundle from the base run, and replace the two
+ * native container images only.
+ * @param {string} version - Release version.
+ * @param {string} oemDomain - Explicit OEM primary domain.
+ * @param {number | string} baseRunId - Run providing green desktop/bundle artifacts.
+ * @param {number | string} containerRunId - Run providing green container images.
+ * @param {boolean} keepTag - Whether the repair dispatch publishes to the tag release.
+ * @returns {Record<string, string>} `container-release.yml` dispatch inputs.
+ */
+export function containerRepairInputs(version, oemDomain, baseRunId, containerRunId, keepTag) {
+  return {
+    version,
+    oem_domain: oemDomain,
+    'repair-base-run': String(baseRunId),
+    'repair-container-run': String(containerRunId),
+    ...(keepTag ? { publish: 'true' } : {}),
+  }
+}
+
 export function backupTagNameFor(tag, date = new Date()) {
   const day = date.toISOString().slice(0, 10).replace(/-/gu, '')
   return `backup/${tag}-pre-${day}`
@@ -969,6 +990,56 @@ async function main() {
         return
       }
       fail(`non-desktop retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}; failed jobs: ${failedJobNames(rerunDetail).join(', ')}`)
+    }
+    if (summary.containerFailures.length > 0) {
+      // Every desktop lane is already green: rebuild ONLY the container lanes
+      // with `only-container-image=true`, then reuse the base run's green
+      // desktop + bundle artifacts and replace just the two container images.
+      log(`rebuilding ONLY failed container lanes from ${sourceRef}: ${summary.containerFailures.join(', ')}`)
+      const beforeContainerIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
+      dispatchWorkflow(repo, RELEASE_WORKFLOW, dispatchRef, {
+        version,
+        oem_domain: oemDomain,
+        'only-container-image': 'true',
+      }, values['dry-run'])
+      if (values['dry-run'] === true) return
+      let activeContainer = await watchRun(
+        repo,
+        (await waitForNewRun(repo, RELEASE_WORKFLOW, isOurRun, beforeContainerIds, 'container replacement')).id,
+        pollSeconds,
+        timeoutMinutes,
+        'container replacement',
+      )
+      for (let attempt = 1;
+        attempt <= 2 && activeContainer !== undefined && activeContainer.conclusion !== 'success';
+        attempt += 1) {
+        log(`container replacement run ${activeContainer.id} failed (${failedJobNames(activeContainer).join(', ') || 'unknown'}); rerunning ONLY those jobs (attempt ${attempt}/2)`)
+        runGh(['run', 'rerun', String(activeContainer.id), '--repo', repo, '--failed'])
+        activeContainer = await watchRun(repo, activeContainer.id, pollSeconds, timeoutMinutes, 'container retry')
+      }
+      if (activeContainer === undefined || activeContainer.conclusion !== 'success') {
+        fail(`container replacement concluded ${String(activeContainer?.conclusion)}; fix the failure on main, run pnpm build and pnpm dsh web, commit, push, and rerun this script`)
+      }
+      const beforeContainerRepairIds = new Set(listWorkflowRuns(repo, RELEASE_WORKFLOW).map(run => run.id))
+      dispatchWorkflow(
+        repo,
+        RELEASE_WORKFLOW,
+        dispatchRef,
+        containerRepairInputs(version, oemDomain, baseRun.id, activeContainer.id, keepTag),
+        values['dry-run'],
+      )
+      const containerRepairRun = await waitForNewRun(repo, RELEASE_WORKFLOW, isOurRun, beforeContainerRepairIds, 'container repair release')
+      const completedContainerRepair = await watchRun(repo, containerRepairRun.id, pollSeconds, timeoutMinutes, 'container repair release')
+      if (completedContainerRepair.conclusion !== 'success') {
+        const publishedAfterContainerRepair = releaseIsComplete(repo, tag, expectedSection)
+        if (publishedAfterContainerRepair.ok) {
+          assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+          return
+        }
+        fail(`container repair release run ${containerRepairRun.id} concluded ${String(completedContainerRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
+      }
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+      return
     }
     fail(`run ${baseRun.id} failed without a desktop target failure (non-desktop: ${summary.containerFailures.join(', ') || 'release job'}). Fix the cause on main, run pnpm build and pnpm dsh web, commit and push, then rerun this script`)
   }
