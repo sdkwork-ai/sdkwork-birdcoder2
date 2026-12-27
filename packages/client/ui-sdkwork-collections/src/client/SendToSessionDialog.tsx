@@ -3,9 +3,10 @@
  * the reader choose an existing Session in the reusable Workspace/Session
  * picker (the same tree and selection treatment as the sidebar browser).
  *
- * Choosing a Session closes the dialog and hands the prompt to that Session's
- * composer; the picker does not send the message. A failed hand-off keeps the
- * dialog open with the chosen target intact.
+ * Selecting a Session only marks the destination. The dialog's Send control
+ * closes the dialog and hands the prompt to that Session's composer; the
+ * message is not submitted. A failed hand-off keeps the dialog open with the
+ * chosen target intact.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -72,17 +73,23 @@ export function SendToSessionDialog({
   )
   const [error, setError] = useState<string | undefined>(undefined)
 
-  /** Open one picker choice in Conversation; a failure keeps the dialog open. */
-  const chooseSession = useCallback((sessionId: SessionId): void => {
+  /** Record one picker choice and clear the prior hand-off failure. */
+  const pickSession = useCallback((sessionId: SessionId): void => {
     setSelectedSessionId(sessionId)
     setError(undefined)
+  }, [])
+
+  /** Hand the prompt to the chosen Session; a failure keeps the dialog open. */
+  const submit = (): void => {
+    if (selectedSessionId === undefined) return
+    setError(undefined)
     try {
-      onOpenSession(sessionId)
+      onOpenSession(selectedSessionId)
       onClose()
     } catch (cause) {
       setError(cause instanceof Error && cause.message !== '' ? cause.message : t('sendToSessionFailed'))
     }
-  }, [onClose, onOpenSession, t])
+  }
 
   return (
     <Modal
@@ -102,9 +109,7 @@ export function SendToSessionDialog({
             type="button"
             className={css.primary}
             disabled={selectedSessionId === undefined}
-            onClick={() => {
-              if (selectedSessionId !== undefined) chooseSession(selectedSessionId)
-            }}
+            onClick={submit}
           >
             {t('sendToSessionConfirm')}
           </button>
@@ -114,7 +119,7 @@ export function SendToSessionDialog({
       <div className={css.browserFrame}>
         {renderFactorySlot(
           'workspace.sessionPicker',
-          { selectedSessionId, onPickSession: chooseSession },
+          { selectedSessionId, onPickSession: pickSession },
           { fallback: <div className={css.pickerFallback}>{t('sendToSessionEmpty')}</div> },
         )}
       </div>

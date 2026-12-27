@@ -26,7 +26,6 @@ import type { WorkspaceSessionPickerProps } from './contract/slots.ts'
 import {
   deriveGroups,
   orderByRecency,
-  owningGroupKey,
   UNGROUPED_KEY,
   type GroupNode,
   type SessionNode,
@@ -38,6 +37,8 @@ import css from './rows/WorkspaceBrowser.module.css'
 
 /** Visible non-blank Session rows per expanded Workspace before the overflow control. */
 const SESSION_WATERMARK_BASE = 5
+/** Highest watermark that attention-bearing Sessions raise automatically. */
+const SESSION_WATERMARK_AUTO_MAX = 50
 
 /**
  * Trim one group to its visible rows.
@@ -59,7 +60,8 @@ function watermarkRows(
 }
 
 /**
- * Smallest watermark that keeps the chosen Session visible.
+ * Smallest watermark that keeps attention-bearing Sessions and the chosen
+ * Session visible, matching the sidebar browser's default watermark rules.
  * @param sessions - complete group rows.
  * @param selectedSessionId - highlighted Session, when it belongs to the group.
  * @returns the base watermark.
@@ -73,7 +75,11 @@ function baseWatermark(
   for (const session of sessions) {
     if (session.blank) continue
     index += 1
-    if (session.id === selectedSessionId) required = Math.max(required, index)
+    const attention = index <= SESSION_WATERMARK_AUTO_MAX && (
+      session.running || session.runningSubagentCount > 0 || session.pendingInteraction !== undefined
+      || session.completed
+    )
+    if (attention || session.id === selectedSessionId) required = Math.max(required, index)
   }
   return required
 }
@@ -187,10 +193,6 @@ export function WorkspaceSessionPicker({
       ? orderByRecency(workspace.sessionIds, list.byId)
       : [...workspace.sessionIds],
   })), [orderBy, workspaces, list.byId])
-  const selectedGroupKey = useMemo(
-    () => selectedSessionId === undefined ? undefined : owningGroupKey(orderedWorkspaces, selectedSessionId),
-    [orderedWorkspaces, selectedSessionId],
-  )
   const allGroupKeys = useMemo(
     () => [...orderedWorkspaces.map(workspace => workspace.workspaceId as string), UNGROUPED_KEY],
     [orderedWorkspaces],
@@ -199,8 +201,8 @@ export function WorkspaceSessionPicker({
   const expandedGroups = useMemo(
     () => normalizedQuery !== ''
       ? allGroupKeys
-      : allGroupKeys.filter(key => expansion[key] ?? key === selectedGroupKey),
-    [allGroupKeys, expansion, normalizedQuery, selectedGroupKey],
+      : allGroupKeys.filter(key => expansion[key] ?? true),
+    [allGroupKeys, expansion, normalizedQuery],
   )
   const rowState = useMemo<SessionRowState>(() => ({
     pinnedSessionIds: workspaceSnapshot.pinnedSessionIds,

@@ -24,6 +24,7 @@ import type {
   ListCollectionItemsQuery,
 } from '../src/client/collectionsPort.ts'
 import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
+import type { WorkspaceSessionPickerInput } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionListState, SessionSummary } from '@deepseek-ai/dsh-api-session-controller/client'
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
@@ -653,14 +654,17 @@ describe('prompt task actions', () => {
     expect(view.queryByRole('dialog', { name: en.sendToSessionTitle })).toBeNull()
   })
 
-  it('opens the picked Session immediately from the picker row', async () => {
+  it('waits for the dialog Send control after picking another Session', async () => {
     const { sessions, workspaces } = sendFixture()
     const openSessionWithPrompt = vi.fn()
-    const renderFactorySlot: RenderFactorySlot = (_name, input) => (
-      <button type="button" onClick={() => { input.onPickSession('s-other') }}>
-        Pick other
-      </button>
-    )
+    const renderFactorySlot: RenderFactorySlot = (_name, input) => {
+      const picker = input as WorkspaceSessionPickerInput
+      return (
+        <button type="button" onClick={() => { picker.onPickSession('s-other' as SessionId) }}>
+          Pick other
+        </button>
+      )
+    }
     const store = createCollectionsStore({ port: itemPort([item()]) })
     await store.actions.reload()
     store.actions.open('clc_1')
@@ -682,11 +686,15 @@ describe('prompt task actions', () => {
     const dialog = view.getByRole('dialog', { name: en.sendToSessionTitle })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pick other' }))
 
+    expect(openSessionWithPrompt).not.toHaveBeenCalled()
+    expect(view.getByRole('dialog', { name: en.sendToSessionTitle })).toBeTruthy()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.sendToSessionConfirm }))
+
     expect(openSessionWithPrompt).toHaveBeenCalledWith('s-other', 'the captured body')
     expect(view.queryByRole('dialog', { name: en.sendToSessionTitle })).toBeNull()
   })
 
-  it('disables opening until a session is chosen', async () => {
+  it('disables Send until a session is chosen', async () => {
     const { sessions, workspaces } = sendFixture()
     const openSessionWithPrompt = vi.fn()
     const withoutCurrent: SessionListState = {

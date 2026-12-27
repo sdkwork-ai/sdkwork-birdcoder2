@@ -156,7 +156,7 @@ function mount(overrides: Partial<WorkspaceSessionPickerProps> = {}) {
 }
 
 describe('WorkspaceSessionPicker', () => {
-  it('renders the chosen project expanded and highlights the chosen session', () => {
+  it('expands every project by default and highlights the chosen session', () => {
     const { view } = mount()
 
     expect(screen.getByText('Alpha')).toBeTruthy()
@@ -164,25 +164,23 @@ describe('WorkspaceSessionPicker', () => {
     expect(screen.getByText('First')).toBeTruthy()
     expect(screen.getByText('Second').closest('[role="treeitem"]')?.getAttribute('aria-selected')).toBe('true')
     expect(screen.getByText('First').closest('[role="treeitem"]')?.getAttribute('aria-selected')).toBe('false')
-    expect(screen.queryByText('Third')).toBeNull()
+    expect(screen.getByText('Third')).toBeTruthy()
     expect(screen.queryByText('Archived')).toBeNull()
     expect(screen.queryByText('Blank')).toBeNull()
     expect(screen.getByText('未分组')).toBeTruthy()
-    expect(screen.queryByText('Loose')).toBeNull()
+    expect(screen.getByText('Loose')).toBeTruthy()
     expect(view.container.querySelector('[aria-expanded="true"]')?.textContent).toContain('Alpha')
+    expect(screen.getByRole('treeitem', { name: 'Beta' }).getAttribute('aria-expanded')).toBe('true')
   })
 
-  it('folds a project on click and expands another project to pick its session', () => {
+  it('folds a project on click and picks a session from another project', () => {
     const { onPickSession } = mount()
 
     fireEvent.click(screen.getByRole('treeitem', { name: 'Alpha' }))
     expect(screen.queryByText('First')).toBeNull()
     expect(screen.queryByText('Second')).toBeNull()
 
-    fireEvent.click(screen.getByRole('treeitem', { name: 'Beta' }))
-    expect(screen.getByText('Third')).toBeTruthy()
     fireEvent.click(screen.getByText('Third'))
-
     expect(onPickSession).toHaveBeenCalledWith(sid('s3'))
   })
 
@@ -212,14 +210,30 @@ describe('WorkspaceSessionPicker', () => {
       ])),
     })
 
-    // The selected project is none, so the default Alpha group starts folded.
-    fireEvent.click(screen.getByRole('treeitem', { name: 'Alpha' }))
     expect(screen.getByText('Task 5')).toBeTruthy()
     expect(screen.queryByText('Task 6')).toBeNull()
     const expand = screen.getByRole('button', { name: t('sessions.expand', { n: 2 }) })
     fireEvent.click(expand)
     expect(screen.getByText('Task 7')).toBeTruthy()
     expect(screen.getByRole('button', { name: t('sessions.collapse') })).toBeTruthy()
+  })
+
+  it('raises the default watermark for a running Session like the sidebar browser', () => {
+    const longItems = Array.from(
+      { length: 8 },
+      (_, index) => summary(`s${index + 1}`, `Task ${index + 1}`, { running: index === 6 }),
+    )
+    mount({
+      selectedSessionId: undefined,
+      useSessions: hook(sessionState(longItems)),
+      useWorkspaces: hook(workspaceState([
+        workspace('alpha', 'Alpha', longItems.map(item => item.id)),
+      ])),
+    })
+
+    expect(screen.getByText('Task 7')).toBeTruthy()
+    expect(screen.queryByText('Task 8')).toBeNull()
+    expect(screen.getByRole('button', { name: t('sessions.expand', { n: 1 }) })).toBeTruthy()
   })
 
   it('offers the add-workspace action from the header', () => {
