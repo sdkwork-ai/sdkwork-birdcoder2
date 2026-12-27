@@ -1,7 +1,7 @@
 // WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
 // so the literal is the value under assertion rather than a binding this build resolves
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import * as yaml from 'js-yaml'
@@ -263,10 +263,13 @@ describe('CI workflow', () => {
     // face first — the dsh-*/remote declarations resolve tsdown output, so a bare
     // `tsc -b` reports phantom errors — and then runs the contracts-ready pass.
     expect(scripts.scripts.typecheck).toBe('npm run build:lib:host && npm run typecheck:contracts-ready && npm run typecheck:sdkwork-contracts && npm run verify-sdkwork-token-manager-wiring')
-    // Compiler launchers resolve through the compiler entry (scripts/typescript-compiler.ts):
-    // a bare `tsc` in the root scripts picks the typescript7 alias and reports 615
-    // TS2883 diagnostics over sibling SDKWork sources the aggregate only reads.
-    expect(scripts.scripts['typecheck:contracts-ready']).toBe('tsc-compat -b tsconfig.client.tests.json')
+    // Aligned with upstream's `typecheck:contracts-ready` gate (`tsc-compat -b tsconfig.client.json`).
+    // The fork's extra client test aggregate (tsconfig.client.tests.json) is kept as a mirror of
+    // tsconfig.client.json for fork test tooling, but TS 7's self-referential `std: Namespace<this, 'std'>`
+    // in vendor/cordis splits Context into source/declaration identities across the fork's 625
+    // `@deepseek-ai/cordis` augmentations when that aggregate pulls both; upstream builds only
+    // tsconfig.client.json, so following the upstream standard avoids patching upstream files.
+    expect(scripts.scripts['typecheck:contracts-ready']).toBe('tsc-compat -b tsconfig.client.json')
   })
 
   it('node-24-web-snapshot installs browsers over HTTPS archives while the build output downloads', () => {

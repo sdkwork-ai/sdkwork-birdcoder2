@@ -19,8 +19,6 @@
     "noImplicitOverride": false,
     "types": ["node"],
     "rootDir": "../../../..",
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     // One React type identity for this program and the sibling PC sources:
     // react-dom 19 ships no inline types and its @types package cannot be
     // reached through the react-dom package's own exports map, so the three

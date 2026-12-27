@@ -16,8 +16,6 @@
     "noImplicitOverride": false,
     "types": ["node"],
     "rootDir": "../../../..",
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     // SDKWork packages use React 19 types. A single type identity keeps JSX
     // assignability coherent while BirdCoder still supplies React 18 at runtime.
     "paths": {

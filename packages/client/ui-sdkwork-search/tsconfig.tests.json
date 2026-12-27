@@ -24,8 +24,6 @@
     "types": ["node"],
     "rootDir": "../../../..",
     // TS 6.0 paths need baseUrl; ignoreDeprecations silences the removal notice.
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     // One React type identity for the whole program: the SDKWork sources and
     // the harness resolve react types from different workspace trees, and mixed
     // identities break JSX assignability (baseUrl anchors these paths).

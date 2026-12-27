@@ -34,7 +34,7 @@ import { randomBytes } from 'node:crypto'
 import { readFile, readdir, rm, rmdir, stat, utimes } from 'node:fs/promises'
 import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
-import { basename, dirname, extname, isAbsolute, join, posix, relative, resolve as resolvePath, sep } from 'node:path'
+import { basename, dirname, isAbsolute, join, posix, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Rolldown, type TsdownPlugin, type UserConfig } from 'tsdown'
 import { compile as tailwindCompile, optimize as tailwindOptimize } from '@tailwindcss/node'
@@ -110,12 +110,25 @@ function compiledClientStyle(
 }
 
 /**
+ * Contract layers and pure folds a client bundle may inline: browser-safe
+ * values with no runtime identity to share (no Symbol/instanceof/singleton state).
+ * Everything else under @deepseek-ai/* is either a module-table entry
+ * (external) or a leak the purity gate rejects.
+ *
  * Cascade containment for the sheets host packages inline from external
  * SDKWork applications: the layer statement, the optional late family layer,
  * and the per-surface scope. Kept in its own pure module so the stylesheet
  * contract can be tested — and exercised in a real browser — without loading
  * the bundler.
  */
+export {
+  EMBEDDED_APP_CSS_LAYER,
+  EMBEDDED_APP_LAYER_ORDER,
+  EMBEDDED_APPSTORE_CSS_LAYER,
+  embedAppStylesheetInLayer,
+  scopeStyleSheetUtilities,
+  type EmbeddedAppStyleOptions,
+} from './embedded-app-styles.ts'
 export const INLINE_SAFE = /^(?:@deepseek-ai\/dsh-(?:file-reference|fs-patch|host-apiproxy|session|llm|tools|brand|error|official-bundles|deque|output-retention|typert-protocol|util-code-language|util-crypto|util-text-search|util-text-secrets|util-time|util-values|util-workspace-path)(?:\/|$)|@deepseek-ai\/dsh-client-sdkwork-office(?:\/|$)|@deepseek-ai\/dsh-util-file-drag$|@deepseek-ai\/dsh-token-meter\/client$|@deepseek-ai\/dsh-commands\/builtin$|@deepseek-ai\/dsh-native-command\/types$|@deepseek-ai\/dsh-host-open-in-app\/shared$|@deepseek-ai\/dsh-sdkwork-skillhub\/shared$|@deepseek-ai\/dsh-plugin-manager\/(?:catalog|grammar|registry|source)$|@deepseek-ai\/dsh-session-reference\/grammar$|@deepseek-ai\/dsh-plugin-market-index\/source$|@deepseek-ai\/dsh-api-session-controller\/client\/directories$|@deepseek-ai\/dsh-agent-preset-registry\/display$|@deepseek-ai\/dsh-api-workspace-controller\/default-workspace$|@deepseek-ai\/dsh-spill-policy\/notice$)/
 
 /**

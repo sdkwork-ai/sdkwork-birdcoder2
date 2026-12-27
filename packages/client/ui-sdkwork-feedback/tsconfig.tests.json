@@ -17,15 +17,11 @@
     // The sdkwork closure (sdk-common's utils) references Node globals.
     "types": ["node"],
     "rootDir": "../../../..",
-    // TS 6.0 paths need baseUrl; ignoreDeprecations silences the 7.0
-    // removal notice.
-    "baseUrl": ".",
-    "ignoreDeprecations": "6.0",
     // One React type identity for the whole program: the sdkwork sources
     // and their radix peers resolve react types from different workspace
     // trees (19 vs the harness root's 18), and the mixed identities break
     // JSX assignability. Map every react specifier to the ui-sdkwork-feedback
-    // devDependency's @types/react 19.2.x (baseUrl anchors the paths).
+    // devDependency's @types/react 19.2.x.
     "paths": {
       "react": ["./node_modules/@types/react/index.d.ts"],
       "react-dom": ["./node_modules/@types/react-dom/index.d.ts"],

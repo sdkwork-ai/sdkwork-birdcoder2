@@ -28,7 +28,8 @@ import {
   deriveFlat, deriveGroups, deriveSearchResults, matchSessionMetadata, orderByRecency, sessionSearchIndex, owningGroupKey,
   owningParentFolder, pinCurrentBlank, reconcileManualOrder, sessionMemberIds, UNGROUPED_KEY,
 } from '../tree.ts'
-import { ProjectRowItem, SearchResultItem, SessionNodeItem } from './Rows.tsx'
+import { ProjectRowItem, SessionNodeItem } from './Rows.tsx'
+import { SearchResultItem } from './SearchResultItem.tsx'
 import type { SessionRowMenuRenderer, WorkspaceRowMenuRenderer } from './Rows.tsx'
 import type { SessionRowMenuOwner, WorkspaceRowMenuOwner } from './Rows.tsx'
 
@@ -244,7 +245,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
   'useSessionStatus' | 'startSession' | 'open' | 'forkSession' | 'pinSession' | 'unpinSession'
-  | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
+  | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenuOpener' | 'useContextMenu'
   | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
   | 'useSessionAccess' | 'useWorkspaceAccess'
 > & PropsRenderSlots<
@@ -1034,7 +1035,7 @@ export function WorkspaceBrowser({
   requestAddWorkspace,
   closeAddWorkspace,
   setDirectoryBusy,
-  renderFactorySlot, useContextMenuTarget, useContextMenu,
+  renderFactorySlot, useContextMenuTarget, useContextMenuOpener, useContextMenu,
   t,
 }: WorkspaceBrowserProps) {
   const rowMenusOccupied = useRowMenus(occupied => occupied)
@@ -1609,85 +1610,61 @@ export function WorkspaceBrowser({
               animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
               useSessionStatus={useSessionStatus}
               open={guardedOpen}
+              forkSession={forkSession}
+              pinSession={pinSession}
+              unpinSession={unpinSession}
               onSessionRenameRequest={requestSessionRename}
+              onSessionArchive={onSessionArchive}
               renderSlot={renderSlot}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-              useContextMenuOpener={useContextMenuOpener}
+              useContextMenuTarget={useContextMenuTarget}
               setSessionOrder={saveSessionOrder}
               revealSessionId={revealSessionId}
               onSessionRevealed={acknowledgeSessionReveal}
+              rowMenus={rowMenus}
               home={home}
               t={t}
             />
           )
-          : groupBy === 'flat'
-            ? (
-              <FlatList
-                useSessionAccess={useSessionAccess}
-                usePanelInfo={usePanelInfo}
-                list={list}
-                sessionIds={orderedFlatSessionIds}
-                rowState={rowState}
-                onLeaveArchivedOnly={leaveArchivedOnly}
-                workspaceReady={workspaceReady}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
-                useSessionStatus={useSessionStatus}
-                open={guardedOpen}
-                forkSession={forkSession}
-                pinSession={pinSession}
-                unpinSession={unpinSession}
-                onSessionRenameRequest={requestSessionRename}
-                onSessionArchive={onSessionArchive}
-                renderSlot={renderSlot}
-                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuTarget={useContextMenuTarget}
-                setSessionOrder={saveSessionOrder}
-                revealSessionId={revealSessionId}
-                onSessionRevealed={acknowledgeSessionReveal}
-                rowMenus={rowMenus}
-                home={home}
-                t={t}
-              />
-            )
-            : (
-              <SessionTree
-                useSessionAccess={useSessionAccess}
-                useWorkspaceAccess={useWorkspaceAccess}
-                usePanelInfo={usePanelInfo}
-                list={list}
-                useSessionStatus={useSessionStatus}
-                shortcuts={shortcuts}
-                onRenameRequest={onWorkspaceRenameRequest}
-                onDeleteRequest={onWorkspaceDeleteRequest}
-                onSessionRenameRequest={requestSessionRename}
-                onSessionArchive={onSessionArchive}
-                forkSession={forkSession}
-                pinSession={pinSession}
-                unpinSession={unpinSession}
-                renderSlot={renderSlot}
-                renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
-                useContextMenuTarget={useContextMenuTarget}
-                useContextMenuOpener={useContextMenuOpener}
-                workspaces={orderedWorkspaces}
-                ungroupedSessionIds={orderedUngroupedSessionIds}
-                workspaceReady={workspaceReady}
-                nestWorkspaces={groupBy === 'workspace-tree'}
-                animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
-                groupExpansion={groupExpansion}
-                setGroupExpanded={actions.setGroupExpanded}
-                setSessionOrder={saveSessionOrder}
-                rowState={rowState}
-                onLeaveArchivedOnly={leaveArchivedOnly}
-                startSession={startSession}
-                open={guardedOpen}
-                insertWorkspaceBefore={insertWorkspaceBefore}
-                revealSessionId={revealSessionId}
-                onSessionRevealed={acknowledgeSessionReveal}
-                home={home}
-                rowMenus={rowMenus}
-                t={t}
-              />
-            ))}
+          : (
+            <SessionTree
+              useSessionAccess={useSessionAccess}
+              useWorkspaceAccess={useWorkspaceAccess}
+              usePanelInfo={usePanelInfo}
+              list={list}
+              useSessionStatus={useSessionStatus}
+              shortcuts={shortcuts}
+              onRenameRequest={onWorkspaceRenameRequest}
+              onDeleteRequest={onWorkspaceDeleteRequest}
+              onSessionRenameRequest={requestSessionRename}
+              onSessionArchive={onSessionArchive}
+              forkSession={forkSession}
+              pinSession={pinSession}
+              unpinSession={unpinSession}
+              renderSlot={renderSlot}
+              renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
+              useContextMenuTarget={useContextMenuTarget}
+              useContextMenuOpener={useContextMenuOpener}
+              workspaces={orderedWorkspaces}
+              ungroupedSessionIds={orderedUngroupedSessionIds}
+              workspaceReady={workspaceReady}
+              nestWorkspaces={groupBy === 'workspace-tree'}
+              animationResetKey={`${groupBy}/${orderBy}/${archivedFilter}`}
+              groupExpansion={groupExpansion}
+              setGroupExpanded={actions.setGroupExpanded}
+              setSessionOrder={saveSessionOrder}
+              rowState={rowState}
+              onLeaveArchivedOnly={leaveArchivedOnly}
+              startSession={startSession}
+              open={guardedOpen}
+              insertWorkspaceBefore={insertWorkspaceBefore}
+              revealSessionId={revealSessionId}
+              onSessionRevealed={acknowledgeSessionReveal}
+              home={home}
+              rowMenus={rowMenus}
+              t={t}
+            />
+          ))}
       </div>
 
       {workspaceActionRequest !== null && <WorkspaceDialogs key={`${workspaceActionRequest.action}/${workspaceActionRequest.workspaceId}`}

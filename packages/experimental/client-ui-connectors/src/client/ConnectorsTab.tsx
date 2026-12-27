@@ -111,6 +111,13 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
   const customState = props.useCustomServers(snapshot => snapshot)
   const { ensureCustom, save, remove, probe, toggleServer } = props
   const [editing, setEditing] = useState<string | undefined>(undefined)
+  const closeEditing = useCallback((): void => { setEditing(undefined) }, [])
+  const editServer = editing === undefined ? undefined : customState.servers.find(server => server.id === editing)
+  const onSaveEditing = useCallback(
+    (draft: ServerDraft): Promise<boolean> =>
+      editServer?.raw === undefined ? Promise.resolve(false) : save(draft, editServer.id),
+    [editServer, save],
+  )
   useEffect(() => { ensure() }, [ensure])
   useEffect(() => { ensureCustom() }, [ensureCustom])
   const opened = CONNECTORS.find(connector => page === `${CONNECTOR_PAGE}${connector.id}`)
@@ -122,10 +129,8 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
       </section>
     )
   }
-  const editServer = editing === undefined ? undefined : customState.servers.find(server => server.id === editing)
   if (editServer !== undefined && editServer.raw !== undefined) {
     const raw = editServer.raw
-    const onSave = (draft: ServerDraft): void => { void save(draft, editServer.id) }
     const running = editServer.state === 'on' ? editServer : undefined
     const probeOpen = (): void => { probe(editServer.name) }
     const deleteOpen = (): void => {
@@ -137,7 +142,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
         <div className={css.headingRow}>
           <h3 className={css.heading}>{t('custom.title')}</h3>
           <div className={css.actions}>
-            <Button variant="ghost" size="sm" onClick={() => { setEditing(undefined) }}>{t('close')}</Button>
+            <Button variant="ghost" size="sm" onClick={closeEditing}>{t('close')}</Button>
           </div>
         </div>
         <ServerDetail key={editServer.id} initial={draftFromEntry(editServer.name, raw)}
@@ -146,7 +151,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
           probe={running === undefined ? undefined : customState.probes[running.name]}
           onProbe={running === undefined ? undefined : probeOpen}
           onDelete={editServer.inherited ? undefined : deleteOpen}
-          onSave={onSave} idPrefix={`connectors-builtin-${editServer.id}`} />
+          onSave={onSaveEditing} idPrefix={`connectors-builtin-${editServer.id}`} />
       </section>
     )
   }
@@ -174,7 +179,7 @@ export function ConnectorsTab(props: ConnectorsTabProps): ReactNode {
           <ul className={css.list}>
             {customState.servers.map(server => (
               <CustomServerRow key={server.id} server={server} t={t} toggleServer={toggleServer}
-                onEdit={() => { setEditing(server.id) }} />
+                onEdit={setEditing} />
             ))}
           </ul>
         )}
@@ -212,13 +217,14 @@ function CustomServerRow({ server, t, toggleServer, onEdit }: {
   readonly server: CustomServer
   readonly t: Translate<ConnectorsLocaleKey>
   readonly toggleServer: CustomServersFace['toggleServer']
-  readonly onEdit: () => void
+  readonly onEdit: (id: string) => void
 }): ReactNode {
   const onToggle = useCallback((enabled: boolean): void => { toggleServer(server, enabled) }, [server, toggleServer])
+  const onEditServer = useCallback((): void => { onEdit(server.id) }, [onEdit, server.id])
   return (
     <li className={css.row} data-custom-server={server.id}>
       <div className={css.main}>
-        <button type="button" className={`${css.title} ${css.open}`} onClick={onEdit}>
+        <button type="button" className={`${css.title} ${css.open}`} onClick={onEditServer}>
           {server.name}
         </button>
       </div>

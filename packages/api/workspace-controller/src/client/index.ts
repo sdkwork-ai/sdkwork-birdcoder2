@@ -1,6 +1,7 @@
 /** Workspace-specific adapter for the Gateway-owned snapshot stream lifecycle. */
 
 import type { Context } from '@deepseek-ai/cordis'
+import type { ConnectionHandle } from '@deepseek-ai/dsh-client-connection/client'
 import {
   RemoteSnapshotStream,
   RemoteStreamCarrierError,
@@ -48,7 +49,8 @@ export const inject = ['remote', 'remote:workspace', 'connection']
  */
 export function apply(ctx: Context): void {
   const model = new ClientWorkspaceModel(ctx.remote.workspace)
-  new WorkspaceController(ctx, model, ctx.get('connection').rpc)
+  const connection = ctx.get('connection') as ConnectionHandle
+  new WorkspaceController(ctx, model, connection.rpc)
   const control = createWorkspaceStateStream(ctx.remote, {
     accept: model,
     carrierFailed: () => { model.handleCarrierFailure() },
