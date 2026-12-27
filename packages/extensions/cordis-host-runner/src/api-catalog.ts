@@ -7846,6 +7846,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Execute one knowledge-base retrieval, article, or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
     description: 'Execute one knowledge-base retrieval, article, or media-publishing operation through the connected Client that owns the IAM session and the generated Knowledge Base app client.',
     parameters: [{ name: 'request', description: 'operation, payload and calling agent.' }, { name: 'next', description: 'delegate to the Host fallback when no Client answers.' }],
+  },
+  {
     name: 'session-persistence/flush',
     mode: 'emit',
     signature: '\'session-persistence/flush\'(sessionIds: readonly SessionId[]): void',
