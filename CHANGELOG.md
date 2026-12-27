@@ -9,6 +9,7 @@
 ### 上游同步要点（`e018ed8b99` → `a27af8b272`，281 个提交）
 
 * **会话全文搜索**：新增 `session-search` 契约与 `session-search-sqlite` FTS5 索引，支持标题、正文、思考与工具调用内容搜索；`session/searchStream` 流式分页取代一元 `session/search`，侧栏搜索结果支持悬停卡片、短语/整词/邻近词排序、同步重试暂停与高亮摘要；模型搜索工具统一走 `ctx.sessionSearch`。
+* **辅助模型配置**：`@deepseek-ai/dsh-auxiliary-model` 可按任务为标题、翻译、时间线与自动审查选择模型与推理档位（沿用上游 0.4.0 系列配置与升级指南，与上游完全一致）。
 * **会话删除与持久化**：新增会话删除注册表（`workspace/session-deleting`、`workspace/session-stop`、`workspace/session-deleted`），持久化新增 `persistenceId`、`capabilities`、`reserveDeletion` 与合并式 `session-persistence/flush` 通知；`session-persistence-jsonl` 读取头改用 `zstdDecompressSync`。
 * **压缩（compaction）**：压缩线不再扣除输出上限，窗口剩一成或 32,768 token 时开始压缩；到达压缩线时不再修剪工具结果，直接生成摘要并完整保留工具调用；摘要请求在与最新路由请求同路由时沿用 `reasoningEffort`。
 * **客户端命令与输入**：拆分 `client/commands` 服务定义与 `ui-commands` UI 提供方，抽出 `input-trigger` 引擎与菜单；支持候选刷新、自定义引用图标与 `/` 子菜单；侧栏支持后台标签页与侧栏外拖放；设置页支持插件打开指定分区；Team 模式记忆沿用至新会话。
