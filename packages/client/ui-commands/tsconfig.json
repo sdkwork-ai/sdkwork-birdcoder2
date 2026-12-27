@@ -15,6 +15,9 @@
   ],
   "references": [
     {
+      "path": "../commands"
+    },
+    {
       "path": "../../util/text-search"
     },
     {
@@ -45,7 +48,7 @@
       "path": "../ui-session"
     },
     {
-      "path": "../ui-input-trigger"
+      "path": "../input-trigger"
     },
     {
       "path": "../ui-slots"

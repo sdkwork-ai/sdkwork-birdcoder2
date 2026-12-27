@@ -32,17 +32,6 @@ import { SessionInputShell } from './facade.ts'
 import { reportMessageSubmission } from './submission-analytics.ts'
 import { readConversationDraft } from '../stores.ts'
 
-/** Structural command face for per-session popup resolution. */
-interface CommandFace {
-  popupFor(actx: Context): PopupDismissFace
-}
-
-/** Optional input-trigger service resolved without importing its implementation. */
-interface InputTriggerServiceFace {
-  /** @param actx - Session scope. @returns that Session's trigger provider. */
-  sessionOf(actx: Context): InputTriggerController
-}
-
 /** Attachment-send face resolved lazily to keep hub/service construction acyclic. */
 interface ConversationAttachmentFace {
   readonly blocks: ComposerBlocks

@@ -27,7 +27,7 @@ import { abbreviateHomePath } from '@deepseek-ai/dsh-util-workspace-path'
 import type { WorkspaceId } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { ShortcutCatalogEntry } from '@deepseek-ai/dsh-client-shortcuts/client'
 import type { SessionDragType, WorkspaceBrowserProps } from '../contract/slots.ts'
-import type { GroupNode, SearchResultNode, SessionNode } from '../tree.ts'
+import type { GroupNode, SessionNode } from '../tree.ts'
 import css from './Rows.module.css'
 
 /** Sidebar-owned layout values needed by row copies mounted outside the sidebar. */
@@ -41,7 +41,7 @@ const DRAG_PREVIEW_PROPERTIES = [
 const SESSION_DRAG_TYPE: SessionDragType = 'application/x-dsh-session'
 
 /** The standard locale seat, prop-passed from the browser root. */
-type RowTranslate = WorkspaceBrowserProps['t']
+export type RowTranslate = WorkspaceBrowserProps['t']
 
 /**
  * Plugin menu seam shapes. Structural twins of the sdkwork plugin's
@@ -511,7 +511,7 @@ interface SessionStatus {
  * Session status presentation; pending interaction is primary and live activity
  * outranks completion reminders.
  */
-function sessionStatuses(
+export function sessionStatuses(
   node: Pick<SessionNode, 'pendingInteraction' | 'running' | 'runningSubagentCount' | 'completed' | 'failed'>,
   t: RowTranslate,
 ): readonly [SessionStatus, ...SessionStatus[]] {
@@ -568,7 +568,7 @@ function sessionStatuses(
 }
 
 /** Primary status dot plus every status's screen-reader label, shared by the search and session rows. */
-function SessionStatusDots({ statuses }: { statuses: readonly [SessionStatus, ...SessionStatus[]] }) {
+export function SessionStatusDots({ statuses }: { statuses: readonly [SessionStatus, ...SessionStatus[]] }) {
   return (
     <>
       <StateDot state={statuses[0].state} />
@@ -594,7 +594,7 @@ function PinnedIndicator({ t }: { t: RowTranslate }) {
  * section, and every relevant live status. The task section sits above the
  * status lines so they stay the card's trailing status line.
  */
-function SessionHoverContent({ node, cwd, now, renderSlot, t }: {
+export function SessionHoverContent({ node, cwd, now, renderSlot, t }: {
   node: SessionNode
   /** Display working directory; absent omits the line. */
   cwd: string | undefined

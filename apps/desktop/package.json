@@ -2,7 +2,7 @@
   "name": "@deepseek-ai/dsh-desktop",
   "productName": "BirdCoder",
   "description": "Electron desktop shell for a bundled dsh runtime and external plugins",
-  "version": "0.4.0-alpha.1",
+  "version": "0.4.0-rc.1",
   "private": true,
   "license": "MIT",
   "author": {
@@ -20,6 +20,7 @@
     }
   },
   "scripts": {
+    "test:packaged-chat": "node tests/packaged-chat/smoke.mjs",
     "test:installer": "node scripts/test-windows-installer.mjs",
     "build": "tsc-compat -b && pnpm run bundle",
     "bundle": "tsdown --config-loader native",
@@ -101,6 +102,8 @@
     "@deepseek-ai/dsh-host-webserver": "workspace:*",
     "@deepseek-ai/dsh-client-ui-settings-general": "workspace:*",
     "@deepseek-ai/dsh-client-ui-sidebar-browser": "workspace:*",
+    "@deepseek-ai/dsh-home-paths": "workspace:*",
+    "@deepseek-ai/dsh-llm-mock-server": "workspace:*",
     "@deepseek-ai/dsh-official-bundles": "workspace:*",
     "@deepseek-ai/node-addon-system": "workspace:~",
     "@electron/get": "^5.1.0",
@@ -116,6 +119,7 @@
     "js-yaml": "^4.3.2",
     "koffi": "3.1.1",
     "node-api-headers": "1.9.0",
+    "playwright": "^1.49.0",
     "pnpm": "11.28.5",
     "sharp": "0.35.5",
     "typescript": "^6.0.3",
