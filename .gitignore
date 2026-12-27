@@ -319,3 +319,7 @@ build/
 
 # WorkBuddy agent memory notes: per-session local scratch state, not repo content.
 /.workbuddy-ai/memory/
+
+# Local Windows installer packaging helpers (machine-specific toolchain discovery and
+# machine overrides belong in .workbuddy/local/package-windows.env.json). Never commit.
+/scripts/local/
