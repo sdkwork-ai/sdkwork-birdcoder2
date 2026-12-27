@@ -49,6 +49,9 @@ on:
         required: true
         type: string
 
+env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
+
 permissions:
   contents: read
 

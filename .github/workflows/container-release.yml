@@ -74,6 +74,7 @@ concurrency:
 
 env:
   NODE_VERSION: '24'
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
 
 jobs:
   resolve:

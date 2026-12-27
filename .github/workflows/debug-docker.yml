@@ -7,6 +7,7 @@ permissions:
   contents: read
 
 env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
   NODE_VERSION: '24'
 
 jobs:

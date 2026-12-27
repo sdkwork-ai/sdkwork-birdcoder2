@@ -73,6 +73,7 @@ permissions:
   contents: read
 
 env:
+  DSH_LEGACY_TYPESCRIPT_COMPILER: ${{ vars.DSH_LEGACY_TYPESCRIPT_COMPILER }}
   NODE_VERSION: '24'
   # The explicit `pnpm install --frozen-lockfile` step below is this lane's only
   # dependency install. pnpm's implicit install before a script misreads a fresh

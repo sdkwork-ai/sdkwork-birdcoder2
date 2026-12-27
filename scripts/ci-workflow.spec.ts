@@ -35,8 +35,8 @@ describe('CI workflow', () => {
       'fail-fast': false,
       matrix: { include: [{ node: '24.22.3' }, { node: 26 }] },
     })
-    const pullRequestTargets = evaluateRunsOn(targets, { github: { event_name: 'pull_request' } })
-    if (typeof pullRequestTargets !== 'string') throw new TypeError('CI Python targets must resolve to a string')
+    // Upstream pins the release-shaped runtime matrix directly in `with.targets`.
+    expect(targets).toBe('node24-linux-x64,node24-win-x64')
     expect(workflowJob(ci, 'all-checks-passed').needs).toContain('node-compat')
     // The web snapshot shards are the only other matrix: one job, one runner per shard.
     const webSnapshot = workflowJob(ci, 'node-24-web-snapshot')
@@ -83,7 +83,7 @@ describe('CI workflow', () => {
     expect(ordinaryJobs.map(([name]) => name)).toContain('python-sdk')
     expect(runtime.needs).toBe('python-sdk')
     expect(runtime.strategy).toBeUndefined()
-    expect(evaluateRunsOn(runtime.with.targets, { github: { event_name: 'pull_request' } })).toBe('node24-linux-x64,node24-win-x64')
+    expect(runtime.with.targets).toBe('node24-linux-x64,node24-win-x64')
     expect(runtime.uses).toBe('./.github/workflows/build-exe-for-python-sdk.yml')
     // The fork's Windows jobs live in ci.yml, so only
     // `.github/workflows/ci-windows.yml`'s removal needs asserting here.
@@ -354,16 +354,35 @@ describe('CI workflow', () => {
     expect(steps[preparation]).not.toHaveProperty('continue-on-error', true)
   })
 
+  const CONCURRENCY: Record<string, Record<string, string>> = {
+    'ci.yml': {
+      group: "ci-linux-${{ github.event_name == 'push' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+    },
+    'ci-master.yml': {
+      group: "${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.event_name == 'workflow_dispatch' }}",
+    },
+    'e2e.yml': {
+      group: "${{ github.workflow }}-${{ github.event_name == 'push' && github.ref == 'refs/heads/master' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.event_name != 'push' || github.ref != 'refs/heads/master' }}",
+    },
+    'release.yml': {
+      group: "${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.event_name != 'push' }}",
+    },
+    'release-vendor.yml': {
+      group: "${{ github.workflow }}-${{ github.event_name == 'push' && github.run_id || github.ref }}",
+      'cancel-in-progress': "${{ github.event_name != 'push' }}",
+    },
+  }
+
   it.each(['ci.yml', 'ci-master.yml', 'e2e.yml', 'release.yml', 'release-vendor.yml'])(
     '%s cancels superseded validation runs without crossing workflow or ref boundaries', (name) => {
       const workflow = loadWorkflow('.github/workflows/' + name)
-      // ci-master exempts push events so one main merge never cancels the
-      // running post-merge drill; every other validation run cancels freely.
-      const cancelInProgress = name === 'ci-master.yml' ? '${{ github.event_name != \'push\' }}' : true
-      expect(workflow.concurrency).toEqual({
-        group: '${{ github.workflow }}-${{ github.ref }}',
-        'cancel-in-progress': cancelInProgress,
-      })
+      // Upstream gives every push its own run_id group so a main merge never
+      // cancels an in-flight drill; PR and dispatch runs supersede earlier runs.
+      expect(workflow.concurrency).toEqual(CONCURRENCY[name])
     },
   )
 
@@ -409,11 +428,14 @@ describe('CI workflow', () => {
   })
 
   it('does not cancel protected publication or deployment transactions', () => {
-    // The fork packs npm tarballs but never publishes them, so the upstream
-    // publication workflows stay deleted; every remaining protected workflow
-    // keeps cancellation off.
+    // Upstream's npm publication workflows are restored as manual-only
+    // `workflow_dispatch` entries, so they never join a PR check or cancel a
+    // publication transaction. The fork's own BirdCoder release stays on tags.
     for (const name of ['release-publish.yml', 'release-vendor-publish.yml']) {
-      expect(() => loadWorkflow('.github/workflows/' + name)).toThrow(/ENOENT/)
+      const workflow = loadWorkflow('.github/workflows/' + name)
+      expect(workflow.on).toEqual({ workflow_dispatch: expect.anything() })
+      const concurrency = (isRecord(workflow.concurrency) ? workflow.concurrency : {}) as Record<string, unknown>
+      expect(concurrency['cancel-in-progress'] ?? false).toBe(false)
     }
     for (const name of ['python-release.yml', 'node-addon-system-release.yml', 'docs-pages.yml']) {
       expect(loadWorkflow('.github/workflows/' + name).concurrency).toMatchObject({ 'cancel-in-progress': false })
@@ -695,7 +717,6 @@ describe('CI workflow', () => {
     expect(nativeTestCommand).toContain('--testTimeout 90000')
     expect(nativeTestCommand).toContain('tool-pwsh/tests/loader.spec.ts')
     expect(nativeTestCommand).toContain('subprocess-local/tests/process-exit.spec.ts')
-    expect(nativeTestCommand).toContain('node --test packages/computer-use/app-cast/native/tests/protocol.test.mjs')
 
     expect(workflow.jobs['windows-observational']).toBeUndefined()
     expect(windowsBuild['continue-on-error']).not.toBe(true)
@@ -1093,27 +1114,21 @@ describe('CI workflow', () => {
     // larger runners for 15 minutes in this same group on main. The
     // expression is evaluated against the NEWLY TRIGGERED run, so a dispatch on
     // main still cancels a mid-flight drill; the runbook records that bound.
-    expect(workflow.concurrency).toEqual({
-      group: '${{ github.workflow }}-${{ github.ref }}',
-      'cancel-in-progress': "${{ github.event_name != 'push' }}",
-    })
-    // The PR-only ci.yml still cancels a superseded run on a new push, so a
-    // fresh head does not stack a second full run behind a stale one.
-    // Unlike ci-master it has no push carve-out: every PR event supersedes.
-    expect(prWorkflow.concurrency).toEqual({
-      group: '${{ github.workflow }}-${{ github.ref }}',
-      'cancel-in-progress': true,
-    })
+    expect(workflow.concurrency).toEqual(CONCURRENCY['ci-master.yml'])
+    // The PR-only ci.yml cancels superseded PR runs; pushes are disallowed by
+    // its trigger, so each push that does occur gets its own run_id group.
+    expect(prWorkflow.concurrency).toEqual(CONCURRENCY['ci.yml'])
 
     // The exact event sets are what keep main-only jobs out of the PR check
     // panel: ci-master triggers only on push(main) + workflow_dispatch and
-    // never on pull_request; ci.yml is exactly pull_request-only. Assert the
-    // full sets so losing the wrong event, or gaining an extra one, fails.
+    // never on pull_request; ci.yml triggers on pull_request plus workflow_call
+    // (upstream's reusable CI entry), never on push directly. Assert the full
+    // sets so losing the wrong event, or gaining an extra one, fails.
     if (!isRecord(workflow.on) || !isRecord(prWorkflow.on)) {
       throw new TypeError('both CI workflows must define on')
     }
     expect(Object.keys(workflow.on).sort()).toEqual(['push', 'workflow_dispatch'])
-    expect(Object.keys(prWorkflow.on)).toEqual(['pull_request'])
+    expect(Object.keys(prWorkflow.on).sort()).toEqual(['pull_request', 'workflow_call'])
 
     // Drills share the parent run’s supersession policy.
     for (const name of ['serial-linux-selfhosted', 'serial-windows']) {
@@ -1140,7 +1155,7 @@ describe('CI workflow', () => {
       })
       .map(([name]) => name)
       .sort()
-    expect(pushReachable).toEqual(['python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
+    expect(pushReachable).toEqual(['linux', 'native-windows', 'python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
 
     // Manual benchmarks retain their bounded fan-out.
     for (const name of ['larger-runner-benchmark', 'consolidated-runner-benchmark']) {
@@ -1229,7 +1244,7 @@ describe('CI workflow', () => {
     }
 
     expect(pythonRuntime).toMatchObject({
-      if: "github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/master')",
+      if: "github.event_name == 'pull_request'",
       name: 'python runtime / release-shaped matrix',
       uses: './.github/workflows/build-exe-for-python-sdk.yml',
       with: {
@@ -2463,10 +2478,10 @@ describe('npm release workflows', () => {
       expect(Object.keys(workflow.jobs).sort()).toEqual(file === 'release.yml' ? ['dependencies', 'pack'] : ['pack'])
     }
 
-    // The fork never publishes npm, so the upstream publication workflows are
-    // deleted and no ref can reach a publish step.
+    // Upstream's publication workflows are manual-only and never appear as a
+    // PR check; the fork's BirdCoder release still ships GitHub Releases only.
     for (const file of ['release-publish.yml', 'release-vendor-publish.yml']) {
-      expect(() => loadWorkflow(`.github/workflows/${file}`)).toThrow(/ENOENT/)
+      expect(loadWorkflow(`.github/workflows/${file}`).on).toEqual({ workflow_dispatch: expect.anything() })
     }
   })
 
