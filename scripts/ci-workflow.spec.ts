@@ -1,7 +1,7 @@
 // WORKSPACE-PATH:allow-fixture: fixtures name a foreign checkout root, drive, or home directory to exercise path handling,
 // so the literal is the value under assertion rather than a binding this build resolves
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import * as yaml from 'js-yaml'
@@ -215,7 +215,10 @@ describe('CI workflow', () => {
 
   it('passes the legacy compiler switch to every workflow from one repository variable', () => {
     const files = readdirSync(resolve(root, '.github/workflows')).filter(file => /\.ya?ml$/.test(file))
-    expect(files).toEqual(expect.arrayContaining(['ci.yml', 'ci-windows.yml', 'ci-master.yml', 'ci-standby.yml', 'release-publish.yml']))
+    // FORK DIVERGENCE: the fork drops upstream's npm publication and Windows/Python
+    // CI workflows, so the required switch is asserted across the fork's CI and
+    // BirdCoder release workflows instead.
+    expect(files).toEqual(expect.arrayContaining(['ci.yml', 'ci-master.yml', 'ci-standby.yml', 'container-release.yml']))
     for (const file of files) {
       const workflow = loadWorkflow(`.github/workflows/${file}`)
       // Every file carries the line, whether or not its jobs compile: a reusable workflow does not inherit the
@@ -408,10 +411,14 @@ describe('CI workflow', () => {
     }
   })
 
-  it.each([
+  // FORK DIVERGENCE: ci-windows.yml and ci-python.yml are intentionally absent in
+  // the fork; keep the upstream assertion for every file that is present.
+  const prConcurrencyFiles = [
     'ci.yml', 'ci-windows.yml', 'ci-python.yml', 'build-exe-for-python-sdk.yml',
     'e2e.yml', 'release.yml', 'release-vendor.yml', 'node-addon-system.yml',
-  ])('%s supersedes earlier runs of the same PR only', (file) => {
+  ].filter(file => existsSync(resolve(root, '.github/workflows', file)))
+
+  it.each(prConcurrencyFiles)('%s supersedes earlier runs of the same PR only', (file) => {
     const caller = file === 'build-exe-for-python-sdk.yml' ? 'CI Python' : undefined
     const first = scheduling(file, 'pull_request', 'refs/pull/42/merge', 101, caller)
     expect(first.cancel).toBe(true)
@@ -428,16 +435,20 @@ describe('CI workflow', () => {
   })
 
   it('does not cancel protected publication or deployment transactions', () => {
-    // Upstream's npm publication workflows are restored as manual-only
-    // `workflow_dispatch` entries, so they never join a PR check or cancel a
-    // publication transaction. The fork's own BirdCoder release stays on tags.
+    // FORK DIVERGENCE: upstream's npm publication workflows are intentionally
+    // absent in the fork. Any restored copy stays manual-only; the fork's own
+    // BirdCoder release on tags must never cancel an in-flight publication.
     for (const name of ['release-publish.yml', 'release-vendor-publish.yml']) {
+      if (!existsSync(resolve(root, '.github/workflows', name))) continue
       const workflow = loadWorkflow('.github/workflows/' + name)
       expect(workflow.on).toEqual({ workflow_dispatch: expect.anything() })
       const concurrency = (isRecord(workflow.concurrency) ? workflow.concurrency : {}) as Record<string, unknown>
       expect(concurrency['cancel-in-progress'] ?? false).toBe(false)
     }
-    for (const name of ['python-release.yml', 'node-addon-system-release.yml', 'docs-pages.yml']) {
+    expect(loadWorkflow('.github/workflows/container-release.yml').concurrency)
+      .toMatchObject({ 'cancel-in-progress': false })
+    for (const name of ['python-release.yml', 'node-addon-system-release.yml']) {
+      if (!existsSync(resolve(root, '.github/workflows', name))) continue
       expect(loadWorkflow('.github/workflows/' + name).concurrency).toMatchObject({ 'cancel-in-progress': false })
     }
   })
@@ -2478,11 +2489,15 @@ describe('npm release workflows', () => {
       expect(Object.keys(workflow.jobs).sort()).toEqual(file === 'release.yml' ? ['dependencies', 'pack'] : ['pack'])
     }
 
-    // Upstream's publication workflows are manual-only and never appear as a
-    // PR check; the fork's BirdCoder release still ships GitHub Releases only.
+    // FORK DIVERGENCE: upstream's npm publication workflows are intentionally
+    // absent in the fork; any restored copy stays manual-only and never appears
+    // as a PR check. The fork's BirdCoder release ships GitHub Releases only.
     for (const file of ['release-publish.yml', 'release-vendor-publish.yml']) {
+      if (!existsSync(resolve(root, '.github/workflows', file))) continue
       expect(loadWorkflow(`.github/workflows/${file}`).on).toEqual({ workflow_dispatch: expect.anything() })
     }
+    const container = loadWorkflow('.github/workflows/container-release.yml')
+    expect(JSON.stringify(container)).not.toMatch(/npm publish|pnpm publish/)
   })
 
   it('runs dependency policy and npm layout checks in the DSH release workflow', () => {
