@@ -13,7 +13,7 @@
  * disappears from the composition disappears here too, while anything the person
  * configured in the application itself is left alone.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readComposedProviders, type ComposedProvider } from './composition.ts'
 import type { BotBrandProfile } from './profile.ts'
@@ -121,6 +121,7 @@ export function syncComposedProviders(options: {
   }
   if (written.length === 0 && dropped.length === 0) return { written, dropped }
   config.instances = next
+  mkdirSync(options.dataDirectory, { recursive: true })
   const temporary = `${file}.tmp`
   writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
   renameSync(temporary, file)

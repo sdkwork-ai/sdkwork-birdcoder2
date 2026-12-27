@@ -23,7 +23,7 @@
  * Entries are written once. An instance the person has since edited is left
  * alone, except entries this module itself wrote in an earlier shape.
  */
-import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -385,6 +385,7 @@ export async function seedBirdCoderProvider(options: {
     config.defaultModelSelection = { instanceId: relayId, model: profile.defaultModel }
   }
   if (needsComputer) config.newBotDefaults = withBrowserComputer(config.newBotDefaults)
+  mkdirSync(options.dataDirectory, { recursive: true })
   const temporary = `${file}.tmp`
   writeFileSync(temporary, `${JSON.stringify(config, null, 2)}\n`, 'utf8')
   renameSync(temporary, file)

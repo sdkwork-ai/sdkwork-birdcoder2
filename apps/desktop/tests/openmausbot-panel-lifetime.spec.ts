@@ -4,7 +4,7 @@
  * a close that arrives while the first open is still starting, and a document
  * that goes away under an attached view.
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { IpcMain, IpcMainInvokeEvent } from 'electron'
@@ -145,6 +145,7 @@ function harness() {
   const event = { sender: page } as unknown as IpcMainInvokeEvent
   return {
     event,
+    dataDirectory: join(userData, 'data'),
     open: handlers.get('dsh-bot:open') as unknown as (event: IpcMainInvokeEvent, bounds: unknown, token: unknown) => Promise<{ url: string }>,
     close: handlers.get('dsh-bot:close') as unknown as (event: IpcMainInvokeEvent) => void,
     dispatch: (name: string) => {
@@ -198,5 +199,13 @@ describe('Bot panel ownership', () => {
     dispatch('render-process-gone')
     expect(state.viewHide).toHaveBeenCalled()
     expect(state.viewClose).not.toHaveBeenCalled()
+  })
+
+  it('creates the data directory before seeding on a first run', async () => {
+    const { open, event, dataDirectory } = harness()
+    expect(existsSync(dataDirectory)).toBe(false)
+    await expect(open(event, { x: 0, y: 0, width: 10, height: 10 }, undefined))
+      .resolves.toEqual({ url: 'http://127.0.0.1:4321' })
+    expect(existsSync(dataDirectory)).toBe(true)
   })
 })

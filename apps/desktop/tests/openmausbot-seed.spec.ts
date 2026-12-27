@@ -160,6 +160,13 @@ describe('seedBirdCoderProvider', () => {
     expect(readFileSync(join(data, 'config.json'), 'utf8')).toBe('{ not json')
     expect(reports.join(' ')).toContain('left config.json alone')
   })
+
+  it('creates the data directory when seeding a first-run workspace', async () => {
+    const { data, home } = workspace()
+    const fresh = join(data, 'not-created-yet', '.openmausbot')
+    expect(await seedBirdCoderProvider({ dataDirectory: fresh, environment: {}, home, report })).toBe(true)
+    expect((stored(fresh).instances as Record<string, unknown>)[relayInstanceId(BIRDCODER_BRAND)]).toBeDefined()
+  })
 })
 
 describe('resolveBotBrandProfile', () => {

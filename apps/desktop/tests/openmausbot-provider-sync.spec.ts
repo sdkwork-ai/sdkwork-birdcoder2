@@ -139,4 +139,15 @@ describe('syncComposedProviders', () => {
     expect(result).toEqual({ written: [], dropped: [] })
     expect(readFileSync(join(root, 'config.json'), 'utf8')).toBe('{ not json')
   })
+
+  it('creates the data directory when mirroring routes into a first-run workspace', () => {
+    const root = scratch()
+    const patch = join(root, 'cordis.patch.yml')
+    const dataDirectory = join(root, 'not-created-yet', '.openmausbot')
+    writeFileSync(patch, PATCH)
+    const result = syncComposedProviders({ dataDirectory, profile: PROFILE, files: [patch], report })
+    expect(result.written).toEqual([mirroredInstanceId(PROFILE, 'deepseek-official')])
+    const config = JSON.parse(readFileSync(join(dataDirectory, 'config.json'), 'utf8')) as { instances: Record<string, unknown> }
+    expect(config.instances[mirroredInstanceId(PROFILE, 'deepseek-official')]).toBeDefined()
+  })
 })

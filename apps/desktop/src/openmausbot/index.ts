@@ -19,6 +19,7 @@
  * @module @deepseek-ai/dsh-desktop/openmausbot
  */
 
+import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, type BrowserWindow, type IpcMain, type IpcMainInvokeEvent, type WebContents } from 'electron'
 import { BOT_PANEL_IPC, readSessionToken, viewBounds, type BotPanelOpened } from './bridge.ts'
@@ -310,6 +311,10 @@ export class OpenMausBotRuntime {
       if (server === undefined) throw new Error(this.absenceReason())
       // Before the child starts: the application reads its providers at boot.
       if (this.dataDirectory !== undefined) {
+        // The embedded server creates its data directory only after boot, while
+        // seeding writes config.json before that child starts. A first run has no
+        // directory yet, so create it here rather than failing on config.json.tmp.
+        mkdirSync(this.dataDirectory, { recursive: true })
         // Keep every bot where it can actually work in this shell, then mirror
         // this product's own routes beside the brand provider.
         useOwnBrowserForLocalBots(this.dataDirectory, this.report)
