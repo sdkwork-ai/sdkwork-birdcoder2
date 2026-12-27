@@ -100,11 +100,8 @@ export function apply(ctx: ClientContext): void {
   const store = createCollectionsStore({ port })
   const t = ctx.locale.bind(NS)
   const promptDispatch = createPromptDispatch({
-    sessions: ctx.sessions,
     uiWorkspace: ctx.uiWorkspace,
     layout: ctx.layout,
-    notify: (notice) => { store.actions.notify(notice) },
-    t,
   })
 
   /** Observable source the renderer binds to `useCollections`. */
@@ -124,7 +121,7 @@ export function apply(ctx: ClientContext): void {
       ensureLoaded: () => { void store.actions.reload() },
       create: async (input: CreateItemInput) => { await store.actions.createItem(input) },
       startNewTask: (prompt) => { promptDispatch.startNewTask(prompt) },
-      sendToSession: async (sessionId, prompt) => { await promptDispatch.sendToSession(sessionId, prompt) },
+      openSessionWithPrompt: (sessionId, prompt) => { promptDispatch.openSessionWithPrompt(sessionId, prompt) },
     }),
   }, CollectionsMode))
 

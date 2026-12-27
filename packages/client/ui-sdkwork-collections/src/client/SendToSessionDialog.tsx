@@ -3,34 +3,32 @@
  * the reader choose an existing Session in the reusable Workspace/Session
  * picker (the same tree and selection treatment as the sidebar browser).
  *
- * The dialog owns the chosen Session and the send action; a failed send
- * stays in the dialog with the chosen target intact, and a successful send
- * closes it.
+ * Choosing a Session closes the dialog and hands the prompt to that Session's
+ * composer; the picker does not send the message. A failed hand-off keeps the
+ * dialog open with the chosen target intact.
  */
 import { useCallback, useState, type ReactNode } from 'react'
 import { Modal } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: loads the `workspace.sessionPicker` Factory declaration.
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
-import type {
-  SessionId,
-  SessionListState,
-  WorkspaceListState,
-} from '@deepseek-ai/dsh-client-runtime/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 
 import type { CollectionsKey } from './locales.ts'
 import css from './SendToSessionDialog.module.css'
 
 /** Props rendered by the send-to-session dialog. */
 export interface SendToSessionDialogProps {
-  /** Queue the prompt into the chosen Session. */
-  onSend: (sessionId: SessionId) => Promise<void>
+  /** Open the chosen Session with the staged prompt in its composer. */
+  onOpenSession: (sessionId: SessionId) => void
   /** Close the dialog. */
   onClose: () => void
   /** Selector hook over the live Session list. */
   useSessions: SnapshotSelectorHook<SessionListState>
   /** Selector hook over the live Workspace list. */
-  useWorkspaces: SnapshotSelectorHook<WorkspaceListState>
+  useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>
   /** Framework Factory renderer for the reusable Workspace/Session picker. */
   renderFactorySlot: RenderFactorySlot
   /** Localized copy seat. */
@@ -38,30 +36,29 @@ export interface SendToSessionDialogProps {
 }
 
 /**
- * Pick the Session the dialog starts with: the current Session while it is a
- * real, unarchived conversation.
+ * Pick the Session the dialog starts with: the main-view Session while it is
+ * a real, unarchived conversation.
  * @param sessions - live Session list snapshot.
- * @param archivedSessionIds - archived Sessions, not valid delivery targets.
+ * @param archivedSessionIds - archived Sessions, not valid destinations.
  * @returns the initial selected Session, if any.
  */
 function initialSession(
   sessions: SessionListState,
   archivedSessionIds: readonly SessionId[],
 ): SessionId | undefined {
-  const current = sessions.current
-  if (current === undefined) return undefined
-  const summary = sessions.byId[current]
-  if (summary.blank || archivedSessionIds.includes(current)) return undefined
-  return current
+  const current = Object.values(sessions.byId)
+    .find(summary => (summary.retainedBy.mainView ?? 0) > 0)
+  if (current === undefined || current.blank || archivedSessionIds.includes(current.id)) return undefined
+  return current.id
 }
 
 /**
  * Render the send-to-session dialog.
- * @param props - send and close callbacks, list hooks, factory renderer and copy seat.
+ * @param props - open and close callbacks, list hooks, factory renderer and copy seat.
  * @returns the modal element.
  */
 export function SendToSessionDialog({
-  onSend,
+  onOpenSession,
   onClose,
   useSessions,
   useWorkspaces,
@@ -73,34 +70,19 @@ export function SendToSessionDialog({
   const [selectedSessionId, setSelectedSessionId] = useState<SessionId | undefined>(
     () => initialSession(sessions, archivedSessionIds),
   )
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | undefined>(undefined)
 
-  /** Record one picker choice and clear the prior send failure. */
-  const pickSession = useCallback((sessionId: SessionId): void => {
+  /** Open one picker choice in Conversation; a failure keeps the dialog open. */
+  const chooseSession = useCallback((sessionId: SessionId): void => {
     setSelectedSessionId(sessionId)
     setError(undefined)
-  }, [])
-
-  /** Queue the prompt into the chosen Session; a failure keeps the dialog open. */
-  const submit = async (): Promise<void> => {
-    if (busy || selectedSessionId === undefined) return
-    setBusy(true)
-    setError(undefined)
     try {
-      await onSend(selectedSessionId)
+      onOpenSession(sessionId)
       onClose()
     } catch (cause) {
       setError(cause instanceof Error && cause.message !== '' ? cause.message : t('sendToSessionFailed'))
-    } finally {
-      setBusy(false)
     }
-  }
-
-  /** Ignore a close request while a send is in flight. */
-  const close = useCallback((): void => {
-    if (!busy) onClose()
-  }, [busy, onClose])
+  }, [onClose, onOpenSession, t])
 
   return (
     <Modal
@@ -110,19 +92,21 @@ export function SendToSessionDialog({
       title={t('sendToSessionTitle')}
       description={t('sendToSessionHint')}
       closeLabel={t('cancel')}
-      onClose={close}
+      onClose={onClose}
       footer={(
         <div className={css.actions}>
-          <button type="button" className={css.secondary} disabled={busy} onClick={close}>
+          <button type="button" className={css.secondary} onClick={onClose}>
             {t('cancel')}
           </button>
           <button
             type="button"
             className={css.primary}
-            disabled={busy || selectedSessionId === undefined}
-            onClick={() => { void submit() }}
+            disabled={selectedSessionId === undefined}
+            onClick={() => {
+              if (selectedSessionId !== undefined) chooseSession(selectedSessionId)
+            }}
           >
-            {busy ? t('sendToSessionSending') : t('sendToSessionConfirm')}
+            {t('sendToSessionConfirm')}
           </button>
         </div>
       )}
@@ -130,7 +114,7 @@ export function SendToSessionDialog({
       <div className={css.browserFrame}>
         {renderFactorySlot(
           'workspace.sessionPicker',
-          { selectedSessionId, onPickSession: pickSession },
+          { selectedSessionId, onPickSession: chooseSession },
           { fallback: <div className={css.pickerFallback}>{t('sendToSessionEmpty')}</div> },
         )}
       </div>

@@ -27,6 +27,7 @@ import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { DraftInitializationOptions } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { RowToast } from './contract/slots.ts'
+import { focusComposerWhenReady } from './composer-focus.ts'
 import { pinOrderAccounts, pinOrderSource } from './pin-order.ts'
 import { RecentSessionViews } from './recent-views.ts'
 import type { WorkspaceViewStoreActions } from './stores.ts'
@@ -42,13 +43,20 @@ export interface StartSessionOptions extends DraftInitializationOptions {
   readonly agentPreset?: string
 }
 
+/** Composer draft and focus options for opening an existing Session. */
+export interface OpenSessionOptions extends DraftInitializationOptions {
+  /** Return keyboard focus to the opened Session's composer once it mounts. */
+  readonly focusComposer?: boolean
+}
+
 /** Workspace archive and directory operations consumed by Client UI domains. */
 export interface UiWorkspace {
   /**
    * Select a Session and show its Conversation as one UI navigation action.
    * @param target - known Session identity or durable direct-parent subagent address to display.
+   * @param options - optional composer draft and focus handling.
    */
-  openSession(target: SessionTarget): void
+  openSession(target: SessionTarget, options?: OpenSessionOptions): void
   /**
    * Read a small governed text file through the Host directory bridge.
    * @param path - fully qualified file path.
@@ -373,8 +381,20 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     }
   }
 
-  openSession(target: SessionTarget): void {
-    this.replaceMain(target, this.lifetime.signal, 'reveal')
+  openSession(target: SessionTarget, options?: OpenSessionOptions): void {
+    const { focusComposer = false, ...draft } = options ?? {}
+    const initializeDraft = options !== undefined && (draft.prompt !== undefined
+      || (draft.whenDraftExists ?? (draft.clearPreviousDraft === true ? 'replace' : 'keep')) === 'replace')
+    const beforeOpen = initializeDraft ? (id: SessionId) => {
+      const binding = this.sessions.binding(id)
+      if (binding === undefined) this.draftPreparationFailed()
+      this.prepareDraft(binding, draft)
+    } : undefined
+    this.replaceMain(target, this.lifetime.signal, 'reveal', beforeOpen)
+    if (focusComposer) {
+      const sessionId = this.mainReference?.sessionId
+      if (sessionId !== undefined) this.focusComposer(sessionId)
+    }
   }
 
   openWorkspace(
@@ -474,6 +494,29 @@ class UiWorkspaceService extends Service implements UiWorkspace {
     const conversation = this.ctx.get('conversation')
     if (conversation === undefined) this.draftPreparationFailed()
     if (conversation.input.requestDraftInitialization(binding, options) === 'blocked') this.draftPreparationFailed()
+  }
+
+  private focusComposer(sessionId: SessionId): void {
+    focusComposerWhenReady({
+      isCurrent: () => this.mainReference?.sessionId === sessionId,
+      aborted: () => this.lifetime.signal.aborted,
+      card: () => {
+        if (typeof document === 'undefined') return null
+        return Array.from(document.querySelectorAll('[data-composer-session-id]'))
+          .find(node => node.getAttribute('data-composer-session-id') === sessionId) ?? null
+      },
+      focus: () => {
+        try {
+          const binding = this.sessions.binding(sessionId)
+          if (binding === undefined) return
+          const conversation = this.ctx.get('conversation')
+          if (conversation === undefined) return
+          conversation.input.for(binding.ctx).focus()
+        } catch (error: unknown) {
+          console.warn('composer focus failed:', error)
+        }
+      },
+    })
   }
 
   private draftPreparationFailed(): never {

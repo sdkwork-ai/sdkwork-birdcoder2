@@ -10,16 +10,14 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { CollectionsPage } from '../src/client/CollectionsPage.tsx'
 import { TagEditor } from '../src/client/TagEditor.tsx'
 import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {
-  SessionListState,
-  WorkspaceListState,
-} from '@deepseek-ai/dsh-client-runtime/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 
 /** New-task stub for mounts that do not exercise the header action. */
 const noopNewTask = (): void => {}
 
-/** Send-to-session stub for mounts that do not exercise the dialog. */
-const noopSend = async (): Promise<void> => {}
+/** Existing-session hand-off stub for mounts that do not exercise the dialog. */
+const noopOpenSessionWithPrompt = (): void => {}
 
 /**
  * Selector hook that always reads one fixed snapshot.
@@ -33,21 +31,17 @@ function selectorHook<T>(value: T): SnapshotSelectorHook<T> {
 const emptySessions: SessionListState = {
   ids: [],
   byId: {},
-  current: undefined,
   phase: 'ready',
-  subagentsByParent: {},
-  jobsBySession: {},
-  currentAddress: undefined,
+  projectionsBySession: {},
 }
 
-const emptyWorkspaces: WorkspaceListState = {
+const emptyWorkspaces: WorkspaceSnapshot = {
   items: [],
   archivedSessionIds: [],
+  pinnedSessionIds: [],
   state: 'idle',
   phase: 'ready',
   error: null,
-  baselinesReady: true,
-  recentWorkspaceId: undefined,
 }
 
 /** Factory renderer stub for mounts that never open the send dialog. */
@@ -56,7 +50,7 @@ const noopRenderFactorySlot: RenderFactorySlot = () => null
 /** Props shared by tag page mounts that do not exercise the header actions. */
 const basePageProps = {
   startNewTask: noopNewTask,
-  sendToSession: noopSend,
+  openSessionWithPrompt: noopOpenSessionWithPrompt,
   useSessions: selectorHook(emptySessions),
   useWorkspaces: selectorHook(emptyWorkspaces),
   renderFactorySlot: noopRenderFactorySlot,

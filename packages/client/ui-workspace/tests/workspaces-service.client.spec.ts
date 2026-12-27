@@ -477,6 +477,42 @@ describe('UiWorkspaceService', () => {
     expect(b.sessions.refreshProjections).not.toHaveBeenCalled()
   })
 
+  it('prepares the composer draft on the retained target before opening it', () => {
+    const b = bench()
+    b.uiWorkspace.openSession(sid('previous'))
+    b.selectPanel.mockClear()
+
+    b.uiWorkspace.openSession(sid('target'), { prompt: 'Use this prompt', whenDraftExists: 'append' })
+
+    expect(b.requestDraftInitialization).toHaveBeenCalledExactlyOnceWith(
+      b.sessions.retained[1].reference.binding,
+      { prompt: 'Use this prompt', whenDraftExists: 'append' },
+    )
+    expect(b.sessions.retained[1].release).not.toHaveBeenCalled()
+    expect(b.sessions.retained[0].release).toHaveBeenCalledOnce()
+    expect(b.selectPanel).toHaveBeenCalledWith(null)
+  })
+
+  it('keeps the previous selection when opening an existing Session cannot prepare its draft', () => {
+    const backing = persistSelection({ sessionId: sid('previous') })
+    const b = bench()
+    b.uiWorkspace.openSession(sid('previous'))
+    b.selectPanel.mockClear()
+    b.requestDraftInitialization.mockReturnValue('blocked')
+
+    expect(() => {
+      b.uiWorkspace.openSession(sid('target'), { prompt: 'Use this prompt', whenDraftExists: 'append' })
+    }).toThrow('Could not fill the draft. Please try again shortly.')
+
+    expect(b.notify).toHaveBeenCalledExactlyOnceWith({
+      kind: 'createFailed', message: 'Could not fill the draft. Please try again shortly.',
+    })
+    expect(b.sessions.retained[0].release).not.toHaveBeenCalled()
+    expect(b.sessions.retained[1].release).toHaveBeenCalledOnce()
+    expect(JSON.parse(backing.get('dsh.sessions.current')!)).toEqual({ sessionId: sid('previous') })
+    expect(b.selectPanel).not.toHaveBeenCalled()
+  })
+
   it('keeps a left Session as a recent view until navigation returns to it or disposes', async () => {
     const b = bench({ sessions: sessionState([summary('a'), summary('b'), summary('blank', { blank: true })]) })
     const live = (): SessionId[] => b.sessions.retained

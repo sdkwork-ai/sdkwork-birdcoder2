@@ -19,11 +19,9 @@ import {
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
-import type {
-  SessionId,
-  SessionListState,
-  WorkspaceListState,
-} from '@deepseek-ai/dsh-client-runtime/client'
+import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/client'
+import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
+import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 
 import type { CollectionItemView, CollectionTagCountView } from './collectionsPort.ts'
 import type {
@@ -56,12 +54,12 @@ export interface CollectionsPageProps {
   create: (input: CreateItemInput) => Promise<void>
   /** Open a new task with the prompt in the composer. */
   startNewTask: (prompt: string) => void
-  /** Queue the prompt into one existing Session. */
-  sendToSession: (sessionId: SessionId, prompt: string) => Promise<void>
+  /** Open an existing Session with the prompt appended to its composer. */
+  openSessionWithPrompt: (sessionId: SessionId, prompt: string) => void
   /** Selector hook over the live Session list. */
   useSessions: SnapshotSelectorHook<SessionListState>
   /** Selector hook over the live Workspace list. */
-  useWorkspaces: SnapshotSelectorHook<WorkspaceListState>
+  useWorkspaces: SnapshotSelectorHook<WorkspaceSnapshot>
   /** Framework Factory renderer for the reusable workspace/session picker. */
   renderFactorySlot: RenderFactorySlot
   /** Localized copy seat. */
@@ -612,7 +610,7 @@ export function CollectionsPage({
   actions,
   create,
   startNewTask,
-  sendToSession,
+  openSessionWithPrompt,
   useSessions,
   useWorkspaces,
   renderFactorySlot,
@@ -861,8 +859,8 @@ export function CollectionsPage({
 
       {sendPrompt !== undefined && (
         <SendToSessionDialog
-          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the delivery target is the staged prompt.
-          onSend={async (sessionId) => { await sendToSession(sessionId, sendPrompt) }}
+          // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the hand-off target is the staged prompt.
+          onOpenSession={(sessionId) => { openSessionWithPrompt(sessionId, sendPrompt) }}
           // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- closing the dialog is local state.
           onClose={() => { setSendPrompt(undefined) }}
           useSessions={useSessions}

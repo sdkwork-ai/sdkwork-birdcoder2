@@ -34,8 +34,8 @@ export interface CollectionsPageInjected {
   create: (input: CreateItemInput) => Promise<void>
   /** Open a new task with the prompt in the composer. */
   startNewTask: (prompt: string) => void
-  /** Queue the prompt into one existing Session. */
-  sendToSession: (sessionId: SessionId, prompt: string) => Promise<void>
+  /** Open an existing Session with the prompt appended to its composer. */
+  openSessionWithPrompt: (sessionId: SessionId, prompt: string) => void
 }
 
 /** Props rendered by the collections mode page. */
@@ -56,7 +56,7 @@ export function CollectionsMode({
   ensureLoaded,
   create,
   startNewTask,
-  sendToSession,
+  openSessionWithPrompt,
   useSessions,
   useWorkspaces,
   renderFactorySlot,
@@ -74,7 +74,7 @@ export function CollectionsMode({
       actions={actions}
       create={create}
       startNewTask={startNewTask}
-      sendToSession={sendToSession}
+      openSessionWithPrompt={openSessionWithPrompt}
       useSessions={useSessions}
       useWorkspaces={useWorkspaces}
       renderFactorySlot={renderFactorySlot}
