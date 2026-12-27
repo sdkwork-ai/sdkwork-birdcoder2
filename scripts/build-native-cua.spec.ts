@@ -13,16 +13,28 @@ const official = {
   DSH_CUA_SIGNING_KEYCHAIN: '/fixture/signing.keychain-db',
 }
 
-function fixture(platform: NodeJS.Platform = 'darwin', arch = 'arm64') {
+const onPathDotnet = (command: string) => command === 'dotnet' || command === 'dotnet.exe'
+
+function fixture(
+  platform: NodeJS.Platform = 'darwin',
+  arch = 'arm64',
+  dotnetMajor: (command: string, staged: string) => number | undefined = command => onPathDotnet(command) ? 10 : undefined,
+  stageDotnet10 = false,
+) {
   const root = mkdtempSync(join(tmpdir(), 'dsh-build-native-cua-'))
   onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  const staged = join(root, '.tmp', 'dotnet10', process.platform === 'win32' ? 'dotnet.exe' : 'dotnet')
+  if (stageDotnet10) {
+    mkdirSync(dirname(staged), { recursive: true })
+    writeFileSync(staged, 'stub')
+  }
   const provider = platform === 'darwin' ? 'cua-macos' : 'cua-windows'
   const native = join(root, 'packages/computer-use', provider, 'native')
   const prepared = join(native, '.build/prepared', arch)
   const selection = () => JSON.parse(readFileSync(join(prepared, 'selection.json'), 'utf8')) as { variant: string; generation: string }
   const run = vi.fn(async (command: string, args: string[]) => {
     const value = (flag: string) => args[args.indexOf(flag) + 1]!
-    if (command === 'dotnet') {
+    if (/dotnet(\.exe)?$/u.test(command)) {
       const stage = value('--output')
       writeFileSync(join(stage, 'dsh-cua-windows.exe'), 'binary')
       writeFileSync(join(stage, 'protocol.dll'), 'protocol')
@@ -36,8 +48,9 @@ function fixture(platform: NodeJS.Platform = 'darwin', arch = 'arm64') {
     writeFileSync(join(prepared, 'current.json'), JSON.stringify({ bundle }))
   })
   const verifyMacOSRuntimeCode = vi.fn()
-  const build = (env: NodeJS.ProcessEnv = {}) => buildNativeCua(root, { platform, arch, env }, { run, verifyMacOSRuntimeCode })
-  return { root, native, prepared, selection, run, verifyMacOSRuntimeCode, build }
+  const build = (env: NodeJS.ProcessEnv = {}) => buildNativeCua(root, { platform, arch, env },
+    { run, dotnetMajor: command => dotnetMajor(command, staged), verifyMacOSRuntimeCode })
+  return { root, native, prepared, staged, selection, run, verifyMacOSRuntimeCode, build }
 }
 
 it.each([['linux', 'x64'], ['darwin', 'ia32'], ['win32', 'arm']] as const)('does not cross-build on %s/%s', async (platform, arch) => {
@@ -140,8 +153,9 @@ it('does not publish a partial Windows build or leave the temporary executable d
 it.each(['arm64', 'x64'])('retains a complete, immutable win-%s publish across rebuilds', async (arch) => {
   const f = fixture('win32', arch)
   await f.build()
-  expect(f.run).toHaveBeenCalledWith('dotnet', ['publish', join(f.native, 'entry/CuaWindows.csproj'), '--configuration', 'Release',
-    '--runtime', `win-${arch}`, '--self-contained', 'true', '--output', expect.stringContaining(f.prepared), '-p:EnableWindowsTargeting=true'])
+  expect(f.run).toHaveBeenCalledWith(process.platform === 'win32' ? 'dotnet.exe' : 'dotnet',
+    ['publish', join(f.native, 'entry/CuaWindows.csproj'), '--configuration', 'Release',
+      '--runtime', `win-${arch}`, '--self-contained', 'true', '--output', expect.stringContaining(f.prepared), '-p:EnableWindowsTargeting=true'])
   const { generation } = f.selection()
   expect(generation).toMatch(/^[a-f0-9]{64}$/u)
   await f.build({ DSH_CLIENT_BUILD_PROFILE: 'official' })
@@ -153,4 +167,29 @@ it.each(['arm64', 'x64'])('retains a complete, immutable win-%s publish across r
   writeFileSync(dll, 'changed')
   await expect(f.build()).rejects.toThrow('corrupted Windows helper')
   expect(f.selection()).toEqual({ variant: 'release', generation })
+})
+
+it('uses a .NET 10 host from DSH_DESKTOP_DOTNET_PATH when the dotnet on PATH is older', async () => {
+  const executable = process.platform === 'win32' ? 'dotnet.exe' : 'dotnet'
+  const dotnet = join(mkdtempSync(join(tmpdir(), 'dsh-dotnet10-')), executable)
+  mkdirSync(dirname(dotnet), { recursive: true })
+  writeFileSync(dotnet, 'stub')
+  const f = fixture('win32', 'x64', (command, staged) => onPathDotnet(command) ? 8 : command === dotnet || command === staged ? 10 : undefined)
+  const env = { DSH_DESKTOP_DOTNET_PATH: dotnet }
+  await f.build(env)
+  expect(f.run).toHaveBeenCalledWith(dotnet, expect.arrayContaining(['publish']), { ...env, DOTNET_ROOT: dirname(dotnet) })
+  expect(f.selection().variant).toBe('dev')
+})
+
+it('falls back to a staged .tmp/dotnet10 SDK when the dotnet on PATH is older', async () => {
+  const f = fixture('win32', 'x64', (command, staged) => onPathDotnet(command) ? 8 : command === staged ? 10 : undefined, true)
+  await f.build()
+  expect(f.run).toHaveBeenCalledWith(f.staged, expect.arrayContaining(['publish']), { DOTNET_ROOT: dirname(f.staged) })
+})
+
+it('rejects with a toolchain diagnostic when no .NET 10 SDK is available', async () => {
+  const f = fixture('win32', 'x64', () => 8)
+  await expect(f.build()).rejects.toThrow('the .NET 10 SDK is required to compile C# 14')
+  expect(f.run).not.toHaveBeenCalled()
+  expect(readdirSync(f.prepared)).toEqual([])
 })

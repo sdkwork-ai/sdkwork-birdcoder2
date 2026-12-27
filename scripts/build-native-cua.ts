@@ -1,7 +1,8 @@
 /** Build the checkout's Computer Use helper for this host, independently of release staging. */
+import { spawnSync } from 'node:child_process'
 import { constants, existsSync } from 'node:fs'
 import { access, mkdir, mkdtemp, readFile, rename, rm, stat } from 'node:fs/promises'
-import { join, posix, resolve } from 'node:path'
+import { dirname, isAbsolute, join, posix, resolve } from 'node:path'
 import { execa } from 'execa'
 import { z } from 'zod'
 import { verifyMacOSRuntimeCode } from '../apps/desktop/scripts/verify-macos-signature.mjs'
@@ -17,10 +18,59 @@ interface BuildHost {
   env: NodeJS.ProcessEnv
 }
 
-const tools = {
-  async run(command: string, args: string[]): Promise<void> {
-    await execa(command, args, { stdio: 'inherit', killDescendants: true })
+interface Runner {
+  run(command: string, args: string[], environment?: NodeJS.ProcessEnv): Promise<void>
+  dotnetMajor(command: string): number | undefined
+  verifyMacOSRuntimeCode: typeof verifyMacOSRuntimeCode
+}
+
+/** The SDK major `command` reports, or `undefined` when it is absent or cannot answer. */
+function dotnetMajor(command: string): number | undefined {
+  const result = spawnSync(command, ['--version'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+  if (result.status !== 0 || typeof result.stdout !== 'string') return undefined
+  const major = Number.parseInt(result.stdout.trim().split('.')[0] ?? '', 10)
+  return Number.isNaN(major) ? undefined : major
+}
+
+/**
+ * FORK DIVERGENCE (C# 14 toolchain): `cua-windows/native/Directory.Build.props` compiles the helper with
+ * `LangVersion 14.0`, which only the .NET 10 SDK ships. An older `dotnet` on `PATH` restores packages happily
+ * and then fails inside MSBuild with `CS1617`, so select a capable host up front, the same way
+ * `cua-animations/native/build.mjs` does.
+ */
+const REQUIRED_DOTNET_MAJOR = 10
+function resolveDotnet(root: string, env: NodeJS.ProcessEnv, probe: (command: string) => number | undefined): string {
+  const executable = process.platform === 'win32' ? 'dotnet.exe' : 'dotnet'
+  const candidates = [
+    env.DSH_DESKTOP_DOTNET_PATH,
+    env.DOTNET_ROOT === undefined ? undefined : join(env.DOTNET_ROOT, executable),
+    join(root, '.tmp', 'dotnet10', executable),
+    join(resolve(import.meta.dirname, '..'), '.tmp', 'dotnet10', executable),
+    executable,
+  ]
+  let best: { command: string; major: number } | undefined
+  for (const candidate of candidates) {
+    if (candidate === undefined || candidate === '') continue
+    if (candidate !== executable && !existsSync(candidate)) continue
+    const major = probe(candidate)
+    if (major === undefined || major < REQUIRED_DOTNET_MAJOR) continue
+    if (best === undefined || major > best.major) best = { command: candidate, major }
+  }
+  if (best === undefined) {
+    throw new Error(`CUA: the .NET ${REQUIRED_DOTNET_MAJOR} SDK is required to compile C# 14 (LangVersion 14.0); `
+      + 'install it, or stage one under .tmp/dotnet10')
+  }
+  return best.command
+}
+
+const tools: Runner = {
+  async run(command: string, args: string[], environment?: NodeJS.ProcessEnv): Promise<void> {
+    await execa(command, args, {
+      stdio: 'inherit', killDescendants: true,
+      ...(environment === undefined ? {} : { env: environment }),
+    })
   },
+  dotnetMajor,
   verifyMacOSRuntimeCode,
 }
 
@@ -59,12 +109,17 @@ async function buildMac({ native, prepared, arch, variant }: Target, env: NodeJS
   return bundle
 }
 
-async function buildWindows({ native, prepared, arch }: Target, runner: typeof tools): Promise<string> {
+async function buildWindows({ native, prepared, arch }: Target, root: string, env: NodeJS.ProcessEnv, runner: Runner): Promise<string> {
   const stage = await mkdtemp(join(prepared, '.publish-'))
   try {
-    await runner.run('dotnet', ['publish', join(native, 'entry/CuaWindows.csproj'),
+    const dotnet = resolveDotnet(root, env, runner.dotnetMajor)
+    const args = ['publish', join(native, 'entry/CuaWindows.csproj'),
       '--configuration', 'Release', '--runtime', `win-${arch}`, '--self-contained', 'true',
-      '--output', stage, '-p:EnableWindowsTargeting=true'])
+      '--output', stage, '-p:EnableWindowsTargeting=true']
+    // Pin DOTNET_ROOT to an explicitly selected host so a competing older SDK in the inherited environment
+    // cannot override the C# 14 compiler chosen above.
+    if (isAbsolute(dotnet)) await runner.run(dotnet, args, { ...env, DOTNET_ROOT: dirname(dotnet) })
+    else await runner.run(dotnet, args)
     if (!(await stat(join(stage, 'dsh-cua-windows.exe'))).isFile()) throw new Error('CUA: dotnet publish did not produce a Windows helper')
     // Keep the whole publish directory, including sidecar DLLs, immutable while a running Host uses it.
     const generation = cuaApplicationDigest(stage)
@@ -84,7 +139,7 @@ async function buildWindows({ native, prepared, arch }: Target, runner: typeof t
  * @param runner - Native compiler and signing tools.
  * @returns Completion after publication, or immediately for hosts without a native provider.
  */
-export async function buildNativeCua(root: string, host: BuildHost, runner = tools): Promise<void> {
+export async function buildNativeCua(root: string, host: BuildHost, runner: Runner = tools): Promise<void> {
   const { platform, arch, env } = host
   const skip = env.DSH_SKIP_CUA_HELPER_BUILD
   if (skip !== undefined && skip !== '1') throw new Error('CUA: DSH_SKIP_CUA_HELPER_BUILD must be 1 or unset')
@@ -101,7 +156,7 @@ export async function buildNativeCua(root: string, host: BuildHost, runner = too
       await writeFileAtomic(selection, '{"variant":"skipped"}\n', { mode: 0o644 })
       return
     }
-    const generation = platform === 'darwin' ? await buildMac(target, env, runner) : await buildWindows(target, runner)
+    const generation = platform === 'darwin' ? await buildMac(target, env, runner) : await buildWindows(target, root, env, runner)
     await writeFileAtomic(selection, `${JSON.stringify({ variant: target.variant, generation })}\n`, { mode: 0o644 })
   }, { waitMs: 300_000 })
 }
