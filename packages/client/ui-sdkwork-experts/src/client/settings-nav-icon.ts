@@ -95,7 +95,7 @@ export function isSidebarNavButton(button: Element | null | undefined): boolean 
 }
 
 /**
- * 100% 对齐 dshmarket：用纯属性标记控制 ::before 伪元素渲染图标。
+ * 用纯属性标记控制 ::before 伪元素渲染图标。
  * 不修改任何 DOM 节点，避免移动端列表项排版下与文字重叠冲突。
  */
 export function applySettingsNavIcon(button: Element, wantedLabel: () => string): boolean {

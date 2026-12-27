@@ -153,6 +153,27 @@ provider, so nothing an earlier version installed is lost; only the retired
 plugin's own settings data (`$DSH_HOME/storages/@montersy123/dsh-skill-market`)
 becomes dead weight and can be deleted.
 
+## dsh-market — removed
+
+`dsh-market` was the fork's own plugin-market submodule
+(`sdkwork-ai/sdkwork-dsh-market`, consumed as the `dshmarket` npm package and
+mounted by the `dsh-market` composition row): a full-page community market with
+its own `/dsh-market/api/*` host routes, `market` control service and browser
+panel. This repository no longer links it: in `cc2b8fcf6d` the submodule, its
+`.gitmodules` entry and gitlink, its `workspace:*` dependency and Web
+composition row, the `market` control service, and the host routes that served
+its update provider were all removed. The Plugins tab now reads categories,
+plugin records and install targets from the SDKWork Plugins database and API
+through [`ui-sdkwork-markets`](../packages/client/ui-sdkwork-markets/README.md);
+see the [upgrade guide](../docs/upgrade-guide/v0.2.3-alpha.2/sdkwork-plugins-marketplace/guide.md).
+
+Do not re-add the submodule, the `dshmarket` dependency, the `dsh-market`
+composition row, or the `/dsh-market/api/v1/capabilities` update provider:
+`packages/bundle/web-app/tests/dsh-market-removed.spec.ts` fails when they come
+back. The `provider: 'dsh-market'` marker in imported catalog metadata is
+different — it is the recorded source of the seeded SDKWork Plugins catalog
+entries and stays so their install targets keep resolving.
+
 ## sdkwork-mcp-connector — the MCP connector market, connections and tool workbench
 
 `plugins/sdkwork-mcp-connector` brings MCP server setup, authorization,

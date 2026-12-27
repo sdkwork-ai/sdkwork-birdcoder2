@@ -329,15 +329,11 @@ window.__ModuleLoader__.load({
 				return true;
 			} catch { return false; }
 		}
-		const UPDATE_PROVIDER_ADAPTERS = Object.freeze([
-			createHttpUpdateProviderAdapter({
-				id: "dsh-market-v1",
-				label: "DSH Market",
-				schema: "dsh-market/update-api/v1",
-				apiVersion: 1,
-				capabilitiesUrl: "/dsh-market/api/v1/capabilities"
-			})
-		]);
+		// The `dsh-market-v1` adapter was removed with the retired `dsh-market`
+		// submodule (its `/dsh-market/api/v1/capabilities` route no longer exists).
+		// Provider discovery now settles as unavailable; npm version checks and
+		// manual upgrade commands remain the active update path.
+		const UPDATE_PROVIDER_ADAPTERS = Object.freeze([]);
 
 		const OVERLAY_STYLE_ID = "dsh-mcp-connector-overlay";
 		const overlayCss = `
@@ -712,118 +708,6 @@ window.__ModuleLoader__.load({
 				throw new Error(versionApiFailureMessage());
 			}
 			return result.detail;
-		}
-
-		/**
-		 * 更新 Provider 只能广告当前 DSH 页面的同源端点。这个边界既避免
-		 * Connector 跨域传递安装指令，也使后续市场适配器可复用同一客户端。
-		 */
-		function sameOriginProviderEndpoint(value) {
-			if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return null;
-			try {
-				const url = new URL(value, window.location.origin);
-				if (url.origin !== window.location.origin || url.search !== "" || url.hash !== "") return null;
-				return url.pathname;
-			} catch {
-				return null;
-			}
-		}
-
-		/**
-		 * 把一个版本化的同源 HTTP 更新协议适配为 Connector 内部通用能力。
-		 * UI 不接触供应商路由或响应封装；新市场只需新增适配器。
-		 */
-		function createHttpUpdateProviderAdapter(options) {
-			const { id, label, schema, apiVersion, capabilitiesUrl } = options;
-			async function readResponse(response) {
-				let result;
-				try {
-					result = await response.json();
-				} catch {
-					result = null;
-				}
-				if (!response.ok) {
-					const error = new Error(result?.error ?? result?.failure?.message ?? `HTTP ${response.status}`);
-					error.code = result?.failure?.code ?? `HTTP_${response.status}`;
-					error.retryable = result?.failure?.retryable === true;
-					throw error;
-				}
-				if (result?.schema !== schema) throw new Error(t("{label} 更新接口版本不兼容", { label }));
-				return result;
-			}
-
-			async function post(path, body) {
-				return readResponse(await window.fetch(path, {
-					method: "POST",
-					headers: { accept: "application/json", "content-type": "application/json" },
-					body: JSON.stringify(body)
-				}));
-			}
-
-			return Object.freeze({
-				id,
-				label,
-				async probe(signal) {
-					const response = await window.fetch(capabilitiesUrl, { headers: { accept: "application/json" }, cache: "no-store", signal });
-					if (response.status === 404) return null;
-					const result = await readResponse(response);
-					const incompatible = () => new Error(t("{label} 更新接口版本不兼容", { label }));
-					if (result.apiVersion !== apiVersion || typeof result.features?.update !== "boolean") throw incompatible();
-					if (!result.features.update) return null;
-					const endpoints = {
-						updates: sameOriginProviderEndpoint(result.endpoints?.updates),
-						operations: sameOriginProviderEndpoint(result.endpoints?.operations),
-						rollback: sameOriginProviderEndpoint(result.endpoints?.rollback),
-						restart: sameOriginProviderEndpoint(result.endpoints?.restart)
-					};
-					if (endpoints.updates === null || endpoints.operations === null) throw incompatible();
-					if (result.features?.rollback === true && endpoints.rollback === null) throw incompatible();
-					if (result.restart?.supported === true && endpoints.restart === null) throw incompatible();
-					return {
-						providerId: id,
-						providerLabel: label,
-						bootId: typeof result.bootId === "string" ? result.bootId : null,
-						runtime: result.runtime,
-						features: result.features,
-						restart: result.restart,
-						endpoints
-					};
-				},
-				async check(capabilities, packageName, force = false) {
-					const query = new URLSearchParams({ name: packageName });
-					if (force) query.set("force", "1");
-					const result = await readResponse(await window.fetch(`${capabilities.endpoints.updates}?${query}`, {
-						headers: { accept: "application/json" }
-					}));
-					return result.package;
-				},
-				async start(capabilities, packageName, force = false) {
-					const result = await post(capabilities.endpoints.updates, {
-						packageName,
-						...(force ? { force: true } : {})
-					});
-					if (typeof result.operation?.operationId !== "string") {
-						throw new Error(t("{label} 未返回更新任务编号", { label }));
-					}
-					return result.operation;
-				},
-				async operation(capabilities, operationId) {
-					const query = new URLSearchParams({ operationId });
-					const result = await readResponse(await window.fetch(`${capabilities.endpoints.operations}?${query}`, {
-						headers: { accept: "application/json" }
-					}));
-					return result.operation;
-				},
-				async rollback(capabilities, operationId) {
-					if (capabilities.endpoints.rollback === null) throw new Error(t("{label} 不支持回滚", { label }));
-					const result = await post(capabilities.endpoints.rollback, { operationId });
-					return result.operation;
-				},
-				async restart(capabilities) {
-					if (capabilities.endpoints.restart === null) throw new Error(t("{label} 不支持重启", { label }));
-					return post(capabilities.endpoints.restart, {});
-				}
-			});
 		}
 
 		// Market's Git-source protocol identifies the installable target by its full object ID.
