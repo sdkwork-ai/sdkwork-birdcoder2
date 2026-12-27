@@ -186,16 +186,11 @@
     { "path": "./packages/experimental/client-ui-voice-input" },
     { "path": "./packages/experimental/client-ui-read-aloud" },
     { "path": "./packages/experimental/client-ui-claude-code-mods" },
-
     { "path": "./packages/client/ui-sidebar-terminal" },
     { "path": "./packages/api/terminal-controller/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-account/tsconfig.client.json" },
     { "path": "./packages/client/ui-account-notifications" },
-    // Shared leaf: Client boot code type-imports ./types; the HTTP service and
-    // webserver/* events stay in the Host leaf.
     { "path": "./packages/host/webserver/tsconfig.client.json" },
-    // Compaction type vocabulary: Client packages type-import ./types; the
-    // Host service and checkpoint runtime stay in the Host leaf.
     { "path": "./packages/compaction/compaction/tsconfig.client.json" },
     { "path": "./packages/client/store" },
     { "path": "./packages/client/ui-react" },
@@ -212,6 +207,7 @@
     { "path": "./packages/experimental/session-inspector" },
     { "path": "./packages/experimental/client-ui-slot-inspector" },
     { "path": "./packages/experimental/client-ui-forge/tsconfig.client.json" },
+    { "path": "./packages/experimental/client-ui-worktree/tsconfig.client.json" },
     { "path": "./packages/experimental/client-ui-im-connector/tsconfig.client.json" },
     { "path": "./packages/client/config" },
     { "path": "./packages/client/hmr/tsconfig.client.json" },
@@ -220,6 +216,7 @@
     { "path": "./packages/host/device-hub/tsconfig.client.json" },
     { "path": "./packages/client/remote-connection/tsconfig.client.json" },
     { "path": "./packages/typert/registry" },
+    { "path": "./packages/typert/api-extractor/tsconfig.client.json" },
     { "path": "./packages/api/gateway/tsconfig.client.json" },
     { "path": "./packages/api/session-controller/tsconfig.client.json" },
     { "path": "./packages/api/job-controller/tsconfig.client.json" },
@@ -230,7 +227,6 @@
     { "path": "./packages/extensions/ui-cordis" },
     { "path": "./packages/test-support/client-runtime" },
     { "path": "./packages/test-support/remote-mock" },
-    { "path": "./packages/test-support/tool-testkit" },
     { "path": "./packages/client/shortcuts/tsconfig.client.json" },
     { "path": "./packages/client/ui-shortcuts" },
     { "path": "./packages/client/ui-context-menu" },
@@ -245,7 +241,9 @@
     { "path": "./packages/client/ui-tool/tsconfig.client.json" },
     { "path": "./packages/client/ui-deliverables/tsconfig.client.json" },
     { "path": "./packages/client/ui-workspace/tsconfig.client.json" },
+    { "path": "./packages/client/input-trigger" },
     { "path": "./packages/client/ui-input-trigger" },
+    { "path": "./packages/client/commands" },
     { "path": "./packages/client/ui-commands" },
     { "path": "./packages/client/ui-skill" },
     { "path": "./packages/client/ui-reference" },
@@ -256,6 +254,7 @@
     { "path": "./packages/client/ui-dockkit" },
     { "path": "./packages/client/ui-sidebar-right" },
     { "path": "./packages/client/ui-entry-customization" },
+    { "path": "./packages/client/ui-code-viewer" },
     { "path": "./packages/client/ui-sidebar-documentpreview/tsconfig.client.json" },
     { "path": "./packages/client/ui-sidebar-browser/tsconfig.client.json" },
     { "path": "./packages/client/ui-sidebar-files" },
@@ -298,8 +297,7 @@
     { "path": "./packages/client/ui-session-status/tsconfig.client.json" },
     { "path": "./packages/client/resources" },
     { "path": "./packages/api/workspace-files/tsconfig.client.json" },
-    { "path": "./packages/client/web" },
-    // Shared grammar/types only; the Host file-reference service stays in its Host leaf.
+    { "path": "./packages/client/web/tsconfig.client.json" },
     { "path": "./packages/context/file-reference/tsconfig.client.json" },
     { "path": "./apps/web" },
     { "path": "./tsconfig.desktop-keyboard-tests.json" },
@@ -369,6 +367,6 @@
     { "path": "./packages/client/ui-sdkwork-env/tsconfig.client.json" },
     { "path": "./packages/client/ui-sdkwork-oem" },
     { "path": "./packages/client/ui-sdkwork-persona" },
-    { "path": "./packages/client/ui-sdkwork-feedback" },
+    { "path": "./packages/client/ui-sdkwork-feedback" }
   ]
 }
