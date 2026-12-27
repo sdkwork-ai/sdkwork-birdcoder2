@@ -72,8 +72,12 @@ export interface InputTriggerController {
    * @returns whether a preview opened.
    */
   openReference(source: string | undefined, reference: Pick<ReferenceInsert, 'ref' | 'appearance'>): boolean
-  /** @param source - source name. @param hit - synthetic trigger hit. */
-  toggleSource(source: string, hit: InputTriggerHit): void
+  /**
+   * @param source - source name.
+   * @param hit - synthetic trigger hit.
+   * @param includeTriggerRoster - also admit every source sharing the hit trigger.
+   */
+  toggleSource(source: string, hit: InputTriggerHit, includeTriggerRoster?: boolean): void
 }
 
 // FORK DIVERGENCE: the fork's input-history plugin observes accepted ordinary

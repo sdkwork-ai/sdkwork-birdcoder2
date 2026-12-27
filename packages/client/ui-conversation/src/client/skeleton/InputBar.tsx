@@ -61,7 +61,7 @@ const InputBarBody = memo(function InputBarBody({
   const resumeQueueDenied = useAccess('session/resumeQueue') === false
   const stopAction = cancelDenied ? undefined : stop
   void useLexicon // hook seat stays bound by the inject compartment; text-ref decoration rides the shell's editor transforms
-  const commandMenuOpen = useMenuLauncher(source => source === 'command')
+  const commandMenuOpen = useMenuLauncher(source => source !== null)
   const [activity, setActivity] = useState(false)
   const [resumingQueue, setResumingQueue] = useState(false)
   useEffect(() => { setActivity(false) }, [sessionId])

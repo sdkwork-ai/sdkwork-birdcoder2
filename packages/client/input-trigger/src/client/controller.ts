@@ -152,32 +152,43 @@ export class InputTriggerController {
   }
 
   /**
-   * Toggle a menu containing exactly one registered source. The supplied hit
-   * is a synthetic selection span rather than a typed trigger token, but
-   * picks deliberately reuse the ordinary source callback and scoped input
-   * mutation pipeline.
-   * @param source - registered source name under `hit.trigger`.
+   * Toggle a menu containing one registered source, or every source sharing
+   * the hit trigger when `includeTriggerRoster` is true. The supplied hit is a
+   * synthetic selection span rather than a typed trigger token, but picks
+   * deliberately reuse the ordinary source callback and scoped input mutation
+   * pipeline.
+   * @param source - registered source name under `hit.trigger`; the launcher anchor.
    * @param hit - synthetic hit carrying position and pick-time draft CAS.
+   * @param includeTriggerRoster - open every source registered for the hit trigger.
    */
-  toggleSource(source: string, hit: TriggerHit): void {
+  toggleSource(source: string, hit: TriggerHit, includeTriggerRoster = false): void {
     if (this.disposed) return
-    if (this.launcher.getSnapshot() === source && this.menu.getSnapshot().open) {
+    const roster = this.deps.roster.sources(hit.trigger)
+    const requested = roster.find(item => item.name === source)
+    if (requested === undefined && !includeTriggerRoster) {
       this.dismiss()
       return
     }
-    const match = this.deps.roster.sources(hit.trigger).find(item => item.name === source)
-    if (match === undefined) {
+    const opened = includeTriggerRoster ? roster : requested === undefined ? [] : [requested]
+    if (opened.length === 0) {
+      this.dismiss()
+      return
+    }
+    const anchor = requested ?? opened[0]
+    /* v8 ignore next -- opened is non-empty, so anchor is always defined. */
+    if (anchor === undefined) return
+    if (this.launcher.getSnapshot() === anchor.name && this.menu.getSnapshot().open) {
       this.dismiss()
       return
     }
     this.stopFetch()
     this.dismissed = null
     this.hit = hit
-    this.launcher.set(source)
-    this.menu.set(seedGroups(this.menu.getSnapshot(), [match]))
+    this.launcher.set(anchor.name)
+    this.menu.set(seedGroups(this.menu.getSnapshot(), opened))
     this.reduce({ type: 'hit', hit })
-    this.refreshHeaders(hit, [match])
-    this.fetchCandidates(hit, [match])
+    this.refreshHeaders(hit, opened)
+    this.fetchCandidates(hit, opened)
   }
 
   /**
