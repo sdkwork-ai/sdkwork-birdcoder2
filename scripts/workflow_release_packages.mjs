@@ -38,6 +38,7 @@
  *   --refresh-tag           Move an existing same-version tag to pushed main (local audit backup kept)
  *   --keep-tag              Leave the tag untouched; repackage from pushed main and replace the release assets
  *   --repair-only           Reuse the existing tag run and rebuild only failed lanes from pushed main
+ *   --rerun-failed          Rerun ONLY failed jobs on the existing base run (no new artifacts from main)
  *   --rerun-non-desktop     Rerun only failed non-desktop jobs once before failing
  *   --sync-modelscope       Opt in to retrying a failed ModelScope mirror job
  *   --status                Report the current release state and exit
@@ -798,6 +799,7 @@ async function main() {
         'refresh-tag': { type: 'boolean', default: false },
         'keep-tag': { type: 'boolean', default: false },
         'repair-only': { type: 'boolean', default: false },
+        'rerun-failed': { type: 'boolean', default: false },
         'rerun-non-desktop': { type: 'boolean', default: false },
         'sync-modelscope': { type: 'boolean', default: false },
         'dry-run': { type: 'boolean', default: false },
@@ -968,6 +970,27 @@ async function main() {
 
   const summary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
   log(`failed desktop targets: ${summary.desktopFailures.join(', ') || '(none)'}; failed non-desktop jobs: ${summary.containerFailures.join(', ') || '(none)'}`)
+
+  if (values['rerun-failed'] === true) {
+    // For fixes that do not change the checkout (runner recovery, repository
+    // variables, transient dependency outages), rerun ONLY the failed jobs on
+    // the existing run. Every green lane is preserved as-is.
+    let active = baseRun
+    for (let attempt = 1;
+      attempt <= 2 && active !== undefined && active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection).ok;
+      attempt += 1) {
+      const failed = failedJobNames(active)
+      log(`rerunning ONLY failed jobs on run ${active.id} (attempt ${attempt}/2): ${failed.join(', ') || '(none)'}`)
+      const rerun = runGh(['run', 'rerun', String(active.id), '--repo', repo, '--failed'])
+      if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
+      active = await watchRun(repo, active.id, pollSeconds, timeoutMinutes, 'failed-job retry')
+    }
+    if (active === undefined || (active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection).ok)) {
+      fail(`failed-job retry on run ${baseRun.id} did not finish green; inspect ${failedJobNames(active).join(', ')} and fix the cause before rerunning this script`)
+    }
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+    return
+  }
 
   if (summary.desktopFailures.length === 0) {
     const releaseFailed = summary.release !== null && FAILED_CONCLUSIONS.has(summary.release.conclusion)
