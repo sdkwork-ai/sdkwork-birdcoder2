@@ -16,7 +16,7 @@
  * empty notice: the experts catalog has no store yet, so both lists are
  * empty and the counts read zero until that store lands and feeds them.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import clsx from 'clsx'
 import { ArrowLeftIcon, ExpertsIcon, SearchIcon } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
@@ -142,6 +142,8 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
   const [packageBusyVersion, setPackageBusyVersion] = useState<string | null>(null)
   const [packageNotice, setPackageNotice] = useState<{ readonly kind: 'success' | 'error'; readonly text: string } | null>(null)
   const [packageRevision, setPackageRevision] = useState(0)
+  const tRef = useRef(t)
+  tRef.current = t
   const remoteReady = useExpertsCreateConfigured()
   const emptyKey = EMPTY_KEYS[tab][scope]
 
@@ -218,12 +220,12 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       if (firstFailure !== undefined) {
         setPackageNotice({
           kind: 'error',
-          text: t('mine.experts.package.autoSyncFailed', { reason: `${firstFailure.name}: ${firstFailure.reason}` }),
+          text: tRef.current('mine.experts.package.autoSyncFailed', { reason: `${firstFailure.name}: ${firstFailure.reason}` }),
         })
       } else if (summary.updated.length > 0) {
         setPackageNotice({
           kind: 'success',
-          text: t('mine.experts.package.autoSynced', { count: summary.updated.length }),
+          text: tRef.current('mine.experts.package.autoSynced', { count: summary.updated.length }),
         })
       }
       if (summary.updated.length > 0) setPackageRevision(revision => revision + 1)
@@ -232,11 +234,11 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       const reason = error instanceof Error ? error.message : String(error ?? '')
       setPackageNotice({
         kind: 'error',
-        text: t('mine.experts.package.autoSyncFailed', { reason }),
+        text: tRef.current('mine.experts.package.autoSyncFailed', { reason }),
       })
     })
     return () => { cancelled = true }
-  }, [agents, loadingAgents, syncLocalPackages, t])
+  }, [agents, loadingAgents, syncLocalPackages])
 
   const installLocalPackage = async (agent: SummonableManagedAgent): Promise<void> => {
     const install = actions?.installLocalExpertPackage
