@@ -29,8 +29,9 @@ function session(overrides: Partial<IamSessionRecord> = {}): IamSessionRecord {
     version: IAM_SESSION_VERSION,
     authToken: 'auth-token',
     accessToken: 'access-token',
+    sessionId: 'session-1',
     savedAt: '2026-11-23T00:00:00Z',
-    context: { loginScope: 'ORGANIZATION', organizationId: '42' },
+    context: { loginScope: 'ORGANIZATION', tenantId: '100001', organizationId: '42', userId: '7' },
     ...overrides,
   }
 }
@@ -142,16 +143,50 @@ describe('front-end model configuration projection', () => {
     expect(headers.get('access-token')).toBe('access-token')
     const raw = JSON.parse(await readFile(iamModelProviderConfigPath(sessionPath), 'utf8')) as {
       version: number
-      organizationId: string
+      scope: Record<string, string>
       savedAt: string
       document: { version: string; providers: unknown[] }
     }
     expect(raw.version).toBe(1)
-    expect(raw.organizationId).toBe('42')
+    expect(raw.scope).toEqual({
+      loginScope: 'ORGANIZATION',
+      tenantId: '100001',
+      organizationId: '42',
+      userId: '7',
+      sessionId: 'session-1',
+    })
     expect(raw.savedAt).toBe('2026-12-28T01:00:00.000Z')
     expect(raw.document.version).toBe('v1')
     expect(raw.document.providers).toHaveLength(1)
     expect(iamModelProviderConfigPath(sessionPath).endsWith(IAM_MODEL_PROVIDER_CONFIG_FILENAME)).toBe(true)
+  })
+
+  it('removes a stale model-provider projection before the next login refresh', async () => {
+    const { sessionPath } = await tempSession()
+    const target = iamModelProviderConfigPath(sessionPath)
+    await writeFile(target, JSON.stringify({
+      version: 1,
+      scope: {
+        loginScope: 'ORGANIZATION',
+        tenantId: '100001',
+        organizationId: '42',
+        userId: '7',
+        sessionId: 'session-1',
+      },
+      savedAt: '2026-12-28T00:00:00.000Z',
+      source: 'desktop',
+      document: { providers: [] },
+    }), 'utf8')
+    const written = await writeModelProviderConfigProjection(
+      sessionPath,
+      session({ sessionId: 'session-2', context: { loginScope: 'ORGANIZATION', tenantId: '100001', organizationId: '43', userId: '9' } }),
+      {
+        endpoint: 'https://api.example.com/app/v3/api/ai/model_provider_config',
+        fetch: vi.fn(async () => new Response('{}', { status: 500 })),
+      },
+    )
+    expect(written).toBe(false)
+    await expect(readFile(target, 'utf8')).rejects.toThrow()
   })
 
   it('does not request the model-provider document for a tenant login', async () => {

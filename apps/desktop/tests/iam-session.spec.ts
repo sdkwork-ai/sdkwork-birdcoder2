@@ -99,6 +99,13 @@ describe('durable IAM session file', () => {
       version: IAM_RELAY_SESSION_VERSION,
       authToken: 'auth-token',
       savedAt: record.savedAt,
+      scope: {
+        loginScope: 'TENANT',
+        tenantId: '100001',
+        organizationId: '0',
+        userId: 'user-1',
+        sessionId: 'session-1',
+      },
     })
     // The projection is a relay credential, not a second copy of the session.
     expect(JSON.stringify(relay)).not.toContain('access-token')

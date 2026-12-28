@@ -21,7 +21,11 @@
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
-import type { IamSessionRecord } from './iam-session-protocol.ts'
+import {
+  isOrganizationSessionIdentity,
+  readIamSessionIdentity,
+  type IamSessionRecord,
+} from './iam-session-protocol.ts'
 
 /** File name of the Host-readable front-end model configuration projection. */
 export const IAM_FRONTEND_MODEL_CONFIG_FILENAME = 'frontend-model-config.json'
@@ -87,21 +91,30 @@ function isModelProviderConfigDocument(value: unknown): boolean {
  * @returns the organization id, or `undefined` when not an organization login.
  */
 export function organizationScopeOfIamSession(session: IamSessionRecord): string | undefined {
-  const context = session.context
-  if (context === null || typeof context !== 'object' || Array.isArray(context)) return undefined
-  const record = context as Record<string, unknown>
-  const rawScope = record.loginScope ?? record.login_scope
-  const scope = typeof rawScope === 'string' ? rawScope.trim().toUpperCase() : ''
-  if (scope === 'TENANT') return undefined
-  const rawOrganizationId = record.organizationId ?? record.organization_id
-  const organizationId = typeof rawOrganizationId === 'string'
-    ? rawOrganizationId.trim()
-    : typeof rawOrganizationId === 'number' && Number.isFinite(rawOrganizationId)
-      ? String(rawOrganizationId)
-      : ''
-  if (organizationId === '' || organizationId === '0') return undefined
-  if (scope !== '' && scope !== 'ORGANIZATION') return undefined
-  return organizationId
+  const identity = readIamSessionIdentity(session)
+  return isOrganizationSessionIdentity(identity) ? identity.organizationId : undefined
+}
+
+function modelProviderScopeOfIamSession(session: IamSessionRecord): Record<string, string> | undefined {
+  const identity = readIamSessionIdentity(session)
+  if (!isOrganizationSessionIdentity(identity)) return undefined
+  return {
+    loginScope: identity.loginScope,
+    tenantId: identity.tenantId,
+    organizationId: identity.organizationId,
+    userId: identity.userId,
+    sessionId: identity.sessionId,
+  }
+}
+
+function sameProjectedScope(left: unknown, right: Readonly<Record<string, string>>): boolean {
+  if (left === null || typeof left !== 'object' || Array.isArray(left)) return false
+  const record = left as Record<string, unknown>
+  return record.loginScope === right.loginScope
+    && record.tenantId === right.tenantId
+    && record.organizationId === right.organizationId
+    && record.userId === right.userId
+    && record.sessionId === right.sessionId
 }
 
 /** Unwrap the app-api success envelope while accepting a bare document. */
@@ -174,19 +187,15 @@ export async function writeModelProviderConfigProjection(
   session: IamSessionRecord,
   options: FrontendModelConfigProjectionOptions,
 ): Promise<boolean> {
-  const organizationId = organizationScopeOfIamSession(session)
-  if (organizationId === undefined) return false
+  const scope = modelProviderScopeOfIamSession(session)
+  if (scope === undefined) return false
   const target = iamModelProviderConfigPath(sessionPath)
   try {
     const existing: unknown = JSON.parse(readFileSync(target, 'utf8'))
-    if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
-      const projectedOrganizationId = (existing as Record<string, unknown>).organizationId
-      if (typeof projectedOrganizationId === 'string'
-        && projectedOrganizationId !== ''
-        && projectedOrganizationId !== organizationId) {
-        rmSync(target, { force: true })
-      }
-    }
+    const existingScope = existing !== null && typeof existing === 'object' && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>).scope
+      : undefined
+    if (!sameProjectedScope(existingScope, scope)) rmSync(target, { force: true })
   } catch {
     // No readable previous projection to replace.
   }
@@ -196,7 +205,7 @@ export async function writeModelProviderConfigProjection(
     options,
     isModelProviderConfigDocument,
     iamModelProviderConfigPath,
-    { organizationId },
+    { scope },
   )
 }
 

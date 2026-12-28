@@ -22,6 +22,57 @@ async function tempDir(): Promise<string> {
   return dir
 }
 
+const ORG_SCOPE = {
+  loginScope: 'ORGANIZATION',
+  tenantId: '100001',
+  organizationId: '42',
+  userId: '7',
+  sessionId: 'session-1',
+} as const
+
+function orgSession(overrides: {
+  scope?: Partial<typeof ORG_SCOPE>
+  sessionId?: string
+} = {}): Record<string, unknown> {
+  const scope = { ...ORG_SCOPE, ...overrides.scope }
+  return {
+    authToken: 'auth',
+    accessToken: 'access',
+    sessionId: overrides.sessionId ?? scope.sessionId,
+    user: { id: scope.userId },
+    context: {
+      loginScope: scope.loginScope,
+      tenantId: scope.tenantId,
+      organizationId: scope.organizationId,
+      userId: scope.userId,
+    },
+  }
+}
+
+function tenantSession(overrides: { userId?: string; sessionId?: string } = {}): Record<string, unknown> {
+  return {
+    authToken: 'auth',
+    accessToken: 'access',
+    sessionId: overrides.sessionId ?? 'tenant-session',
+    user: { id: overrides.userId ?? '7' },
+    context: {
+      loginScope: 'TENANT',
+      tenantId: '100001',
+      organizationId: '0',
+      userId: overrides.userId ?? '7',
+    },
+  }
+}
+
+function cachePayload(scope: Record<string, unknown> = ORG_SCOPE, doc: Record<string, unknown> = document()): Record<string, unknown> {
+  return {
+    version: 1,
+    scope,
+    savedAt: '2026-12-28T00:00:00.000Z',
+    document: doc,
+  }
+}
+
 function document(overrides: {
   version?: string
   updatedAt?: string
@@ -130,7 +181,7 @@ describe('remote model provider configuration document', () => {
 describe('remote model provider configuration loader', () => {
   it('applies, caches, and skips an unchanged version', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({ authToken: 'auth', accessToken: 'access', context: { loginScope: 'ORGANIZATION', organizationId: '42' } }), 'utf8')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
     const retrieve = vi.fn(async () => document())
     const options = loaderOptions(dir, { retrieve })
     const loader = new RemoteModelProviderConfigLoader(options)
@@ -139,11 +190,11 @@ describe('remote model provider configuration loader', () => {
     expect(options.applied).toHaveLength(1)
     const cached = JSON.parse(await readFile(options.cacheFile, 'utf8')) as {
       version: number
-      organizationId: string
+      scope: Record<string, string>
       document: { version: string }
     }
     expect(cached.version).toBe(1)
-    expect(cached.organizationId).toBe('42')
+    expect(cached.scope).toEqual(ORG_SCOPE)
     expect(cached.document.version).toBe('v1')
 
     const second = await loader.refresh()
@@ -153,7 +204,7 @@ describe('remote model provider configuration loader', () => {
 
   it('rejects an older document and keeps the current providers', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({ authToken: 'auth', accessToken: 'access', context: { loginScope: 'ORGANIZATION', organizationId: '42' } }), 'utf8')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
     const retrieve = vi.fn()
       .mockResolvedValueOnce(document({ version: 'v2', updatedAt: '2026-12-28T02:00:00.000Z' }))
       .mockResolvedValueOnce(document({ version: 'v1', updatedAt: '2026-12-28T01:00:00.000Z' }))
@@ -167,17 +218,8 @@ describe('remote model provider configuration loader', () => {
 
   it('does not request, cache, or load the server document for a tenant login', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({
-      authToken: 'auth',
-      accessToken: 'access',
-      context: { loginScope: 'TENANT', organizationId: '0' },
-    }), 'utf8')
-    await writeFile(join(dir, 'cache.json'), JSON.stringify({
-      version: 1,
-      organizationId: '42',
-      savedAt: '2026-12-28T00:00:00.000Z',
-      document: document(),
-    }), 'utf8')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(tenantSession()), 'utf8')
+    await writeFile(join(dir, 'cache.json'), JSON.stringify(cachePayload()), 'utf8')
     const retrieve = vi.fn(async () => document())
     const options = loaderOptions(dir, { retrieve })
     const loader = new RemoteModelProviderConfigLoader(options)
@@ -185,21 +227,62 @@ describe('remote model provider configuration loader', () => {
     expect(retrieve).not.toHaveBeenCalled()
     expect(options.applied).toEqual([])
     expect(loader.status().state).toBe('organization-required')
+    await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+  })
+
+  it('invalidates applied providers and cache when switching from organization to tenant', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    const retrieve = vi.fn(async () => document())
+    const options = loaderOptions(dir, { retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    expect(await loader.refresh()).toMatchObject({ status: 'applied' })
+    expect(options.applied.at(-1)).toHaveLength(1)
+
+    await writeFile(join(dir, 'session.json'), JSON.stringify(tenantSession({ userId: '7' })), 'utf8')
+    expect(await loader.refresh()).toEqual({ status: 'skipped', reason: 'organization-required' })
+    expect(retrieve).toHaveBeenCalledTimes(1)
+    expect(options.applied.at(-1)).toEqual([])
+    expect(loader.status().providerCount).toBe(0)
+    await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+  })
+
+  it('invalidates and refreshes when the user, session, or organization changes', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    const retrieve = vi.fn()
+      .mockResolvedValueOnce(document({ version: 'user-1' }))
+      .mockResolvedValueOnce(document({ version: 'user-2' }))
+      .mockResolvedValueOnce(document({ version: 'org-43' }))
+    const options = loaderOptions(dir, { retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    expect(await loader.refresh()).toMatchObject({ status: 'applied', version: 'user-1' })
+
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession({
+      scope: { userId: '8' },
+      sessionId: 'session-2',
+    })), 'utf8')
+    expect(await loader.refresh()).toMatchObject({ status: 'applied', version: 'user-2' })
+    expect(retrieve).toHaveBeenCalledTimes(2)
+    expect(options.applied).toContainEqual(expect.arrayContaining([
+      expect.objectContaining({ provider: 'upstream-sdkwork' }),
+    ]))
+
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession({
+      scope: { organizationId: '43', userId: '9' },
+      sessionId: 'session-3',
+    })), 'utf8')
+    expect(await loader.refresh()).toMatchObject({ status: 'applied', version: 'org-43' })
+    expect(retrieve).toHaveBeenCalledTimes(3)
+    const cached = JSON.parse(await readFile(options.cacheFile, 'utf8')) as { scope: Record<string, string> }
+    expect(cached.scope.organizationId).toBe('43')
+    expect(cached.scope.userId).toBe('9')
   })
 
   it('hydrates the matching organization cache before a failing remote read', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({
-      authToken: 'auth',
-      accessToken: 'access',
-      context: { loginScope: 'ORGANIZATION', organizationId: '42' },
-    }), 'utf8')
-    await writeFile(join(dir, 'cache.json'), JSON.stringify({
-      version: 1,
-      organizationId: '42',
-      savedAt: '2026-12-28T00:00:00.000Z',
-      document: document(),
-    }), 'utf8')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    await writeFile(join(dir, 'cache.json'), JSON.stringify(cachePayload()), 'utf8')
     const retrieve = vi.fn(async () => { throw new Error('network down') })
     const options = loaderOptions(dir, { retrieve })
     const loader = new RemoteModelProviderConfigLoader(options)
@@ -208,33 +291,45 @@ describe('remote model provider configuration loader', () => {
     expect(loader.status().providerCount).toBe(1)
   })
 
-  it('ignores a cache written for a different organization', async () => {
+  it('ignores a cache written for a different organization or user', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({
-      authToken: 'auth',
-      accessToken: 'access',
-      context: { loginScope: 'ORGANIZATION', organizationId: '42' },
-    }), 'utf8')
-    await writeFile(join(dir, 'cache.json'), JSON.stringify({
-      version: 1,
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    await writeFile(join(dir, 'cache.json'), JSON.stringify(cachePayload({
+      ...ORG_SCOPE,
       organizationId: '7',
-      savedAt: '2026-12-28T00:00:00.000Z',
-      document: document({ version: 'other-org' }),
-    }), 'utf8')
+    }, document({ version: 'other-org' }))), 'utf8')
     const retrieve = vi.fn(async () => document({ version: 'fresh' }))
     const options = loaderOptions(dir, { retrieve })
     const loader = new RemoteModelProviderConfigLoader(options)
     expect(await loader.refresh()).toEqual({ status: 'applied', version: 'fresh', providerCount: 1, modelCount: 1 })
     expect(options.applied).toHaveLength(1)
+
+    const secondDir = await tempDir()
+    await writeFile(join(secondDir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    await writeFile(join(secondDir, 'cache.json'), JSON.stringify(cachePayload({
+      ...ORG_SCOPE,
+      userId: '99',
+    }, document({ version: 'other-user' }))), 'utf8')
+    const secondRetrieve = vi.fn(async () => document({ version: 'fresh-user' }))
+    const secondOptions = loaderOptions(secondDir, { retrieve: secondRetrieve })
+    const secondLoader = new RemoteModelProviderConfigLoader(secondOptions)
+    expect(await secondLoader.refresh()).toMatchObject({ status: 'applied', version: 'fresh-user' })
+    expect(secondOptions.applied).toHaveLength(1)
   })
 
   it('reads a projected document only for a confirmed organization session', async () => {
     const dir = await tempDir()
     const documentFile = join(dir, 'model-provider-config.json')
     await writeFile(join(dir, 'session.json'), JSON.stringify({ encrypted: true, payload: 'ciphertext' }), 'utf8')
+    await writeFile(join(dir, 'relay-session.json'), JSON.stringify({
+      version: 1,
+      authToken: 'auth',
+      savedAt: '2026-12-28T00:00:00.000Z',
+      scope: ORG_SCOPE,
+    }), 'utf8')
     await writeFile(documentFile, JSON.stringify({
       version: 1,
-      organizationId: '42',
+      scope: ORG_SCOPE,
       savedAt: '2026-12-28T00:00:00.000Z',
       source: 'desktop',
       document: document({ version: 'projected' }),
@@ -247,9 +342,110 @@ describe('remote model provider configuration loader', () => {
     expect(options.applied[0]).toHaveLength(1)
   })
 
+  it('invalidates the desktop relay scope and cache when the login becomes tenant', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify({ encrypted: true, payload: 'ciphertext' }), 'utf8')
+    await writeFile(join(dir, 'relay-session.json'), JSON.stringify({
+      version: 1,
+      authToken: 'auth',
+      savedAt: '2026-12-28T00:00:00.000Z',
+      scope: ORG_SCOPE,
+    }), 'utf8')
+    await writeFile(join(dir, 'cache.json'), JSON.stringify(cachePayload()), 'utf8')
+    const retrieve = vi.fn(async () => { throw new Error('network unavailable') })
+    const options = loaderOptions(dir, { retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    expect(await loader.refresh()).toEqual({ status: 'skipped', reason: 'no-token' })
+    expect(loader.status().providerCount).toBe(1)
+
+    await writeFile(join(dir, 'relay-session.json'), JSON.stringify({
+      version: 1,
+      authToken: 'auth-2',
+      savedAt: '2026-12-28T01:00:00.000Z',
+      scope: {
+        loginScope: 'TENANT',
+        tenantId: '100001',
+        organizationId: '0',
+        userId: '7',
+        sessionId: 'tenant-session',
+      },
+    }), 'utf8')
+    expect(await loader.refresh()).toEqual({ status: 'skipped', reason: 'organization-required' })
+    expect(retrieve).not.toHaveBeenCalled()
+    expect(options.applied.at(-1)).toEqual([])
+    await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+  })
+
+  it('ignores a projected document from another login scope', async () => {
+    const dir = await tempDir()
+    const documentFile = join(dir, 'model-provider-config.json')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession({
+      scope: { organizationId: '43', userId: '9' },
+      sessionId: 'session-3',
+    })), 'utf8')
+    await writeFile(documentFile, JSON.stringify({
+      version: 1,
+      scope: ORG_SCOPE,
+      savedAt: '2026-12-28T00:00:00.000Z',
+      source: 'desktop',
+      document: document({ version: 'stale-projection' }),
+    }), 'utf8')
+    const retrieve = vi.fn(async () => document({ version: 'fresh' }))
+    const options = loaderOptions(dir, { documentFile, retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    expect(await loader.refresh()).toMatchObject({ status: 'applied', version: 'fresh' })
+    expect(retrieve).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not apply an in-flight response after the login identity changed', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    let resolveFirst!: (value: Record<string, unknown>) => void
+    const first = new Promise<Record<string, unknown>>((resolve) => { resolveFirst = resolve })
+    const retrieve = vi.fn()
+      .mockImplementationOnce(async () => await first)
+      .mockResolvedValueOnce(document({ version: 'new-scope' }))
+    const options = loaderOptions(dir, { retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    const initial = loader.refresh()
+    await vi.waitFor(() => { expect(retrieve).toHaveBeenCalledTimes(1) })
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession({
+      scope: { userId: '8' },
+      sessionId: 'session-2',
+    })), 'utf8')
+    resolveFirst(document({ version: 'stale-scope' }))
+    expect(await initial).toMatchObject({ status: 'skipped' })
+    await vi.waitFor(() => { expect(retrieve).toHaveBeenCalledTimes(2) })
+    await vi.waitFor(() => { expect(loader.status().version).toBe('new-scope') })
+    expect(options.applied.some(batch => batch.some(provider => provider.provider === 'upstream-sdkwork'))).toBe(true)
+  })
+
+  it('watches login identity and invalidates without waiting for the poll interval', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    const retrieve = vi.fn(async () => document())
+    const options = loaderOptions(dir, {
+      retrieve,
+      pollIntervalMs: 0,
+      identityPollIntervalMs: 20,
+    })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    loader.start()
+    try {
+      await vi.waitFor(() => { expect(loader.status().providerCount).toBe(1) })
+      await writeFile(join(dir, 'session.json'), JSON.stringify(tenantSession()), 'utf8')
+      await vi.waitFor(() => { expect(loader.status().state).toBe('organization-required') })
+      expect(options.applied.at(-1)).toEqual([])
+      await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+      expect(retrieve).toHaveBeenCalledTimes(1)
+    } finally {
+      loader.dispose()
+    }
+  })
+
   it('keeps the last known providers when the remote read fails', async () => {
     const dir = await tempDir()
-    await writeFile(join(dir, 'session.json'), JSON.stringify({ authToken: 'auth', accessToken: 'access', context: { loginScope: 'ORGANIZATION', organizationId: '42' } }), 'utf8')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
     const retrieve = vi.fn(async () => { throw new Error('upstream down') })
     const options = loaderOptions(dir, { retrieve })
     const loader = new RemoteModelProviderConfigLoader(options)

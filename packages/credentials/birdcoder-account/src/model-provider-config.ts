@@ -16,8 +16,8 @@
  * @module @deepseek-ai/dsh-birdcoder-account/model-provider-config
  */
 
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import {
   DEFAULT_RELAY_ORIGIN,
   type ModelCatalogLog,
@@ -172,6 +172,11 @@ export interface RemoteModelProviderConfigLoaderOptions {
   readonly documentFile: string
   /** Absolute path of the complete IAM session, when readable. */
   readonly sessionFile: string
+  /**
+   * Absolute path of the Host-readable relay credential projection; defaults
+   * to `relay-session.json` beside the durable session.
+   */
+  readonly relaySessionFile?: string
   /** Explicit credential overriding the session's auth token. */
   readonly authToken?: string
   /** Explicit credential overriding the session's access token. */
@@ -180,6 +185,12 @@ export interface RemoteModelProviderConfigLoaderOptions {
   readonly cacheFile: string
   /** Refresh interval; `0` leaves only the initial and manual refreshes. */
   readonly pollIntervalMs: number
+  /**
+   * How often to watch the login identity and projected document for changes;
+   * `0` or absent disables the watcher. Identity or projection changes
+   * invalidate or refresh immediately instead of waiting for the poll.
+   */
+  readonly identityPollIntervalMs?: number
   /** Per-request timeout. */
   readonly timeoutMs: number
   /** Applies the provider list; an empty list withdraws remote providers. */
@@ -194,24 +205,31 @@ export interface RemoteModelProviderConfigLoaderOptions {
   readonly retrieve?: ModelProviderConfigRetriever
 }
 
+/** Login identity a document, cache entry, or projection belongs to. */
+interface ModelProviderScope {
+  readonly loginScope: 'ORGANIZATION'
+  readonly tenantId: string
+  readonly organizationId: string
+  readonly userId: string
+  readonly sessionId: string
+}
+
 interface CacheFile {
   readonly version: 1
-  /** Organization scope this cached document belongs to. */
-  readonly organizationId: string
+  /** Login identity this cached document belongs to. */
+  readonly scope: ModelProviderScope
   readonly savedAt: string
   readonly document: RemoteModelProviderConfig
 }
 
-/** Organization login resolved from a readable session file. */
+/** Login scope resolved from the session or its Host-readable relay projection. */
 type SessionObservation =
   | {
     readonly kind: 'organization'
-    readonly organizationId: string
-    readonly tokens: ModelCatalogSessionTokens
+    readonly scope: ModelProviderScope
+    readonly tokens: ModelCatalogSessionTokens | undefined
   }
   | { readonly kind: 'non-organization' }
-  /** Encrypted or otherwise opaque session file; the shell writes the projection. */
-  | { readonly kind: 'opaque' }
   | { readonly kind: 'signed-out' }
 
 type ProjectedDocumentRead =
@@ -219,7 +237,7 @@ type ProjectedDocumentRead =
   | { readonly kind: 'failed'; readonly error: unknown }
   | {
     readonly kind: 'document'
-    readonly organizationId: string | undefined
+    readonly scope: ModelProviderScope | undefined
     readonly document: RemoteModelProviderConfig
   }
 
@@ -231,28 +249,71 @@ function member(value: object, key: string): unknown {
   return (value as Record<string, unknown>)[key]
 }
 
-function textMember(value: object, camelKey: string, snakeKey: string): string {
+function recordOf(value: unknown): Record<string, unknown> | undefined {
+  return isObject(value) ? value : undefined
+}
+
+function textMember(value: object | undefined, camelKey: string, snakeKey: string): string {
+  if (value === undefined) return ''
   const raw = member(value, camelKey) ?? member(value, snakeKey)
   if (typeof raw === 'string') return raw.trim()
   if (typeof raw === 'number' && Number.isFinite(raw)) return String(raw)
   return ''
 }
 
-/**
- * Resolve the organization id carried by an IAM login context. Only a
- * non-zero organization scope is accepted; a tenant login resolves to
- * `undefined`.
- * @param context - session `context` value.
- * @returns the organization id, or `undefined` for a tenant or missing scope.
- */
-function organizationScopeFromContext(context: unknown): string | undefined {
-  if (!isObject(context)) return undefined
-  const scope = textMember(context, 'loginScope', 'login_scope').toUpperCase()
-  if (scope === 'TENANT') return undefined
-  const organizationId = textMember(context, 'organizationId', 'organization_id')
-  if (organizationId === '' || organizationId === '0') return undefined
-  if (scope !== '' && scope !== 'ORGANIZATION') return undefined
-  return organizationId
+function buildScope(input: {
+  readonly loginScope: string
+  readonly tenantId: string
+  readonly organizationId: string
+  readonly userId: string
+  readonly sessionId: string
+}): ModelProviderScope | undefined {
+  let loginScope = input.loginScope.trim().toUpperCase()
+  if (loginScope === '') {
+    loginScope = input.organizationId !== '' && input.organizationId !== '0' ? 'ORGANIZATION' : 'UNKNOWN'
+  }
+  if (loginScope !== 'ORGANIZATION') return undefined
+  if (input.organizationId === '' || input.organizationId === '0') return undefined
+  return {
+    loginScope: 'ORGANIZATION',
+    tenantId: input.tenantId,
+    organizationId: input.organizationId,
+    userId: input.userId,
+    sessionId: input.sessionId,
+  }
+}
+
+function scopeFromSessionRecord(session: Record<string, unknown>): ModelProviderScope | undefined {
+  const context = recordOf(member(session, 'context'))
+  const user = recordOf(member(session, 'user'))
+  return buildScope({
+    loginScope: textMember(context, 'loginScope', 'login_scope'),
+    tenantId: textMember(context, 'tenantId', 'tenant_id'),
+    organizationId: textMember(context, 'organizationId', 'organization_id'),
+    userId: textMember(context, 'userId', 'user_id') || textMember(user, 'id', 'userId'),
+    sessionId: textMember(session, 'sessionId', 'session_id') || textMember(context, 'sessionId', 'session_id'),
+  })
+}
+
+function scopeFromScopeObject(value: unknown): ModelProviderScope | undefined {
+  const scope = recordOf(value)
+  if (scope === undefined) return undefined
+  const loginScope = textMember(scope, 'loginScope', 'login_scope').toUpperCase()
+  if (loginScope !== 'ORGANIZATION') return undefined
+  return buildScope({
+    loginScope,
+    tenantId: textMember(scope, 'tenantId', 'tenant_id'),
+    organizationId: textMember(scope, 'organizationId', 'organization_id'),
+    userId: textMember(scope, 'userId', 'user_id'),
+    sessionId: textMember(scope, 'sessionId', 'session_id'),
+  })
+}
+
+function sameScope(left: ModelProviderScope, right: ModelProviderScope): boolean {
+  return left.tenantId === right.tenantId
+    && left.organizationId === right.organizationId
+    && left.userId === right.userId
+    && left.sessionId === right.sessionId
 }
 
 function requiredText(value: unknown, field: string, maxLength = MAX_FIELD_LENGTH): string {
@@ -401,12 +462,17 @@ export class RemoteModelProviderConfigLoader {
   private readonly options: RemoteModelProviderConfigLoaderOptions
   private readonly now: () => Date
   private readonly readFile: (path: string) => string
+  private readonly relaySessionFile: string
   private readonly retrieve: ModelProviderConfigRetriever | undefined
   private timer: ReturnType<typeof setInterval> | undefined
+  private identityTimer: ReturnType<typeof setInterval> | undefined
   private inflight: Promise<ModelProviderConfigLoadResult> | undefined
+  private pendingRefresh = false
+  private lastWatchSignature: string | undefined
+  private generation = 0
   private disposed = false
   private hydrated = false
-  private organizationId: string | undefined
+  private scope: ModelProviderScope | undefined
   private applied: RemoteModelProviderConfig | undefined
   private state: ModelProviderConfigLoadState = 'idle'
   private lastCheckedAt: string | undefined
@@ -418,6 +484,8 @@ export class RemoteModelProviderConfigLoader {
     this.options = options
     this.now = options.now ?? (() => new Date())
     this.readFile = options.readFile ?? (path => readFileSync(path, 'utf8'))
+    this.relaySessionFile = options.relaySessionFile
+      ?? join(dirname(options.sessionFile), 'relay-session.json')
     const endpoint = options.endpoint.trim()
     if (options.retrieve !== undefined) {
       this.retrieve = options.retrieve
@@ -453,13 +521,19 @@ export class RemoteModelProviderConfigLoader {
     }
   }
 
-  /** Refresh once and install the poll timer. */
+  /** Refresh once and install the poll and identity-watch timers. */
   start(): void {
     if (this.disposed) return
+    this.lastWatchSignature = this.watchSignature()
     void this.refresh()
     if (this.options.pollIntervalMs > 0) {
       this.timer = setInterval(() => { void this.refresh() }, this.options.pollIntervalMs)
       this.timer.unref()
+    }
+    const watchIntervalMs = this.options.identityPollIntervalMs ?? 0
+    if (watchIntervalMs > 0) {
+      this.identityTimer = setInterval(() => { this.watchIdentity() }, watchIntervalMs)
+      this.identityTimer.unref()
     }
   }
 
@@ -468,6 +542,10 @@ export class RemoteModelProviderConfigLoader {
     if (this.timer !== undefined) {
       clearInterval(this.timer)
       this.timer = undefined
+    }
+    if (this.identityTimer !== undefined) {
+      clearInterval(this.identityTimer)
+      this.identityTimer = undefined
     }
   }
 
@@ -483,11 +561,66 @@ export class RemoteModelProviderConfigLoader {
    */
   refresh(): Promise<ModelProviderConfigLoadResult> {
     if (this.disposed) return Promise.resolve({ status: 'skipped', reason: 'disabled' })
-    this.inflight ??= this.run().finally(() => { this.inflight = undefined })
+    if (this.inflight === undefined) {
+      const attempt = this.run().finally(() => {
+        if (this.inflight === attempt) this.inflight = undefined
+        if (this.pendingRefresh && !this.disposed) {
+          this.pendingRefresh = false
+          void this.refresh()
+        }
+      })
+      this.inflight = attempt
+    }
     return this.inflight
   }
 
-  /** Resolve the current login scope from the readable session file. */
+  /** Schedule a refresh after the current attempt, if one is running. */
+  private requestRefresh(): void {
+    if (this.disposed) return
+    if (this.inflight !== undefined) {
+      this.pendingRefresh = true
+      return
+    }
+    void this.refresh()
+  }
+
+  /** Cheap signature of login identity plus projected document metadata. */
+  private watchSignature(): string {
+    const session = this.observeSession()
+    const identity = session.kind === 'organization'
+      ? JSON.stringify([
+        session.scope.tenantId,
+        session.scope.organizationId,
+        session.scope.userId,
+        session.scope.sessionId,
+      ])
+      : session.kind
+    let projection = ''
+    if (this.options.documentFile !== '') {
+      try {
+        const stat = statSync(this.options.documentFile)
+        projection = `${stat.mtimeMs}:${stat.size}`
+      } catch {
+        projection = 'missing'
+      }
+    }
+    return `${identity}|${projection}`
+  }
+
+  /** Refresh at once when the login identity or projected document changed. */
+  private watchIdentity(): void {
+    if (this.disposed) return
+    const next = this.watchSignature()
+    if (this.lastWatchSignature === undefined) {
+      this.lastWatchSignature = next
+      return
+    }
+    if (next === this.lastWatchSignature) return
+    this.lastWatchSignature = next
+    this.requestRefresh()
+  }
+
+  /** Resolve the current login scope from the readable session or relay projection. */
   private observeSession(): SessionObservation {
     let text: string
     try {
@@ -495,65 +628,97 @@ export class RemoteModelProviderConfigLoader {
     } catch {
       return { kind: 'signed-out' }
     }
-    if (text.length > MAX_SESSION_BYTES) return { kind: 'opaque' }
+    if (text.length > MAX_SESSION_BYTES) return { kind: 'signed-out' }
     let value: unknown
     try {
       value = JSON.parse(text)
     } catch {
-      return { kind: 'opaque' }
+      return { kind: 'signed-out' }
     }
-    if (!isObject(value)) return { kind: 'opaque' }
-    if (member(value, 'encrypted') === true) return { kind: 'opaque' }
+    if (!isObject(value)) return { kind: 'signed-out' }
+    if (member(value, 'encrypted') === true) return this.observeRelaySession()
     const authToken = typeof member(value, 'authToken') === 'string'
       ? (member(value, 'authToken') as string).trim()
       : ''
     const accessToken = typeof member(value, 'accessToken') === 'string'
       ? (member(value, 'accessToken') as string).trim()
       : ''
-    const context = member(value, 'context')
-    const organizationId = organizationScopeFromContext(context)
-    if (organizationId === undefined) {
-      if (authToken === '' && accessToken === '') {
-        return isObject(context) ? { kind: 'non-organization' } : { kind: 'signed-out' }
+    const scope = scopeFromSessionRecord(value)
+    if (scope !== undefined) {
+      if (authToken === '' || accessToken === '') return { kind: 'signed-out' }
+      return {
+        kind: 'organization',
+        scope,
+        tokens: { authToken, accessToken },
       }
+    }
+    if (authToken !== '' || accessToken !== '' || member(value, 'context') !== undefined
+      || member(value, 'user') !== undefined || member(value, 'sessionId') !== undefined) {
       return { kind: 'non-organization' }
     }
-    if (authToken === '' || accessToken === '') return { kind: 'signed-out' }
-    return {
-      kind: 'organization',
-      organizationId,
-      tokens: { authToken, accessToken },
-    }
+    return { kind: 'signed-out' }
   }
 
-  /** Switch the accepted organization, withdrawing providers and cache from another scope. */
-  private activateOrganization(organizationId: string): void {
-    if (this.organizationId === organizationId) {
-      if (!this.hydrated) this.hydrate(organizationId)
+  /** Resolve the login identity projected beside an encrypted durable session. */
+  private observeRelaySession(): SessionObservation {
+    let text: string
+    try {
+      text = this.readFile(this.relaySessionFile)
+    } catch {
+      return { kind: 'signed-out' }
+    }
+    if (text.length > MAX_SESSION_BYTES) return { kind: 'signed-out' }
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      return { kind: 'signed-out' }
+    }
+    if (!isObject(value) || member(value, 'version') !== 1) return { kind: 'signed-out' }
+    const authToken = typeof member(value, 'authToken') === 'string'
+      ? (member(value, 'authToken') as string).trim()
+      : ''
+    if (authToken === '') return { kind: 'signed-out' }
+    const rawScope = member(value, 'scope')
+    if (!isObject(rawScope)) return { kind: 'signed-out' }
+    const scope = scopeFromScopeObject(rawScope)
+    if (scope === undefined) return { kind: 'non-organization' }
+    return { kind: 'organization', scope, tokens: undefined }
+  }
+
+  /** Switch the accepted login identity, withdrawing providers and cache from another scope. */
+  private activateScope(scope: ModelProviderScope): void {
+    if (this.scope !== undefined && sameScope(this.scope, scope)) {
+      if (!this.hydrated) this.hydrate(scope)
       return
     }
+    const switching = this.scope !== undefined
     if (this.applied !== undefined && this.applied.providers.length > 0) {
       this.applyProviders([])
     }
     this.applied = undefined
     this.hydrated = false
-    this.organizationId = organizationId
-    this.hydrate(organizationId)
+    this.scope = scope
+    this.generation += 1
+    if (switching) this.removeCacheFile()
+    this.hydrate(scope)
   }
 
-  /** Withdraw remote providers when the current login cannot read organization configuration. */
-  private withdrawProviders(state: ModelProviderConfigLoadState): void {
+  /** Withdraw remote providers and cached data when the login cannot read organization configuration. */
+  private invalidate(state: ModelProviderConfigLoadState): void {
+    this.generation += 1
     if (this.applied !== undefined && this.applied.providers.length > 0) {
       this.applyProviders([])
     }
     this.applied = undefined
     this.hydrated = false
-    this.organizationId = undefined
+    this.scope = undefined
+    this.removeCacheFile()
     this.state = state
   }
 
-  /** Read and apply the persisted cache for one organization before network activity. */
-  private hydrate(organizationId: string): void {
+  /** Read and apply the persisted cache for the current login identity. */
+  private hydrate(scope: ModelProviderScope): void {
     if (this.hydrated) return
     this.hydrated = true
     let text: string
@@ -564,12 +729,20 @@ export class RemoteModelProviderConfigLoader {
     }
     try {
       const value: unknown = JSON.parse(text)
-      if (!isObject(value) || member(value, 'version') !== 1) return
-      if (textMember(value, 'organizationId', 'organization_id') !== organizationId) return
+      if (!isObject(value) || member(value, 'version') !== 1) {
+        this.removeCacheFile()
+        return
+      }
+      const cachedScope = scopeFromScopeObject(member(value, 'scope'))
+      if (cachedScope === undefined || !sameScope(cachedScope, scope)) {
+        this.removeCacheFile()
+        return
+      }
       const document = parseRemoteModelProviderConfig(documentMember(value))
       this.applyDocument(document)
     } catch (error) {
       this.options.log?.('warn', 'birdcoder-account: persisted model provider configuration is unusable', error)
+      this.removeCacheFile()
     }
   }
 
@@ -577,14 +750,15 @@ export class RemoteModelProviderConfigLoader {
     this.lastCheckedAt = this.now().toISOString()
     const session = this.observeSession()
     if (session.kind === 'non-organization') {
-      this.withdrawProviders('organization-required')
+      this.invalidate('organization-required')
       return { status: 'skipped', reason: 'organization-required' }
     }
     if (session.kind === 'signed-out') {
-      this.withdrawProviders('signed-out')
+      this.invalidate('signed-out')
       return { status: 'skipped', reason: 'no-token' }
     }
-    const sessionOrganizationId = session.kind === 'organization' ? session.organizationId : undefined
+    const scope = session.scope
+    this.activateScope(scope)
 
     if (this.options.documentFile !== '') {
       const projected = this.readProjectedDocument()
@@ -595,39 +769,40 @@ export class RemoteModelProviderConfigLoader {
           projected.error instanceof Error ? projected.error : new Error(String(projected.error)),
         )
       }
-      if (projected.kind === 'document') {
-        const projectedOrganizationId = projected.organizationId
-        const sameOrganization = projectedOrganizationId === undefined
-          || sessionOrganizationId === undefined
-          || projectedOrganizationId === sessionOrganizationId
-        if (sameOrganization) {
-          const organizationId = projectedOrganizationId ?? sessionOrganizationId
-          if (organizationId !== undefined) {
-            this.activateOrganization(organizationId)
-            return this.acceptDocument(projected.document, organizationId)
-          }
-        }
+      if (projected.kind === 'document' && projected.scope !== undefined && sameScope(projected.scope, scope)) {
+        return this.acceptDocument(projected.document, scope)
       }
     }
-
-    if (session.kind !== 'organization') {
-      this.withdrawProviders('organization-required')
-      return { status: 'skipped', reason: 'no-session' }
-    }
-    const organizationId = session.organizationId
-    this.activateOrganization(organizationId)
 
     const retriever = this.retrieve
     if (retriever === undefined) {
       return { status: 'skipped', reason: 'disabled' }
     }
     const tokens = this.resolveTokens(session.tokens)
+    if (tokens === undefined) {
+      if (this.applied === undefined) this.state = 'degraded'
+      else if (this.state === 'idle') this.state = 'current'
+      return { status: 'skipped', reason: 'no-token' }
+    }
+
+    const generation = this.generation
     this.state = 'applying'
     let raw: unknown
     try {
       raw = await retriever(tokens)
     } catch (error) {
+      const latest = this.observeSession()
+      if (generation !== this.generation || latest.kind !== 'organization' || !sameScope(latest.scope, scope)) {
+        this.pendingRefresh = true
+        return { status: 'skipped', reason: latest.kind === 'non-organization' ? 'organization-required' : 'no-session' }
+      }
       return this.fail(this.classifyError(error), error)
+    }
+
+    const latest = this.observeSession()
+    if (generation !== this.generation || latest.kind !== 'organization' || !sameScope(latest.scope, scope)) {
+      this.pendingRefresh = true
+      return { status: 'skipped', reason: latest.kind === 'non-organization' ? 'organization-required' : 'no-session' }
     }
 
     let document: RemoteModelProviderConfig
@@ -640,12 +815,12 @@ export class RemoteModelProviderConfigLoader {
         error instanceof Error ? error : new Error(String(error)),
       )
     }
-    return this.acceptDocument(document, organizationId)
+    return this.acceptDocument(document, scope)
   }
 
   private acceptDocument(
     document: RemoteModelProviderConfig,
-    organizationId: string,
+    scope: ModelProviderScope,
   ): ModelProviderConfigLoadResult {
     if (this.applied !== undefined && !isNewerDocument(document, this.applied)) {
       this.state = 'not-modified'
@@ -658,7 +833,7 @@ export class RemoteModelProviderConfigLoader {
     this.lastErrorCode = undefined
     this.lastErrorMessage = undefined
     this.state = 'current'
-    this.persist(document, organizationId)
+    this.persist(document, scope)
     return {
       status: 'applied',
       version: document.version,
@@ -677,12 +852,13 @@ export class RemoteModelProviderConfigLoader {
     }
     try {
       const parsed: unknown = JSON.parse(text)
-      const organizationId = isObject(parsed)
-        ? textMember(parsed, 'organizationId', 'organization_id')
-        : ''
+      if (!isObject(parsed) || member(parsed, 'version') !== 1) {
+        throw new Error('projected model provider configuration has an unsupported version')
+      }
+      const scope = scopeFromScopeObject(member(parsed, 'scope'))
       return {
         kind: 'document',
-        organizationId: organizationId === '' ? undefined : organizationId,
+        scope,
         document: parseRemoteModelProviderConfig(documentMember(parsed)),
       }
     } catch (error) {
@@ -690,7 +866,7 @@ export class RemoteModelProviderConfigLoader {
     }
   }
 
-  private resolveTokens(sessionTokens: ModelCatalogSessionTokens): ModelCatalogSessionTokens {
+  private resolveTokens(sessionTokens: ModelCatalogSessionTokens | undefined): ModelCatalogSessionTokens | undefined {
     if (this.options.authToken !== undefined && this.options.accessToken !== undefined
       && this.options.authToken !== '' && this.options.accessToken !== '') {
       return { authToken: this.options.authToken, accessToken: this.options.accessToken }
@@ -738,10 +914,10 @@ export class RemoteModelProviderConfigLoader {
     return 'model_provider_config.transport_failed'
   }
 
-  private persist(document: RemoteModelProviderConfig, organizationId: string): void {
+  private persist(document: RemoteModelProviderConfig, scope: ModelProviderScope): void {
     const payload: CacheFile = {
       version: 1,
-      organizationId,
+      scope,
       savedAt: this.now().toISOString(),
       document,
     }
@@ -754,6 +930,11 @@ export class RemoteModelProviderConfigLoader {
       try { rmSync(temporary, { force: true }) } catch { /* best-effort cleanup */ }
       this.options.log?.('warn', 'birdcoder-account: could not persist model provider configuration', error)
     }
+  }
+
+  private removeCacheFile(): void {
+    try { rmSync(this.options.cacheFile, { force: true }) } catch { /* best-effort cleanup */ }
+    try { rmSync(`${this.options.cacheFile}.tmp`, { force: true }) } catch { /* best-effort cleanup */ }
   }
 }
 

@@ -119,6 +119,12 @@ export interface Config {
   modelProviderConfigDocumentFile?: string
   /** Refresh interval for the provider document; `0` leaves only the start-up load. */
   modelProviderConfigPollIntervalMs?: number
+  /**
+   * How often the Host watches the login identity and projected document for
+   * changes so a switch to TENANT, another organization, or another user
+   * invalidates or refreshes immediately; `0` disables the watcher.
+   */
+  modelProviderConfigIdentityPollIntervalMs?: number
   /** Per-request timeout for the provider document. */
   modelProviderConfigTimeoutMs?: number
   /** Explicit app-api auth token; still requires a readable `ORGANIZATION` session for scope. */
@@ -148,6 +154,7 @@ export const Config = z.object({
   modelProviderConfigEndpoint: z.string().default(defaultModelProviderConfigEndpoint()),
   modelProviderConfigDocumentFile: z.string().default(''),
   modelProviderConfigPollIntervalMs: z.natural().default(300_000),
+  modelProviderConfigIdentityPollIntervalMs: z.natural().default(2_000),
   modelProviderConfigTimeoutMs: z.natural().default(10_000),
   modelProviderConfigAuthToken: z.string().default(''),
   modelProviderConfigAccessToken: z.string().default(''),
@@ -286,8 +293,10 @@ export function apply(ctx: Context, config: Config): void {
           ? join(dirname(sessionFile), 'model-provider-config.json')
           : config.modelProviderConfigDocumentFile,
         sessionFile,
+        relaySessionFile,
         cacheFile: join(dirname(stateFile), 'model-provider-config.cache.json'),
         pollIntervalMs: config.modelProviderConfigPollIntervalMs ?? 300_000,
+        identityPollIntervalMs: config.modelProviderConfigIdentityPollIntervalMs ?? 2_000,
         timeoutMs: config.modelProviderConfigTimeoutMs ?? 10_000,
         ...config.modelProviderConfigAuthToken === undefined || config.modelProviderConfigAuthToken === ''
           ? {}
