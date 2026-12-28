@@ -570,6 +570,8 @@ export class RemoteModelProviderConfigLoader {
         }
       })
       this.inflight = attempt
+    } else {
+      this.syncIdentityNow()
     }
     return this.inflight
   }
@@ -579,9 +581,34 @@ export class RemoteModelProviderConfigLoader {
     if (this.disposed) return
     if (this.inflight !== undefined) {
       this.pendingRefresh = true
+      this.syncIdentityNow()
       return
     }
     void this.refresh()
+  }
+
+  /**
+   * Apply a login identity change synchronously while an earlier refresh is
+   * still awaiting the network, so old providers never stay visible after a
+   * switch to another user, organization, or TENANT login.
+   */
+  private syncIdentityNow(): void {
+    const session = this.observeSession()
+    if (session.kind === 'non-organization') {
+      if (this.scope !== undefined || this.applied !== undefined || this.state !== 'organization-required') {
+        this.invalidate('organization-required')
+      }
+      return
+    }
+    if (session.kind === 'signed-out') {
+      if (this.scope !== undefined || this.applied !== undefined || this.state !== 'signed-out') {
+        this.invalidate('signed-out')
+      }
+      return
+    }
+    if (this.scope === undefined || !sameScope(this.scope, session.scope)) {
+      this.activateScope(session.scope)
+    }
   }
 
   /** Cheap signature of login identity plus projected document metadata. */

@@ -443,6 +443,39 @@ describe('remote model provider configuration loader', () => {
     }
   })
 
+  it('invalidates immediately on a tenant switch while a refresh is still in flight', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    let resolveSecond!: (value: Record<string, unknown>) => void
+    const second = new Promise<Record<string, unknown>>((resolve) => { resolveSecond = resolve })
+    const retrieve = vi.fn()
+      .mockResolvedValueOnce(document({ version: 'first' }))
+      .mockImplementationOnce(async () => await second)
+    const options = loaderOptions(dir, {
+      retrieve,
+      pollIntervalMs: 0,
+      identityPollIntervalMs: 20,
+    })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    loader.start()
+    try {
+      await vi.waitFor(() => { expect(loader.status().version).toBe('first') })
+      const inflight = loader.refresh()
+      await vi.waitFor(() => { expect(retrieve).toHaveBeenCalledTimes(2) })
+      await writeFile(join(dir, 'session.json'), JSON.stringify(tenantSession()), 'utf8')
+      await vi.waitFor(() => { expect(loader.status().state).toBe('organization-required') })
+      expect(options.applied.at(-1)).toEqual([])
+      expect(loader.status().providerCount).toBe(0)
+      await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+      resolveSecond(document({ version: 'stale-inflight' }))
+      await inflight
+      await vi.waitFor(() => { expect(loader.status().state).toBe('organization-required') })
+      expect(loader.status().providerCount).toBe(0)
+    } finally {
+      loader.dispose()
+    }
+  })
+
   it('keeps the last known providers when the remote read fails', async () => {
     const dir = await tempDir()
     await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
