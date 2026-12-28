@@ -456,10 +456,23 @@ export function apply(ctx: ClientContext): void {
   }
 
   const mineExperts: MineExpertsActions = {
-    listMyAgents: (params, options) => getAgentsAppSdkClient().ai.agents.list({
-      ...params,
-      scope: 'mine',
-    }, options) as Promise<{ items: ManagedAgentRecord[]; pageInfo?: { hasMore?: boolean; totalItems?: string } }>,
+    listMyAgents: async (params, options) => {
+      const agents = getAgentsAppSdkClient().ai.agents
+      try {
+        return await agents.list({ ...params, scope: 'mine' }, options) as {
+          items: ManagedAgentRecord[]
+          pageInfo?: { hasMore?: boolean; totalItems?: string }
+        }
+      } catch {
+        // An Agents API that predates the scope parameter rejects it and
+        // returns the caller's own agents for an unscoped read; fall back so
+        // the My-experts roster still loads on that backend.
+        return await agents.list(params, options) as {
+          items: ManagedAgentRecord[]
+          pageInfo?: { hasMore?: boolean; totalItems?: string }
+        }
+      }
+    },
     syncCatalog: () => expertCatalogSync.syncNow(),
     listLocalExpertPackages: async () => {
       const remote = localExpertPackagesRemote()

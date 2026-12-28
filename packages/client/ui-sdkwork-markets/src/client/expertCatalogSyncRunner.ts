@@ -129,10 +129,12 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
         clearTimer()
         return summary
       } catch (error) {
-        // Drop the synced-key marker so a later adapter notification retries
-        // this same identity instead of treating it as already synced.
+        // Drop the synced-key marker and schedule a bounded retry so a
+        // transient failure does not leave the bundled roster stale until the
+        // next environment or identity change.
         lastKey = ''
         log('expert catalog sync failed; keeping the bundled roster', error)
+        scheduleRetry()
         return undefined
       } finally {
         if (activeToken === token) {

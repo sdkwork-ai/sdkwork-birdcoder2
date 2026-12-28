@@ -147,6 +147,37 @@ describe('startExpertCatalogSync', () => {
     runner.dispose()
   })
 
+  it('schedules a bounded retry after a catalog sync failure', async () => {
+    vi.useFakeTimers()
+    const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
+    const { adapter } = fakeAdapter(state)
+    const base = fakeRemote()
+    const { client } = fakeClient()
+    let fail = true
+    let attempts = 0
+    const remote: ExpertCatalogSyncRemote = {
+      syncSdkworkCatalog: async (payload) => {
+        attempts += 1
+        if (fail) return { ok: false as const, error: { message: 'offline' } }
+        return base.remote.syncSdkworkCatalog(payload)
+      },
+      syncSdkworkPersonas: payload => base.remote.syncSdkworkPersonas(payload),
+    }
+    const runner = startExpertCatalogSync({
+      adapter,
+      resolveRemote: () => remote,
+      readClient: () => client,
+      retryDelaysMs: [10],
+      log: () => {},
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts).toBe(1)
+    fail = false
+    await vi.advanceTimersByTimeAsync(20)
+    expect(attempts).toBe(2)
+    runner.dispose()
+  })
+
   it('logs a Remote failure and keeps the bundled roster', async () => {
     const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
     const { adapter } = fakeAdapter(state)
