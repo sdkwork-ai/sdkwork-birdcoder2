@@ -112,7 +112,12 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
   /** Ensure one conversation's pins were read from the Host at least once. */
   const ensure = async (sessionId: string): Promise<void> => {
     if (known.has(sessionId)) return
+    // A missing Remote is reported by write with its own canonical error.
+    if (remote() === undefined) return
     await store.hydrate(sessionId)
+    // Merging a new pin over an unread Host state would silently drop the
+    // pins the Host already holds; refuse the write until the read succeeds.
+    if (!known.has(sessionId)) throw new Error('会话专家绑定读取失败，请重试')
   }
 
   const write = async (sessionId: string, next: readonly SummonedExpertView[]): Promise<boolean> => {

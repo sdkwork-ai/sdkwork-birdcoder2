@@ -201,6 +201,24 @@ describe('summon store', () => {
     ])
   })
 
+  it('refuses to overwrite existing pins when the initial Host read fails', async () => {
+    const { remote } = remoteDouble([{ slug: 'architect', name: '架构师' }])
+    remote.getSummoned.mockRejectedValueOnce(new Error('offline'))
+    const store = createSummonStore(() => remote)
+    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审稿专家' }]))
+      .rejects.toThrow(/读取|read/i)
+    expect(remote.setSummoned).not.toHaveBeenCalled()
+    expect(store.snapshot('session-1')).toEqual([])
+
+    // A later retry reads the existing Host pin and merges instead of replacing it.
+    await expect(store.bind('session-1', [{ slug: 'reviewer', name: '审稿专家' }]))
+      .resolves.toBe(true)
+    expect(remote.setSummoned).toHaveBeenCalledWith('session-1', [
+      { slug: 'architect', name: '架构师' },
+      { slug: 'reviewer', name: '审稿专家' },
+    ])
+  })
+
   it('lets a pin written during a slow read win over that read', async () => {
     const { remote } = remoteDouble()
     const store = createSummonStore(() => remote)
