@@ -14,6 +14,7 @@ import {
   readIamSessionFile,
   writeIamSessionFile,
 } from '../src/iam-session.ts'
+import { iamModelProviderConfigPath } from '../src/frontend-model-config.ts'
 
 const homes: string[] = []
 
@@ -202,5 +203,20 @@ describe('createIamSessionBridge', () => {
 
     bridge.dispose()
     expect(ipcMain.handlers.size).toBe(0)
+  })
+
+  it('removes a stale model-provider projection when the session is not an organization login', () => {
+    const home = tempHome()
+    const path = iamSessionPath(home)
+    const ipcMain = fakeIpc()
+    const bridge = createIamSessionBridge({ home, ipcMain, assertSender: vi.fn() })
+    mkdirSync(join(home, 'iam'), { recursive: true })
+    writeFileSync(iamModelProviderConfigPath(path), '{"version":1,"organizationId":"42"}', 'utf8')
+
+    const save = ipcMain.handlers.get(IAM_SESSION_BRIDGE.save)!
+    save({}, SESSION)
+
+    expect(existsSync(iamModelProviderConfigPath(path))).toBe(false)
+    bridge.dispose()
   })
 })

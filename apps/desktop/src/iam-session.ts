@@ -38,8 +38,12 @@ import { dirname, join } from 'node:path'
 import { IAM_SESSION_BRIDGE, IAM_SESSION_VERSION, type IamSessionRecord } from './iam-session-protocol.ts'
 import {
   DEFAULT_FRONTEND_MODEL_CONFIG_URL,
+  DEFAULT_MODEL_PROVIDER_CONFIG_URL,
   iamFrontendModelConfigPath,
+  iamModelProviderConfigPath,
+  organizationScopeOfIamSession,
   writeFrontendModelConfigProjection,
+  writeModelProviderConfigProjection,
 } from './frontend-model-config.ts'
 
 export { IAM_SESSION_BRIDGE, IAM_SESSION_VERSION, type IamSessionRecord } from './iam-session-protocol.ts'
@@ -266,6 +270,11 @@ export interface IamSessionBridgeOptions {
    * Defaults to the BirdCoder gateway; an empty value disables the projection.
    */
   modelConfigEndpoint?: string
+  /**
+   * App-api URL of the model-provider configuration projected for the Host.
+   * Defaults to the BirdCoder gateway; an empty value disables the projection.
+   */
+  modelProviderConfigEndpoint?: string
   /** Projection refresh interval; `0` keeps only the session-commit refresh. */
   modelConfigRefreshMs?: number
   /** HTTP implementation, for tests. */
@@ -292,20 +301,37 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
   const modelConfigEndpoint = options.modelConfigEndpoint
     ?? process.env.SDKWORK_FRONTEND_MODEL_CONFIG_URL
     ?? DEFAULT_FRONTEND_MODEL_CONFIG_URL
+  const modelProviderConfigEndpoint = options.modelProviderConfigEndpoint
+    ?? process.env.SDKWORK_MODEL_PROVIDER_CONFIG_URL
+    ?? DEFAULT_MODEL_PROVIDER_CONFIG_URL
   const modelConfigRefreshMs = options.modelConfigRefreshMs ?? 300_000
   let modelConfigTimer: ReturnType<typeof setInterval> | undefined
 
   /**
-   * Refresh the Host-readable front-end model configuration projection with the
-   * session's dual tokens. The shell holds the tokens; the Host reads only the
-   * projected document.
+   * Refresh the Host-readable front-end and model-provider configuration
+   * projections with the session's dual tokens. The shell holds the tokens;
+   * the Host reads only the projected documents.
    */
   const refreshModelConfig = (record: IamSessionRecord | undefined): void => {
-    if (record === undefined || modelConfigEndpoint === '') return
-    void writeFrontendModelConfigProjection(path, record, {
-      endpoint: modelConfigEndpoint,
-      ...options.modelConfigFetch === undefined ? {} : { fetch: options.modelConfigFetch },
-    })
+    if (record === undefined) {
+      rmSync(iamModelProviderConfigPath(path), { force: true })
+      return
+    }
+    const fetchOption = options.modelConfigFetch === undefined ? {} : { fetch: options.modelConfigFetch }
+    if (modelConfigEndpoint !== '') {
+      void writeFrontendModelConfigProjection(path, record, {
+        endpoint: modelConfigEndpoint,
+        ...fetchOption,
+      })
+    }
+    if (modelProviderConfigEndpoint !== '' && organizationScopeOfIamSession(record) !== undefined) {
+      void writeModelProviderConfigProjection(path, record, {
+        endpoint: modelProviderConfigEndpoint,
+        ...fetchOption,
+      })
+    } else {
+      rmSync(iamModelProviderConfigPath(path), { force: true })
+    }
   }
   const stopModelConfigRefresh = (): void => {
     if (modelConfigTimer === undefined) return
@@ -318,7 +344,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
     modelConfigTimer = setInterval(() => {
       refreshModelConfig(readIamSessionFile(path, options.secretStorage))
     }, modelConfigRefreshMs)
-    modelConfigTimer.unref?.()
+    modelConfigTimer.unref()
   }
 
   ipcMain.handle(IAM_SESSION_BRIDGE.read, (event) => {
@@ -340,6 +366,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
     clearIamSessionFile(path)
     stopModelConfigRefresh()
     rmSync(iamFrontendModelConfigPath(path), { force: true })
+    rmSync(iamModelProviderConfigPath(path), { force: true })
   })
   // A session restored from a build that predates the projection still has to
   // reach the Host: refresh the projection from the durable file once at

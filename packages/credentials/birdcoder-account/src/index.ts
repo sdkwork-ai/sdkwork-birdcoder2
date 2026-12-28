@@ -21,6 +21,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent-default-model'
 import type {} from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-llm-pi-ai'
 import type {} from '@deepseek-ai/dsh-settings'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { credentialRef, type CredentialRef } from '@deepseek-ai/dsh-credentials'
@@ -35,6 +36,11 @@ import {
   FrontendModelCatalogLoader,
   frontendModelConfigEndpoint,
 } from './model-catalog.ts'
+import {
+  defaultModelProviderConfigEndpoint,
+  RemoteModelProviderConfigLoader,
+} from './model-provider-config.ts'
+import { RemoteModelProviderRegistrar } from './model-provider-registration.ts'
 import { RELAY_SESSION_FILENAME } from './session.ts'
 
 export {
@@ -43,7 +49,16 @@ export {
 export {
   FRONTEND_MODEL_CONFIG_PATH, FRONTEND_MODEL_CONFIG_SCHEMA_VERSION, frontendModelConfigEndpoint,
 } from './model-catalog.ts'
+export {
+  MODEL_PROVIDER_CONFIG_PATH, MODEL_PROVIDER_CONFIG_SCHEMA_VERSION, modelProviderConfigEndpoint,
+  parseRemoteModelProviderConfig, RemoteModelProviderConfigLoader,
+} from './model-provider-config.ts'
+export type {
+  ModelProviderConfigStatus, RemoteModelProvider, RemoteModelProviderConfig,
+  RemoteModelProviderModel,
+} from './model-provider-config.ts'
 
+/** Configuration for the BirdCoder account relay plugin. */
 export interface Config {
   /** Absolute mirrored-session path; defaults to `<DSH_HOME>/iam/session.json`. */
   sessionFile?: string
@@ -88,6 +103,28 @@ export interface Config {
   modelCatalogAuthToken?: string
   /** Explicit app-api access token, for a deployment that provisions it. */
   modelCatalogAccessToken?: string
+  /**
+   * Whether to load the organization's remote model-provider configuration and
+   * register each enabled upstream as a local provider route. Defaults to
+   * `true`; only an `ORGANIZATION` login requests or caches it, and failures
+   * keep that organization's cached providers.
+   */
+  modelProviderConfigEnabled?: boolean
+  /** Absolute app-api URL of the model-provider document; empty disables the remote SDK path. */
+  modelProviderConfigEndpoint?: string
+  /**
+   * Absolute path of a shell-projected model-provider document; an empty value
+   * defaults to `model-provider-config.json` beside the IAM session.
+   */
+  modelProviderConfigDocumentFile?: string
+  /** Refresh interval for the provider document; `0` leaves only the start-up load. */
+  modelProviderConfigPollIntervalMs?: number
+  /** Per-request timeout for the provider document. */
+  modelProviderConfigTimeoutMs?: number
+  /** Explicit app-api auth token; still requires a readable `ORGANIZATION` session for scope. */
+  modelProviderConfigAuthToken?: string
+  /** Explicit app-api access token; still requires a readable `ORGANIZATION` session for scope. */
+  modelProviderConfigAccessToken?: string
 }
 
 /** Runtime schema for {@link Config}. */
@@ -107,6 +144,13 @@ export const Config = z.object({
   modelCatalogTimeoutMs: z.natural().default(10_000),
   modelCatalogAuthToken: z.string().default(''),
   modelCatalogAccessToken: z.string().default(''),
+  modelProviderConfigEnabled: z.boolean().default(true),
+  modelProviderConfigEndpoint: z.string().default(defaultModelProviderConfigEndpoint()),
+  modelProviderConfigDocumentFile: z.string().default(''),
+  modelProviderConfigPollIntervalMs: z.natural().default(300_000),
+  modelProviderConfigTimeoutMs: z.natural().default(10_000),
+  modelProviderConfigAuthToken: z.string().default(''),
+  modelProviderConfigAccessToken: z.string().default(''),
 })
 
 export const name = 'birdcoder-account'
@@ -218,6 +262,55 @@ export function apply(ctx: Context, config: Config): void {
         if (error !== undefined) ctx.logger.warn(error)
       },
     })
+  if (config.modelProviderConfigEnabled !== false) {
+    const providerEndpoint = config.modelProviderConfigEndpoint ?? defaultModelProviderConfigEndpoint()
+    let gatewayOrigin = ''
+    try {
+      gatewayOrigin = providerEndpoint.trim() === '' ? '' : new URL(providerEndpoint).origin
+    } catch {
+      gatewayOrigin = ''
+    }
+    ctx.inject(['piAiProviders'], (child) => {
+      const registrar = new RemoteModelProviderRegistrar(child, {
+        gatewayOrigin,
+        credentialRef: String(ref),
+        log: (level, message, error) => {
+          if (level === 'warn') child.logger.warn(message)
+          else child.logger.info(message)
+          if (error !== undefined) child.logger.warn(error)
+        },
+      })
+      const loader = new RemoteModelProviderConfigLoader({
+        endpoint: providerEndpoint,
+        documentFile: config.modelProviderConfigDocumentFile === undefined || config.modelProviderConfigDocumentFile === ''
+          ? join(dirname(sessionFile), 'model-provider-config.json')
+          : config.modelProviderConfigDocumentFile,
+        sessionFile,
+        cacheFile: join(dirname(stateFile), 'model-provider-config.cache.json'),
+        pollIntervalMs: config.modelProviderConfigPollIntervalMs ?? 300_000,
+        timeoutMs: config.modelProviderConfigTimeoutMs ?? 10_000,
+        ...config.modelProviderConfigAuthToken === undefined || config.modelProviderConfigAuthToken === ''
+          ? {}
+          : { authToken: config.modelProviderConfigAuthToken },
+        ...config.modelProviderConfigAccessToken === undefined || config.modelProviderConfigAccessToken === ''
+          ? {}
+          : { accessToken: config.modelProviderConfigAccessToken },
+        applyProviders: (providers) => { registrar.apply(providers) },
+        log: (level, message, error) => {
+          if (level === 'warn') child.logger.warn(message)
+          else child.logger.info(message)
+          if (error !== undefined) child.logger.warn(error)
+        },
+      })
+      child.effect(() => {
+        loader.start()
+        return () => {
+          loader.dispose()
+          registrar.clear()
+        }
+      }, 'birdcoder-account: remote model providers')
+    })
+  }
   ctx.effect(() => {
     provisioner.start()
     catalogLoader?.start()

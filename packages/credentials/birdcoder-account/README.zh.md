@@ -112,3 +112,9 @@ Web/桌面 bundle 也随包提供同一份 `birdcoder` 配置档，并把 `agent
 ### 开发备注
 
 [BirdCoder 中转路由](../../llm/llm-pi-ai/src/relay.ts) 拥有端点与种子目录；本包只提供登录会话使其成为可能的凭据与配置档。
+
+### 远程组织模型提供方
+
+插件还会从 Cloud Router app-api 加载按组织隔离的模型提供方文档（GET /app/v3/api/ai/model_provider_config，通过生成的 @sdkwork/cloudrouter-app-sdk 客户端调用），并把每个已启用的上游提供方注册为本地 ctx.piAiProviders 路由。每个提供方保留自己的显示名、协议面和从上游 /v1/models 目录加载的模型列表，因此对话模型选择器会为每个已启用的上游展示独立的提供方分组。远端声明会覆盖同一提供方键的本地路由；当文档移除该提供方或会话退出登录时，插件会撤回对应注册。
+
+只有 ORGANIZATION 登录会请求、加载并缓存该文档：TENANT 登录不会发起 app-api 请求，也不会读取缓存，并会撤回已注册的远端提供方；Cloud Router 接口同样以 40304 拒绝 TENANT 登录。文档优先读取桌面外壳投影的 $DSH_HOME/iam/model-provider-config.json（投影携带登录的组织 id），其次使用会话双令牌直接请求 app-api。接受的文档会按同一组织 id 缓存在账户标记旁，不会应用其他组织的缓存；只有内容 version 发生变化且 updatedAt 没有倒退时才会应用刷新，因此陈旧的服务端响应或离线启动都会保留最近一次已知提供方。可通过 modelProviderConfigEnabled、modelProviderConfigEndpoint、modelProviderConfigDocumentFile、modelProviderConfigPollIntervalMs、modelProviderConfigTimeoutMs、modelProviderConfigAuthToken 和 modelProviderConfigAccessToken 覆盖默认值。

@@ -40,7 +40,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { IconCoinOutline16, IconCrownOutline16, IconKeyOutline16, IconLogoutOutline14, IconPowerOutline14 } from './sdkwork-icons.tsx'
 import { IconCheckOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { MENU_FLYOUT_WIDTH, SubmenuMenu, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { MENU_FLYOUT_WIDTH, SubmenuMenu, Toast, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { MenuEntry } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SettingsMenuRootComponentProps, SettingsSectionRow } from './shell-contract.ts'
 import type {
@@ -196,7 +196,7 @@ function SettingsPanel({ rows, renderSlot, activeId, focusProvider, onSelect, on
             </button>
           </div>
           <div className={css.options}>
-            {active !== undefined && renderSlot(
+            {renderSlot(
               'settings.section',
               {
                 close: onClose,
@@ -267,9 +267,12 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
   const persona = usePersona(s => s)
   const onboardingSteps = useOnboardingSteps(s => s)
   const closeMenu = useCallback(() => { setMenuOpen(false) }, [])
-  const onboardingActive = useSessions(state =>
-    state.phase === 'ready'
-    && (state.current === undefined ||  state.byId[state.current]?.blank))
+  const dismissHelpToast = useCallback(() => { setHelpToastSeq(0) }, [])
+  const onboardingActive = useSessions((state) => {
+    if (state.phase !== 'ready') return false
+    if (state.current === undefined) return true
+    return Object.values(state.byId).some(session => session.id === state.current && session.blank)
+  })
   const onboardingStep = onboardingActive
     ? onboardingSteps.find(step => !completedOnboarding.has(step.id))
     : undefined
@@ -296,11 +299,23 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
       const seats = account.accountKind === 'enterprise' ? account.enterpriseSeats : undefined
       const assignment = seats?.assignment
       const pool = seats?.pool
-      const seatAllocationLabel = seats === undefined
+      const seatCompactLabel = seats === undefined
         ? undefined
         : seats.ownSeatKnown
-          ? t(assignment === undefined ? 'seat.unassigned' : 'seat.assigned')
-          : t('seat.unknown')
+          ? t(assignment === undefined ? 'seat.compact.unassigned' : 'seat.compact.assigned')
+          : t('seat.compact.unknown')
+      const seatDetails: string[] = []
+      if (assignment !== undefined) {
+        const assignmentDetail = [
+          t('seat.number', { no: String(assignment.seatNo) }),
+          t(seatStateKey(assignment.state)),
+          ...assignment.primarySource === undefined ? [] : [t(seatSourceKey(assignment.primarySource))],
+        ]
+        seatDetails.push(assignmentDetail.join(' · '))
+      }
+      if (pool !== undefined) seatDetails.push(seatPoolSummary(pool, t))
+      if (pool?.planName !== undefined) seatDetails.push(`${t('account.seatPlan')} · ${pool.planName}`)
+      const seatDetailLabel = seatDetails.join('\n')
       entries.push({
         type: 'block',
         id: 'account-identity',
@@ -337,31 +352,31 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
             )}
             {account.accountKind === 'enterprise' && seats !== undefined && (
               <div
-                className={css.enterpriseSeatBlock}
+                className={css.enterpriseSeatRow}
                 data-seat-allocation={seats.ownSeatKnown ? (assignment === undefined ? 'unassigned' : 'assigned') : 'unknown'}
               >
-                <div className={css.enterpriseSeatRow}>
-                  <span className={css.enterpriseSeatLabel}>{t('account.seatAllocation')}</span>
-                  <span className={css.enterpriseSeatStatus}>{seatAllocationLabel}</span>
-                </div>
-                {assignment !== undefined && (
-                  <div className={css.enterpriseSeatDetail}>
-                    {t('seat.number', { no: String(assignment.seatNo) })}
-                    {' · '}
-                    {t(seatStateKey(assignment.state))}
-                    {assignment.primarySource === undefined
-                      ? null
-                      : <> {' · '}{t(seatSourceKey(assignment.primarySource))}</>}
-                  </div>
-                )}
-                {pool !== undefined && (
-                  <div className={css.enterpriseSeatDetail}>{seatPoolSummary(pool, t)}</div>
-                )}
-                {pool?.planName !== undefined && (
-                  <div className={css.enterpriseSeatDetail} title={pool.planName}>
-                    {t('account.seatPlan')} · {pool.planName}
-                  </div>
-                )}
+                {seatDetailLabel.length > 0
+                  ? (
+                    <Tooltip
+                      label={seatDetailLabel}
+                      side="bottom"
+                      delayMs={200}
+                      maxWidth={260}
+                      openOnClick
+                      portal
+                    >
+                      <button type="button" className={css.enterpriseSeatBadge}>
+                        <IconInfoOutlineRegular size={12} className={css.enterpriseSeatIcon} />
+                        <span>{seatCompactLabel}</span>
+                      </button>
+                    </Tooltip>
+                  )
+                  : (
+                    <span className={css.enterpriseSeatBadge}>
+                      <IconInfoOutlineRegular size={12} className={css.enterpriseSeatIcon} />
+                      <span>{seatCompactLabel}</span>
+                    </span>
+                  )}
               </div>
             )}
           </div>
@@ -621,7 +636,7 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
         footer={footer}
         selectedIds={[theme.preference]}
         onSelect={onSelect}
-        onClose={() => { setMenuOpen(false) }}
+        onClose={closeMenu}
         // The card's own width stays with the shell stylesheet; only the
         // family cards a row opens get a fixed narrow width, so a card holding
         // two short destinations is not as wide as the account card above it.
@@ -668,7 +683,7 @@ export function SettingsMenuRoot(props: SettingsMenuRootComponentProps) {
           key={helpToastSeq}
           text={t('menu.help.soon')}
           icon={<IconQuestionOutlineRegular size={14} />}
-          onDone={() => { setHelpToastSeq(0) }}
+          onDone={dismissHelpToast}
         />
       )}
       {/* Dialog chrome and `#root` inert ownership live inside each step's

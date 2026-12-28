@@ -323,44 +323,44 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-/* Enterprise seat facts under the organization row: allocation state, own
-   assignment detail, and a compact pool balance. */
-.enterpriseSeatBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  margin-top: 2px;
-  padding-top: 4px;
-  border-top: 0.5px solid var(--dsw-alias-border-l3);
-}
-
+/* Compact enterprise seat badge under the organization row; hovering the
+   badge opens the detailed seat popover. */
 .enterpriseSeatRow {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  min-width: 0;
 }
 
-.enterpriseSeatLabel {
+.enterpriseSeatBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2);
   color: var(--dsw-alias-label-secondary);
+  font-family: inherit;
   font-size: 11px;
-  line-height: 16px;
+  line-height: 18px;
 }
 
-.enterpriseSeatStatus {
-  color: var(--dsw-alias-label-primary);
-  font-size: 11px;
-  line-height: 16px;
-  font-weight: 500;
+button.enterpriseSeatBadge {
+  cursor: default;
 }
 
-.enterpriseSeatDetail {
-  overflow: hidden;
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+button.enterpriseSeatBadge:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+
+button.enterpriseSeatBadge:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.enterpriseSeatIcon {
+  flex: none;
 }
 
 /* Trailing check marker on the selected appearance row (upstream Menu has no submenu selection). */

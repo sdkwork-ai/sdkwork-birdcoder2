@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { bindSnapshotSelector } from '@deepseek-ai/dsh-client-test-runtime'
@@ -12,7 +12,31 @@ import type { FeedbackProfile } from '../src/client/feedback.ts'
 import type { PersonaMenuProfile } from '../src/client/persona.ts'
 import type { ThemeMenuSnapshot } from '../src/client/theme-source.ts'
 
-afterEach(cleanup)
+class TestResizeObserver implements ResizeObserver {
+  constructor(private readonly callback: ResizeObserverCallback) {}
+  observe(target: Element): void {
+    const box = { inlineSize: 180, blockSize: 48 }
+    this.callback([{
+      target,
+      borderBoxSize: [box],
+      contentBoxSize: [box],
+      devicePixelContentBoxSize: [box],
+      contentRect: new DOMRect(0, 0, box.inlineSize, box.blockSize),
+    }], this)
+  }
+  unobserve(): void {}
+  disconnect(): void {}
+}
+
+beforeEach(() => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true })))
+  vi.stubGlobal('ResizeObserver', TestResizeObserver)
+})
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 
 /** Shipped Chinese copy — the component spec asserts user-visible copy. */
 const t = (key: string, params?: Record<string, string>): string => {
@@ -489,7 +513,7 @@ describe('SettingsMenuRoot', () => {
     expect(screen.queryByRole('menu')).toBeNull()
   })
 
-  it('shows the enterprise seat allocation, assignment detail, and pool in the identity block', () => {
+  it('collapses the enterprise seat facts to a badge whose hover popover shows the details', async () => {
     root({
       account: {
         signedIn: true,
@@ -521,14 +545,21 @@ describe('SettingsMenuRoot', () => {
       },
     })
     openMenu()
-    expect(screen.getByText('席位')).not.toBeNull()
-    expect(screen.getByText('已分配')).not.toBeNull()
-    expect(screen.getByText('席位 3 · 生效中 · 直接分配')).not.toBeNull()
-    expect(screen.getByText('席位 2/5 · 剩余 3')).not.toBeNull()
-    expect(screen.getByText('套餐 · Team Pro')).not.toBeNull()
+    expect(screen.getByText('席位已分配')).not.toBeNull()
+    expect(screen.queryByText('席位 3 · 生效中 · 直接分配')).toBeNull()
+    expect(screen.queryByText('席位 2/5 · 剩余 3')).toBeNull()
+    expect(screen.queryByText('套餐 · Team Pro')).toBeNull()
+    fireEvent.pointerEnter(screen.getByRole('button', { name: '席位已分配' }), { pointerType: 'mouse' })
+    await vi.waitFor(() => {
+      expect(screen.getByRole('tooltip')).not.toBeNull()
+    })
+    const detail = screen.getByRole('tooltip').textContent
+    expect(detail).toContain('席位 3 · 生效中 · 直接分配')
+    expect(detail).toContain('席位 2/5 · 剩余 3')
+    expect(detail).toContain('套餐 · Team Pro')
   })
 
-  it('shows the restricted seat state for a department-scoped seat reader', () => {
+  it('shows the compact restricted seat badge and its hover popover details', async () => {
     root({
       account: {
         signedIn: true,
@@ -550,8 +581,12 @@ describe('SettingsMenuRoot', () => {
       },
     })
     openMenu()
-    expect(screen.getByText('暂不可见')).not.toBeNull()
-    expect(screen.getByText('部门已用 1 · 剩余 2')).not.toBeNull()
+    expect(screen.getByText('席位暂不可见')).not.toBeNull()
+    expect(screen.queryByText('部门已用 1 · 剩余 2')).toBeNull()
+    fireEvent.pointerEnter(screen.getByRole('button', { name: '席位暂不可见' }), { pointerType: 'mouse' })
+    await vi.waitFor(() => {
+      expect(screen.getByRole('tooltip').textContent).toContain('部门已用 1 · 剩余 2')
+    })
   })
 
   it('keeps the certification entry away once the enterprise is verified', () => {

@@ -4,8 +4,11 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
   IAM_FRONTEND_MODEL_CONFIG_FILENAME,
+  IAM_MODEL_PROVIDER_CONFIG_FILENAME,
   iamFrontendModelConfigPath,
+  iamModelProviderConfigPath,
   writeFrontendModelConfigProjection,
+  writeModelProviderConfigProjection,
 } from '../src/frontend-model-config.ts'
 import { IAM_SESSION_VERSION, type IamSessionRecord } from '../src/iam-session-protocol.ts'
 
@@ -21,12 +24,14 @@ async function tempSession(): Promise<{ dir: string; sessionPath: string }> {
   return { dir, sessionPath: join(dir, 'session.json') }
 }
 
-function session(): IamSessionRecord {
+function session(overrides: Partial<IamSessionRecord> = {}): IamSessionRecord {
   return {
     version: IAM_SESSION_VERSION,
     authToken: 'auth-token',
     accessToken: 'access-token',
     savedAt: '2026-11-23T00:00:00Z',
+    context: { loginScope: 'ORGANIZATION', organizationId: '42' },
+    ...overrides,
   }
 }
 
@@ -101,6 +106,65 @@ describe('front-end model configuration projection', () => {
       endpoint: '',
       fetch: fetchMock,
     })
+    expect(written).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('projects the organization model-provider document from the app-api envelope', async () => {
+    const { sessionPath } = await tempSession()
+    const document = {
+      schemaVersion: '1.0.0',
+      version: 'v1',
+      updatedAt: '2026-12-28T00:00:00.000Z',
+      providers: [{
+        provider: 'upstream-sdkwork',
+        providerCode: 'sdkwork',
+        displayName: 'SDKWork',
+        supplierType: 'relay',
+        protocol: 'openai_chat_completions',
+        api: 'openai-completions',
+        sortOrder: 10,
+        models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek Flash', vendorCode: 'deepseek', modelId: 'deepseek-flash' }],
+      }],
+    }
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => new Response(
+      JSON.stringify({ code: 0, data: document, traceId: 'trace-1' }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ))
+    const written = await writeModelProviderConfigProjection(sessionPath, session(), {
+      endpoint: 'https://api.example.com/app/v3/api/ai/model_provider_config',
+      fetch: fetchMock,
+      now: () => new Date('2026-12-28T01:00:00Z'),
+    })
+    expect(written).toBe(true)
+    const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
+    expect(headers.get('authorization')).toBe('Bearer auth-token')
+    expect(headers.get('access-token')).toBe('access-token')
+    const raw = JSON.parse(await readFile(iamModelProviderConfigPath(sessionPath), 'utf8')) as {
+      version: number
+      organizationId: string
+      savedAt: string
+      document: { version: string; providers: unknown[] }
+    }
+    expect(raw.version).toBe(1)
+    expect(raw.organizationId).toBe('42')
+    expect(raw.savedAt).toBe('2026-12-28T01:00:00.000Z')
+    expect(raw.document.version).toBe('v1')
+    expect(raw.document.providers).toHaveLength(1)
+    expect(iamModelProviderConfigPath(sessionPath).endsWith(IAM_MODEL_PROVIDER_CONFIG_FILENAME)).toBe(true)
+  })
+
+  it('does not request the model-provider document for a tenant login', async () => {
+    const { sessionPath } = await tempSession()
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
+    const written = await writeModelProviderConfigProjection(
+      sessionPath,
+      session({ context: { loginScope: 'TENANT', organizationId: '0' } }),
+      {
+        endpoint: 'https://api.example.com/app/v3/api/ai/model_provider_config',
+        fetch: fetchMock,
+      },
+    )
     expect(written).toBe(false)
     expect(fetchMock).not.toHaveBeenCalled()
   })

@@ -18,7 +18,7 @@
  * @module @sdkwork-birdcoder2-desktop/frontend-model-config
  */
 
-import { chmodSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { randomBytes } from 'node:crypto'
 import { dirname, join } from 'node:path'
 import type { IamSessionRecord } from './iam-session-protocol.ts'
@@ -26,11 +26,17 @@ import type { IamSessionRecord } from './iam-session-protocol.ts'
 /** File name of the Host-readable front-end model configuration projection. */
 export const IAM_FRONTEND_MODEL_CONFIG_FILENAME = 'frontend-model-config.json'
 
+/** File name of the Host-readable model-provider configuration projection. */
+export const IAM_MODEL_PROVIDER_CONFIG_FILENAME = 'model-provider-config.json'
+
 /** Schema version the projection accepts from the app API. */
 export const IAM_FRONTEND_MODEL_CONFIG_VERSION = 1
 
 /** Default app-api path of the front-end model configuration. */
 export const DEFAULT_FRONTEND_MODEL_CONFIG_URL = 'https://api.birdcoder.com/app/v3/api/ai/frontend_config'
+
+/** Default app-api path of the model-provider configuration. */
+export const DEFAULT_MODEL_PROVIDER_CONFIG_URL = 'https://api.birdcoder.com/app/v3/api/ai/model_provider_config'
 
 /** Size bound for the projected document. */
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
@@ -38,6 +44,11 @@ const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 /** Absolute path of the projection beside the durable session. */
 export function iamFrontendModelConfigPath(sessionPath: string): string {
   return join(dirname(sessionPath), IAM_FRONTEND_MODEL_CONFIG_FILENAME)
+}
+
+/** Absolute path of the model-provider projection beside the durable session. */
+export function iamModelProviderConfigPath(sessionPath: string): string {
+  return join(dirname(sessionPath), IAM_MODEL_PROVIDER_CONFIG_FILENAME)
 }
 
 /** Options for one projection refresh. */
@@ -54,11 +65,53 @@ export interface FrontendModelConfigProjectionOptions {
   writeFile?: (path: string, body: string) => void
 }
 
-/** Whether one value is an acceptable configuration document. */
+/** Whether one value is an acceptable front-end configuration document. */
 function isFrontendModelConfigDocument(value: unknown): boolean {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
   const channels = (value as Record<string, unknown>).channels
   return Array.isArray(channels)
+}
+
+/** Whether one value is an acceptable model-provider configuration document. */
+function isModelProviderConfigDocument(value: unknown): boolean {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false
+  const providers = (value as Record<string, unknown>).providers
+  return Array.isArray(providers)
+}
+
+/**
+ * Resolve the organization scope of an IAM session. Only an ORGANIZATION
+ * login with a non-zero organization id carries a scope; a tenant login or a
+ * session without an organization returns `undefined`.
+ * @param session - complete IAM session record.
+ * @returns the organization id, or `undefined` when not an organization login.
+ */
+export function organizationScopeOfIamSession(session: IamSessionRecord): string | undefined {
+  const context = session.context
+  if (context === null || typeof context !== 'object' || Array.isArray(context)) return undefined
+  const record = context as Record<string, unknown>
+  const rawScope = record.loginScope ?? record.login_scope
+  const scope = typeof rawScope === 'string' ? rawScope.trim().toUpperCase() : ''
+  if (scope === 'TENANT') return undefined
+  const rawOrganizationId = record.organizationId ?? record.organization_id
+  const organizationId = typeof rawOrganizationId === 'string'
+    ? rawOrganizationId.trim()
+    : typeof rawOrganizationId === 'number' && Number.isFinite(rawOrganizationId)
+      ? String(rawOrganizationId)
+      : ''
+  if (organizationId === '' || organizationId === '0') return undefined
+  if (scope !== '' && scope !== 'ORGANIZATION') return undefined
+  return organizationId
+}
+
+/** Unwrap the app-api success envelope while accepting a bare document. */
+function appApiDocument(value: unknown): unknown {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
+  const record = value as Record<string, unknown>
+  if ('code' in record && 'data' in record && record.data !== null && typeof record.data === 'object') {
+    return record.data
+  }
+  return value
 }
 
 /**
@@ -95,11 +148,71 @@ export async function writeFrontendModelConfigProjection(
   session: IamSessionRecord,
   options: FrontendModelConfigProjectionOptions,
 ): Promise<boolean> {
+  return writeModelConfigProjection(
+    sessionPath,
+    session,
+    options,
+    isFrontendModelConfigDocument,
+    iamFrontendModelConfigPath,
+    {},
+  )
+}
+
+/**
+ * Fetch the model-provider configuration with the signed-in session and
+ * project it for the Host.
+ *
+ * Best-effort by construction: a failed fetch leaves the previous projection
+ * in place. The returned promise resolves `true` when a document was written.
+ * @param sessionPath - durable session file path the projection sits beside.
+ * @param session - complete IAM session carrying both tokens.
+ * @param options - endpoint, clock, timeouts, and injectable I/O.
+ * @returns whether a projection was written.
+ */
+export async function writeModelProviderConfigProjection(
+  sessionPath: string,
+  session: IamSessionRecord,
+  options: FrontendModelConfigProjectionOptions,
+): Promise<boolean> {
+  const organizationId = organizationScopeOfIamSession(session)
+  if (organizationId === undefined) return false
+  const target = iamModelProviderConfigPath(sessionPath)
+  try {
+    const existing: unknown = JSON.parse(readFileSync(target, 'utf8'))
+    if (existing !== null && typeof existing === 'object' && !Array.isArray(existing)) {
+      const projectedOrganizationId = (existing as Record<string, unknown>).organizationId
+      if (typeof projectedOrganizationId === 'string'
+        && projectedOrganizationId !== ''
+        && projectedOrganizationId !== organizationId) {
+        rmSync(target, { force: true })
+      }
+    }
+  } catch {
+    // No readable previous projection to replace.
+  }
+  return writeModelConfigProjection(
+    sessionPath,
+    session,
+    options,
+    isModelProviderConfigDocument,
+    iamModelProviderConfigPath,
+    { organizationId },
+  )
+}
+
+async function writeModelConfigProjection(
+  sessionPath: string,
+  session: IamSessionRecord,
+  options: FrontendModelConfigProjectionOptions,
+  acceptsDocument: (value: unknown) => boolean,
+  pathFor: (sessionPath: string) => string,
+  scopeFields: Readonly<Record<string, unknown>>,
+): Promise<boolean> {
   if (options.endpoint === '') return false
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? 10_000
   const timer = setTimeout(() =>{  controller.abort() }, timeoutMs)
-  timer.unref?.()
+  timer.unref()
   try {
     const response = await (options.fetch ?? fetch)(options.endpoint, {
       method: 'GET',
@@ -115,21 +228,23 @@ export async function writeFrontendModelConfigProjection(
     if (Number.isFinite(declared) && declared > MAX_DOCUMENT_BYTES) return false
     const body = await response.text()
     if (body.length > MAX_DOCUMENT_BYTES) return false
-    let document: unknown
+    let parsed: unknown
     try {
-      document = JSON.parse(body)
+      parsed = JSON.parse(body)
     } catch {
       return false
     }
-    if (!isFrontendModelConfigDocument(document)) return false
+    const document = appApiDocument(parsed)
+    if (!acceptsDocument(document)) return false
     const projected = {
       version: IAM_FRONTEND_MODEL_CONFIG_VERSION,
       savedAt: (options.now ?? (() => new Date()))().toISOString(),
       source: options.endpoint,
+      ...scopeFields,
       document,
     }
     const write = options.writeFile ?? writePrivateFile
-    write(iamFrontendModelConfigPath(sessionPath), `${JSON.stringify(projected, null, 2)}\n`)
+    write(pathFor(sessionPath), `${JSON.stringify(projected, null, 2)}\n`)
     return true
   } catch {
     return false

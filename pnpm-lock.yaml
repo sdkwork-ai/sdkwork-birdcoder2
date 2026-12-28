@@ -20073,6 +20073,9 @@ importers:
       '@deepseek-ai/schemastery':
         specifier: link:../../../vendor/schemastery
         version: link:../../../vendor/schemastery
+      '@sdkwork/cloudrouter-app-sdk':
+        specifier: workspace:^
+        version: link:../../../../sdkwork-cloudrouter/sdks/cloudrouter-app-sdk/cloudrouter-app-sdk-typescript
     devDependencies:
       '@deepseek-ai/cordis':
         specifier: workspace:~
@@ -20089,6 +20092,9 @@ importers:
       '@deepseek-ai/dsh-llm':
         specifier: workspace:*
         version: link:../../llm/llm
+      '@deepseek-ai/dsh-llm-pi-ai':
+        specifier: workspace:*
+        version: link:../../llm/llm-pi-ai
       '@deepseek-ai/dsh-settings':
         specifier: workspace:*
         version: link:../../settings/settings
