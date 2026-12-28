@@ -67,6 +67,12 @@ export interface FrontendModelConfigProjectionOptions {
   now?: () => Date
   /** File writer, for tests. */
   writeFile?: (path: string, body: string) => void
+  /**
+   * Whether this attempt still belongs to the current login generation. A
+   * false result skips the write so a superseded fetch cannot overwrite a
+   * newer login's projection or resurrect one after sign-out.
+   */
+  shouldWrite?: () => boolean
 }
 
 /** Whether one value is an acceptable front-end configuration document. */
@@ -187,6 +193,7 @@ export async function writeModelProviderConfigProjection(
   session: IamSessionRecord,
   options: FrontendModelConfigProjectionOptions,
 ): Promise<boolean> {
+  if (options.shouldWrite !== undefined && !options.shouldWrite()) return false
   const scope = modelProviderScopeOfIamSession(session)
   if (scope === undefined) return false
   const target = iamModelProviderConfigPath(sessionPath)
@@ -218,6 +225,7 @@ async function writeModelConfigProjection(
   scopeFields: Readonly<Record<string, unknown>>,
 ): Promise<boolean> {
   if (options.endpoint === '') return false
+  if (options.shouldWrite !== undefined && !options.shouldWrite()) return false
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? 10_000
   const timer = setTimeout(() =>{  controller.abort() }, timeoutMs)
@@ -245,6 +253,7 @@ async function writeModelConfigProjection(
     }
     const document = appApiDocument(parsed)
     if (!acceptsDocument(document)) return false
+    if (options.shouldWrite !== undefined && !options.shouldWrite()) return false
     const projected = {
       version: IAM_FRONTEND_MODEL_CONFIG_VERSION,
       savedAt: (options.now ?? (() => new Date()))().toISOString(),

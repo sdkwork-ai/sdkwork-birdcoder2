@@ -14,7 +14,7 @@ import {
   readIamSessionFile,
   writeIamSessionFile,
 } from '../src/iam-session.ts'
-import { iamModelProviderConfigPath } from '../src/frontend-model-config.ts'
+import { iamFrontendModelConfigPath, iamModelProviderConfigPath } from '../src/frontend-model-config.ts'
 
 const homes: string[] = []
 
@@ -41,6 +41,11 @@ const SESSION = {
   expiresAt: 1_900_000_000_000,
   user: { id: 'user-1', displayName: 'Bird' },
   context: { tenantId: '100001', organizationId: '0', loginScope: 'TENANT' },
+}
+
+const ORG_SESSION = {
+  ...SESSION,
+  context: { tenantId: '100001', organizationId: '42', loginScope: 'ORGANIZATION', userId: 'user-1' },
 }
 
 afterEach(() => {
@@ -210,6 +215,43 @@ describe('createIamSessionBridge', () => {
 
     bridge.dispose()
     expect(ipcMain.handlers.size).toBe(0)
+  })
+
+  it('drops in-flight projections after sign-out clears the session', async () => {
+    const home = tempHome()
+    const path = iamSessionPath(home)
+    const ipcMain = fakeIpc()
+    const pending: Array<() => void> = []
+    const fetchMock: typeof fetch = input => new Promise<Response>((resolve) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      pending.push(() => {
+        const body = url.endsWith('/frontend_config')
+          ? { channels: [] }
+          : { schemaVersion: '1.0.0', version: 'v1', updatedAt: '2026-12-28T00:00:00.000Z', providers: [] }
+        resolve(new Response(JSON.stringify(body), {
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+        }))
+      })
+    })
+    const bridge = createIamSessionBridge({
+      home,
+      ipcMain,
+      assertSender: vi.fn(),
+      modelConfigEndpoint: 'https://api.example.com/app/v3/api/ai/frontend_config',
+      modelProviderConfigEndpoint: 'https://api.example.com/app/v3/api/ai/model_provider_config',
+      modelConfigFetch: fetchMock,
+    })
+    const save = ipcMain.handlers.get(IAM_SESSION_BRIDGE.save)!
+    const clear = ipcMain.handlers.get(IAM_SESSION_BRIDGE.clear)!
+    save({}, ORG_SESSION)
+    await vi.waitFor(() => { expect(pending).toHaveLength(2) })
+    clear({})
+    for (const release of pending) release()
+    await new Promise(resolve => setTimeout(resolve, 10))
+    expect(existsSync(iamFrontendModelConfigPath(path))).toBe(false)
+    expect(existsSync(iamModelProviderConfigPath(path))).toBe(false)
+    bridge.dispose()
   })
 
   it('removes a stale model-provider projection when the session is not an organization login', () => {

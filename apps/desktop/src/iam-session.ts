@@ -318,6 +318,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
     ?? DEFAULT_MODEL_PROVIDER_CONFIG_URL
   const modelConfigRefreshMs = options.modelConfigRefreshMs ?? 300_000
   let modelConfigTimer: ReturnType<typeof setInterval> | undefined
+  let modelConfigGeneration = 0
 
   /**
    * Refresh the Host-readable front-end and model-provider configuration
@@ -325,21 +326,25 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
    * the Host reads only the projected documents.
    */
   const refreshModelConfig = (record: IamSessionRecord | undefined): void => {
+    const generation = ++modelConfigGeneration
     if (record === undefined) {
       rmSync(iamModelProviderConfigPath(path), { force: true })
       return
     }
     const fetchOption = options.modelConfigFetch === undefined ? {} : { fetch: options.modelConfigFetch }
+    const shouldWrite = (): boolean => generation === modelConfigGeneration
     if (modelConfigEndpoint !== '') {
       void writeFrontendModelConfigProjection(path, record, {
         endpoint: modelConfigEndpoint,
         ...fetchOption,
+        shouldWrite,
       })
     }
     if (modelProviderConfigEndpoint !== '' && organizationScopeOfIamSession(record) !== undefined) {
       void writeModelProviderConfigProjection(path, record, {
         endpoint: modelProviderConfigEndpoint,
         ...fetchOption,
+        shouldWrite,
       })
     } else {
       rmSync(iamModelProviderConfigPath(path), { force: true })
@@ -375,6 +380,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
   })
   ipcMain.handle(IAM_SESSION_BRIDGE.clear, (event) => {
     options.assertSender(event)
+    modelConfigGeneration += 1
     clearIamSessionFile(path)
     stopModelConfigRefresh()
     rmSync(iamFrontendModelConfigPath(path), { force: true })
@@ -398,6 +404,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
     path,
     read: () => readIamSessionFile(path, options.secretStorage),
     dispose: () => {
+      modelConfigGeneration += 1
       stopModelConfigRefresh()
       ipcMain.removeHandler?.(IAM_SESSION_BRIDGE.read)
       ipcMain.removeHandler?.(IAM_SESSION_BRIDGE.save)

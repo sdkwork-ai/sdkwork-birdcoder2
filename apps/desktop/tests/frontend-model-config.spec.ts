@@ -189,6 +189,30 @@ describe('front-end model configuration projection', () => {
     await expect(readFile(target, 'utf8')).rejects.toThrow()
   })
 
+  it('does not write a superseded model-provider projection', async () => {
+    const { sessionPath } = await tempSession()
+    const fetchMock = vi.fn(async () => new Response(
+      JSON.stringify({
+        code: 0,
+        data: {
+          schemaVersion: '1.0.0',
+          version: 'v1',
+          updatedAt: '2026-12-28T00:00:00.000Z',
+          providers: [],
+        },
+      }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ))
+    const written = await writeModelProviderConfigProjection(sessionPath, session(), {
+      endpoint: 'https://api.example.com/app/v3/api/ai/model_provider_config',
+      fetch: fetchMock,
+      shouldWrite: () => false,
+    })
+    expect(written).toBe(false)
+    expect(fetchMock).not.toHaveBeenCalled()
+    await expect(readFile(iamModelProviderConfigPath(sessionPath), 'utf8')).rejects.toThrow()
+  })
+
   it('does not request the model-provider document for a tenant login', async () => {
     const { sessionPath } = await tempSession()
     const fetchMock = vi.fn(async () => new Response('{}', { status: 200 }))
