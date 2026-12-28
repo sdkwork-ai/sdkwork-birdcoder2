@@ -9,7 +9,7 @@ import {
   type LocalExpertPackageDescriptor,
 } from '../src/local-expert-package.ts'
 
-function buildZip(entries: Record<string, string>, compress = false): Uint8Array {
+function buildZip(entries: Record<string, string>, compress = false): Uint8Array<ArrayBuffer> {
   const encoder = new TextEncoder()
   const localParts: Uint8Array[] = []
   const centralParts: Uint8Array[] = []

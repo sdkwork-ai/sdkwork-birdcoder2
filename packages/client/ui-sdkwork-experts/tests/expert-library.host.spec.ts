@@ -1,3 +1,4 @@
+import type { SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import { describe, expect, it, vi } from 'vitest'
 import { createExpertLibrary, type AgencySettings } from '../src/expert-library.ts'
 import type { ExpertSummary } from '../src/expert-contract.ts'
@@ -21,8 +22,9 @@ function expert(overrides: Partial<ExpertSummary> = {}): ExpertSummary {
 function setup(options: { enabled?: string[]; base?: ExpertSummary[] } = {}) {
   let revision = 3
   const state: AgencySettings = { enabled: [...(options.enabled ?? [])], customExperts: [], customTeams: [], enabledTeams: [] }
-  const mutate = vi.fn(async (ops: { op: string; path: (string | number)[]; value?: unknown }[]) => {
+  const mutate = vi.fn(async (ops: SettingsPathOp[], _expectedRevision: number) => {
     for (const op of ops) {
+      if (op.op !== 'set') continue
       if (op.path[0] === 'enabled' && Array.isArray(op.value)) state.enabled = op.value as string[]
       if (op.path[0] === 'customExperts' && Array.isArray(op.value)) state.customExperts = op.value as never
     }
