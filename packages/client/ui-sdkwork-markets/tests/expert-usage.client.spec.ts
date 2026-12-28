@@ -104,6 +104,22 @@ describe('enableExpert', () => {
     expect(write).toHaveBeenCalledWith(['designer', 'reviewer'], 6)
   })
 
+  it('serializes concurrent enables so rapid summons keep both experts', async () => {
+    let enabled: string[] = []
+    let revision = 1
+    const remote: AgencyExpertsRemote = {
+      getEnabled: vi.fn(async () => ok({ enabled: [...enabled], revision })),
+      setEnabled: vi.fn(async (next: string[], expectedRevision: number) => {
+        if (expectedRevision !== revision) return refused()
+        enabled = [...next]
+        revision += 1
+        return ok({ enabled: [...enabled], revision })
+      }),
+    }
+    await Promise.all([enableExpert(remote, 'reviewer'), enableExpert(remote, 'designer')])
+    expect(enabled).toEqual(['reviewer', 'designer'])
+  })
+
   it('rejects for a Remote that answers nothing at all', async () => {
     // An unmounted or older namespace answers undefined rather than an
     // envelope; enabling must then fail with a reason instead of pretending.
