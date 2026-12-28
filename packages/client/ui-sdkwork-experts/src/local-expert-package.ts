@@ -616,6 +616,7 @@ export function createLocalExpertPackageService(
           // older extract so automatic sync waits for the next version.
           lastSyncedVersion: state.lastSyncedVersion ?? state.activeVersion,
           activeVersion: activation.version,
+          engine: installed.engine,
         }
         await writeState(join(root, stateSlug), next)
         return copyState(next)

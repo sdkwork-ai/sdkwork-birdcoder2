@@ -815,8 +815,20 @@ export function apply(ctx: ClientContext): void {
   const validateSummonSelection = async (
     selection: SummonSelectionInput,
   ): Promise<SummonSelectionInput | void> => {
-    if (selection.kind !== 'expert') return
     if (!expertsAdapter.getSnapshot().configured) return
+    if (selection.kind === 'team') {
+      // A team may reference local-execution members whose installed packages
+      // need the newest published version, and it may have just been edited.
+      // Refresh the catalog and auto-sync packages before enabling the team;
+      // the runner handles its own failures, so a refresh problem still lets
+      // the enable step report the real outcome.
+      try {
+        await expertCatalogSync.syncNow()
+      } catch (error) {
+        console.warn('[markets] could not refresh the expert catalog before summoning the team:', error)
+      }
+      return
+    }
     const agentId = (selection.agentId ?? '').trim()
     if (agentId === '') return
     const client = getAgentsAppSdkClient()

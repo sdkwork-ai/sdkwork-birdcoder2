@@ -7,9 +7,13 @@
  * lives at the Host boundary and proves that both kinds resolve and complete a
  * delegated run.
  */
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { apply, DEFAULT_DIVISIONS, type Config } from '../src/index.ts'
 import { SDKWORK_CATALOG_SYNC_SERVICE } from '../src/sdkwork-catalog-sync.ts'
+import { LOCAL_EXPERT_PACKAGES_SERVICE } from '../src/local-expert-package.ts'
 import { getSubagentConfig } from '../src/subagent-registry.ts'
 
 interface ActivationSpec {
@@ -359,5 +363,58 @@ describe('managed agents synced from sdkwork-agents', () => {
     apply(host.ctx as never, config())
     const sync = host.provided.get(SDKWORK_CATALOG_SYNC_SERVICE) as { ingestExperts(rows: unknown[]): number }
     expect(sync.ingestExperts([{ ...LOCAL_AGENT, runtimeEngine: undefined }])).toBe(0)
+  })
+
+  it('uses the active installed package version over a synced persona and follows version switches', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'sdkwork-expert-package-'))
+    try {
+      const host = fakeHost()
+      host.provided.set('profileContext', { home })
+      apply(host.ctx as never, config())
+      const sync = host.provided.get(SDKWORK_CATALOG_SYNC_SERVICE) as {
+        ingestExperts(rows: unknown[]): number
+        ingestPersonas(locale: string, rows: { slug: string; text: string }[]): number
+      }
+      expect(sync.ingestExperts([LOCAL_AGENT])).toBe(1)
+      for (const locale of ['zh-CN', 'en-US'] as const) {
+        sync.ingestPersonas(locale, [{ slug: 'local-coder', text: 'Synced conversation persona.' }])
+      }
+      const slugDir = join(home, 'local-experts', 'local-coder')
+      for (const [version, prompt] of [['1.0.0', 'Package version one instructions.'], ['2.0.0', 'Package version two instructions.']] as const) {
+        const versionDir = join(slugDir, version, 'codex')
+        await mkdir(versionDir, { recursive: true })
+        await writeFile(join(versionDir, 'manifest.json'), JSON.stringify({ prompt }), 'utf8')
+      }
+      await writeFile(join(slugDir, 'state.json'), JSON.stringify({
+        agentId: LOCAL_AGENT.agentId,
+        slug: 'local-coder',
+        engine: 'codex',
+        activeVersion: '2.0.0',
+        lastSyncedVersion: '2.0.0',
+        versions: [
+          { version: '1.0.0', engine: 'codex', entrypoint: 'codex/manifest.json', installedAt: '2026-12-20T00:00:00.000Z', files: 1, bytes: 32 },
+          { version: '2.0.0', engine: 'codex', entrypoint: 'codex/manifest.json', installedAt: '2026-12-28T00:00:00.000Z', files: 1, bytes: 38 },
+        ],
+      }), 'utf8')
+
+      const binding = host.provided.get('sdkworkExpertsSummon') as {
+        bind: (sessionId: string, items: { slug: string; name: string }[]) => unknown
+      }
+      binding.bind('session-1', [{ slug: 'local-coder', name: '本地编码助手' }])
+      const summon = host.tools.get('sdkwork_summon_expert')!
+      await summon.execute({ expert: '本地编码助手', task: '检查当前版本' }, exec())
+      expect(host.activations[0]?.prompt[0]?.text).toContain('Package version two instructions.')
+      expect(host.activations[0]?.prompt[0]?.text).not.toContain('Synced conversation persona.')
+
+      const packages = host.provided.get(LOCAL_EXPERT_PACKAGES_SERVICE) as {
+        activate(activation: { agentId: string; slug: string; version: string }): Promise<unknown>
+      }
+      await packages.activate({ agentId: LOCAL_AGENT.agentId, slug: 'local-coder', version: '1.0.0' })
+      await summon.execute({ expert: '本地编码助手', task: '检查回滚版本' }, exec())
+      expect(host.activations[1]?.prompt[0]?.text).toContain('Package version one instructions.')
+      expect(host.activations[1]?.prompt[0]?.text).not.toContain('Package version two instructions.')
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 })

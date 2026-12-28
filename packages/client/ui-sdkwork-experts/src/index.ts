@@ -974,8 +974,6 @@ export function apply(ctx: Context, config: Config): void {
         if (expert.division !== division) throw new Error(formatHost(locale, 'error.expertMissing', { query: slug }))
         return { prompt: expert.prompt }
       }
-      const ingested = sdkworkCatalog.persona(slug, locale)
-      if (ingested !== undefined) return { prompt: ingested }
       let expert: ExpertSummary | undefined
       let catalogError: unknown
       try {
@@ -983,6 +981,21 @@ export function apply(ctx: Context, config: Config): void {
       } catch (error: unknown) {
         catalogError = error
       }
+      // An installed local package carries the authoritative instructions of
+      // a local-execution expert on this machine, including the active version
+      // chosen by version management. It wins over a synced catalog persona so
+      // a package update takes effect for the next summon. Match by the stable
+      // agent id as well as slug because the Host may disambiguate a colliding
+      // slug; a synced conversation expert never borrows another agent's
+      // package.
+      if (expert === undefined || expert.agentKind === 'local-execution') {
+        const installedPrompt = await localExpertPackages
+          .readActiveInstructions(slug, expert?.agentId)
+          .catch(() => undefined)
+        if (installedPrompt !== undefined && installedPrompt !== '') return { prompt: installedPrompt }
+      }
+      const ingested = sdkworkCatalog.persona(slug, locale)
+      if (ingested !== undefined) return { prompt: ingested }
       let baseError: unknown
       // Bundled assets belong to the bundled/seeded roster. A managed agent
       // synced from sdkwork-agents may share a slug with a bundled asset while
@@ -996,13 +1009,6 @@ export function apply(ctx: Context, config: Config): void {
           baseError = error
         }
       }
-      // An installed local package carries the authoritative instructions of
-      // a local-execution expert on this machine. Match by its stable agent id
-      // as well as slug because the Host may disambiguate a colliding slug.
-      const installedPrompt = await localExpertPackages
-        .readActiveInstructions(slug, expert?.agentId)
-        .catch(() => undefined)
-      if (installedPrompt !== undefined && installedPrompt !== '') return { prompt: installedPrompt }
       if (expert === undefined) {
         if (baseError !== undefined) throw baseError
         if (catalogError !== undefined) throw catalogError
