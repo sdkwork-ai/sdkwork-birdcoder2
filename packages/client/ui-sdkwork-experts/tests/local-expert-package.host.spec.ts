@@ -237,4 +237,97 @@ describe('local expert package host service', () => {
       serviceTraversal.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(traversal))),
     ).rejects.toThrow(/not normalized/u)
   })
+
+  it('switches the active version explicitly and keeps the published pointer for rollback pins', async () => {
+    const root = await tempRoot()
+    const v1 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'v1 instructions' }) })
+    const v2 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'v2 instructions' }) })
+    const archives = new Map([
+      ['https://drive.example/v1.zip', v1],
+      ['https://drive.example/v2.zip', v2],
+    ])
+    let downloads = 0
+    const fetchImpl = (async (input: string | URL | Request) => {
+      downloads += 1
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+      const archive = archives.get(url)
+      return archive === undefined ? new Response(null, { status: 404 }) : new Response(archive, { status: 200 })
+    }) as typeof fetch
+    const service = createLocalExpertPackageService(root, { fetchImpl })
+    await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(v1)))
+    const upgraded = await service.install(descriptor('2.0.0', 'https://drive.example/v2.zip', checksum(v2)))
+    expect(upgraded.package.lastSyncedVersion).toBe('2.0.0')
+    const beforeActivate = downloads
+
+    const rolledBack = await service.activate({
+      agentId: 'agent.expert.local-reviewer',
+      slug: 'local-reviewer',
+      version: '1.0.0',
+    })
+    expect(rolledBack.activeVersion).toBe('1.0.0')
+    // The published pointer stays at v2 so automatic sync does not undo the
+    // explicit rollback until another version is published.
+    expect(rolledBack.lastSyncedVersion).toBe('2.0.0')
+    expect(downloads).toBe(beforeActivate)
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('v1 instructions')
+
+    await expect(service.activate({
+      agentId: 'agent.expert.local-reviewer',
+      slug: 'local-reviewer',
+      version: '9.9.9',
+    })).rejects.toThrow(/not installed/u)
+    await expect(service.activate({
+      agentId: 'agent.expert.someone-else',
+      slug: 'local-reviewer',
+      version: '1.0.0',
+    })).rejects.toThrow(/not installed/u)
+  })
+
+  it('re-downloads a same-version package when its published checksum changes', async () => {
+    const root = await tempRoot()
+    const first = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'first body' }) })
+    const replacement = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'replacement body' }) })
+    const responses = [first, replacement]
+    let fetches = 0
+    const service = createLocalExpertPackageService(root, {
+      fetchImpl: (async () => {
+        const archive = responses[Math.min(fetches, responses.length - 1)]!
+        fetches += 1
+        return new Response(archive, { status: 200 })
+      }) as typeof fetch,
+    })
+    await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(first)))
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('first body')
+
+    const updated = await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(replacement)))
+    expect(updated.reused).toBe(false)
+    expect(updated.package.activeVersion).toBe('1.0.0')
+    expect(updated.package.lastSyncedVersion).toBe('1.0.0')
+    expect(updated.package.versions).toHaveLength(1)
+    expect(updated.package.versions[0]?.checksum).toBe(checksum(replacement))
+    expect(fetches).toBe(2)
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('replacement body')
+  })
+
+  it('keeps the previous active version when an update fails verification', async () => {
+    const root = await tempRoot()
+    const v1 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'stable v1' }) })
+    const v2 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'broken v2' }) })
+    const service = createLocalExpertPackageService(root, {
+      fetchImpl: (async (input: string | URL | Request) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+        return new Response(url.includes('v2') ? v2 : v1, { status: 200 })
+      }) as typeof fetch,
+    })
+    await service.install(descriptor('1.0.0', 'https://drive.example/v1.zip', checksum(v1)))
+    await expect(
+      service.install(descriptor('2.0.0', 'https://drive.example/v2.zip', '0'.repeat(64))),
+    ).rejects.toThrow(/checksum mismatch/u)
+    const listed = await service.list()
+    expect(listed).toHaveLength(1)
+    expect(listed[0]?.activeVersion).toBe('1.0.0')
+    expect(listed[0]?.lastSyncedVersion).toBe('1.0.0')
+    expect(listed[0]?.versions.map(item => item.version)).toEqual(['1.0.0'])
+    expect(await service.readActiveInstructions('local-reviewer')).toBe('stable v1')
+  })
 })

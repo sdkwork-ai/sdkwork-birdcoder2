@@ -106,11 +106,17 @@ const localExpertInstalledVersionSchema = z.object({
   files: z.number().int().min(0),
   bytes: z.number().int().min(0),
 })
+const localExpertPackageActivationSchema = z.object({
+  agentId: z.string().trim().min(1).max(192),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/u),
+  version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/u),
+}).strict()
 const localExpertPackageStateSchema = z.object({
   agentId: z.string().min(1),
   slug: z.string().min(1),
   engine: z.string().min(1),
   activeVersion: z.string().nullable(),
+  lastSyncedVersion: z.string().min(1).nullable().optional(),
   versions: z.array(localExpertInstalledVersionSchema).max(200),
 })
 const localExpertPackageListSchema = z.object({
@@ -253,5 +259,14 @@ export const AGENCY_AGENTS_DESCRIPTORS = [
     invocation: { kind: 'direct' },
     parameters: [jsonParameter('descriptor', 'LocalExpertPackageDescriptor', localExpertPackageDescriptorSchema)],
     result: strictCodec('LocalExpertPackageInstallResult', localExpertPackageInstallResultSchema),
+  },
+  {
+    id: '@deepseek-ai/dsh-client-ui-sdkwork-experts#sdkworkExperts/activateLocalExpertPackage',
+    service: 'sdkworkExperts',
+    namespace: 'sdkworkExperts',
+    method: 'activateLocalExpertPackage',
+    invocation: { kind: 'direct' },
+    parameters: [jsonParameter('activation', 'LocalExpertPackageActivation', localExpertPackageActivationSchema)],
+    result: strictCodec('LocalExpertPackageState', localExpertPackageStateSchema),
   },
 ] as const satisfies readonly InvocationDescriptor[]

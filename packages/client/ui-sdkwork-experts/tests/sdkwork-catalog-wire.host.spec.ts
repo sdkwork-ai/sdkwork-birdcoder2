@@ -89,4 +89,16 @@ describe('the catalog sync wire contract', () => {
       .toEqual([{ slug: 'expert-long', name: accepted }])
     expect(() => expertsSchema.parse([{ slug: 'expert-long', name: '😀'.repeat(65) }])).toThrow()
   })
+
+  it('validates local expert package version activation payloads strictly', () => {
+    const activationSchema = parameterSchema('activateLocalExpertPackage', 'activation')
+    const activation = {
+      agentId: 'agent.expert.local-reviewer',
+      slug: 'local-reviewer',
+      version: '1.2.0-beta.1',
+    }
+    expect(activationSchema.parse(activation)).toEqual(activation)
+    expect(() => activationSchema.parse({ ...activation, version: '../1.2.0' })).toThrow()
+    expect(() => activationSchema.parse({ ...activation, extra: true })).toThrow()
+  })
 })

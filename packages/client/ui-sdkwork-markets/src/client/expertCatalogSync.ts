@@ -17,8 +17,10 @@
 import {
   asManagedAgentRecord,
   mergeManagedAgentsIntoCatalog,
+  toSummonableManagedAgent,
   type ManagedAgentKind,
   type ManagedAgentRecord,
+  type SummonableManagedAgent,
 } from './managedAgents.ts'
 
 /** One page response of the generated App SDK list methods. */
@@ -275,6 +277,11 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
   remote: ExpertCatalogSyncRemote
   locale: ExpertCatalogLocale
   pageSize?: number
+  /**
+   * Observe the validated local-execution agents from this sync so installed
+   * local packages can auto-update to a newly published version.
+   */
+  syncLocalPackages?: (agents: readonly SummonableManagedAgent[]) => Promise<void> | void
 }): Promise<ExpertCatalogSyncSummary> {
   const pageSize = options.pageSize ?? DEFAULT_PAGE_SIZE
   const { client, remote } = options
@@ -402,6 +409,17 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     })
     personas += unwrap(result).count
   }
+
+  const localAgents: SummonableManagedAgent[] = []
+  const seenLocalAgents = new Set<string>()
+  for (const record of managedAgents) {
+    const agent = toSummonableManagedAgent(record)
+    if (agent === undefined || agent.agentKind !== 'local-execution' || agent.localPackage === undefined) continue
+    if (seenLocalAgents.has(agent.agentId)) continue
+    seenLocalAgents.add(agent.agentId)
+    localAgents.push(agent)
+  }
+  await options.syncLocalPackages?.(localAgents)
 
   // The Host reports what it accepted: a row that violates the DSH contract is
   // skipped there, so the summary must not claim it was delivered.

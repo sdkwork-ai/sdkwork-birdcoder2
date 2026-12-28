@@ -71,12 +71,25 @@ export interface LocalExpertInstalledVersion {
   readonly bytes: number
 }
 
+/** Request to switch the active version of one installed local expert. */
+export interface LocalExpertPackageActivation {
+  readonly agentId: string
+  readonly slug: string
+  readonly version: string
+}
+
 /** Installed versions and active pointer of one local expert. */
 export interface LocalExpertPackageState {
   readonly agentId: string
   readonly slug: string
   readonly engine: string
   readonly activeVersion: string | null
+  /**
+   * Published version last installed or accepted from catalog sync. A user's
+   * explicit activation of an older version keeps this pointer at the newer
+   * version so auto-sync does not undo the pin until another new version lands.
+   */
+  readonly lastSyncedVersion: string | null
   readonly versions: readonly LocalExpertInstalledVersion[]
 }
 
@@ -91,6 +104,8 @@ export interface LocalExpertPackageInstallResult {
 export interface LocalExpertPackageService {
   list(): Promise<LocalExpertPackageState[]>
   install(descriptor: LocalExpertPackageDescriptor): Promise<LocalExpertPackageInstallResult>
+  /** Switch the active version to one already extracted under the package root. */
+  activate(activation: LocalExpertPackageActivation): Promise<LocalExpertPackageState>
   /**
    * Read the active package's instructions by slug, falling back to matching
    * the stable managed-agent id when the Host catalog had to disambiguate the
@@ -104,6 +119,7 @@ interface StoredState {
   readonly slug: string
   readonly engine: string
   readonly activeVersion: string | null
+  readonly lastSyncedVersion?: string | null
   readonly versions: LocalExpertInstalledVersion[]
 }
 
@@ -286,8 +302,29 @@ function copyState(state: StoredState): LocalExpertPackageState {
     slug: state.slug,
     engine: state.engine,
     activeVersion: state.activeVersion,
+    lastSyncedVersion: state.lastSyncedVersion ?? null,
     versions: [...state.versions].sort((left, right) => right.version.localeCompare(left.version, undefined, { numeric: true })),
   }
+}
+
+function validateActivation(value: LocalExpertPackageActivation): LocalExpertPackageActivation {
+  const agentId = value.agentId.trim()
+  if (agentId === '' || agentId.length > 192) throw invalid('agentId is required')
+  return {
+    agentId,
+    slug: safeSegment(value.slug, 'slug'),
+    version: safeSegment(value.version, 'version', true),
+  }
+}
+
+function archiveMatchesInstalled(
+  descriptor: ReturnType<typeof validateDescriptor>,
+  installed: LocalExpertInstalledVersion,
+): boolean {
+  // With no declared checksum an already extracted same-version package is
+  // reused; a declared checksum must match the stored extract so a republished
+  // archive under the same version is verified and replaced.
+  return descriptor.checksum === undefined || installed.checksum === descriptor.checksum
 }
 
 function validateDescriptor(value: LocalExpertPackageDescriptor): {
@@ -460,6 +497,11 @@ export function createLocalExpertPackageService(
     }
   }
 
+  // Lock by both the stable managed-agent id and the package slug so a slug
+  // change cannot race an install or activation for the same agent.
+  const serializePackage = <T>(agentId: string, slug: string, work: () => Promise<T>): Promise<T> =>
+    serialize(`agent:${agentId}`, () => serialize(`slug:${slug}`, work))
+
   const readState = async (slug: string): Promise<StoredState | undefined> => {
     const state = await readJson<StoredState>(join(root, slug, STATE_FILE))
     if (state === undefined || state.slug !== slug || !Array.isArray(state.versions)) return undefined
@@ -474,19 +516,20 @@ export function createLocalExpertPackageService(
 
     async install(rawDescriptor) {
       const descriptor = validateDescriptor(rawDescriptor)
-      return serialize(descriptor.slug, async () => {
+      return serializePackage(descriptor.agentId, descriptor.slug, async () => {
         const slugDir = join(root, descriptor.slug)
         const versionDir = join(slugDir, descriptor.version)
         const entryFile = join(versionDir, descriptor.entrypoint)
         const existing = await readState(descriptor.slug)
         if (existing !== undefined && existsSync(entryFile)) {
           const installed = existing.versions.find(item => item.version === descriptor.version)
-          if (installed !== undefined) {
+          if (installed !== undefined && archiveMatchesInstalled(descriptor, installed)) {
             const next: StoredState = {
               ...existing,
               agentId: descriptor.agentId,
               engine: descriptor.engine,
               activeVersion: descriptor.version,
+              lastSyncedVersion: descriptor.version,
             }
             await writeState(slugDir, next)
             return { package: copyState(next), installedVersion: descriptor.version, reused: true }
@@ -537,10 +580,45 @@ export function createLocalExpertPackageService(
           slug: descriptor.slug,
           engine: descriptor.engine,
           activeVersion: descriptor.version,
+          lastSyncedVersion: descriptor.version,
           versions: [...previousVersions, installed],
         }
         await writeState(slugDir, next)
         return { package: copyState(next), installedVersion: descriptor.version, reused: false }
+      })
+    },
+
+    async activate(rawActivation) {
+      const activation = validateActivation(rawActivation)
+      return serializePackage(activation.agentId, activation.slug, async () => {
+        let state = await readState(activation.slug)
+        let stateSlug = activation.slug
+        if (state !== undefined && state.agentId !== activation.agentId) state = undefined
+        if (state === undefined) {
+          // A Host-disambiguated catalog slug may differ from the installed
+          // package slug; resolve through the stable managed-agent id.
+          const matched = (await listStates(root)).find(item => item.agentId === activation.agentId)
+          if (matched === undefined) throw invalid(`package ${activation.slug} is not installed`)
+          state = matched
+          stateSlug = matched.slug
+        }
+        const installed = state.versions.find(item => item.version === activation.version)
+        if (installed === undefined) {
+          throw invalid(`version ${activation.version} is not installed for ${stateSlug}`)
+        }
+        const entryFile = join(root, stateSlug, activation.version, installed.entrypoint)
+        if (!existsSync(entryFile)) {
+          throw invalid(`installed files for version ${activation.version} are missing`)
+        }
+        const next: StoredState = {
+          ...state,
+          // Keep the last published version pointer when the user pins an
+          // older extract so automatic sync waits for the next version.
+          lastSyncedVersion: state.lastSyncedVersion ?? state.activeVersion,
+          activeVersion: activation.version,
+        }
+        await writeState(join(root, stateSlug), next)
+        return copyState(next)
       })
     },
 

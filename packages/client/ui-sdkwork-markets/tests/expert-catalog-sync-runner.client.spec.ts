@@ -178,6 +178,35 @@ describe('startExpertCatalogSync', () => {
     runner.dispose()
   })
 
+  it('schedules a bounded retry when local package auto-sync fails', async () => {
+    vi.useFakeTimers()
+    const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
+    const { adapter } = fakeAdapter(state)
+    const remote = fakeRemote()
+    const { client } = fakeClient()
+    let fail = true
+    let attempts = 0
+    const runner = startExpertCatalogSync({
+      adapter,
+      resolveRemote: () => remote.remote,
+      readClient: () => client,
+      retryDelaysMs: [10],
+      log: () => {},
+      syncLocalPackages: async () => {
+        attempts += 1
+        if (fail) throw new Error('package update failed')
+      },
+    })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts).toBe(1)
+    expect(remote.catalogCalls).toBe(1)
+    fail = false
+    await vi.advanceTimersByTimeAsync(20)
+    expect(attempts).toBe(2)
+    expect(remote.catalogCalls).toBe(2)
+    runner.dispose()
+  })
+
   it('logs a Remote failure and keeps the bundled roster', async () => {
     const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
     const { adapter } = fakeAdapter(state)

@@ -17,6 +17,7 @@ import {
   type ExpertCatalogSyncRemote,
   type ExpertCatalogSyncSummary,
 } from './expertCatalogSync.ts'
+import type { SummonableManagedAgent } from './managedAgents.ts'
 
 /** The host-adapter slice the runner reads. */
 export interface ExpertCatalogSyncAdapter {
@@ -41,6 +42,8 @@ export interface StartExpertCatalogSyncOptions {
   log?: (message: string, error?: unknown) => void
   /** Delays between Remote-availability retries; defaults to four attempts. */
   retryDelaysMs?: readonly number[]
+  /** Observe local-execution agents so installed packages can auto-update. */
+  syncLocalPackages?: (agents: readonly SummonableManagedAgent[]) => Promise<void> | void
 }
 
 /** The started sync runner. */
@@ -123,6 +126,7 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
           client: options.readClient(),
           remote,
           locale: latestLocale,
+          ...(options.syncLocalPackages === undefined ? {} : { syncLocalPackages: options.syncLocalPackages }),
         })
         lastKey = key
         retryIndex = 0
@@ -148,6 +152,7 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
   }
 
   const run = (): Promise<ExpertCatalogSyncSummary | undefined> => performSync(false)
+
 
   off = options.adapter.subscribe(() => {
     retryIndex = 0

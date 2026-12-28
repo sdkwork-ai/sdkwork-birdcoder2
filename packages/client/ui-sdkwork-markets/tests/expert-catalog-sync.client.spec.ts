@@ -385,6 +385,77 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     expect(clientCalls).toEqual(expect.arrayContaining(['agents:mine:1', 'agents:market:1']))
   })
 
+  it('passes validated local-execution agents to the local package sync callback', async () => {
+    const localRecord: ManagedAgentRecord = {
+      agentId: 'agent.expert.local-reviewer',
+      displayName: '本地审查专家',
+      description: '本地运行',
+      status: 'active',
+      manifest: {
+        agent_kind: 'local-execution',
+        runtime: { family: 'harness', engine: 'openclaw', protocol: 'harness.agent.runtime.v1' },
+        expert: { slug: 'local-reviewer', division_code: 'legal' },
+        distribution: {
+          kind: 'archive',
+          format: 'zip',
+          driveUri: 'drive://spaces/space-1/nodes/node-1',
+          fileName: 'local-reviewer.zip',
+          checksum: 'a'.repeat(64),
+          version: '2.0.0',
+          entrypoint: 'openclaw/manifest.json',
+        },
+      },
+    }
+    const { client } = fakeClient({
+      divisions: [page([])],
+      experts: [page([])],
+      teams: [page([])],
+      personas: { 'zh-CN': [page([])], 'en-US': [page([])] },
+      agents: {
+        mine: [page([managedAgent('remote-reviewer', '远程评审专家'), localRecord])],
+        market: [page([])],
+      },
+    })
+    const { remote } = fakeRemote()
+    const syncLocalPackages = vi.fn(async (_agents: readonly unknown[]) => {})
+    await syncExpertCatalogFromSdkworkAgents({
+      client,
+      remote,
+      locale: 'zh-CN',
+      pageSize: 10,
+      syncLocalPackages,
+    })
+    expect(syncLocalPackages).toHaveBeenCalledTimes(1)
+    const agents = syncLocalPackages.mock.calls[0]![0] as readonly {
+      agentId: string
+      agentKind: string
+      localPackage?: { version: string; driveUri?: string }
+    }[]
+    expect(agents).toHaveLength(1)
+    expect(agents[0]).toMatchObject({
+      agentId: 'agent.expert.local-reviewer',
+      agentKind: 'local-execution',
+      localPackage: { version: '2.0.0', driveUri: 'drive://spaces/space-1/nodes/node-1' },
+    })
+  })
+
+  it('propagates a local package sync failure so the runner retries', async () => {
+    const { client } = fakeClient({
+      divisions: [page([division])],
+      experts: [page([expertA])],
+      teams: [page([])],
+      personas: { 'zh-CN': [page([])], 'en-US': [page([])] },
+    })
+    const { remote } = fakeRemote()
+    await expect(syncExpertCatalogFromSdkworkAgents({
+      client,
+      remote,
+      locale: 'zh-CN',
+      pageSize: 10,
+      syncLocalPackages: async () => { throw new Error('package update failed') },
+    })).rejects.toThrow('package update failed')
+  })
+
   it('reports the counts the Host accepted, not the rows it was sent', async () => {
     const { client } = fakeClient({
       divisions: [page([division])],

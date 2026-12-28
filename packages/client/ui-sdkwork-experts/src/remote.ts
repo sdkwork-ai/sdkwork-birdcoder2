@@ -12,13 +12,13 @@ import { formatHost, readAgencyLocale } from './i18n.js'
 import { personaLocale } from './agency-locale.js'
 import { PersonaError } from './persona-error.js'
 import type { ProposalRegistry, StoredProposal, LatestProposal } from './creation-tools.js'
-import { settingsNamespaceCompat } from './settings-compat.js'
 import { AGENCY_LIBRARY_SERVICE, type AgencyExpertLibrary } from './expert-library.js'
 import type { CatalogSnapshot, CustomExpertInput } from './expert-contract.js'
 import { SDKWORK_CATALOG_SYNC_SERVICE, type SdkworkCatalogSync } from './sdkwork-catalog-sync.js'
 import { AGENCY_SUMMON_SERVICE, type SummonBinding, type SummonBindingSnapshot, type SummonedExpert } from './summon-binding.js'
 import {
   LOCAL_EXPERT_PACKAGES_SERVICE,
+  type LocalExpertPackageActivation,
   type LocalExpertPackageDescriptor,
   type LocalExpertPackageInstallResult,
   type LocalExpertPackageService,
@@ -26,8 +26,6 @@ import {
 } from './local-expert-package.js'
 
 export { readExpertPrompt, readLocalizedExpertPrompt } from './index.js'
-
-const AGENCY_SETTINGS_NAMESPACE = settingsNamespaceCompat('sdkwork-experts')
 
 function personaSource(ctx: Context, locale: TeamLocale): AgencyPersonaSource {
   try {
@@ -216,5 +214,11 @@ export default class AgencyAgentsRemote extends TypertRemoteService {
   @Remote('installLocalExpertPackage')
   async installLocalExpertPackage(descriptor: LocalExpertPackageDescriptor): Promise<LocalExpertPackageInstallResult> {
     return this.localPackages().install(descriptor)
+  }
+
+  /** Switch the active version of one installed local expert package. */
+  @Remote('activateLocalExpertPackage')
+  async activateLocalExpertPackage(activation: LocalExpertPackageActivation): Promise<LocalExpertPackageState> {
+    return this.localPackages().activate(activation)
   }
 }

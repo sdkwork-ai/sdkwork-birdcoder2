@@ -33,7 +33,13 @@ import {
   type ManagedAgentRecord,
   type SummonableManagedAgent,
 } from './managedAgents.ts'
+import type {
+  LocalExpertPackageSyncSummary,
+  MineExpertsLocalPackageState,
+} from './localExpertPackage.ts'
 import css from './MineExpertsPage.module.css'
+
+export type { MineExpertsLocalPackageState } from './localExpertPackage.ts'
 
 /** Translate seat (the locale render currency, keys rendered verbatim in tests). */
 type Translate = (key: MarketsKey, params?: Record<string, unknown>) => string
@@ -42,23 +48,6 @@ type Translate = (key: MarketsKey, params?: Record<string, unknown>) => string
 export interface MineExpertsAgentsPage {
   items: ManagedAgentRecord[]
   pageInfo?: { hasMore?: boolean; totalItems?: string }
-}
-
-/** Installed versions of one local expert package on this machine. */
-export interface MineExpertsLocalPackageState {
-  readonly agentId: string
-  readonly slug: string
-  readonly engine: string
-  readonly activeVersion: string | null
-  readonly versions: readonly {
-    readonly version: string
-    readonly engine: string
-    readonly entrypoint: string
-    readonly installedAt: string
-    readonly checksum?: string
-    readonly files: number
-    readonly bytes: number
-  }[]
 }
 
 /** Requests the My-experts roster needs from its host surface. */
@@ -70,7 +59,17 @@ export interface MineExpertsActions {
   /** Read the local package versions installed by the Host. */
   listLocalExpertPackages?(): Promise<{ packages: readonly MineExpertsLocalPackageState[] }>
   /** Download, verify and activate the active package version of one local expert. */
-  installLocalExpertPackage?(agent: SummonableManagedAgent): Promise<{ installedVersion: string }>
+  installLocalExpertPackage?(agent: SummonableManagedAgent): Promise<{
+    installedVersion: string
+    package?: MineExpertsLocalPackageState
+  }>
+  /** Switch the active version of one installed local expert package. */
+  activateLocalExpertPackage?(agent: SummonableManagedAgent, version: string): Promise<{
+    activeVersion: string
+    package?: MineExpertsLocalPackageState
+  }>
+  /** Auto-sync installed local packages to newly published expert versions. */
+  syncLocalExpertPackages?(agents: readonly SummonableManagedAgent[]): Promise<LocalExpertPackageSyncSummary>
   /** Refresh the Host expert catalog after a create/edit so the next summon uses the latest prompt. */
   syncCatalog?(): Promise<unknown>
 }
@@ -140,6 +139,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
   const [agentsRevision, setAgentsRevision] = useState(0)
   const [installedPackages, setInstalledPackages] = useState<ReadonlyMap<string, MineExpertsLocalPackageState>>(new Map())
   const [packageBusy, setPackageBusy] = useState<string | null>(null)
+  const [packageBusyVersion, setPackageBusyVersion] = useState<string | null>(null)
   const [packageNotice, setPackageNotice] = useState<{ readonly kind: 'success' | 'error'; readonly text: string } | null>(null)
   const [packageRevision, setPackageRevision] = useState(0)
   const remoteReady = useExpertsCreateConfigured()
@@ -208,10 +208,41 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
     return () => { cancelled = true }
   }, [listInstalledPackages, packageRevision])
 
+  const syncLocalPackages = actions?.syncLocalExpertPackages
+  useEffect(() => {
+    if (syncLocalPackages === undefined || loadingAgents || agents.length === 0) return undefined
+    let cancelled = false
+    void syncLocalPackages(agents).then((summary) => {
+      if (cancelled) return
+      const firstFailure = summary.failed[0]
+      if (firstFailure !== undefined) {
+        setPackageNotice({
+          kind: 'error',
+          text: t('mine.experts.package.autoSyncFailed', { reason: `${firstFailure.name}: ${firstFailure.reason}` }),
+        })
+      } else if (summary.updated.length > 0) {
+        setPackageNotice({
+          kind: 'success',
+          text: t('mine.experts.package.autoSynced', { count: summary.updated.length }),
+        })
+      }
+      if (summary.updated.length > 0) setPackageRevision(revision => revision + 1)
+    }).catch((error: unknown) => {
+      if (cancelled) return
+      const reason = error instanceof Error ? error.message : String(error ?? '')
+      setPackageNotice({
+        kind: 'error',
+        text: t('mine.experts.package.autoSyncFailed', { reason }),
+      })
+    })
+    return () => { cancelled = true }
+  }, [agents, loadingAgents, syncLocalPackages, t])
+
   const installLocalPackage = async (agent: SummonableManagedAgent): Promise<void> => {
     const install = actions?.installLocalExpertPackage
     if (install === undefined || packageBusy !== null) return
     setPackageBusy(agent.agentId)
+    setPackageBusyVersion(null)
     setPackageNotice(null)
     try {
       const result = await install(agent)
@@ -228,6 +259,32 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       })
     } finally {
       setPackageBusy(null)
+      setPackageBusyVersion(null)
+    }
+  }
+
+  const activateLocalPackage = async (agent: SummonableManagedAgent, version: string): Promise<void> => {
+    const activate = actions?.activateLocalExpertPackage
+    if (activate === undefined || packageBusy !== null) return
+    setPackageBusy(agent.agentId)
+    setPackageBusyVersion(version)
+    setPackageNotice(null)
+    try {
+      const result = await activate(agent, version)
+      setPackageNotice({
+        kind: 'success',
+        text: t('mine.experts.package.activated', { version: result.activeVersion }),
+      })
+      setPackageRevision(revision => revision + 1)
+    } catch (error: unknown) {
+      const reason = error instanceof Error ? error.message : String(error ?? '')
+      setPackageNotice({
+        kind: 'error',
+        text: t('mine.experts.package.activateFailed', { name: agent.name, reason }),
+      })
+    } finally {
+      setPackageBusy(null)
+      setPackageBusyVersion(null)
     }
   }
 
@@ -430,6 +487,36 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
                         <span className={css.agentPackage} data-local-package-version={packageVersion}>
                           {t('mine.experts.package.version', { version: packageVersion })}
                           {activeVersion === null ? '' : ` · ${t('mine.experts.package.active', { version: activeVersion })}`}
+                        </span>
+                      )}
+                      {installed === undefined || installed.versions.length === 0 ? null : (
+                        <span className={css.agentVersions} data-local-package-versions="">
+                          {installed.versions.map((item) => {
+                            const versionActive = item.version === activeVersion
+                            const activating = packageBusy === agent.agentId && packageBusyVersion === item.version
+                            return (
+                              <button
+                                key={item.version}
+                                type="button"
+                                className={clsx(css.versionOption, versionActive && css.versionOptionActive)}
+                                data-local-package-version-option={item.version}
+                                data-local-package-version-active={versionActive ? 'true' : 'false'}
+                                disabled={
+                                  versionActive
+                                  || packageBusy !== null
+                                  || actions?.activateLocalExpertPackage === undefined
+                                }
+                                title={versionActive
+                                  ? undefined
+                                  : t('mine.experts.package.switchVersion', { version: item.version })}
+                                onClick={() => { void activateLocalPackage(agent, item.version) }}
+                              >
+                                {activating
+                                  ? t('mine.experts.package.activating')
+                                  : t('mine.experts.package.activate', { version: item.version })}
+                              </button>
+                            )
+                          })}
                         </span>
                       )}
                     </span>
