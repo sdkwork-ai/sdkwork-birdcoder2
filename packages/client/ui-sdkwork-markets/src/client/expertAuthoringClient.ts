@@ -192,14 +192,17 @@ export function createExpertAuthoringAgentsClient<C extends object>(client: C): 
           // prompt. Saving that fallback back as a configured prompt would
           // replace the expert's template persona with its description.
           const currentProfile = recordOf(record.managementProfile)
-          const hasCanonicalProfile = currentProfile !== undefined && Object.keys(currentProfile).length > 0
+          const canonicalPrompt = typeof currentProfile?.systemPrompt === 'string'
+            ? currentProfile.systemPrompt.trim()
+            : undefined
           const descriptionFallback = textOf(recordOf(record.manifest)?.description)
           const configuredPrompt = configuredManagedAgentSystemPrompt(record)
           const patchPrompt = textOf(patch.systemPrompt)
+          const hasLegacyPrompt = canonicalPrompt === undefined && configuredPrompt !== ''
           if (
             descriptionFallback !== ''
             && patchPrompt === descriptionFallback
-            && (configuredPrompt === '' || (!hasCanonicalProfile && configuredPrompt === descriptionFallback))
+            && (configuredPrompt === '' || hasLegacyPrompt)
           ) {
             delete patch.systemPrompt
           }

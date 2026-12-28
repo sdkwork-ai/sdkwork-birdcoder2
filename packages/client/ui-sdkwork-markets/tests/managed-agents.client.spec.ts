@@ -992,6 +992,47 @@ describe('expert creation alignment with enterprise admin', () => {
     expect(sentLegacySystemPrompt(legacyBody)).toBe('')
   })
 
+  it('keeps a real legacy prompt when the editor sends the description fallback', async () => {
+    const legacyConstraint = (systemPrompt: string) =>
+      `sdkwork.agent.pc.config:${JSON.stringify({ systemPrompt, mcpServerKeys: ['docs'] })}`
+    const stored = conversationAgent({
+      description: '契约审查摘要',
+      manifest: {
+        ...conversationAgent().manifest,
+        description: '契约审查摘要',
+      },
+      managementProfile: { categoryId: 'expert-research' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('旧版真实提示词')],
+      },
+    })
+    const retrieve = vi.fn(async () => stored)
+    const update = vi.fn(async (_id: string, body: Record<string, unknown>) => ({
+      ...stored,
+      ...body,
+      version: '2',
+    }))
+    const client = createExpertAuthoringAgentsClient({
+      ai: { agents: { create: vi.fn(), update, retrieve } },
+    })
+    await client.ai.agents.update(stored.agentId, {
+      displayName: '方案审查专家',
+      description: '契约审查摘要',
+      expectedVersion: '1',
+      manifest: { agent_kind: 'conversation', description: '契约审查摘要' },
+      managementProfile: { categoryId: 'expert-research', systemPrompt: '契约审查摘要' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+      },
+    })
+    const body = update.mock.calls[0]![1]
+    expect((body.managementProfile as Record<string, unknown>).systemPrompt).toBe('旧版真实提示词')
+  })
+
   it('unwraps enveloped records and leaves ordinary managed-agent updates untouched', async () => {
     const retrieve = vi.fn(async (_id: string) => ({ data: { item: conversationAgent() } }))
     const update = vi.fn(async (_id: string, _body: Record<string, unknown>) => ({
