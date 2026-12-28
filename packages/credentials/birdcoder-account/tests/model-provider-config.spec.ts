@@ -22,13 +22,19 @@ async function tempDir(): Promise<string> {
   return dir
 }
 
-const ORG_SCOPE = {
+const ORG_SCOPE: {
+  loginScope: string
+  tenantId: string
+  organizationId: string
+  userId: string
+  sessionId: string
+} = {
   loginScope: 'ORGANIZATION',
   tenantId: '100001',
   organizationId: '42',
   userId: '7',
   sessionId: 'session-1',
-} as const
+}
 
 function orgSession(overrides: {
   scope?: Partial<typeof ORG_SCOPE>
