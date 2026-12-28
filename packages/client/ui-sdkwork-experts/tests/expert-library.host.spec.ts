@@ -53,6 +53,26 @@ describe('expert library enablement', () => {
     await expect(library.setEnabled(['reviewer', 'missing'], 3)).rejects.toThrow(/不存在|missing|deleted/i)
   })
 
+  it('keeps name conflicts for catalog rows that carry an agent id', async () => {
+    const first = expert({
+      slug: 'catalog-one',
+      name: '同名专家',
+      nameEn: 'Same Name',
+      agentId: 'agent.expert.catalog-one',
+      source: 'catalog',
+    })
+    const second = expert({
+      slug: 'catalog-two',
+      name: '同名专家',
+      nameEn: 'Same Name',
+      agentId: 'agent.expert.catalog-two',
+      source: 'catalog',
+    })
+    const { library } = setup({ base: [first, second] })
+    const catalog = await library.catalog()
+    expect(catalog.experts.filter(item => item.conflict).map(item => item.slug)).toEqual(['catalog-one', 'catalog-two'])
+  })
+
   it('does not treat a managed agent sharing a display name as a name conflict', async () => {
     const managed = expert({
       slug: 'agent-reviewer-123',
@@ -79,5 +99,18 @@ describe('expert library enablement', () => {
     const en = renderLocalExpertPrompt({ name: 'Local Expert', kind: 'conversation' })
     expect(en).toContain('Local Expert')
     expect(en).not.toContain('{name}')
+  })
+
+  it('keeps placeholder-like text in names and descriptions literal', () => {
+    const zh = renderLocalExpertPrompt({
+      name: '{description}专家',
+      description: '方向 {engine}',
+      engine: 'codex',
+      kind: 'local-execution',
+      locale: 'zh',
+    })
+    expect(zh).toContain('{description}专家')
+    expect(zh).toContain('方向 {engine}')
+    expect(zh).not.toContain('{name}')
   })
 })

@@ -105,6 +105,19 @@ describe('summoned-expert chip', () => {
     expect(screen.getByText('代码审查专家')).toBeTruthy()
   })
 
+  it('fits an over-long name and avatar into the Host pin limits', async () => {
+    const { remote, setSummoned } = remoteDouble()
+    const store = createSummonStore(() => remote)
+    const longName = '长'.repeat(80)
+    const longEmoji = '😀'.repeat(20)
+    expect(await store.bind('session-1', [{ slug: 'managed-agent-1', name: longName, emoji: longEmoji }]))
+      .toBe(true)
+    expect(setSummoned).toHaveBeenCalledWith('session-1', [{
+      slug: 'managed-agent-1',
+      name: '长'.repeat(64),
+    }])
+  })
+
   it('renders a summoned expert team with the team glyph and name', async () => {
     const { remote, setSummoned } = remoteDouble()
     const store = createSummonStore(() => remote)

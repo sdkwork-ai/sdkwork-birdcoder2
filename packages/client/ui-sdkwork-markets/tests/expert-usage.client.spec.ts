@@ -90,6 +90,20 @@ describe('enableExpert', () => {
     await expect(enableExpert(unwritable.remote, 'reviewer')).rejects.toThrow('refused')
   })
 
+  it('uses the filtered catalog enabled list when the Remote exposes it', async () => {
+    const getEnabled = vi.fn(async () => ok({ enabled: ['stale'], revision: 1 }))
+    const getCatalog = vi.fn(async () => ok({ experts: [], enabled: ['reviewer'], revision: 4 }))
+    const setEnabled = vi.fn(async (next: string[]) => ok({ enabled: next, revision: 5 }))
+    await enableExpert({ getEnabled, getCatalog, setEnabled }, 'reviewer')
+    expect(getEnabled).not.toHaveBeenCalled()
+    expect(setEnabled).not.toHaveBeenCalled()
+
+    const freshCatalog = vi.fn(async () => ok({ experts: [], enabled: ['designer'], revision: 6 }))
+    const write = vi.fn(async (next: string[]) => ok({ enabled: next, revision: 7 }))
+    await enableExpert({ getEnabled, getCatalog: freshCatalog, setEnabled: write }, 'reviewer')
+    expect(write).toHaveBeenCalledWith(['designer', 'reviewer'], 6)
+  })
+
   it('rejects for a Remote that answers nothing at all', async () => {
     // An unmounted or older namespace answers undefined rather than an
     // envelope; enabling must then fail with a reason instead of pretending.

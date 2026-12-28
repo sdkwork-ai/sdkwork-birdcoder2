@@ -6,7 +6,13 @@ import type {
 } from '../src/client/expertCatalogSync.ts'
 
 /** An adapter the test drives directly. */
-function fakeAdapter(state: { configured: boolean; identity: string; language: string }): {
+function fakeAdapter(state: {
+  configured: boolean
+  identity: string
+  language: string
+  gateway?: string
+  catalogIdentity?: string
+}): {
   adapter: ExpertCatalogSyncAdapter
   emit(): void
 } {
@@ -19,7 +25,9 @@ function fakeAdapter(state: { configured: boolean; identity: string; language: s
       },
       getSnapshot: () => ({ configured: state.configured }),
       getIdentityKey: () => state.identity,
+      getCatalogIdentityKey: () => state.catalogIdentity ?? state.identity,
       resolveHostLanguage: () => state.language,
+      getGatewayKey: () => state.gateway ?? '',
     },
     emit() {
       for (const listener of listeners) listener()
@@ -47,11 +55,16 @@ function fakeClient(): { client: ExpertCatalogSdkClient; count(): number } {
 }
 
 /** A Remote double that records calls. */
-function fakeRemote(): { remote: ExpertCatalogSyncRemote; readonly calls: number } {
-  const state = { calls: 0 }
+function fakeRemote(): {
+  remote: ExpertCatalogSyncRemote
+  readonly calls: number
+  readonly catalogCalls: number
+} {
+  const state = { calls: 0, catalogCalls: 0 }
   const remote: ExpertCatalogSyncRemote = {
     async syncSdkworkCatalog(payload) {
       state.calls += 1
+      state.catalogCalls += 1
       return { ok: true, value: { experts: payload.experts.length, teams: payload.teams.length } }
     },
     async syncSdkworkPersonas(payload) {
@@ -59,7 +72,11 @@ function fakeRemote(): { remote: ExpertCatalogSyncRemote; readonly calls: number
       return { ok: true, value: { count: payload.personas.length } }
     },
   }
-  return { remote, get calls() { return state.calls } }
+  return {
+    remote,
+    get calls() { return state.calls },
+    get catalogCalls() { return state.catalogCalls },
+  }
 }
 
 afterEach(() => {
@@ -104,7 +121,7 @@ describe('startExpertCatalogSync', () => {
     expect(remote.calls).toBe(0)
     mounted = true
     await vi.advanceTimersByTimeAsync(20)
-    expect(remote.calls).toBe(1)
+    expect(remote.catalogCalls).toBe(1)
     runner.dispose()
   })
 
@@ -114,19 +131,19 @@ describe('startExpertCatalogSync', () => {
     const remote = fakeRemote()
     const { client } = fakeClient()
     const runner = startExpertCatalogSync({ adapter, resolveRemote: () => remote.remote, readClient: () => client, retryDelaysMs: [] })
-    await vi.waitFor(() =>{  expect(remote.calls).toBe(1) })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(1) })
     // Same key: no second push.
     emit()
     await Promise.resolve()
-    expect(remote.calls).toBe(1)
+    expect(remote.catalogCalls).toBe(1)
     // Identity change triggers another push.
     state.identity = 'tenant:b'
     emit()
-    await vi.waitFor(() =>{  expect(remote.calls).toBe(2) })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(2) })
     // Locale change triggers another push.
     state.language = 'en-US'
     emit()
-    await vi.waitFor(() =>{  expect(remote.calls).toBe(3) })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(3) })
     runner.dispose()
   })
 
@@ -149,6 +166,177 @@ describe('startExpertCatalogSync', () => {
     await vi.waitFor(() =>{  expect(log).toHaveBeenCalled() })
     expect(String(log.mock.calls[0]?.[0])).toContain('keeping the bundled roster')
     expect(log.mock.calls[0]?.[1]).toBeInstanceOf(Error)
+    runner.dispose()
+  })
+
+  it('waits for an in-flight sync before forcing a fresh read', async () => {
+    const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
+    const { adapter } = fakeAdapter(state)
+    const remote = fakeRemote()
+    let reads = 0
+    let signalFirstStarted: () => void = () => {}
+    let releaseFirst: () => void = () => {}
+    const firstStarted = new Promise<void>((resolve) => { signalFirstStarted = resolve })
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const client = {
+      ai: {
+        experts: {
+          divisions: { list: async () => ({ items: [] }) },
+          list: async () => {
+            reads += 1
+            if (reads === 1) {
+              signalFirstStarted()
+              await gate
+            }
+            return {
+              items: [{
+                slug: 'product-manager',
+                agentId: 'agent.expert.product-manager',
+                name: '产品经理',
+                nameEn: 'Product Manager',
+                description: '需求',
+                descriptionEn: 'Requirements',
+                emoji: '🧩',
+                divisionCode: 'product',
+                tags: ['expert'],
+              }],
+            }
+          },
+        },
+        expertTeams: { list: async () => ({ items: [] }) },
+        expertPersonas: { list: async () => ({ items: [] }) },
+      },
+    } as unknown as ExpertCatalogSdkClient
+    const runner = startExpertCatalogSync({
+      adapter,
+      resolveRemote: () => remote.remote,
+      readClient: () => client,
+      retryDelaysMs: [],
+    })
+    await firstStarted
+    const forced = runner.syncNow()
+    await Promise.resolve()
+    expect(reads).toBe(1)
+    releaseFirst()
+    const summary = await forced
+    expect(summary?.experts).toBe(1)
+    expect(reads).toBe(2)
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(2) })
+    runner.dispose()
+  })
+
+  it('syncs with a static-token catalog identity when no login identity exists', async () => {
+    const state = {
+      configured: true,
+      identity: '',
+      catalogIdentity: 'static:aaaaaaaa',
+      language: 'zh-CN',
+    }
+    const { adapter, emit } = fakeAdapter(state)
+    const remote = fakeRemote()
+    const { client } = fakeClient()
+    const runner = startExpertCatalogSync({ adapter, resolveRemote: () => remote.remote, readClient: () => client, retryDelaysMs: [] })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(1) })
+    state.catalogIdentity = 'static:bbbbbbbb'
+    emit()
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(2) })
+    runner.dispose()
+  })
+
+  it('re-pushes when the gateway changes for the same identity', async () => {
+    const state = { configured: true, identity: 'tenant:a', language: 'zh-CN', gateway: 'https://gateway-a.example' }
+    const { adapter, emit } = fakeAdapter(state)
+    const remote = fakeRemote()
+    const { client } = fakeClient()
+    const runner = startExpertCatalogSync({ adapter, resolveRemote: () => remote.remote, readClient: () => client, retryDelaysMs: [] })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(1) })
+    state.gateway = 'https://gateway-b.example'
+    emit()
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(2) })
+    runner.dispose()
+  })
+
+  it('re-runs with the latest identity when a change arrives during a sync', async () => {
+    const state = { configured: true, identity: 'tenant:a', language: 'zh-CN' }
+    const { adapter, emit } = fakeAdapter(state)
+    const remote = fakeRemote()
+    let reads = 0
+    let signalFirstStarted: () => void = () => {}
+    let releaseFirst: () => void = () => {}
+    const firstStarted = new Promise<void>((resolve) => { signalFirstStarted = resolve })
+    const gate = new Promise<void>((resolve) => { releaseFirst = resolve })
+    const client = {
+      ai: {
+        experts: {
+          divisions: { list: async () => ({ items: [] }) },
+          list: async () => {
+            reads += 1
+            if (reads === 1) {
+              signalFirstStarted()
+              await gate
+            }
+            return {
+              items: [{
+                slug: 'product-manager',
+                agentId: 'agent.expert.product-manager',
+                name: '产品经理',
+                nameEn: 'Product Manager',
+                description: '需求',
+                descriptionEn: 'Requirements',
+                emoji: '🧩',
+                divisionCode: 'product',
+                tags: ['expert'],
+              }],
+            }
+          },
+        },
+        expertTeams: { list: async () => ({ items: [] }) },
+        expertPersonas: { list: async () => ({ items: [] }) },
+      },
+    } as unknown as ExpertCatalogSdkClient
+    const runner = startExpertCatalogSync({
+      adapter,
+      resolveRemote: () => remote.remote,
+      readClient: () => client,
+      retryDelaysMs: [],
+    })
+    await firstStarted
+    state.identity = 'tenant:b'
+    emit()
+    releaseFirst()
+    await vi.waitFor(() => { expect(reads).toBe(2) })
+    await vi.waitFor(() => { expect(remote.catalogCalls).toBe(2) })
+    runner.dispose()
+  })
+
+  it('retries the same identity on an adapter change after a failed forced sync', async () => {
+    const state = { configured: true, identity: 'tenant:user', language: 'zh-CN' }
+    const { adapter, emit } = fakeAdapter(state)
+    const base = fakeRemote()
+    const { client } = fakeClient()
+    let attempts = 0
+    let fail = false
+    const remote: ExpertCatalogSyncRemote = {
+      syncSdkworkCatalog: async (payload) => {
+        attempts += 1
+        if (fail) return { ok: false as const, error: { message: 'offline' } }
+        return base.remote.syncSdkworkCatalog(payload)
+      },
+      syncSdkworkPersonas: payload => base.remote.syncSdkworkPersonas(payload),
+    }
+    const runner = startExpertCatalogSync({
+      adapter,
+      resolveRemote: () => remote,
+      readClient: () => client,
+      retryDelaysMs: [],
+    })
+    await vi.waitFor(() => { expect(attempts).toBe(1) })
+    fail = true
+    expect(await runner.syncNow()).toBeUndefined()
+    expect(attempts).toBe(2)
+    fail = false
+    emit()
+    await vi.waitFor(() => { expect(attempts).toBe(3) })
     runner.dispose()
   })
 

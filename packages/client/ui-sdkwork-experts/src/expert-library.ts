@@ -88,11 +88,10 @@ export function createExpertLibrary(
   })
   const overlaps = (a: ExpertSummary, b: ExpertSummary): boolean => {
     if (a.slug === b.slug) return true
-    // A managed agent from `sdkwork-agents` carries its own stable slug and is
-    // addressed by that identity; a display name shared with a bundled roster
-    // entry must not make it un-summonable.
+    // Only a managed agent synced from `sdkwork-agents` (source `agent`) is
+    // addressed by that identity instead of its display name; seeded catalog
+    // rows, bundled experts and custom experts keep the name-conflict check.
     if (a.source === 'agent' || b.source === 'agent') return false
-    if (a.agentId !== undefined || b.agentId !== undefined) return false
     return [a.name, a.nameEn].some(name => [b.name, b.nameEn].some(other => normalizeName(name) === normalizeName(other)))
   }
   // 只校验当前编辑对象，其他已有冲突不能阻断逐个修复。

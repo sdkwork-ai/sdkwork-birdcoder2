@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   asManagedAgentRecord,
+  catalogSlugForAgent,
   deriveManagedAgentSlug,
   mergeManagedAgentsIntoCatalog,
   toSummonableManagedAgent,
@@ -70,6 +71,7 @@ function localAgent(overrides: Partial<ManagedAgentRecord> = {}): ManagedAgentRe
         kind: 'archive',
         format: 'zip',
         archiveRef: 'archive.sdkwork.codex-cli',
+        version: '1.0.0',
         entrypoint: 'codex/manifest.json',
       },
     },
@@ -93,6 +95,8 @@ describe('managed agent validation', () => {
   it('rejects deleted, disabled, malformed and unidentified records', () => {
     expect(validateManagedAgent(conversationAgent({ deletedAt: '2026-12-01T00:00:00Z' })))
       .toEqual({ valid: false, reason: 'deleted' })
+    expect(validateManagedAgent(conversationAgent({ status: 'deleted' })))
+      .toEqual({ valid: false, reason: 'deleted' })
     expect(validateManagedAgent(conversationAgent({ status: 'disabled' })))
       .toEqual({ valid: false, reason: 'not-active' })
     expect(validateManagedAgent(conversationAgent({ agentId: '' })))
@@ -105,6 +109,12 @@ describe('managed agent validation', () => {
     expect(validateManagedAgent(conversationAgent({
       manifest: { ...conversationAgent().manifest, runtime: { family: '' } },
     }))).toEqual({ valid: false, reason: 'invalid-runtime' })
+    expect(validateManagedAgent(conversationAgent({
+      manifest: {
+        ...conversationAgent().manifest,
+        distribution: { kind: 'archive', format: 'zip', archiveRef: 'archive.sdkwork.codex-cli' },
+      },
+    }))).toEqual({ valid: false, reason: 'invalid-distribution' })
   })
 
   it('validates local-execution agents by runtime protocol, engine and archive', () => {
@@ -125,6 +135,18 @@ describe('managed agent validation', () => {
     expect(validateManagedAgent(localAgent({
       manifest: { ...localAgent().manifest, distribution: undefined },
     }))).toEqual({ valid: false, reason: 'invalid-distribution' })
+    const baseDistribution = localAgent().manifest?.distribution as Record<string, unknown>
+    for (const broken of [
+      { ...baseDistribution, entrypoint: '' },
+      { ...baseDistribution, version: '' },
+      { ...baseDistribution, checksum: 'not-a-sha256' },
+      { ...baseDistribution, kind: 'manifest' },
+      { ...baseDistribution, archiveRef: '', driveUri: '' },
+    ]) {
+      expect(validateManagedAgent(localAgent({
+        manifest: { ...localAgent().manifest, distribution: broken },
+      }))).toEqual({ valid: false, reason: 'invalid-distribution' })
+    }
   })
 
   it('derives stable DSH slugs for custom managed agents', () => {
@@ -142,10 +164,26 @@ describe('managed agent validation', () => {
     }, 'agent.expert.research-analyst')
     expect(active.ok).toBe(true)
 
+    const enveloped = await validateManagedAgentLive({
+      ai: { agents: { retrieve: async () => ({ data: { item: conversationAgent() } }) } },
+    }, 'agent.expert.research-analyst')
+    expect(enveloped.ok).toBe(true)
+
     const notFound = await validateManagedAgentLive({
       ai: { agents: { retrieve: async () => { throw Object.assign(new Error('not found'), { status: 404 }) } } },
     }, 'agent.expert.missing')
     expect(notFound).toMatchObject({ ok: false, reason: 'not-found' })
+
+    const sdkNotFound = await validateManagedAgentLive({
+      ai: {
+        agents: {
+          retrieve: async () => {
+            throw Object.assign(new Error('agent not found'), { httpStatus: 404, code: 'NOT_FOUND', problem: { status: 404 } })
+          },
+        },
+      },
+    }, 'agent.expert.missing')
+    expect(sdkNotFound).toMatchObject({ ok: false, reason: 'not-found' })
 
     const disabled = await validateManagedAgentLive({
       ai: { agents: { retrieve: async () => conversationAgent({ status: 'disabled' }) } },
@@ -185,7 +223,7 @@ describe('managed agent catalog merge', () => {
     expect(merged.experts[0]).toMatchObject({
       agentId: 'agent.expert.research-analyst',
       agentKind: 'conversation',
-      source: 'agent',
+      source: 'catalog',
     })
     expect(merged.experts[1]).toMatchObject({
       agentKind: 'local-execution',
@@ -193,8 +231,66 @@ describe('managed agent catalog merge', () => {
       source: 'agent',
     })
     expect(merged.extraPersonas['zh-CN'].get('research-analyst')).toBe('You are a rigorous research analyst.')
-    expect(merged.extraPersonas['en-US'].get(deriveManagedAgentSlug('agent.pc.local-coder.abc123')))
-      .toContain('local codex engine')
+    // A managed agent without a configured system prompt sends no persona
+    // override; the Host renders the local template (or installed package
+    // instructions) at summon time.
+    expect(merged.extraPersonas['zh-CN'].has(deriveManagedAgentSlug('agent.pc.local-coder.abc123'))).toBe(false)
+    expect(merged.extraPersonas['en-US'].has(deriveManagedAgentSlug('agent.pc.local-coder.abc123'))).toBe(false)
+  })
+
+  it('lets a configured managed-agent prompt override a seeded catalog persona', async () => {
+    const personaRows = {
+      'zh-CN': new Map([['research-analyst', '种子中文人格']]),
+      'en-US': new Map([['research-analyst', 'Seeded English persona']]),
+    }
+    const merged = await mergeManagedAgentsIntoCatalog(
+      [{
+        slug: 'research-analyst',
+        agentId: 'agent.expert.research-analyst',
+        name: '研究分析师',
+        nameEn: 'Research Analyst',
+        description: '分析研究证据',
+        descriptionEn: 'Analyzes research evidence.',
+        emoji: '🔎',
+        divisionCode: 'research',
+      }],
+      personaRows,
+      [conversationAgent({
+        managementProfile: { categoryId: 'expert-research', systemPrompt: '用户编辑后的提示词' },
+      })],
+    )
+    expect(merged.extraPersonas['zh-CN'].get('research-analyst')).toBe('用户编辑后的提示词')
+    expect(merged.extraPersonas['en-US'].get('research-analyst')).toBe('用户编辑后的提示词')
+  })
+
+  it('keeps a seeded catalog row when its linked managed agent record is invalid', async () => {
+    const merged = await mergeManagedAgentsIntoCatalog(
+      [{
+        slug: 'research-analyst',
+        agentId: 'agent.expert.research-analyst',
+        name: '研究分析师',
+        nameEn: 'Research Analyst',
+        description: '分析研究证据',
+        descriptionEn: 'Analyzes research evidence.',
+        emoji: '🔎',
+        divisionCode: 'research',
+      }],
+      { 'zh-CN': new Map([['research-analyst', '来自目录的提示词']]), 'en-US': new Map() },
+      [conversationAgent({ status: 'disabled' })],
+    )
+    expect(merged.experts).toHaveLength(1)
+    expect(merged.experts[0]).toMatchObject({ slug: 'research-analyst', source: 'catalog' })
+  })
+
+  it('resolves the canonical catalog slug for a managed agent', () => {
+    const experts = [
+      { slug: 'reviewer', agentId: 'agent.expert.reviewer' },
+      { slug: 'agent-abc-hash', agentId: 'agent.expert.agent-abc' },
+      { slug: 'ignored' },
+    ]
+    expect(catalogSlugForAgent(experts, 'agent.expert.agent-abc')).toBe('agent-abc-hash')
+    expect(catalogSlugForAgent(experts, 'agent.expert.missing')).toBeUndefined()
+    expect(catalogSlugForAgent(experts, '  ')).toBeUndefined()
   })
 
   it('skips invalid managed agents instead of exposing them as summonable', async () => {
@@ -204,6 +300,27 @@ describe('managed agent catalog merge', () => {
       [conversationAgent({ status: 'disabled', agentId: 'agent.x.disabled' })],
     )
     expect(merged.experts).toEqual([])
+  })
+
+  it('renders template fields literally when an expert name contains replacement tokens', () => {
+    const projected = toSummonableManagedAgent(conversationAgent({
+      displayName: '$& 专家',
+      description: '描述 $` 内容',
+      managementProfile: {},
+    }))
+    expect(projected?.prompt).toContain('$& 专家')
+    expect(projected?.prompt).toContain('描述 $` 内容')
+    expect(projected?.prompt).not.toContain('{name}')
+  })
+
+  it('keeps placeholder-like text in managed agent names and descriptions literal', () => {
+    const projected = toSummonableManagedAgent(conversationAgent({
+      displayName: '{description} Expert',
+      description: 'Focus on {name}',
+      managementProfile: {},
+    }))
+    expect(projected?.prompt).toContain('{description} Expert')
+    expect(projected?.prompt).toContain('Focus on {name}')
   })
 
   it('renders the local expert prompt template when system prompt is missing', () => {
@@ -248,6 +365,54 @@ describe('managed agent catalog merge', () => {
     expect(projected?.prompt).toBe('旧版配置的系统提示词')
   })
 
+  it('honors a real legacy PC prompt even when the backend profile has other fields', () => {
+    const projected = toSummonableManagedAgent(conversationAgent({
+      managementProfile: { categoryId: 'expert-research' },
+      defaultCodeTaskIntent: {
+        constraints: [
+          'agent.type=normal',
+          `sdkwork.agent.pc.config:${JSON.stringify({ systemPrompt: '旧版配置的系统提示词' })}`,
+        ],
+      },
+    }))
+    expect(projected?.prompt).toBe('旧版配置的系统提示词')
+  })
+
+  it('does not treat the legacy description fallback as a configured prompt', () => {
+    const record = conversationAgent({
+      description: '研究描述',
+      manifest: {
+        ...conversationAgent().manifest,
+        description: 'Analyzes research evidence.',
+      },
+      managementProfile: { categoryId: 'expert-research' },
+      defaultCodeTaskIntent: {
+        constraints: [
+          'agent.type=normal',
+          `sdkwork.agent.pc.config:${JSON.stringify({ systemPrompt: 'Analyzes research evidence.' })}`,
+        ],
+      },
+    })
+    const projected = toSummonableManagedAgent(record)
+    expect(projected?.prompt).toContain('研究描述')
+    expect(projected?.prompt).not.toContain('Analyzes research evidence.')
+  })
+
+  it('treats an explicitly cleared canonical prompt as empty instead of reviving the legacy draft prompt', () => {
+    const projected = toSummonableManagedAgent(conversationAgent({
+      displayName: '清除提示词专家',
+      managementProfile: { systemPrompt: '   ' },
+      defaultCodeTaskIntent: {
+        constraints: [
+          'agent.type=normal',
+          `sdkwork.agent.pc.config:${JSON.stringify({ systemPrompt: '旧版配置的系统提示词' })}`,
+        ],
+      },
+    }))
+    expect(projected?.prompt).toContain('清除提示词专家')
+    expect(projected?.prompt).not.toContain('旧版配置的系统提示词')
+  })
+
   it('falls back to manifest display name when record displayName is missing', () => {
     const projected = toSummonableManagedAgent(conversationAgent({
       displayName: '',
@@ -267,7 +432,29 @@ describe('managed agent catalog merge', () => {
       agentKind: 'local-execution',
       runtimeEngine: 'codex',
     })
+    const numericSize = toSummonableManagedAgent(localAgent({
+      manifest: {
+        ...localAgent().manifest,
+        distribution: {
+          ...localAgent().manifest?.distribution as Record<string, unknown>,
+          sizeBytes: 4096,
+        },
+      },
+    }))
+    expect(numericSize?.localPackage?.sizeBytes).toBe(4096)
     expect(asManagedAgentRecord({} as never)).toMatchObject({ agentId: '', displayName: '' })
+  })
+
+  it('maps the Agents PC local-execution category code to the default expert division', () => {
+    const projected = toSummonableManagedAgent(localAgent({
+      manifest: {
+        ...localAgent().manifest,
+        domain: 'local-execution',
+        category_code: 'local-execution',
+      },
+      managementProfile: { categoryId: 'local-execution' },
+    }))
+    expect(projected?.divisionCode).toBe('specialized')
   })
 })
 
@@ -284,7 +471,7 @@ describe('managed agent catalog sync', () => {
         return { ok: true as const, value: { count: payload.personas.length } }
       },
     }
-    const page = <T,>(items: T[]) => ({ items, pageInfo: { hasMore: false } })
+    const page = <T>(items: T[]) => ({ items, pageInfo: { hasMore: false } })
     const client = {
       ai: {
         experts: {
@@ -319,11 +506,48 @@ describe('managed agent catalog sync', () => {
       experts: { slug: string; agentId?: string; agentKind?: string; runtimeEngine?: string; source?: string }[]
     }
     const research = catalog.experts.find(expert => expert.agentId === 'agent.expert.research-analyst')
-    expect(research).toMatchObject({ agentKind: 'conversation', source: 'agent' })
+    expect(research).toMatchObject({ agentKind: 'conversation', source: 'catalog' })
     const local = catalog.experts.find(expert => expert.agentId === 'agent.pc.local-coder.abc123')
     expect(local).toMatchObject({ agentKind: 'local-execution', runtimeEngine: 'codex', source: 'agent' })
     const zh = calls.find(call => call.method === 'personas:zh-CN')!.payload as { personas: { slug: string; text: string }[] }
     expect(zh.personas.find(row => row.slug === 'research-analyst')?.text).toBe('新专家提示词')
+  })
+})
+
+describe('managed agent catalog sync fallbacks', () => {
+  it('reads the unscoped owner list when the backend rejects the scope parameter', async () => {
+    const calls: { method: string; payload: unknown }[] = []
+    const remote = {
+      async syncSdkworkCatalog(payload: { experts: unknown[]; teams: unknown[] }) {
+        calls.push({ method: 'catalog', payload })
+        return { ok: true as const, value: { experts: payload.experts.length, teams: 0 } }
+      },
+      async syncSdkworkPersonas(payload: { personas: unknown[] }) {
+        calls.push({ method: 'personas', payload })
+        return { ok: true as const, value: { count: payload.personas.length } }
+      },
+    }
+    const page = <T>(items: T[]) => ({ items, pageInfo: { hasMore: false } })
+    const client = {
+      ai: {
+        experts: {
+          divisions: { list: async () => page([]) },
+          list: async () => page([]),
+        },
+        expertTeams: { list: async () => page([]) },
+        expertPersonas: { list: async () => page([]) },
+        agents: {
+          list: async (params?: { scope?: string }) => {
+            if (params?.scope !== undefined) throw new Error('unsupported scope')
+            return page([localAgent()])
+          },
+        },
+      },
+    }
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client: client as never, remote, locale: 'zh-CN' })
+    expect(summary.experts).toBe(1)
+    const experts = (calls.find(call => call.method === 'catalog')!.payload as { experts: { agentId?: string }[] }).experts
+    expect(experts[0]?.agentId).toBe('agent.pc.local-coder.abc123')
   })
 })
 
@@ -450,11 +674,15 @@ describe('expert creation alignment with enterprise admin', () => {
       description: 'Updated description',
       systemPrompt: 'Updated prompt',
       agentKind: 'conversation',
+      allowedRoleCodes: ['org_admin', 'member'],
+      visibility: 'organization',
     }, '2026-12-28T00:00:00Z')
     expect(body).toMatchObject({
       displayName: 'Senior Research Analyst',
       expectedVersion: '7',
       implementationType: 'rig-rust',
+      visibility: 'organization',
+      allowedRoleCodes: ['org_admin', 'member'],
       manifest: {
         domain: 'experts',
         agent_id: 'agent.expert.research-analyst',
@@ -469,9 +697,67 @@ describe('expert creation alignment with enterprise admin', () => {
     })
   })
 
+  it('keeps catalog archive defaults when a shared-editor distribution omits optional fields', () => {
+    const current = localAgent({
+      manifest: {
+        ...localAgent().manifest,
+        distribution: {
+          kind: 'archive',
+          format: 'zip',
+          archiveRef: 'archive.sdkwork.openclaw',
+          version: '1.0.0',
+          entrypoint: 'openclaw/manifest.json',
+          installMode: 'extract',
+          checksum: null,
+        },
+      },
+    })
+    const body = buildExpertUpdateRequest(current, {
+      agentKind: 'local-execution',
+      runtimeEngine: 'openclaw',
+      distribution: {
+        kind: 'archive',
+        format: 'zip',
+        archiveRef: 'archive.sdkwork.openclaw',
+        version: '2.0.0',
+        entrypoint: 'openclaw/manifest.json',
+        installMode: undefined,
+        checksum: undefined,
+        driveUri: 'drive://spaces/s/nodes/n',
+      },
+    }, '2026-12-28T00:00:00Z')
+    expect(body.manifest.distribution).toMatchObject({
+      kind: 'archive',
+      format: 'zip',
+      version: '2.0.0',
+      installMode: 'extract',
+    })
+  })
+
+  it('preserves stored suggested prompts on partial expert updates', () => {
+    const current = {
+      ...conversationAgent(),
+      managementProfile: {
+        categoryId: 'expert-research',
+        systemPrompt: 'You are a rigorous research analyst.',
+        suggestedPrompts: ['Summarize findings', 'List open questions'],
+      },
+    }
+    const preserved = buildExpertUpdateRequest(current, { name: 'Renamed' }, '2026-12-28T00:00:00Z')
+    expect((preserved.managementProfile as Record<string, unknown>).suggestedPrompts)
+      .toEqual(['Summarize findings', 'List open questions'])
+    const cleared = buildExpertUpdateRequest(current, { suggestedPrompts: [] }, '2026-12-28T00:00:00Z')
+    expect((cleared.managementProfile as Record<string, unknown>).suggestedPrompts).toEqual([])
+    const replaced = buildExpertUpdateRequest(current, { suggestedPrompts: ['New prompt'] }, '2026-12-28T00:00:00Z')
+    expect((replaced.managementProfile as Record<string, unknown>).suggestedPrompts).toEqual(['New prompt'])
+  })
+
   it('retries a slug collision when creating through the App SDK', async () => {
     const create = vi.fn()
-      .mockRejectedValueOnce(Object.assign(new Error('conflict'), { status: 409 }))
+      .mockRejectedValueOnce(Object.assign(new Error('conflict'), {
+        httpStatus: 409,
+        problem: { status: 409, code: 'CONFLICT' },
+      }))
       .mockResolvedValueOnce({ agentId: 'agent.expert.retry-abcdef1234567890', version: '1' })
     const result = await createExpertThroughAgentsApp(
       { ai: { agents: { create, update: vi.fn(), retrieve: vi.fn() } } },
@@ -479,6 +765,16 @@ describe('expert creation alignment with enterprise admin', () => {
     )
     expect(create).toHaveBeenCalledTimes(2)
     expect(result.id).toBe('agent.expert.retry-abcdef1234567890')
+
+    const codeOnly = vi.fn()
+      .mockRejectedValueOnce(Object.assign(new Error('conflict'), { code: 'CONFLICT' }))
+      .mockResolvedValueOnce({ agentId: 'agent.expert.retry-code-abcdef1234567890', version: '1' })
+    const coded = await createExpertThroughAgentsApp(
+      { ai: { agents: { create: codeOnly, update: vi.fn(), retrieve: vi.fn() } } },
+      { name: 'Retry Code', description: '', agentKind: 'conversation', categoryId: 'research' },
+    )
+    expect(codeOnly).toHaveBeenCalledTimes(2)
+    expect(coded.id).toBe('agent.expert.retry-code-abcdef1234567890')
   })
 
   it('rewrites generic agent create and update calls into expert authoring', async () => {
@@ -511,7 +807,13 @@ describe('expert creation alignment with enterprise admin', () => {
         domain: 'research',
         runtime: { family: 'rig', engine: 'rig' },
       },
-      managementProfile: { categoryId: 'research' },
+      managementProfile: {
+        categoryId: 'research',
+        systemPrompt: 'Analyze with rigor.',
+        model: 'deepseek-chat',
+        memoryEnabled: true,
+      },
+      defaultCodeTaskIntent: { prompt: 'legacy', constraints: [] },
       allowedRoleCodes: ['org_admin'],
       requestedAt: '2026-12-28T00:00:00Z',
     })
@@ -521,11 +823,21 @@ describe('expert creation alignment with enterprise admin', () => {
       visibility: 'tenant',
       manifest: { domain: 'experts', agent_kind: 'conversation', category_code: 'expert-research' },
       tags: ['expert', 'conversation', 'research'],
+      managementProfile: {
+        categoryId: 'expert-research',
+        systemPrompt: 'Analyze with rigor.',
+        model: 'deepseek-chat',
+        memoryEnabled: true,
+      },
+      allowedRoleCodes: ['org_admin'],
     })
     expect(expertCreationConfigFromAgentBody(createBody)).toMatchObject({
       name: 'Analyst',
       agentKind: 'conversation',
       categoryId: 'expert-research',
+      systemPrompt: 'Analyze with rigor.',
+      model: 'deepseek-chat',
+      memoryEnabled: true,
     })
 
     const updated = await client.ai.agents.update('agent.expert.research-analyst', {
@@ -544,8 +856,186 @@ describe('expert creation alignment with enterprise admin', () => {
       manifest: { domain: 'experts', category_code: 'expert-research', expert: { division_code: 'research' } },
       managementProfile: { systemPrompt: 'New prompt' },
     })
+    // A clean record without a stored legacy intent does not gain one from the
+    // shared editor's update body.
+    expect(updateBody).not.toHaveProperty('defaultCodeTaskIntent')
     expect(updated.agentId).toBe('agent.expert.research-analyst')
     // Other namespaces pass through untouched.
     expect(client.ai.other.list).toEqual(expect.any(Function))
+  })
+
+  it('does not persist the shared editor description fallback as an expert system prompt', async () => {
+    const legacyConstraint = (systemPrompt: string) =>
+      `sdkwork.agent.pc.config:${JSON.stringify({ systemPrompt, mcpServerKeys: ['docs'] })}`
+    const stored = conversationAgent({
+      description: '契约审查摘要',
+      manifest: {
+        ...conversationAgent().manifest,
+        description: '契约审查摘要',
+      },
+      managementProfile: { categoryId: 'expert-research' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+      },
+    })
+    const retrieve = vi.fn(async () => stored)
+    const update = vi.fn(async (_id: string, body: Record<string, unknown>) => ({
+      ...stored,
+      ...body,
+      version: '2',
+    }))
+    const client = createExpertAuthoringAgentsClient({
+      ai: { agents: { create: vi.fn(), update, retrieve } },
+    })
+    const sentLegacySystemPrompt = (body: Record<string, unknown>): string | undefined => {
+      const intent = body.defaultCodeTaskIntent as { constraints?: unknown[] } | undefined
+      const constraint = intent?.constraints?.find(item =>
+        typeof item === 'string' && item.startsWith('sdkwork.agent.pc.config:'))
+      if (typeof constraint !== 'string') return undefined
+      const config = JSON.parse(constraint.slice('sdkwork.agent.pc.config:'.length)) as {
+        systemPrompt?: string
+        mcpServerKeys?: string[]
+      }
+      expect(config.mcpServerKeys).toEqual(['docs'])
+      return config.systemPrompt
+    }
+    await client.ai.agents.update(stored.agentId, {
+      displayName: 'Renamed Analyst',
+      description: '契约审查摘要',
+      expectedVersion: '1',
+      manifest: { agent_kind: 'conversation', description: '契约审查摘要' },
+      managementProfile: { categoryId: 'expert-research', systemPrompt: '契约审查摘要' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+      },
+    })
+    const fallbackBody = update.mock.calls[0]![1]
+    expect(fallbackBody.managementProfile).not.toHaveProperty('systemPrompt')
+    // The shared editor writes its normalized fallback into the legacy PC
+    // constraint too; the expert update clears it there so neither the Host
+    // nor a later editor round-trip revives the description as a prompt.
+    expect(sentLegacySystemPrompt(fallbackBody)).toBe('')
+
+    update.mockClear()
+    retrieve.mockResolvedValue({ ...stored, version: '2' })
+    await client.ai.agents.update(stored.agentId, {
+      displayName: 'Renamed Analyst',
+      description: '契约审查摘要',
+      expectedVersion: '2',
+      manifest: { agent_kind: 'conversation', description: '契约审查摘要' },
+      managementProfile: { categoryId: 'expert-research', systemPrompt: '只做契约风险清单。' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+      },
+    })
+    const promptBody = update.mock.calls[0]![1]
+    expect(promptBody.managementProfile).toMatchObject({
+      systemPrompt: '只做契约风险清单。',
+    })
+    expect(sentLegacySystemPrompt(promptBody)).toBe('只做契约风险清单。')
+
+    update.mockClear()
+    retrieve.mockResolvedValue({ ...stored, version: '3' })
+    await client.ai.agents.update(stored.agentId, {
+      displayName: 'Renamed Analyst',
+      description: '契约审查摘要',
+      expectedVersion: '3',
+      manifest: { agent_kind: 'conversation', description: '契约审查摘要' },
+      managementProfile: { categoryId: 'expert-research', systemPrompt: '' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('旧提示词')],
+      },
+    })
+    const clearedBody = update.mock.calls[0]![1]
+    expect(clearedBody.managementProfile).toMatchObject({ systemPrompt: '' })
+    expect(sentLegacySystemPrompt(clearedBody)).toBe('')
+
+    update.mockClear()
+    retrieve.mockResolvedValue({
+      ...conversationAgent({
+        description: '契约审查摘要',
+        manifest: {
+          ...conversationAgent().manifest,
+          description: '契约审查摘要',
+        },
+        managementProfile: null,
+        defaultCodeTaskIntent: {
+          prompt: '契约审查摘要',
+          contextPaths: [],
+          constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+        },
+      }),
+      version: '4',
+    })
+    await client.ai.agents.update(stored.agentId, {
+      displayName: 'Renamed Analyst',
+      description: '契约审查摘要',
+      expectedVersion: '4',
+      manifest: { agent_kind: 'conversation', description: '契约审查摘要' },
+      managementProfile: { categoryId: 'expert-research', systemPrompt: '契约审查摘要' },
+      defaultCodeTaskIntent: {
+        prompt: '契约审查摘要',
+        contextPaths: [],
+        constraints: ['agent.type=normal', legacyConstraint('契约审查摘要')],
+      },
+    })
+    const legacyBody = update.mock.calls[0]![1]
+    expect(legacyBody.managementProfile).not.toHaveProperty('systemPrompt')
+    expect(sentLegacySystemPrompt(legacyBody)).toBe('')
+  })
+
+  it('unwraps enveloped records and leaves ordinary managed-agent updates untouched', async () => {
+    const retrieve = vi.fn(async (_id: string) => ({ data: { item: conversationAgent() } }))
+    const update = vi.fn(async (_id: string, _body: Record<string, unknown>) => ({
+      data: { item: { ...conversationAgent(), version: '2' } },
+    }))
+    const expertClient = createExpertAuthoringAgentsClient({
+      ai: { agents: { create: vi.fn(), update, retrieve } },
+    })
+    const updated = await expertClient.ai.agents.update('agent.expert.research-analyst', {
+      displayName: 'Research Analyst',
+      description: 'Updated',
+      expectedVersion: '1',
+      manifest: { agent_kind: 'conversation' },
+      managementProfile: { systemPrompt: 'New prompt' },
+      requestedAt: '2026-12-28T00:00:00Z',
+    })
+    expect(update).toHaveBeenCalledTimes(1)
+    expect(update).toHaveBeenCalledWith('agent.expert.research-analyst', expect.objectContaining({
+      manifest: expect.objectContaining({ domain: 'experts', category_code: 'expert-research' }),
+    }))
+    expect(updated).toMatchObject({ agentId: 'agent.expert.research-analyst', version: '2' })
+
+    const ordinaryRetrieve = vi.fn(async (_id: string) => ({
+      agentId: 'agent.pc.ordinary.1',
+      displayName: 'Ordinary',
+      status: 'active',
+      manifest: { agent_kind: 'conversation', domain: 'intelligence' },
+      managementProfile: {},
+    }))
+    const ordinaryUpdate = vi.fn(async (_id: string, _body: Record<string, unknown>) => ({
+      agentId: 'agent.pc.ordinary.1',
+      version: '4',
+    }))
+    const ordinaryClient = createExpertAuthoringAgentsClient({
+      ai: { agents: { create: vi.fn(), update: ordinaryUpdate, retrieve: ordinaryRetrieve } },
+    })
+    const body = {
+      displayName: 'Ordinary Renamed',
+      description: 'Unchanged shape',
+      manifest: { agent_kind: 'conversation', domain: 'intelligence' },
+      managementProfile: { categoryId: 'general' },
+      requestedAt: '2026-12-28T00:00:00Z',
+    }
+    await ordinaryClient.ai.agents.update('agent.pc.ordinary.1', body)
+    expect(ordinaryUpdate).toHaveBeenCalledWith('agent.pc.ordinary.1', body)
   })
 })

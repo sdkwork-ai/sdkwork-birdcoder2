@@ -71,6 +71,8 @@ export interface MineExpertsActions {
   listLocalExpertPackages?(): Promise<{ packages: readonly MineExpertsLocalPackageState[] }>
   /** Download, verify and activate the active package version of one local expert. */
   installLocalExpertPackage?(agent: SummonableManagedAgent): Promise<{ installedVersion: string }>
+  /** Refresh the Host expert catalog after a create/edit so the next summon uses the latest prompt. */
+  syncCatalog?(): Promise<unknown>
 }
 
 /** One roster tab id (the filter row's tab vocabulary). */
@@ -113,7 +115,9 @@ export interface MineExpertsPageProps {
 }
 
 const MINE_EXPERTS_PAGE_SIZE = 200
-const MINE_EXPERTS_MAX_PAGES = 10
+// The Agents API may cap page size below the requested value; keep the
+// original 2,000-agent ceiling at the 20-item cap as well.
+const MINE_EXPERTS_MAX_PAGES = 100
 
 /**
  * Render the My-experts page.
@@ -160,7 +164,13 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
         )
         const batch = Array.isArray(response.items) ? response.items : []
         records.push(...batch)
-        if (batch.length < MINE_EXPERTS_PAGE_SIZE || response.pageInfo?.hasMore === false) break
+        if (batch.length === 0) break
+        const hasMore = response.pageInfo?.hasMore
+        if (hasMore !== undefined) {
+          if (!hasMore) break
+          continue
+        }
+        if (batch.length < MINE_EXPERTS_PAGE_SIZE) break
       }
       const summonable = records
         .map(record => toSummonableManagedAgent(record))
@@ -234,7 +244,27 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
   const rosterCount = tab === 'experts' && scope === 'created' ? visibleAgents.length : 0
   const refreshAgents = useCallback((): void => {
     setAgentsRevision(revision => revision + 1)
+    try {
+      void actions?.syncCatalog?.().catch(() => undefined)
+    } catch {
+      // A synchronously failing catalog refresh must not block the roster reload.
+    }
+  }, [actions])
+  const handleEditorBack = useCallback((): void => {
+    setRemotePhase('idle')
+    refreshAgents()
+  }, [refreshAgents])
+  const openRemoteDialog = useCallback((): void => {
+    setRemotePhase('dialog')
   }, [])
+  const closeRemoteDialog = useCallback((): void => {
+    setRemotePhase('idle')
+  }, [])
+  const handleRemoteCreated = useCallback((agentId?: string): void => {
+    setCreatedAgentId(agentId)
+    setRemotePhase(agentId === undefined ? 'idle' : 'editor')
+    refreshAgents()
+  }, [refreshAgents])
 
   // The editor owns the whole column: the page chrome is not mounted behind
   // it, so the editor's back control is the only exit back to the roster.
@@ -244,10 +274,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
         <ExpertsCreateEditor
           agentId={createdAgentId}
           t={t}
-          onBack={() => {
-            setRemotePhase('idle')
-            refreshAgents()
-          }}
+          onBack={handleEditorBack}
         />
       </SurfaceBoundary>
     )
@@ -286,7 +313,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
             t={t}
             dispatchPrompt={dispatchPrompt}
             remoteReady={remoteReady}
-            onCreateRemote={() => { setRemotePhase('dialog') }}
+            onCreateRemote={openRemoteDialog}
           />
         </div>
       </div>
@@ -354,9 +381,10 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
             </div>
           ) : (
             <ul className={css.agentList} data-mine-experts-list="">
-              {visibleAgents.map(agent => {
+              {visibleAgents.map((agent) => {
                 const localPackage = agent.agentKind === 'local-execution' ? agent.localPackage : undefined
                 const installed = installedPackages.get(agent.slug)
+                  ?? Array.from(installedPackages.values()).find(pkg => pkg.agentId === agent.agentId)
                 const activeVersion = installed?.activeVersion ?? null
                 const packageVersion = localPackage?.version ?? ''
                 const packageReady = activeVersion !== null && activeVersion === packageVersion
@@ -447,12 +475,8 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       {remotePhase === 'dialog' && (
         <SurfaceBoundary t={t}>
           <ExpertsCreateDialog
-            onClose={() => { setRemotePhase('idle') }}
-            onSuccess={(agentId) => {
-              setCreatedAgentId(agentId)
-              setRemotePhase(agentId === undefined ? 'idle' : 'editor')
-              refreshAgents()
-            }}
+            onClose={closeRemoteDialog}
+            onSuccess={handleRemoteCreated}
           />
         </SurfaceBoundary>
       )}

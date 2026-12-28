@@ -27,14 +27,18 @@ export const LOCAL_EXPERT_PACKAGES_SERVICE = 'sdkworkLocalExpertPackages'
 /** Largest archive downloaded for one local expert package. */
 export const LOCAL_EXPERT_ARCHIVE_MAX_BYTES = 512 * 1024 * 1024
 /** Largest total inflated bytes accepted from one archive. */
-export const LOCAL_EXPERT_ARCHIVE_MAX_UNCOMPRESSED_BYTES = 512 * 1024 * 1024
+export const LOCAL_EXPERT_ARCHIVE_MAX_UNCOMPRESSED_BYTES = 64 * 1024 * 1024
 /** Largest single inflated file accepted from one archive. */
-export const LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES = 64 * 1024 * 1024
+export const LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES = 8 * 1024 * 1024
 /** Largest number of files accepted from one archive. */
-export const LOCAL_EXPERT_ARCHIVE_MAX_FILES = 20_000
+export const LOCAL_EXPERT_ARCHIVE_MAX_FILES = 2_000
+/** Largest instruction body returned from one package. */
+const LOCAL_EXPERT_MAX_INSTRUCTIONS_CHARS = 200_000
 const DEFAULT_TIMEOUT_MS = 120_000
 const STATE_FILE = 'state.json'
 const PACKAGE_SEGMENT = /^[a-z0-9][a-z0-9._-]{0,95}$/u
+// Managed-agent slugs may reach the 128-character expert slug bound.
+const PACKAGE_SLUG_SEGMENT = /^[a-z0-9][a-z0-9._-]{0,127}$/u
 const PACKAGE_VERSION_SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/u
 const CHECKSUM_PATTERN = /^[a-f0-9]{64}$/iu
 const INSTRUCTION_FILES = [
@@ -87,7 +91,12 @@ export interface LocalExpertPackageInstallResult {
 export interface LocalExpertPackageService {
   list(): Promise<LocalExpertPackageState[]>
   install(descriptor: LocalExpertPackageDescriptor): Promise<LocalExpertPackageInstallResult>
-  readActiveInstructions(slug: string): Promise<string | undefined>
+  /**
+   * Read the active package's instructions by slug, falling back to matching
+   * the stable managed-agent id when the Host catalog had to disambiguate the
+   * expert's slug. A blank result means no active package matched.
+   */
+  readActiveInstructions(slug: string, agentId?: string): Promise<string | undefined>
 }
 
 interface StoredState {
@@ -113,7 +122,10 @@ function invalid(message: string): Error {
 function safeSegment(value: unknown, field: string, preserveCase = false): string {
   const raw = typeof value === 'string' ? value.trim() : ''
   const segment = preserveCase ? raw : raw.toLowerCase()
-  if (!(preserveCase ? PACKAGE_VERSION_SEGMENT : PACKAGE_SEGMENT).test(segment)) {
+  const pattern = preserveCase
+    ? PACKAGE_VERSION_SEGMENT
+    : field === 'slug' ? PACKAGE_SLUG_SEGMENT : PACKAGE_SEGMENT
+  if (!pattern.test(segment)) {
     throw invalid(`${field} is not a safe identifier`)
   }
   return segment
@@ -230,6 +242,13 @@ function resolveInside(root: string, relative: string): string {
   const prefix = resolve(root) + sep
   if (target !== resolve(root) && !target.startsWith(prefix)) throw invalid(`archive entry escapes the target directory: ${relative}`)
   return target
+}
+
+function resolveWithin(root: string, target: string): string | undefined {
+  const resolvedRoot = resolve(root)
+  const resolvedTarget = resolve(target)
+  if (resolvedTarget === resolvedRoot || resolvedTarget.startsWith(resolvedRoot + sep)) return resolvedTarget
+  return undefined
 }
 
 async function readOptionalText(file: string): Promise<string | undefined> {
@@ -386,19 +405,31 @@ async function readPackageInstructions(slugDir: string, state: StoredState): Pro
   if (manifest !== undefined) {
     for (const key of ['systemPrompt', 'system_prompt', 'instructions', 'prompt', 'persona']) {
       const value = manifest[key]
-      if (typeof value === 'string' && value.trim() !== '') return value.trim()
+      if (typeof value === 'string' && value.trim() !== '') {
+        return value.trim().slice(0, LOCAL_EXPERT_MAX_INSTRUCTIONS_CHARS)
+      }
     }
     const declared = manifest.instructionsFile ?? manifest.instructions_file
     if (typeof declared === 'string' && declared.trim() !== '') {
-      const text = await readOptionalText(join(versionDir, dirname(entrypoint), declared.trim()))
-      if (text !== undefined && text.trim() !== '') return text.trim()
+      const target = resolveWithin(
+        versionDir,
+        join(versionDir, dirname(entrypoint), declared.trim()),
+      )
+      if (target !== undefined) {
+        const text = await readOptionalText(target)
+        if (text !== undefined && text.trim() !== '') {
+          return text.trim().slice(0, LOCAL_EXPERT_MAX_INSTRUCTIONS_CHARS)
+        }
+      }
     }
   }
   const entryDirectory = join(versionDir, dirname(entrypoint))
   for (const candidate of INSTRUCTION_FILES) {
     for (const directory of [entryDirectory, versionDir]) {
       const text = await readOptionalText(join(directory, candidate))
-      if (text !== undefined && text.trim() !== '') return text.trim()
+      if (text !== undefined && text.trim() !== '') {
+        return text.trim().slice(0, LOCAL_EXPERT_MAX_INSTRUCTIONS_CHARS)
+      }
     }
   }
   return undefined
@@ -513,11 +544,29 @@ export function createLocalExpertPackageService(
       })
     },
 
-    async readActiveInstructions(slug) {
-      const safe = safeSegment(slug, 'slug')
-      const state = await readState(safe)
-      if (state === undefined) return undefined
-      return readPackageInstructions(join(root, safe), state)
+    async readActiveInstructions(slug, agentId) {
+      let safe: string | undefined
+      try {
+        safe = safeSegment(slug, 'slug')
+      } catch {
+        safe = undefined
+      }
+      const wantedAgentId = agentId?.trim() ?? ''
+      let state = safe === undefined ? undefined : await readState(safe)
+      let slugDir = safe === undefined ? undefined : join(root, safe)
+      if (state !== undefined && wantedAgentId !== '' && state.agentId !== wantedAgentId) {
+        state = undefined
+        slugDir = undefined
+      }
+      if (state === undefined && wantedAgentId !== '') {
+        const matched = (await listStates(root)).find(item => item.agentId === wantedAgentId)
+        if (matched !== undefined) {
+          state = matched
+          slugDir = join(root, matched.slug)
+        }
+      }
+      if (state === undefined || slugDir === undefined) return undefined
+      return readPackageInstructions(slugDir, state)
     },
   }
 }

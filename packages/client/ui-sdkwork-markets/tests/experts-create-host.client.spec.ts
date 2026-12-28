@@ -389,6 +389,27 @@ describe('ExpertsCreateHostRuntime', () => {
     expect(createExpertsCreateHostRuntime(harness({ baseUrl: 'https://gw.example' })).getIdentityKey()).toBe('')
   })
 
+  it('derives a catalog identity from a static deployment token without a session', () => {
+    const runtime = createExpertsCreateHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      accessToken: 'static-token-a',
+    }))
+    expect(runtime.getIdentityKey()).toBe('')
+    const key = runtime.getCatalogIdentityKey()
+    expect(key).toMatch(/^static:[0-9a-f]{8}$/u)
+    const same = createExpertsCreateHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      accessToken: 'static-token-a',
+    }))
+    expect(same.getCatalogIdentityKey()).toBe(key)
+    const other = createExpertsCreateHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      accessToken: 'static-token-b',
+    }))
+    expect(other.getCatalogIdentityKey()).not.toBe(key)
+    expect(createExpertsCreateHostRuntime(harness({ baseUrl: 'https://gw.example' })).getCatalogIdentityKey()).toBe('')
+  })
+
   it('exposes the last configured adapter and clears it on disposal', () => {
     resetSeams()
     expect(readExpertsCreateAdapter()).toBeUndefined()

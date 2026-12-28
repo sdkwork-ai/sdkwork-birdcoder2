@@ -374,7 +374,10 @@ export function resolveChildModelOptionsCached(
   const request = normalizeModelRequest(params.request)
   if (!hasModelSelectionRequest(request)) return Promise.resolve(undefined)
   if (cache === undefined) return resolveChildModelOptions({ ...params, request })
-  const key = `${request.provider ?? ''}\0${request.model ?? ''}\0${request.reasoning_effort ?? ''}`
+  // The provider is part of the cache identity: preflight checks that
+  // provider's capabilities and hot-swap identity, so a route validated for
+  // one provider must not satisfy a member running on another provider.
+  const key = `${params.providerName}\0${request.provider ?? ''}\0${request.model ?? ''}\0${request.reasoning_effort ?? ''}`
   let pending = cache.get(key)
   if (pending === undefined) {
     pending = resolveChildModelOptions({ ...params, request })
@@ -415,6 +418,8 @@ function matchTeamMemberSlug(
 export async function resolveTeamMemberModels(params: {
   readonly ctx: ModelSelectionContext
   readonly providerName: string
+  /** Optional per-member subagent provider override (for local-execution engines). */
+  readonly providerNameFor?: (slug: string) => string
   readonly agent: unknown
   readonly targets: readonly TeamMemberModelTarget[]
   readonly teamRequest: DelegationModelRequest
@@ -425,7 +430,10 @@ export async function resolveTeamMemberModels(params: {
   readonly toolSet?: unknown
   readonly toolStep?: unknown
 }): Promise<Map<string, AgentOptions>> {
-  const { ctx, providerName, agent, targets, teamRequest, memberModels, locale, teamLocale, signal, toolSet, toolStep } = params
+  const {
+    ctx, providerName, providerNameFor, agent, targets, teamRequest, memberModels,
+    locale, teamLocale, signal, toolSet, toolStep,
+  } = params
   const result = new Map<string, AgentOptions>()
   const normalizedTeam = normalizeModelRequest(teamRequest)
   const overrides = new Map<string, TeamMemberModelOverride>()
@@ -482,7 +490,7 @@ export async function resolveTeamMemberModels(params: {
     if (!hasModelSelectionRequest(item.request)) continue
     const resolved = await resolveChildModelOptionsCached({
       ctx,
-      providerName,
+      providerName: providerNameFor?.(item.slug) ?? providerName,
       agent,
       request: item.request,
       locale,

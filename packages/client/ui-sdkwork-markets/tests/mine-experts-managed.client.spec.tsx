@@ -35,7 +35,13 @@ const agents: ManagedAgentRecord[] = [
     manifest: {
       agent_kind: 'local-execution',
       runtime: { family: 'harness', engine: 'codex', protocol: 'harness.agent.runtime.v1' },
-      distribution: { kind: 'archive', format: 'zip', archiveRef: 'archive.sdkwork.codex-cli' },
+      distribution: {
+        kind: 'archive',
+        format: 'zip',
+        archiveRef: 'archive.sdkwork.codex-cli',
+        version: '1.0.0',
+        entrypoint: 'codex/manifest.json',
+      },
     },
     managementProfile: {},
   },
@@ -77,6 +83,33 @@ describe('MineExpertsPage managed agents', () => {
       agentId: 'agent.expert.research-analyst',
       agentKind: 'conversation',
     })
+  })
+
+  it('follows pageInfo.hasMore past a batch the server capped below the requested size', async () => {
+    const listMyAgents = vi.fn()
+      .mockResolvedValueOnce({
+        items: [agents[0]],
+        pageInfo: { hasMore: true, totalItems: '2' },
+      })
+      .mockResolvedValueOnce({
+        items: [agents[1]],
+        pageInfo: { hasMore: false, totalItems: '2' },
+      })
+    const view = render(
+      <MineExpertsPage
+        t={t}
+        dispatchPrompt={vi.fn()}
+        onBack={vi.fn()}
+        actions={{ listMyAgents }}
+        onSummon={vi.fn()}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelectorAll('[data-managed-agent]').length).toBe(2)
+    })
+    expect(listMyAgents).toHaveBeenCalledTimes(2)
+    expect(listMyAgents.mock.calls[1]![0]).toMatchObject({ page: 2 })
+    expect(view.container.querySelector('[data-managed-agent="agent.pc.local-coder.abc123"]')).not.toBeNull()
   })
 
   it('filters the roster by the header search field', async () => {

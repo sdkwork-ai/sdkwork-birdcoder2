@@ -299,6 +299,8 @@ export interface ExpertsCreateHostRuntime extends ExpertsCreateHostAdapter {
    * continuing the previous scope's draft.
    */
   getIdentityKey(): string
+  /** @returns the login or static-token identity key used to key catalog sync. */
+  getCatalogIdentityKey(): string
   /** @returns the active SDKWork locale tag. */
   resolveHostLanguage(): string
   /** @returns the host theme bridge for the embedded create surfaces. */
@@ -342,6 +344,29 @@ class ExpertsCreateHostRuntimeImpl implements ExpertsCreateHostRuntime {
   /** @returns `tenant:user` of the signed-in host session, or an empty string. */
   getIdentityKey(): string {
     return hostIdentityKey(this.options.iam.controller.getState().session)
+  }
+
+  /**
+   * The catalog sync key: the signed-in identity, or a non-secret fingerprint
+   * of a static deployment token when no IAM session exists.
+   * @returns a stable non-empty key when either credential source is present.
+   */
+  getCatalogIdentityKey(): string {
+    const host = this.getIdentityKey()
+    if (host !== '') return host
+    const token = this.options.env.accessToken().trim()
+    if (token === '') return ''
+    let hash = 0x811c9dc5
+    for (let index = 0; index < token.length; index += 1) {
+      hash ^= token.charCodeAt(index)
+      hash = Math.imul(hash, 0x01000193)
+    }
+    return `static:${(hash >>> 0).toString(16).padStart(8, '0')}`
+  }
+
+  /** @returns the normalized SDKWork gateway origin this adapter reads from. */
+  getGatewayKey(): string {
+    return this.readBaseUrl()
   }
 
   /** @returns the active SDKWork locale tag. */

@@ -115,6 +115,7 @@ import { createPluginStore } from './pluginStore.ts'
 import { createPluginNavigation } from './plugin-navigation.ts'
 import { EXPERT_LIBRARY_PANEL_ID } from './expertUsage.ts'
 import {
+  catalogSlugForAgent,
   managedAgentFailureKey,
   validateManagedAgentLive,
   type ManagedAgentRecord,
@@ -459,6 +460,7 @@ export function apply(ctx: ClientContext): void {
       ...params,
       scope: 'mine',
     }, options) as Promise<{ items: ManagedAgentRecord[]; pageInfo?: { hasMore?: boolean; totalItems?: string } }>,
+    syncCatalog: () => expertCatalogSync.syncNow(),
     listLocalExpertPackages: async () => {
       const remote = localExpertPackagesRemote()
       if (remote?.listLocalExpertPackages === undefined) return { packages: [] }
@@ -507,14 +509,17 @@ export function apply(ctx: ClientContext): void {
   const useExpert = (expert: ExpertRecord): void => {
     void (async () => {
       const name = expertDisplayName(expert)
+      const initial: SummonSelectionInput = {
+        kind: 'expert',
+        slug: expert.slug,
+        name,
+        emoji: expert.emoji,
+        ...(expert.agentId === undefined || expert.agentId.trim() === '' ? {} : { agentId: expert.agentId }),
+      }
+      let selection = initial
       try {
-        await validateSummonSelection({
-          kind: 'expert',
-          slug: expert.slug,
-          name,
-          emoji: expert.emoji,
-          ...(expert.agentId === undefined || expert.agentId.trim() === '' ? {} : { agentId: expert.agentId }),
-        })
+        const refined = await validateSummonSelection(initial)
+        if (refined !== undefined) selection = refined
       } catch (error) {
         console.warn('[markets] catalog expert failed validation:', error)
         const detail = error instanceof Error ? error.message.trim() : ''
@@ -528,7 +533,7 @@ export function apply(ctx: ClientContext): void {
       try {
         const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
         if (remote === undefined) throw new Error(t('experts.summon.failed.remoteUnavailable'))
-        await enableExpert(remote, expert.slug)
+        await enableExpert(remote, selection.slug)
       } catch (error) {
         console.warn('[markets] could not enable the catalog expert:', error)
         const detail = error instanceof Error ? error.message.trim() : ''
@@ -539,7 +544,7 @@ export function apply(ctx: ClientContext): void {
         }))
         return
       }
-      dispatchPrompt(expertMention(name))
+      dispatchPrompt(expertMention(selection.name))
     })()
   }
   // "Summon" enables the expert or expert team and then pins it to a fresh
@@ -802,9 +807,24 @@ export function apply(ctx: ClientContext): void {
     } catch (error) {
       console.warn('[markets] could not refresh the expert catalog before summon:', error)
     }
+    // The Host overlay resolves slug collisions (a managed agent may collide
+    // with a seeded catalog slug), so use the slug the Host actually assigned
+    // to this agent instead of the locally derived one.
+    let canonicalSlug: string | undefined
+    const remote = ctx.get('remote.sdkworkExperts') as AgencyExpertsRemote | undefined
+    if (typeof remote?.getCatalog === 'function') {
+      try {
+        const catalog = await remote.getCatalog()
+        if (catalog !== undefined && catalog.ok && catalog.value !== undefined) {
+          canonicalSlug = catalogSlugForAgent(catalog.value.experts, result.agent.agentId)
+        }
+      } catch (error) {
+        console.warn('[markets] could not read the refreshed expert catalog:', error)
+      }
+    }
     return {
       ...selection,
-      slug: selection.slug.trim() === '' ? result.agent.slug : selection.slug,
+      slug: canonicalSlug ?? (selection.slug.trim() === '' ? result.agent.slug : selection.slug),
       agentId: result.agent.agentId,
       agentKind: result.agent.agentKind,
       source: 'agent',

@@ -24,6 +24,10 @@ export interface ExpertCatalogSyncAdapter {
   getSnapshot(): { configured: boolean }
   getIdentityKey(): string
   resolveHostLanguage(): string
+  /** Gateway origin/endpoint identity so switching deployments re-syncs even with the same user. */
+  getGatewayKey?(): string
+  /** Sync identity for non-login static-token deployments; defaults to the login identity. */
+  getCatalogIdentityKey?(): string
 }
 
 /** Options for {@link startExpertCatalogSync}. */
@@ -84,22 +88,28 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
 
   const performSync = async (force: boolean): Promise<ExpertCatalogSyncSummary | undefined> => {
     if (disposed) return undefined
+    const gatewayKey = (): string => options.adapter.getGatewayKey?.() ?? ''
+    const identityKey = (): string => options.adapter.getCatalogIdentityKey?.() ?? options.adapter.getIdentityKey()
     const snapshot = options.adapter.getSnapshot()
-    const identity = options.adapter.getIdentityKey()
+    const identity = identityKey()
     if (!snapshot.configured || identity === '') return undefined
     const locale = options.adapter.resolveHostLanguage() === 'en-US' ? 'en-US' : 'zh-CN'
-    const key = `${identity}|${locale}|${snapshot.configured}`
-    if (!force && key === lastKey) return undefined
-    if (inFlight !== undefined) {
-      if (!force) return undefined
-      // A forced refresh (for example before summoning a just-created agent)
-      // waits for the running sync to settle, then reads the catalog again so
-      // the overlay includes the new record instead of keeping an older page.
+    const initialKey = `${identity}|${locale}|${snapshot.configured}|${gatewayKey()}`
+    if (!force && initialKey === lastKey) return undefined
+    // Every sync serializes behind the running one. A forced refresh waits so
+    // the overlay includes records created after the previous read started;
+    // an adapter change that arrived mid-sync runs again with the latest key
+    // instead of being dropped because a sync was already in flight.
+    while (inFlight !== undefined) {
       await inFlight.catch(() => undefined)
       if (disposed) return undefined
-      // The in-flight sync may have already finished the same key; a forced
-      // refresh still performs a fresh read so newly created records land.
     }
+    const latestSnapshot = options.adapter.getSnapshot()
+    const latestIdentity = identityKey()
+    if (!latestSnapshot.configured || latestIdentity === '') return undefined
+    const latestLocale = options.adapter.resolveHostLanguage() === 'en-US' ? 'en-US' : 'zh-CN'
+    const key = `${latestIdentity}|${latestLocale}|${latestSnapshot.configured}|${gatewayKey()}`
+    if (!force && key === lastKey) return undefined
     const remote = options.resolveRemote()
     if (remote === undefined) {
       scheduleRetry()
@@ -112,13 +122,16 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
         const summary = await syncExpertCatalogFromSdkworkAgents({
           client: options.readClient(),
           remote,
-          locale,
+          locale: latestLocale,
         })
         lastKey = key
         retryIndex = 0
         clearTimer()
         return summary
       } catch (error) {
+        // Drop the synced-key marker so a later adapter notification retries
+        // this same identity instead of treating it as already synced.
+        lastKey = ''
         log('expert catalog sync failed; keeping the bundled roster', error)
         return undefined
       } finally {
@@ -142,7 +155,6 @@ export function startExpertCatalogSync(options: StartExpertCatalogSyncOptions): 
 
   return {
     async syncNow() {
-      lastKey = ''
       return performSync(true)
     },
     dispose() {

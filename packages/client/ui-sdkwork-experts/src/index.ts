@@ -976,40 +976,56 @@ export function apply(ctx: Context, config: Config): void {
       }
       const ingested = sdkworkCatalog.persona(slug, locale)
       if (ingested !== undefined) return { prompt: ingested }
+      let expert: ExpertSummary | undefined
+      let catalogError: unknown
       try {
-        return await basePersonaSource.getPrompt(slug, division, locale)
+        expert = (await library.catalog()).experts.find(item => item.slug === slug)
       } catch (error: unknown) {
-        // An installed local package carries the authoritative instructions of
-        // a local-execution expert on this machine. Prefer them before the
-        // synced identity fallback.
-        const installedPrompt = await localExpertPackages.readActiveInstructions(slug).catch(() => undefined)
-        if (installedPrompt !== undefined && installedPrompt !== '') return { prompt: installedPrompt }
-        // A managed agent in `sdkwork-agents` carries its role prompt on the
-        // record; when the persona overlay missed it (for example a legacy sync
-        // or an agent created after the last sync), derive a usable persona
-        // from its synced identity instead of failing the summon.
-        let expert: ExpertSummary | undefined
+        catalogError = error
+      }
+      let baseError: unknown
+      // Bundled assets belong to the bundled/seeded roster. A managed agent
+      // synced from sdkwork-agents may share a slug with a bundled asset while
+      // carrying its own identity, so it must never inherit that other
+      // expert's persona; it falls through to installed package instructions
+      // or its rendered identity template instead.
+      if (expert?.source !== 'agent') {
         try {
-          expert = (await library.catalog()).experts.find(item => item.slug === slug)
-        } catch {
-          throw error
+          return await basePersonaSource.getPrompt(slug, division, locale)
+        } catch (error: unknown) {
+          baseError = error
         }
-        if (expert === undefined) throw error
-        const name = locale === 'en'
-          ? (expert.nameEn.trim() || expert.name)
-          : (expert.name.trim() || expert.nameEn)
-        const description = locale === 'en'
-          ? (expert.descriptionEn.trim() || expert.description)
-          : (expert.description.trim() || expert.descriptionEn)
-        return {
-          prompt: renderLocalExpertPrompt({
-            name,
-            description,
-            ...(expert.runtimeEngine === undefined ? {} : { engine: expert.runtimeEngine }),
-            ...(expert.agentKind === undefined ? {} : { kind: expert.agentKind }),
-            locale: locale === 'en' ? 'en' : 'zh',
-          }),
-        }
+      }
+      // An installed local package carries the authoritative instructions of
+      // a local-execution expert on this machine. Match by its stable agent id
+      // as well as slug because the Host may disambiguate a colliding slug.
+      const installedPrompt = await localExpertPackages
+        .readActiveInstructions(slug, expert?.agentId)
+        .catch(() => undefined)
+      if (installedPrompt !== undefined && installedPrompt !== '') return { prompt: installedPrompt }
+      if (expert === undefined) {
+        if (baseError !== undefined) throw baseError
+        if (catalogError !== undefined) throw catalogError
+        throw new Error(formatHost(locale, 'error.expertMissing', { query: slug }))
+      }
+      // A managed agent in `sdkwork-agents` carries its role prompt on the
+      // record; when the persona overlay missed it (for example a legacy sync
+      // or an agent created after the last sync), derive a usable persona
+      // from its synced identity instead of failing the summon.
+      const name = locale === 'en'
+        ? (expert.nameEn.trim() || expert.name)
+        : (expert.name.trim() || expert.nameEn)
+      const description = locale === 'en'
+        ? (expert.descriptionEn.trim() || expert.description)
+        : (expert.description.trim() || expert.descriptionEn)
+      return {
+        prompt: renderLocalExpertPrompt({
+          name,
+          description,
+          ...(expert.runtimeEngine === undefined ? {} : { engine: expert.runtimeEngine }),
+          ...(expert.agentKind === undefined ? {} : { kind: expert.agentKind }),
+          locale: locale === 'en' ? 'en' : 'zh',
+        }),
       }
     },
   }
@@ -1137,6 +1153,22 @@ export function apply(ctx: Context, config: Config): void {
     return provider !== undefined && provider.continuable !== true && typeof provider.start === 'function'
   }
 
+  /**
+   * Pick the subagent provider for one expert. A local-execution managed agent
+   * uses its registered Harness engine provider when available; every other
+   * case falls back to the conversation's configured provider.
+   */
+  const resolveExpertProvider = (expert: Pick<ExpertSummary, 'agentKind' | 'runtimeEngine'> | undefined) => {
+    const engine = expert?.agentKind === 'local-execution' ? (expert.runtimeEngine ?? '').trim() : ''
+    const engineProvider = engine === '' ? undefined : ctx.subagents.getProvider(engine)
+    const engineProviderName = engineProvider !== undefined
+      && (maxDepth === undefined || engineProvider.capabilities?.depthLimit)
+      ? engine
+      : undefined
+    const providerName = engineProviderName ?? config.provider
+    return { providerName, provider: ctx.subagents.getProvider(providerName) }
+  }
+
   async function startSubagentRun(providerName: string, options: ExpertSubagentStart): Promise<SubagentRunHandle> {
     const { slug, persona, toolFilter, label, signal, prompt, parent, maxDepth, agentOptions } = options
     type FlatActivationSpec = Omit<SubagentStartRequest, 'label' | 'signal'> & {
@@ -1230,16 +1262,27 @@ export function apply(ctx: Context, config: Config): void {
         expert = resolveExpert(catalog.experts.filter(item => !item.conflict), query, locale)
       } catch (error: unknown) {
         // A managed agent whose name repeats another roster entry is still
-        // addressable by its stable slug or agent id.
-        const exact = queryKey === ''
+        // addressable by its stable slug or agent id; a duplicated display
+        // name stays ambiguous instead of silently picking the first row.
+        // Conflicting rows stay excluded, matching the primary lookup.
+        const selectable = catalog.experts.filter(item => !item.conflict)
+        const byRef = queryKey === ''
           ? undefined
-          : catalog.experts.find(item =>
+          : selectable.find(item =>
             normalizeExpertName(item.slug) === queryKey
-            || normalizeExpertName(item.agentId) === queryKey
-            || normalizeExpertName(item.name) === queryKey
-            || normalizeExpertName(item.nameEn) === queryKey)
-        if (exact === undefined) throw error
-        expert = exact
+            || normalizeExpertName(item.agentId) === queryKey)
+        if (byRef !== undefined) {
+          expert = byRef
+        } else {
+          const exactNames = queryKey === ''
+            ? []
+            : selectable.filter(item =>
+              normalizeExpertName(item.name) === queryKey
+              || normalizeExpertName(item.nameEn) === queryKey)
+          const [onlyName] = exactNames
+          if (onlyName === undefined || exactNames.length !== 1) throw error
+          expert = onlyName
+        }
       }
     }
     if (expert.agentKind === 'local-execution' && (expert.runtimeEngine ?? '').trim() === '') {
@@ -1253,14 +1296,7 @@ export function apply(ctx: Context, config: Config): void {
     // (and for hosted conversation agents) the conversation's own subagent
     // provider runs the agent's synced persona, so every valid agent remains
     // summonable even on a host without the external engine installed.
-    const engine = expert.agentKind === 'local-execution' ? (expert.runtimeEngine ?? '').trim() : ''
-    const engineProvider = engine === '' ? undefined : ctx.subagents.getProvider(engine)
-    const engineProviderName = engineProvider !== undefined
-      && (maxDepth === undefined || engineProvider.capabilities?.depthLimit)
-      ? engine
-      : undefined
-    const providerName = engineProviderName ?? config.provider
-    const provider = ctx.subagents.getProvider(providerName)
+    const { providerName, provider } = resolveExpertProvider(expert)
     if (provider === undefined) throw new Error(formatHost(locale, 'error.providerMissing', { provider: providerName }))
     const caps = provider.capabilities
     if (maxDepth !== undefined && !caps?.depthLimit) throw new Error(formatHost(locale, 'error.providerNoMaxDepth', { provider: providerName }))
@@ -1510,9 +1546,15 @@ export function apply(ctx: Context, config: Config): void {
           ...(found?.nameEn === undefined ? {} : { nameEn: found.nameEn }),
         }
       })
+      const memberProviders = new Map<string, ReturnType<typeof resolveExpertProvider>>()
+      for (const member of team.members) {
+        const found = catalog.experts.find(expert => expert.slug === member.expertSlug && !expert.conflict)
+        memberProviders.set(member.expertSlug, resolveExpertProvider(found))
+      }
       const memberAgentOptions = await resolveTeamMemberModels({
         ctx: ctx as unknown as ModelSelectionContext,
         providerName: config.provider,
+        providerNameFor: slug => memberProviders.get(slug)?.providerName ?? config.provider,
         agent: exec.agent,
         targets: teamTargets,
         teamRequest: {
@@ -1529,7 +1571,18 @@ export function apply(ctx: Context, config: Config): void {
       })
       const engine = resolveTeamEngine(ctx, exec.agent, maxDepth, locale)
       const agent = exec.agent as NonNullable<ToolRunContext['agent']>
-      if (engine.status.mode === 'native' && engine.service && engine.subagents) {
+      const usesDefaultProvider = [...memberProviders.values()].some(resolved => resolved.providerName === config.provider)
+      if (usesDefaultProvider) {
+        const provider = ctx.subagents.getProvider(config.provider)
+        const teamCaps = provider?.capabilities
+        if (!provider || (maxDepth !== undefined && !teamCaps?.depthLimit))
+          throw new Error(teamText(locale, '当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。'))
+      }
+      // Native Agent Team activation takes one provider for every teammate, so
+      // a team with an engine-specific member runs through the subagent path to
+      // keep that member on its local Harness engine.
+      const allDefaultProvider = [...memberProviders.values()].every(resolved => resolved.providerName === config.provider)
+      if (engine.status.mode === 'native' && engine.service && engine.subagents && allDefaultProvider) {
         const result = await dispatchNativeTeam({ team, locale, experts: catalog.experts, enabled, task: String(args.task ?? ''), revision: snapshot.revision,
           signal: exec.signal, agent, service: engine.service, subagents: engine.subagents, ctx, provider: config.provider,
           memberAgentOptions,
@@ -1538,17 +1591,22 @@ export function apply(ctx: Context, config: Config): void {
           ) })
         return { report: JSON.stringify({ ...result, engine: engine.status }) }
       }
-      const provider = ctx.subagents.getProvider(config.provider)
-      const teamCaps = provider?.capabilities
-      if (!provider || (maxDepth !== undefined && !teamCaps?.depthLimit))
-        throw new Error(teamText(locale, '当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。'))
+      const reportedEngine = engine.status.mode === 'native' && !allDefaultProvider
+        ? { ...engine.status, mode: 'subagent' as const }
+        : engine.status
       const result = await executeTeam({ team, locale, experts: catalog.experts, enabled, task: String(args.task ?? ''), revision: snapshot.revision, signal: exec.signal,
         readPersona: async (expert, assetLocale) => (await personaSource.getPrompt(expert.slug, expert.division, assetLocale)).prompt,
         run: async (member: TeamMemberRun) => {
           exec.signal?.throwIfAborted()
+          const resolved = memberProviders.get(member.slug) ?? resolveExpertProvider(undefined)
+          if (!resolved.provider || (maxDepth !== undefined && !resolved.provider.capabilities?.depthLimit))
+            throw new Error(teamText(locale, '当前子代理服务不支持专家团所需的身份、工具过滤或深度限制。'))
           const memberOptions = memberAgentOptions.get(member.slug)
-          const run = await startSubagentRun(config.provider, { slug: member.slug, label: member.name, parent: agent,
-            prompt: [{ type: 'text', text: member.prompt }], persona: sanitize(member.persona),
+          const safePersona = sanitize(member.persona)
+          const external = providerIsExternal(resolved.providerName)
+          const memberPrompt = external ? `${safePersona}\n\n---\n\n${member.prompt}` : member.prompt
+          const run = await startSubagentRun(resolved.providerName, { slug: member.slug, label: member.name, parent: agent,
+            prompt: [{ type: 'text', text: memberPrompt }], persona: safePersona,
             toolFilter: { deny: [...EXPERT_TOOL_DENY] },
             ...(memberOptions === undefined ? {} : { agentOptions: memberOptions }),
             ...(maxDepth === undefined ? {} : { maxDepth }), signal: exec.signal })
@@ -1558,7 +1616,7 @@ export function apply(ctx: Context, config: Config): void {
           return textBlocks(value.output)
         },
       })
-      return { report: JSON.stringify({ ...result, engine: engine.status }) }
+      return { report: JSON.stringify({ ...result, engine: reportedEngine }) }
     },
   }), teamLocale, [TEAM_TASK_MAX_CHARS]))
 

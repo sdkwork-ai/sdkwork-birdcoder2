@@ -560,4 +560,37 @@ describe('子代理独立模型解析与跨版本白名单校验', () => {
       locale: 'zh',
     })).rejects.toThrow('boom-unexpected')
   })
+
+  it('validates each team member model route against that member provider', async () => {
+    const spawnProvider = { name: 'spawn', capabilities: { agentOptions: true, depthLimit: true } }
+    const engineProvider = { name: 'codex', capabilities: { agentOptions: false, depthLimit: true } }
+    const ctx = {
+      subagents: {
+        getProvider: vi.fn((name: string) => name === 'codex' ? engineProvider : spawnProvider),
+      },
+      tools: { get: () => undefined },
+      get: vi.fn((service: string) => {
+        if (service === 'llm') return { resolveCallConfig: vi.fn(async (config: unknown) => config) }
+        if (service === 'subagentModelSelection') {
+          return { allowedRoutes: () => [{ provider: 'spawn', model: 'spawn-model' }] }
+        }
+        return undefined
+      }),
+    } as unknown as ModelSelectionContext
+    const agent = createFakeAgent({ provider: 'spawn', model: 'spawn-model' })
+    await expect(resolveTeamMemberModels({
+      ctx,
+      providerName: 'spawn',
+      providerNameFor: slug => slug === 'engine-member' ? 'codex' : 'spawn',
+      agent,
+      targets: [
+        { slug: 'spawn-member', name: 'Spawn Member' },
+        { slug: 'engine-member', name: 'Engine Member' },
+      ],
+      teamRequest: { provider: 'spawn', model: 'spawn-model' },
+      memberModels: undefined,
+      locale: 'en',
+      teamLocale: 'en',
+    })).rejects.toThrow(/codex.*agentOptions/i)
+  })
 })

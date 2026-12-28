@@ -55,19 +55,19 @@ describe('MineExpertsPage local expert packages', () => {
         packages: activeVersion === null
           ? []
           : [{
-              agentId: 'agent.expert.local-reviewer',
-              slug: 'local-reviewer',
+            agentId: 'agent.expert.local-reviewer',
+            slug: 'local-reviewer',
+            engine: 'openclaw',
+            activeVersion,
+            versions: [{
+              version: activeVersion,
               engine: 'openclaw',
-              activeVersion,
-              versions: [{
-                version: activeVersion,
-                engine: 'openclaw',
-                entrypoint: 'openclaw/manifest.json',
-                installedAt: '2026-12-28T00:00:00.000Z',
-                files: 2,
-                bytes: 2048,
-              }],
+              entrypoint: 'openclaw/manifest.json',
+              installedAt: '2026-12-28T00:00:00.000Z',
+              files: 2,
+              bytes: 2048,
             }],
+          }],
       })),
       installLocalExpertPackage,
     }

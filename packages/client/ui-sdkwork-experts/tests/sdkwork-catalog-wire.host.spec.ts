@@ -15,6 +15,17 @@ function payloadSchema(): { parse(value: unknown): unknown } {
   return (parameter.codec as unknown as { create(): { parse(value: unknown): unknown } }).create()
 }
 
+/** One descriptor parameter's strict boundary schema. */
+function parameterSchema(method: string, parameterName: string): { parse(value: unknown): unknown } {
+  const descriptor = AGENCY_AGENTS_DESCRIPTORS.find(entry => entry.method === method)
+  const parameter = descriptor?.parameters.find(entry =>
+    (entry as { name?: string }).name === parameterName)
+  if (parameter === undefined || !('codec' in parameter)) {
+    throw new Error(`${method} exposes no ${parameterName} codec`)
+  }
+  return (parameter.codec as unknown as { create(): { parse(value: unknown): unknown } }).create()
+}
+
 /** One team row exactly as the SDKWork Agents catalog authors it: four tags, a long description. */
 const CATALOG_TEAM = {
   id: 'team-company-digital-transformation',
@@ -69,5 +80,13 @@ describe('the catalog sync wire contract', () => {
   it('still bounds the batch size', () => {
     expect(() => payloadSchema().parse({ experts: [], teams: Array.from({ length: 201 }, () => CATALOG_TEAM) })).toThrow()
     expect(() => payloadSchema().parse({ experts: Array.from({ length: 2001 }, () => CATALOG_EXPERT), teams: [] })).toThrow()
+  })
+
+  it('accepts a summon pin name within the Host 64-code-point limit including astral characters', () => {
+    const expertsSchema = parameterSchema('setSummoned', 'experts')
+    const accepted = '😀'.repeat(64)
+    expect(expertsSchema.parse([{ slug: 'expert-long', name: accepted }]))
+      .toEqual([{ slug: 'expert-long', name: accepted }])
+    expect(() => expertsSchema.parse([{ slug: 'expert-long', name: '😀'.repeat(65) }])).toThrow()
   })
 })

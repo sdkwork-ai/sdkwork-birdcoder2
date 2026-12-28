@@ -96,7 +96,7 @@ export interface ExpertCatalogTeam {
   /** A custom coordinator's prompt; empty for a template coordinator. */
   coordinatorPrompt: string
   locale: ExpertCatalogLocale
-  members: { expertSlug: string; expertAgentId: string; duty: string; instructions: string }[]
+  members: { expertSlug: string; expertAgentId?: string; duty: string; instructions: string }[]
 }
 
 /** One expert persona row as served by the Agents App API. */
@@ -183,6 +183,9 @@ async function readAllPages<T>(
     const response = await fetchPage(page, pageSize)
     const batch = response.items ?? []
     items.push(...batch)
+    // An empty page ends pagination even if a server leaves hasMore set; it
+    // also guards against a contradictory response repeating page 1.
+    if (batch.length === 0) break
     // The App API clamps `pageSize` to its own maximum and answers the real
     // paging state. Reading until a short batch would stop after page 1 (20 of
     // 410 experts), so follow `hasMore` whenever the response reports it and
@@ -213,9 +216,13 @@ async function readManagedAgents(
 ): Promise<ManagedAgentRecord[]> {
   const list = client.ai.agents?.list
   if (typeof list !== 'function') return []
-  const read = async (scope: 'mine' | 'market'): Promise<ManagedAgentRecord[]> => {
+  const read = async (scope?: 'mine' | 'market'): Promise<ManagedAgentRecord[]> => {
     const rows = await readAllPages<unknown>(
-      page => list.call(client.ai.agents, { page, pageSize, scope }),
+      page => list.call(client.ai.agents, {
+        page,
+        pageSize,
+        ...(scope === undefined ? {} : { scope }),
+      }),
       pageSize,
     )
     const records: ManagedAgentRecord[] = []
@@ -229,7 +236,13 @@ async function readManagedAgents(
   try {
     own = await read('mine')
   } catch {
-    own = []
+    try {
+      // A deployment whose list endpoint predates the `scope` parameter
+      // rejects it and serves the caller's own agents for an unscoped read.
+      own = await read()
+    } catch {
+      own = []
+    }
   }
   let market: ManagedAgentRecord[] = []
   try {
@@ -338,6 +351,11 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     source: expert.source,
   }))
 
+  const slugByAgentId = new Map<string, string>()
+  for (const expert of merged.experts) {
+    const agentId = expert.agentId?.trim() ?? ''
+    if (agentId !== '') slugByAgentId.set(agentId, expert.slug)
+  }
   const syncTeams: ExpertCatalogSyncTeam[] = teams.map(team => ({
     id: team.teamId,
     name: team.name,
@@ -347,7 +365,12 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
     constraints: team.constraints,
     deliveryRequirements: team.deliveryRequirements,
     members: team.members.map(member => ({
-      expertSlug: member.expertSlug,
+      // The Host overlay may disambiguate a managed agent's slug on collision;
+      // resolve the member through its stable agent id so the team still finds
+      // the same expert row.
+      expertSlug: (member.expertAgentId === undefined
+        ? undefined
+        : slugByAgentId.get(member.expertAgentId)) ?? member.expertSlug,
       duty: member.duty,
       instructions: member.instructions,
     })),
@@ -366,9 +389,13 @@ export async function syncExpertCatalogFromSdkworkAgents(options: {
   for (const locale of ['zh-CN', 'en-US'] as const) {
     const rows = new Map(localeRows[locale])
     for (const [slug, text] of merged.extraPersonas[locale]) {
-      if (!rows.has(slug)) rows.set(slug, text)
+      // Merged personas include explicit managed-agent prompts that override
+      // the seeded persona for the same slug.
+      rows.set(slug, text)
     }
-    if (rows.size === 0) continue
+    // Push both locales even when one is empty: the Host replaces that
+    // locale's persona map with the payload, so an empty payload clears a
+    // prompt removed since the previous sync instead of reviving it.
     const result = await remote.syncSdkworkPersonas({
       locale,
       personas: [...rows.entries()].map(([slug, text]) => ({ slug, text })),

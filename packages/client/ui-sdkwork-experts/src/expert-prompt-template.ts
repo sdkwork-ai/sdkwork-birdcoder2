@@ -54,8 +54,11 @@ export function renderLocalExpertPrompt(values: LocalExpertPromptValues): string
       ? `你运行在本地 ${engineId} 引擎上。\n\n`
       : `You run on the local ${engineId} engine.\n\n`
     : ''
-  return LOCAL_EXPERT_PROMPT_TEMPLATES[locale]
-    .replace('{name}', name)
-    .replace('{description}', description)
-    .replace('{engine}', engine)
+  // Substitute every placeholder in one pass over the template so a name or
+  // description containing another placeholder (for example `{engine}`) is
+  // kept literally instead of being expanded by a later replace.
+  return LOCAL_EXPERT_PROMPT_TEMPLATES[locale].replace(
+    /\{(?:name|description|engine)\}/gu,
+    token => token === '{name}' ? name : token === '{description}' ? description : engine,
+  )
 }

@@ -46,7 +46,12 @@ function fakeHost() {
     ...provider,
     start: async () => ({ id: 'external-child', result: Promise.resolve({ stopReason: 'completed', output: [] }), dispose: async () => {} }),
   }
-  const settingsValue = { enabled: [], enabledTeams: [], customExperts: [], customTeams: [] }
+  const settingsValue: {
+    enabled: string[]
+    enabledTeams: string[]
+    customExperts: unknown[]
+    customTeams: unknown[]
+  } = { enabled: [], enabledTeams: [], customExperts: [], customTeams: [] }
   const settings = {
     describe: () => [
       { ns: 'sdkwork-experts', revision: 1, value: settingsValue },
@@ -79,19 +84,19 @@ function fakeHost() {
     on: () => {},
     get: (name: string) => provided.get(name),
   }
-  return { ctx, tools, provided, startActivation, activations }
+  return { ctx, tools, provided, startActivation, activations, settingsValue }
 }
 
 const live = <T>(read: () => T) => ({ get: read })
 
-function config(): Config {
+function config(enabled: () => readonly string[] = () => []): Config {
   return {
     root: '',
     divisions: [...DEFAULT_DIVISIONS],
     provider: 'spawn',
     persona: '',
     toolFilter: { deny: [] },
-    enabled: live(() => []),
+    enabled: live(enabled),
     customExperts: live(() => []),
     customTeams: live(() => []),
     enabledTeams: live(() => []),
@@ -231,6 +236,122 @@ describe('managed agents synced from sdkwork-agents', () => {
     expect(result).toEqual({ expert: '研究分析师', answer: 'answer from 研究分析师' })
     const childId = (host.startActivation.mock.calls[0]![0] as ActivationSpec & { childId?: string }).childId
     expect(getSubagentConfig(childId)?.persona).toContain('研究分析师')
+  })
+
+  it('renders its own template instead of borrowing a bundled persona on a slug collision', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config())
+    const sync = host.provided.get(SDKWORK_CATALOG_SYNC_SERVICE) as {
+      ingestExperts(rows: unknown[]): number
+    }
+    expect(sync.ingestExperts([{
+      ...CONVERSATION_AGENT,
+      slug: 'engineering-code-reviewer',
+      name: '自定义审查专家',
+      nameEn: 'Custom Review Expert',
+      description: '按团队规范审查变更',
+      descriptionEn: 'Reviews changes against team rules.',
+      agentId: 'agent.expert.custom-review-expert',
+      source: 'agent',
+    }])).toBe(1)
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, items: { slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ slug: 'engineering-code-reviewer', name: '自定义审查专家' }])
+    const summon = host.tools.get('sdkwork_summon_expert')!
+    const result = await summon.execute({ expert: '自定义审查专家', task: '审查本次变更' }, exec())
+    expect(result).toEqual({ expert: '自定义审查专家', answer: 'answer from 自定义审查专家' })
+    const childId = (host.startActivation.mock.calls[0]![0] as ActivationSpec & { childId?: string }).childId
+    const persona = getSubagentConfig(childId)?.persona ?? ''
+    expect(persona).toContain('自定义审查专家')
+    expect(persona).toContain('请以该专家的专业身份完成任务')
+  })
+
+  it('runs a local-execution team member through its Harness engine provider', async () => {
+    const host = fakeHost()
+    const teamId = 'team-custom-11111111-1111-4111-8111-111111111111'
+    const customTeam = {
+      id: teamId,
+      builtin: false,
+      name: '本地混合团队',
+      description: '测试本地引擎成员',
+      tags: ['测试'],
+      goal: '完成本地与远程协作',
+      constraints: '',
+      deliveryRequirements: '给出结论',
+      examples: ['测试团队'],
+      coordinatorMode: 'template',
+      coordinatorTemplateId: 'general',
+      coordinatorTemplateVersion: 1,
+      coordinatorPrompt: '',
+      members: [
+        { expertSlug: 'research-analyst', duty: '分析', instructions: '分析问题' },
+        { expertSlug: 'local-coder', duty: '实现', instructions: '在本地实现' },
+      ],
+    }
+    apply(host.ctx as never, {
+      ...config() as unknown as Record<string, unknown>,
+      enabled: live(() => ['research-analyst', 'local-coder']),
+      enabledTeams: live(() => [teamId]),
+      customTeams: live(() => [customTeam]),
+    } as never)
+    const sync = host.provided.get(SDKWORK_CATALOG_SYNC_SERVICE) as {
+      ingestExperts(rows: unknown[]): number
+      ingestPersonas(locale: string, rows: { slug: string; text: string }[]): number
+    }
+    expect(sync.ingestExperts([CONVERSATION_AGENT, LOCAL_AGENT])).toBe(2)
+    sync.ingestPersonas('zh-CN', [{ slug: 'research-analyst', text: '你是一位严谨的研究分析师。' }])
+    const binding = host.provided.get('sdkworkExpertsSummon') as {
+      bind: (sessionId: string, items: { kind?: 'team'; slug: string; name: string }[]) => unknown
+    }
+    binding.bind('session-1', [{ kind: 'team', slug: teamId, name: '本地混合团队' }])
+    const summon = host.tools.get('sdkwork_summon_expert_team')!
+    await summon.execute({ team: teamId, task: '完成本次任务' }, exec())
+    expect(host.activations).toHaveLength(2)
+    const byProvider = new Map(host.activations.map(spec => [spec.provider, spec]))
+    expect([...byProvider.keys()].sort()).toEqual(['codex', 'spawn'])
+    const codexPrompt = byProvider.get('codex')?.prompt[0]?.text ?? ''
+    expect(codexPrompt).toContain('本地编码助手')
+    expect(codexPrompt).toContain('codex')
+    expect(codexPrompt).toContain('完成本次任务')
+  })
+
+  it('rejects an unpinned duplicate display name instead of picking the first row', async () => {
+    const host = fakeHost()
+    apply(host.ctx as never, config(() => ['builtin-anthropologist', 'managed-anthropologist']))
+    const sync = host.provided.get(SDKWORK_CATALOG_SYNC_SERVICE) as {
+      ingestExperts(rows: unknown[]): number
+      ingestPersonas(locale: string, rows: { slug: string; text: string }[]): number
+    }
+    expect(sync.ingestExperts([
+      {
+        ...CONVERSATION_AGENT,
+        slug: 'builtin-anthropologist',
+        name: '人类学家',
+        nameEn: 'Anthropologist',
+        source: 'catalog',
+      },
+      {
+        ...CONVERSATION_AGENT,
+        slug: 'managed-anthropologist',
+        name: '人类学家',
+        nameEn: 'Anthropologist',
+        agentId: 'agent.expert.managed-anthropologist',
+        source: 'agent',
+      },
+    ])).toBe(2)
+    sync.ingestPersonas('zh-CN', [
+      { slug: 'builtin-anthropologist', text: '内置专家人设' },
+      { slug: 'managed-anthropologist', text: '受管智能体人设' },
+    ])
+    const summon = host.tools.get('sdkwork_summon_expert')!
+    await expect(summon.execute({ expert: '人类学家', task: '给出结论' }, exec())).rejects.toThrow()
+    expect(host.activations).toHaveLength(0)
+    // The stable slug still selects the intended row unambiguously.
+    const bySlug = await summon.execute({ expert: 'managed-anthropologist', task: '给出结论' }, exec())
+    expect(bySlug).toEqual({ expert: '人类学家', answer: 'answer from 人类学家' })
+    const childId = (host.startActivation.mock.calls[0]![0] as ActivationSpec & { childId?: string }).childId
+    expect(getSubagentConfig(childId)?.persona).toBe('受管智能体人设')
   })
 
   it('rejects a managed agent row without a local engine at ingest', () => {

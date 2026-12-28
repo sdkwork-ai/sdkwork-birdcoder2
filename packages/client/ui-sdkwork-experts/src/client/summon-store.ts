@@ -28,6 +28,11 @@ export interface SummonedExpertView {
 /** Shared empty snapshot: one reference, so an unpinned conversation never re-renders. */
 const NONE: readonly SummonedExpertView[] = Object.freeze([])
 
+/** Matches the Host pin's display-name limit so managed agents with long names still bind. */
+const SUMMON_NAME_LIMIT = 64
+/** The Host drops longer avatar glyphs; mirror that before the Remote schema check. */
+const SUMMON_EMOJI_LIMIT = 16
+
 /** The pin store one plugin instance owns. */
 export interface AgencySummonStore {
   /** One conversation's pins, stable until they change. */
@@ -85,7 +90,7 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
     let hasTeam = false
     for (const expert of [...keep, ...incoming]) {
       const slug = expert.slug.trim()
-      const name = expert.name.trim()
+      const name = Array.from(expert.name.trim()).slice(0, SUMMON_NAME_LIMIT).join('')
       const kind = kindOf(expert)
       if (slug === '' || name === '') continue
       if (kind === 'team') {
@@ -95,7 +100,8 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
       const key = `${kind}:${slug}`
       if (seen.has(key)) continue
       seen.add(key)
-      const emoji = (expert.emoji ?? '').trim()
+      const emojiCandidate = (expert.emoji ?? '').trim()
+      const emoji = Array.from(emojiCandidate).length <= SUMMON_EMOJI_LIMIT ? emojiCandidate : ''
       const base = kind === 'team' ? { kind: 'team' as const, slug, name } : { slug, name }
       merged.push(emoji === '' ? base : { ...base, emoji })
       if (merged.length === 8) break

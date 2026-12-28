@@ -5,6 +5,7 @@ import {
   type ExpertCatalogSdkClient,
   type ExpertCatalogSyncRemote,
 } from '../src/client/expertCatalogSync.ts'
+import type { ManagedAgentRecord } from '../src/client/managedAgents.ts'
 
 function page<T>(items: T[]): ExpertCatalogPage<T> {
   return { items }
@@ -26,28 +27,41 @@ function fakeClient(script: {
   }>[]
   teams: ExpertCatalogPage<{ teamId: string; divisionCode?: string | null; name: string; description: string; tags: string[]; goal: string; constraints: string; deliveryRequirements: string; examples: string[]; coordinatorMode: 'template'; coordinatorTemplateId: 'product'; coordinatorPrompt: string; locale: 'zh-CN'; members: { expertSlug: string; expertAgentId: string; duty: string; instructions: string }[] }>[]
   personas: Record<'zh-CN' | 'en-US', ExpertCatalogPage<{ expertSlug: string; agentId: string; locale: 'zh-CN' | 'en-US'; persona: string; contentSha256: string }>[]>
+  agents?: {
+    mine?: ExpertCatalogPage<ManagedAgentRecord>[]
+    market?: ExpertCatalogPage<ManagedAgentRecord>[]
+  }
 }): { client: ExpertCatalogSdkClient; calls: string[] } {
   const calls: string[] = []
-  const next = <T>(pages: ExpertCatalogPage<T>[], pageNumber: number): ExpertCatalogPage<T> => {
-    calls.push(`${pages === script.divisions ? 'divisions' : pages === script.experts ? 'experts' : 'other'}:${pageNumber}`)
-    return pages[pageNumber - 1] ?? page([])
+  const next = <T>(label: string, pages: ExpertCatalogPage<T>[] | undefined, pageNumber: number): ExpertCatalogPage<T> => {
+    calls.push(`${label}:${pageNumber}`)
+    return pages?.[pageNumber - 1] ?? page([])
   }
+  const agentsScript = script.agents
+  const agents = agentsScript === undefined
+    ? undefined
+    : {
+      list: async (params?: { page?: number; scope?: string }) => {
+        const scope = params?.scope === 'market' ? 'market' : 'mine'
+        return next(`agents:${scope}`, agentsScript[scope], params?.page ?? 1)
+      },
+    }
   const client = {
     ai: {
       experts: {
-        divisions: { list: async (params?: { page?: number }) => next(script.divisions, params?.page ?? 1) },
-        list: async (params?: { page?: number }) => next(script.experts, params?.page ?? 1),
+        divisions: { list: async (params?: { page?: number }) => next('divisions', script.divisions, params?.page ?? 1) },
+        list: async (params?: { page?: number }) => next('experts', script.experts, params?.page ?? 1),
       },
       expertTeams: {
-        list: async (params?: { page?: number; locale?: 'zh-CN' | 'en-US' }) => next(script.teams, params?.page ?? 1),
+        list: async (params?: { page?: number; locale?: 'zh-CN' | 'en-US' }) => next('teams', script.teams, params?.page ?? 1),
       },
       expertPersonas: {
         list: async (params?: { page?: number; locale?: 'zh-CN' | 'en-US' }) => {
           const locale = params?.locale ?? 'zh-CN'
-          calls.push(`personas:${locale}:${params?.page ?? 1}`)
-          return script.personas[locale][(params?.page ?? 1) - 1] ?? page([])
+          return next(`personas:${locale}`, script.personas[locale], params?.page ?? 1)
         },
       },
+      ...(agents === undefined ? {} : { agents }),
     },
   } as unknown as ExpertCatalogSdkClient
   return { client, calls }
@@ -95,6 +109,36 @@ const team = {
 const personaZh = { expertSlug: 'product-manager', agentId: 'agent.expert.product-manager', locale: 'zh-CN' as const, persona: '中文人格', contentSha256: 'a'.repeat(64) }
 const personaEn = { expertSlug: 'product-manager', agentId: 'agent.expert.product-manager', locale: 'en-US' as const, persona: 'English persona', contentSha256: 'b'.repeat(64) }
 
+function managedAgent(slug: string, name: string, systemPrompt?: string): ManagedAgentRecord {
+  return {
+    agentId: `agent.expert.${slug}`,
+    displayName: name,
+    description: '静态审查专家',
+    status: 'active',
+    manifest: {
+      schema_version: '1.0.0',
+      manifest_type: 'agent',
+      agent_id: `agent.expert.${slug}`,
+      display_name: name,
+      domain: 'experts',
+      agent_kind: 'conversation',
+      runtime: {
+        family: 'rig',
+        engine: 'rig',
+        implementation_kind: 'typed-local-provider',
+        implementation_type: 'rig-rust',
+        provider_id: 'provider.rig.rust',
+      },
+      category_code: 'expert-specialized',
+      expert: { slug, division_code: 'specialized', emoji: '', persona_locales: [] },
+    },
+    managementProfile: {
+      categoryId: 'expert-specialized',
+      ...(systemPrompt === undefined ? {} : { systemPrompt }),
+    },
+  }
+}
+
 describe('syncExpertCatalogFromSdkworkAgents', () => {
   it('pages through the catalog and pushes experts, teams and personas', async () => {
     const { client } = fakeClient({
@@ -127,7 +171,7 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     expect(calls.filter(call => call.method.startsWith('personas:'))).toHaveLength(2)
   })
 
-  it('skips empty persona locales and rejects a Remote failure', async () => {
+  it('pushes empty persona locales to clear stale overrides and rejects a Remote failure', async () => {
     const { client } = fakeClient({
       divisions: [page([division])],
       experts: [page([expertA])],
@@ -137,8 +181,75 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     const { remote, calls } = fakeRemote({ failPersonas: true })
     await expect(syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 }))
       .rejects.toThrow('personas rejected')
-    // The empty zh locale is not pushed; the en locale fails.
-    expect(calls.filter(call => call.method === 'personas:zh-CN')).toHaveLength(0)
+    // The empty zh locale is still pushed so a removed prompt cannot linger;
+    // the sync stops before the en locale once that push rejects.
+    expect(calls.filter(call => call.method === 'personas:zh-CN')).toHaveLength(1)
+    expect(calls.find(call => call.method === 'personas:zh-CN')?.payload)
+      .toEqual({ locale: 'zh-CN', personas: [] })
+    expect(calls.filter(call => call.method === 'personas:en-US')).toHaveLength(0)
+  })
+
+  it('overrides a seeded catalog persona with the linked managed agent configured prompt', async () => {
+    const { client } = fakeClient({
+      divisions: [page([division])],
+      experts: [page([expertA])],
+      teams: [page([])],
+      personas: { 'zh-CN': [page([personaZh])], 'en-US': [page([personaEn])] },
+      agents: {
+        mine: [page([managedAgent('product-manager', '产品经理', '用户编辑后的提示词')])],
+        market: [page([])],
+      },
+    })
+    const { remote, calls } = fakeRemote()
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 })
+    expect(summary).toEqual({ experts: 1, teams: 0, personas: 2 })
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const payload = calls.find(call => call.method === `personas:${locale}`)?.payload as {
+        personas: { slug: string; text: string }[]
+      }
+      expect(payload.personas).toEqual([
+        { slug: 'product-manager', text: '用户编辑后的提示词' },
+      ])
+    }
+  })
+
+  it('resolves team members by agent id after the Host disambiguates a managed-agent slug', async () => {
+    const collidingCatalogExpert = {
+      ...expertA,
+      slug: 'shared-expert',
+      agentId: 'agent.expert.catalog-shared',
+      name: '共享目录专家',
+      nameEn: 'Shared Catalog Expert',
+    }
+    const collidingTeam = {
+      ...team,
+      members: [
+        { expertSlug: 'shared-expert', expertAgentId: 'agent.expert.catalog-shared', duty: '目录', instructions: '目录职责' },
+        { expertSlug: 'shared-expert', expertAgentId: 'agent.expert.shared-expert', duty: '受管', instructions: '受管职责' },
+      ],
+    }
+    const { client } = fakeClient({
+      divisions: [page([division])],
+      experts: [page([collidingCatalogExpert])],
+      teams: [page([collidingTeam])],
+      personas: { 'zh-CN': [page([])], 'en-US': [page([])] },
+      agents: {
+        mine: [page([managedAgent('shared-expert', '自定义共享专家')])],
+        market: [page([])],
+      },
+    })
+    const { remote, calls } = fakeRemote()
+    await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 })
+    const catalog = calls.find(call => call.method === 'catalog')!.payload as {
+      experts: { slug: string; agentId: string }[]
+      teams: { members: { expertSlug: string }[] }[]
+    }
+    const managedSlug = catalog.experts
+      .find(expert => expert.agentId === 'agent.expert.shared-expert')?.slug
+    expect(managedSlug).toBeDefined()
+    expect(managedSlug).not.toBe('shared-expert')
+    expect(catalog.teams[0]?.members.map(member => member.expertSlug))
+      .toEqual(['shared-expert', managedSlug])
   })
 
   it('propagates a catalog Remote failure before touching personas', async () => {
@@ -237,6 +348,41 @@ describe('syncExpertCatalogFromSdkworkAgents', () => {
     expect(summary.experts).toBe(2)
     const catalog = calls.find(call => call.method === 'catalog')!.payload as { experts: { slug: string }[] }
     expect(catalog.experts.map(entry => entry.slug)).toEqual(['product-manager', 'design-ux-researcher'])
+  })
+
+  it('pushes only explicitly configured managed-agent prompts as persona overrides', async () => {
+    const { client, calls: clientCalls } = fakeClient({
+      divisions: [page([])],
+      experts: [page([])],
+      teams: [page([])],
+      personas: { 'zh-CN': [page([])], 'en-US': [page([])] },
+      agents: {
+        mine: [page([
+          managedAgent('silent-reviewer', '静默评审专家'),
+          managedAgent('configured-reviewer', '已配置评审专家', '你是按清单审查的专家。'),
+        ])],
+        market: [page([])],
+      },
+    })
+    const { remote, calls } = fakeRemote()
+    const summary = await syncExpertCatalogFromSdkworkAgents({ client, remote, locale: 'zh-CN', pageSize: 10 })
+    expect(summary).toEqual({ experts: 2, teams: 0, personas: 2 })
+    const catalog = calls.find(call => call.method === 'catalog')!.payload as {
+      experts: { slug: string; source?: string; agentKind?: string }[]
+    }
+    expect(catalog.experts).toEqual([
+      expect.objectContaining({ slug: 'silent-reviewer', source: 'agent', agentKind: 'conversation' }),
+      expect.objectContaining({ slug: 'configured-reviewer', source: 'agent', agentKind: 'conversation' }),
+    ])
+    for (const locale of ['zh-CN', 'en-US'] as const) {
+      const payload = calls.find(call => call.method === `personas:${locale}`)?.payload as
+        | { personas: { slug: string; text: string }[] }
+        | undefined
+      expect(payload?.personas).toEqual([
+        { slug: 'configured-reviewer', text: '你是按清单审查的专家。' },
+      ])
+    }
+    expect(clientCalls).toEqual(expect.arrayContaining(['agents:mine:1', 'agents:market:1']))
   })
 
   it('reports the counts the Host accepted, not the rows it was sent', async () => {

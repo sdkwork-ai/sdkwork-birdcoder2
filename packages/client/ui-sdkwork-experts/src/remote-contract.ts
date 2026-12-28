@@ -73,7 +73,12 @@ const summonedExpertSchema = z.object({
   // be pinned; the Host resolves an omitted kind as an expert.
   kind: z.enum(['expert', 'team']).optional(),
   slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,127}$/u),
-  name: z.string().trim().min(1).max(64),
+  // Match the Host pin's code-point limit rather than UTF-16 code units so a
+  // name with astral characters (emoji) is not rejected despite fitting the
+  // Host's 64-code-point bound.
+  name: z.string().trim().min(1).refine(value => Array.from(value).length <= 64, {
+    message: 'expert pin name exceeds 64 characters',
+  }),
   // Presentation only: the market card's avatar the composer chip draws.
   emoji: z.string().trim().max(64).optional(),
 }).strict()
@@ -83,7 +88,7 @@ const summonBindingSnapshotSchema = z.object({
 })
 const localExpertPackageDescriptorSchema = z.object({
   agentId: z.string().trim().min(1).max(192),
-  slug: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,95}$/u),
+  slug: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,127}$/u),
   engine: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,95}$/u),
   version: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/u),
   entrypoint: z.string().trim().min(1).max(512),
