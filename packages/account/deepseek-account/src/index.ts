@@ -127,7 +127,6 @@ export class DeepSeekAccount extends TypertRemoteService {
   private readonly rewriteBrowserOrigin: boolean
   /** FORK DIVERGENCE (OEM): normalized public origins allowed as sign-in callbacks. */
   private readonly applicationOrigins: readonly string[]
-  private readonly allowLoopbackHttp: boolean
   private readonly platform: 'darwin' | 'win32' | 'linux' | null
   private readonly requestHeaders: Record<string, string>
   private readonly accountRequestHeaders: Record<string, string>
@@ -163,7 +162,6 @@ export class DeepSeekAccount extends TypertRemoteService {
     this.bizApiOrigins = {
       harness: platformOrigin(resolved.harnessOrigin, resolved.allowLoopbackHttp, resolved.allowInsecureHttp, 'harnessOrigin'),
     }
-    this.allowLoopbackHttp = resolved.allowLoopbackHttp
     const inference = new URL(resolved.inferenceOrigin)
     if (!['http:', 'https:'].includes(inference.protocol) || inference.username || inference.password
       || inference.pathname !== '/' || inference.search || inference.hash) {
@@ -507,7 +505,8 @@ export class DeepSeekAccount extends TypertRemoteService {
   /**
    * Join an active attempt or start browser authorization.
    * @param client - identity of the requesting UI; a new attempt captures it, and joining retains the original attempt's identity.
-   * @param callbackOrigin - browser-accessible loopback HTTP origin, including any SSH local port.
+   * @param callbackOrigin - browser-accessible loopback HTTP origin (including any SSH local port), or a
+   *   configured public application origin for a hosted deployment behind a TLS-terminating proxy.
    * @param loginSource - initiating UI, used to return from a failed exchange.
    * @returns the initial snapshot without waiting for browser approval.
    */
@@ -761,7 +760,21 @@ export class DeepSeekAccount extends TypertRemoteService {
         let receivedOrigin: URL
         try { receivedOrigin = new URL(`http://${req.headers.host ?? ''}`) }
         catch { await next(); return }
-        if (receivedOrigin.href !== callbackOrigin.href) { await next(); return }
+        // FORK DIVERGENCE (OEM): a hosted deployment serves the browser callback
+        // on a configured public application origin behind a TLS-terminating
+        // proxy. The Host listener then receives either its own loopback Host
+        // header (rewritten by the proxy) or the public host over plain HTTP
+        // (preserved by the proxy). Accept those only for an attempt whose
+        // callback origin is a public application origin; direct loopback
+        // attempts keep upstream's strict equality and untrusted hosts still 404.
+        const localAddress = req.socket.localAddress?.replace(/^::ffff:/, '') ?? ''
+        const localHost = localAddress.includes(':') ? `[${localAddress}]` : localAddress
+        const localOrigin = req.socket.localPort !== undefined ? `http://${localHost}:${req.socket.localPort}/` : ''
+        const acceptedOrigin = receivedOrigin.href === callbackOrigin.href
+          || receivedOrigin.href === localOrigin
+          || (callbackOrigin.protocol === 'https:'
+            && this.applicationOrigins.includes(`https://${receivedOrigin.host}`))
+        if (!acceptedOrigin) { await next(); return }
         let url: URL
         try { url = new URL(req.url ?? '/', callbackOrigin) }
         catch { res.writeHead(400, { 'cache-control': 'no-store' }).end(); return }

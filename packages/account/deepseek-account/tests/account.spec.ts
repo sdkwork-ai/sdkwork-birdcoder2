@@ -502,6 +502,26 @@ it('uses the hosted application origin as redirect_uri and completes the callbac
   await expect.poll(async () => (await f.account.getState()).attempt?.phase).toBe('succeeded')
 })
 
+it('accepts a hosted callback when the TLS proxy preserves the public Host header', async () => {
+  const f = await fixture(undefined, {}, false, {}, 'https://api.deepseek.com', undefined, '', null, 30_000,
+    ['https://birdcoder.com'])
+  await f.account.startSignIn(clientMetadata(), 'https://birdcoder.com', 'web')
+  await f.wait('waiting-browser')
+  const status = await new Promise<number | undefined>((resolve, reject) => {
+    const request = httpRequest(f.callbackOrigin, {
+      path: `/oauth/callback?code=test&state=${f.init().state}`,
+      headers: { host: 'birdcoder.com' },
+    }, (response) => {
+      response.once('end', () => resolve(response.statusCode))
+      response.resume()
+    })
+    request.on('error', reject)
+    request.end()
+  })
+  expect(status).toBe(302)
+  await expect.poll(async () => (await f.account.getState()).attempt?.phase).toBe('succeeded')
+})
+
 it('refuses a hosted callback origin the deployment did not configure', async () => {
   const f = await fixture()
   await expect(f.account.startSignIn(clientMetadata(), 'https://birdcoder.com', 'web'))
