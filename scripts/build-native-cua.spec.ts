@@ -158,6 +158,7 @@ it.each(['arm64', 'x64'])('retains a complete, immutable win-%s publish across r
       '--runtime', `win-${arch}`, '--self-contained', 'true', '--output', expect.stringContaining(f.prepared), '-p:EnableWindowsTargeting=true'])
   const { generation } = f.selection()
   expect(generation).toMatch(/^[a-f0-9]{64}$/u)
+  writeFileSync(join(f.prepared, generation, 'dsh-cua-windows.log'), 'runtime diagnostic')
   await f.build({ DSH_CLIENT_BUILD_PROFILE: 'official' })
   expect(f.selection()).toEqual({ variant: 'release', generation })
   expect(readdirSync(f.prepared).sort()).toEqual([generation, 'selection.json'])

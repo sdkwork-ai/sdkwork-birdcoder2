@@ -54,22 +54,25 @@ describe('EnvService', () => {
     expect(service.isConfigured()).toBe(true)
   })
 
-  it('reports unconfigured while the settings scope has not resolved', () => {
-    // Regression: the pre-ready fallback must never present a base URL as
-    // configuration, or the first IAM session restore fires against the
-    // fallback environment's gateway before the launch projection lands.
-    let ready = false
+  it('uses the injected deployment profile while the settings scope has not resolved', () => {
+    // The build bakes the deployment into the page global, so boot does not
+    // wait for the Host settings document before choosing the gateway.
     const state = scopeOf()
     const snapshotBase = state.scope.getSnapshot.bind(state.scope)
+    let ready = false
     state.scope.getSnapshot = () => {
       const snapshot = snapshotBase()
       return ready ? snapshot : { ...snapshot, status: 'loading' as const, value: undefined }
     }
-    const service = new EnvService(state.scope)
-    expect(service.currentEnvironment()).toBe('development')
-    expect(service.isConfigured()).toBe(false)
+    const service = new EnvService(state.scope, {
+      environment: 'production',
+      production: { apiBaseUrl: 'https://api-prod.example' },
+    })
+    expect(service.isConfigured()).toBe(true)
+    expect(service.apiBaseUrl()).toBe('https://api-prod.example')
     ready = true
     expect(service.isConfigured()).toBe(true)
+    expect(service.apiBaseUrl()).toBe('https://api-prod.example')
   })
 
   it('keeps desktop pages on the configured gateway origins', () => {

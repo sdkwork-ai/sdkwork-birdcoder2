@@ -48,6 +48,18 @@ it.skipIf(process.platform === 'win32')('matches the native build receipt hash a
   expect(readFileSync(join(readCuaApplication(f.directory).application, 'Contents/ticket'), 'utf8')).toBe('notarization ticket')
 })
 
+it('excludes only listed runtime files from the application digest', () => {
+  const root = mkdtempSync(join(tmpdir(), 'cua-digest-test-'))
+  onTestFinished(() => { rmSync(root, { recursive: true, force: true }) })
+  writeFileSync(join(root, 'helper.exe'), 'binary')
+  const baseline = cuaApplicationDigest(root)
+  writeFileSync(join(root, 'dsh-cua-windows.log'), 'runtime diagnostic')
+  expect(cuaApplicationDigest(root)).not.toBe(baseline)
+  expect(cuaApplicationDigest(root, ['dsh-cua-windows.log'])).toBe(baseline)
+  writeFileSync(join(root, 'extra.dll'), 'unexpected sidecar')
+  expect(cuaApplicationDigest(root, ['dsh-cua-windows.log'])).not.toBe(baseline)
+})
+
 it('rejects unsupported Desktop targets instead of building both helpers', () => {
   expect(() => cuaHelperArchitectures('')).toThrow()
   expect(() => cuaHelperArchitectures('x86_64')).toThrow()

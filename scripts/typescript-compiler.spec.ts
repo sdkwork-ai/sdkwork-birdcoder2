@@ -21,6 +21,7 @@ import {
   resolveCommandCompiler,
   resolveCompiler,
   resolveCompilerSelection,
+  resolveWatchCompiler,
 } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
@@ -92,6 +93,18 @@ describe('implementation table', () => {
       [],
       [],
     ])
+  })
+
+  it('records the platforms where an implementation rejects --watch and substitutes the official native compiler there', () => {
+    expect(compilers.map(compiler => [compiler, IMPLEMENTATIONS[compiler].watchUnsupportedPlatforms])).toEqual([
+      ['typescript6', []],
+      ['typescript7', []],
+      ['tsrs', ['win32']],
+    ])
+    expect(resolveWatchCompiler('tsrs', 'win32')).toBe('typescript7')
+    expect(resolveWatchCompiler('tsrs', 'linux')).toBe('tsrs')
+    expect(resolveWatchCompiler('typescript6', 'win32')).toBe('typescript6')
+    expect(resolveWatchCompiler('typescript7', 'win32')).toBe('typescript7')
   })
 
   it('cross-checks every implementation with the official compiler of the other TypeScript major', () => {

@@ -7,7 +7,11 @@ import {
 } from '../src/client/localExpertPackage.ts'
 import { toSummonableManagedAgent, type ManagedAgentRecord, type SummonableManagedAgent } from '../src/client/managedAgents.ts'
 
-function localAgent(slug: string, version: string, overrides: { checksum?: string; driveUri?: string } = {}): SummonableManagedAgent {
+function localAgent(slug: string, version: string, overrides: {
+    checksum?: string
+    driveUri?: string | null
+    archiveRef?: string
+  } = {}): SummonableManagedAgent {
   const record: ManagedAgentRecord = {
     agentId: `agent.expert.${slug}`,
     displayName: `本地专家 ${slug}`,
@@ -20,7 +24,8 @@ function localAgent(slug: string, version: string, overrides: { checksum?: strin
       distribution: {
         kind: 'archive',
         format: 'zip',
-        driveUri: overrides.driveUri ?? `drive://spaces/space-1/nodes/node-${slug}`,
+        ...(overrides.driveUri === null ? {} : { driveUri: overrides.driveUri ?? `drive://spaces/space-1/nodes/node-${slug}` }),
+        ...(overrides.archiveRef === undefined ? {} : { archiveRef: overrides.archiveRef }),
         fileName: `${slug}-${version}.zip`,
         sizeBytes: 2048,
         checksum: overrides.checksum ?? 'a'.repeat(64),
@@ -134,6 +139,43 @@ describe('selectLocalExpertPackageUpdates', () => {
 })
 
 describe('autoSyncLocalExpertPackages', () => {
+  it('installs a saved archiveRef URL when the distribution has no Drive locator', async () => {
+    const agent = localAgent('local-reviewer', '2.0.0', {
+      driveUri: null,
+      archiveRef: 'https://cdn.example.com/reviewer-2.0.0.zip',
+    })
+    const updates = selectLocalExpertPackageUpdates(
+      [agent],
+      [installedState('local-reviewer', '1.0.0', { lastSyncedVersion: '1.0.0' })],
+    )
+    expect(updates).toHaveLength(1)
+    const packages = vi.fn(async () => ({
+      ok: true as const,
+      value: {
+        packages: [installedState('local-reviewer', '1.0.0', { lastSyncedVersion: '1.0.0' })],
+      },
+    }))
+    const installLocalExpertPackage = vi.fn(async (descriptor) => ({
+      ok: true as const,
+      value: {
+        package: installedState('local-reviewer', descriptor.version, { lastSyncedVersion: descriptor.version }),
+        installedVersion: descriptor.version,
+        reused: false,
+      },
+    }))
+    const resolveArchiveUrl = vi.fn()
+    const summary = await autoSyncLocalExpertPackages([agent], {
+      remote: { listLocalExpertPackages: packages, installLocalExpertPackage },
+      resolveArchiveUrl,
+    })
+    expect(resolveArchiveUrl).not.toHaveBeenCalled()
+    expect(installLocalExpertPackage).toHaveBeenCalledWith(expect.objectContaining({
+      archiveUrl: 'https://cdn.example.com/reviewer-2.0.0.zip',
+      entrypoint: 'openclaw/manifest.json',
+    }))
+    expect(summary.updated).toHaveLength(1)
+  })
+
   it('resolves the signed archive URL and installs the newer version', async () => {
     let activeVersion = '1.0.0'
     const packages = vi.fn(async () => ({
@@ -207,6 +249,39 @@ describe('autoSyncLocalExpertPackages', () => {
     }])
     expect(state.activeVersion).toBe('1.0.0')
     expect(log).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads a nested ProblemDetail and its field errors as the failed update reason', async () => {
+    const state = installedState('local-reviewer', '1.0.0', { lastSyncedVersion: '1.0.0' })
+    const remote: LocalExpertPackagesRemote = {
+      listLocalExpertPackages: async () => ({ ok: true, value: { packages: [state] } }),
+      installLocalExpertPackage: async () => ({
+        ok: false,
+        error: {
+          code: 'VALIDATION_ERROR',
+          problem: {
+            status: 422,
+            code: 40001,
+            title: 'Validation failed',
+            detail: 'The package manifest is incomplete.',
+            errors: [{ field: 'entrypoint', message: 'is required' }],
+          },
+        },
+      }),
+    }
+    const summary = await autoSyncLocalExpertPackages([localAgent('local-reviewer', '2.0.0')], {
+      remote,
+      resolveArchiveUrl: async () => 'https://drive.example/signed-v2.zip',
+    })
+    expect(summary.updated).toEqual([])
+    expect(summary.failed).toEqual([{
+      agentId: 'agent.expert.local-reviewer',
+      slug: 'local-reviewer',
+      name: '本地专家 local-reviewer',
+      version: '2.0.0',
+      reason: 'The package manifest is incomplete. (entrypoint: is required)',
+    }])
+    expect(state.activeVersion).toBe('1.0.0')
   })
 
   it('continues updating other packages after one archive fails to resolve', async () => {

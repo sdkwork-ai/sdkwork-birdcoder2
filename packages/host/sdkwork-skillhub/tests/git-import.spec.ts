@@ -17,6 +17,8 @@ vi.mock('../src/git.ts', async (importOriginal) => {
       ? directory
       : pathJoin(directory, ...source.repositoryPath.split('/'))
     await mkdir(base, { recursive: true })
+    await mkdir(pathJoin(directory, '.git'), { recursive: true })
+    await writeFile(pathJoin(directory, '.git', 'config'), '[core]\n')
     await writeFile(pathJoin(base, 'SKILL.md'), '---\nname: git-skill\ndescription: From git\n---\n')
     await writeFile(pathJoin(base, 'notes.md'), 'notes\n')
   })
@@ -141,6 +143,22 @@ describe('skillhub Git artifact import', () => {
     })
     // The staged clone is removed after publication.
     expect(await readdir(join(root, 'staging')).catch(() => [])).toEqual([])
+  })
+
+  it('excludes the cloned .git directory when installing a repository-root skill', async () => {
+    const { registrations, root } = await harness()
+    const route = registrations.find(entry => entry.path === SKILLHUB_IMPORT_GIT_PATH)
+    const result = await call(route, {
+      repositoryUrl: 'https://example.com/team/skills.git',
+      repositoryPath: '.',
+    })
+
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      imported: { skill: { id: 'local--git-skill', files: 2 } },
+    })
+    const installedEntries = await readdir(join(root, 'skills', 'local--git-skill'))
+    expect(installedEntries.sort()).toEqual(['SKILL.md', 'notes.md'])
   })
 
   it('rejects an unsafe repository descriptor before cloning', async () => {

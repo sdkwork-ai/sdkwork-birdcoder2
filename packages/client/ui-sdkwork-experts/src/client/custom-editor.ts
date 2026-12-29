@@ -11,6 +11,7 @@ import type { AgencyLocale } from '../agency-locale.js'
 import { ES_DIVISION, PT_DIVISION } from '../host-locales.js'
 import { EN_DIVISION, ZH_DIVISION } from '../names.js'
 
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { loadEditorReview, continueEditorReview, type EditorReview } from './editor-review.js'
 
 const h = React.createElement
@@ -65,7 +66,7 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
     setReview(null)
     void loadEditorReview(props.remote, draft.slug, props.locale)
       .then(setReview)
-      .catch((cause: unknown) =>{  setError(cause instanceof Error ? cause.message : String(cause)) })
+      .catch((cause: unknown) =>{  setError(marketErrorMessage(cause, String(cause))) })
       .finally(() => { saving.current = false; setBusy(false) })
   }
   const continueReview = (useLatest: boolean): void => {
@@ -88,10 +89,10 @@ export function CustomExpertEditor(props: CustomEditorProps): React.ReactElement
     setBusy(true)
     setError(null)
     void props.remote.saveCustomExpert(parsed.data, enabled, revision).then((result) => {
-      if (!result.ok) throw new Error(result.error.message)
+      if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
       props.onSaved(result.value)
     }).catch((cause: unknown) => {
-      const message = cause instanceof Error ? cause.message : String(cause)
+      const message = marketErrorMessage(cause, String(cause))
       const conflict = /changed since it was read|其他窗口|another window/iu.test(message)
       setNeedsReview(conflict)
       if (conflict) setReview(null)

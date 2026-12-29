@@ -41,6 +41,8 @@ const PROBLEM_KEYS = {
   'not-found': 'install.problem.not-found',
   'not-a-package': 'install.problem.not-a-package',
   'not-a-bundle': 'install.problem.not-a-bundle',
+  'not-bundle': 'install.problem.not-a-bundle',
+  'unknown-plugin': 'install.problem.not-found',
   network: 'install.problem.network',
   unknown: 'install.problem.unknown',
 } as const satisfies Record<string, MarketsKey>
@@ -106,12 +108,13 @@ function terminalLabels(t: PluginInstallDialogProps['t']): TerminalBlockLabels {
 /** The failed screen's one line: a cancellation answer, or the Host's own diagnostic. */
 function failureText(detail: string | undefined, t: PluginInstallDialogProps['t']): string {
   if (detail === 'not-running') return t('install.cancel.not-running')
-  if (detail === undefined) return t('install.failed.unknown')
+  const value = detail?.trim() ?? ''
+  if (value === '') return t('install.failed.unknown')
   // A settled run reports the Host's error code; the same code the inspection
   // screen words is worded here, rather than dropped into the sentence raw.
-  const key = PROBLEM_KEYS[detail as keyof typeof PROBLEM_KEYS]
+  const key = PROBLEM_KEYS[value as keyof typeof PROBLEM_KEYS]
   if (key !== undefined) return t(key)
-  return t('install.failed', { detail })
+  return t('install.failed', { detail: value })
 }
 
 /** The package the install is about: its name, one-liner, and version, as the Host read them before installing. */

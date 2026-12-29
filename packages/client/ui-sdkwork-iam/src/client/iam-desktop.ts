@@ -2,8 +2,8 @@
  * Desktop browser-login adapter for SDKWork IAM: the hosted
  * `platform.birdcoder.com` authorization page returns through the registered
  * deep-link callback (shipped default `birdcoder://auth/callback`), and the
- * code is redeemed through the generated app SDK's
- * `oauth.desktopSessions.create`.
+ * code is redeemed through the generated app SDK's unified
+ * `oauth.sessionExchanges.create` with `surface: "desktop"`.
  *
  * The deep-link bridge is the upstream `sdkworkDesktop` preload shape
  * (`deepLinks` / `shellOpen`); this module validates it before use so a page
@@ -20,8 +20,8 @@ import { appApiPath, createClient, type SdkworkAppClient } from '@sdkwork/iam-ap
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import { readServerFailureResponse, type IamServerFailureResponse } from './iam-server-failure.ts'
 
-/** Path of the generated desktop-session redeem operation. */
-const DESKTOP_SESSION_REDEEM_PATH = appApiPath('/oauth/desktop_sessions')
+/** Path of the unified browser/native session exchange operation. */
+const SESSION_EXCHANGE_PATH = appApiPath('/oauth/session_exchanges')
 
 /** Path of the anonymous authorization bootstrap the hosted page calls first. */
 const AUTHORIZATION_BOOTSTRAP_PATH = appApiPath('/oauth/authorizations')
@@ -70,18 +70,18 @@ function createAtMostOnceRedeemClient(
   let attempted: { code: unknown; result: Promise<unknown> } | undefined
   return {
     oauth: {
-      desktopSessions: {
+      sessionExchanges: {
         create: (command?: unknown) => {
           const body = command as Record<string, unknown>
           const code = body.authorizationCode
           if (attempted !== undefined && attempted.code === code) return attempted.result
-          const requested = client.http.request<unknown>(DESKTOP_SESSION_REDEEM_PATH, {
+          const requested = client.http.request<unknown>(SESSION_EXCHANGE_PATH, {
             method: 'POST',
             contentType: 'application/json',
             skipAuth: true,
             // The V3 create envelope nests the session under `data.item`
             // (`{"code":0,"data":{"item":{...}}}`), exactly like the generated
-            // `oauth.desktopSessions.create` this call replaces. Asking for
+            // `oauth.sessionExchanges.create` this call replaces. Asking for
             // `data` would hand `{ item: session }` to the session validator,
             // which then rejects a successful redeem as an incomplete session.
             sdkworkUnwrapKind: 'item',
@@ -298,7 +298,7 @@ export interface IamDesktopCallbackDiagnostics {
  * @param url - the deep-link or loopback URL the shell delivered.
  * @returns the reported parameters, or undefined when it carried none.
  */
-function readCallbackDiagnostics(url: string): IamDesktopCallbackDiagnostics | undefined {
+export function readCallbackDiagnostics(url: string): IamDesktopCallbackDiagnostics | undefined {
   let target: URL
   try {
     target = new URL(url)

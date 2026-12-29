@@ -92,7 +92,7 @@ function installNetwork(): void {
     for (const [name, value] of new Headers(init?.headers).entries()) headers[name.toLowerCase()] = value
     captured.push({ url, method, headers })
 
-    if (url.endsWith('/app/v3/api/oauth/desktop_sessions') && method === 'POST') {
+    if (url.endsWith('/app/v3/api/oauth/session_exchanges') && method === 'POST') {
       return jsonResponse({ code: 0, traceId: 'trace-redeem', data: SESSION })
     }
     if (url.endsWith('/app/v3/api/iam/users/current') && method === 'GET') {

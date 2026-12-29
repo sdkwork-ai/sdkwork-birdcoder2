@@ -4,6 +4,7 @@ import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { expertDivisionLabels, type MarketsKey } from './locales.ts'
 import { ArrowLeftIcon, ExpertsIcon, SearchIcon, TeamsIcon } from './icons.tsx'
 import { isAuthRequiredFailure } from './marketsAuth.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import { expertCatalogTranslations } from './expertCatalogTranslations.ts'
 import css from './ExpertsCatalogPage.module.css'
@@ -1139,7 +1140,7 @@ export function ExpertsCatalogPage({
         setLoading(false)
         return
       }
-      setError(cause instanceof Error ? cause.message : '')
+      setError(marketErrorMessage(cause))
       setLoading(false)
     }
 

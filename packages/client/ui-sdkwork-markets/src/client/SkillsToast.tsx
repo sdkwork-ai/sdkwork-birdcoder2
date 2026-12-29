@@ -11,7 +11,7 @@ const NS = 'markets'
 export type SkillsToastOutcome =
   | { readonly kind: 'added'; readonly name: string }
   | { readonly kind: 'imported'; readonly name: string }
-  | { readonly kind: 'failed' }
+  | { readonly kind: 'failed'; readonly detail?: string }
 
 /** One announced outcome; `seq` restarts repeated notifications. */
 export type SkillsToastState = SkillsToastOutcome & { readonly seq: number }
@@ -55,7 +55,9 @@ export function SkillsToast({ useToast, dismiss, t }: SkillsToastProps): ReactNo
   if (toast === null) return null
   const key = `skills-toast-${String(toast.seq)}`
   if (toast.kind === 'failed') {
-    return <Toast key={key} text={t('skills.catalog.addFailed')} icon={<IconWarningOutlineRegular />} onDone={dismiss} />
+    const detail = toast.detail?.trim() ?? ''
+    const text = detail === '' ? t('skills.catalog.addFailed') : t('install.failed', { detail })
+    return <Toast key={key} text={text} icon={<IconWarningOutlineRegular />} onDone={dismiss} />
   }
   if (toast.kind === 'imported') {
     return (

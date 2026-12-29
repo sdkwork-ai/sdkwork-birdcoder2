@@ -116,6 +116,9 @@ import { createPluginNavigation } from './plugin-navigation.ts'
 import { EXPERT_LIBRARY_PANEL_ID } from './expertUsage.ts'
 import {
   catalogSlugForAgent,
+  directArchiveUrl,
+  hasDownloadableLocalPackage,
+  localPackageDriveUri,
   managedAgentFailureKey,
   validateManagedAgentLive,
   type ManagedAgentRecord,
@@ -135,6 +138,7 @@ import {
   type AgencyExpertSummon, type AgencyExpertsRemote,
 } from './expertUsage.ts'
 import { createSkillsToastSource, SkillsToast } from './SkillsToast.tsx'
+import { marketErrorMessage } from './marketErrors.ts'
 import { createSummonToastSource, SummonToast } from './SummonToast.tsx'
 import { createSummonAction, type SummonFailure, type SummonSelectionInput } from './summonExpertAction.ts'
 import { focusComposerWhenReady } from './composerFocus.ts'
@@ -347,10 +351,12 @@ export function apply(ctx: ClientContext): void {
     if (nodeId === undefined || nodeId === '') throw new Error('本地安装包 Drive 地址无效')
     const grant = await getDriveAppSdkClient().drive.nodes.downloadUrls.retrieve(nodeId)
     const signed = typeof grant.signedSourceUrl === 'string' ? grant.signedSourceUrl.trim() : ''
-    if (signed !== '') return signed
     const url = typeof grant.downloadUrl === 'string' ? grant.downloadUrl.trim() : ''
-    if (url === '') throw new Error('无法获取本地安装包下载地址')
-    return url
+    if (signed.startsWith('https://')) return signed
+    if (url.startsWith('https://')) return url
+    if (signed !== '') return signed
+    if (url !== '') return url
+    throw new Error('无法获取本地安装包下载地址')
   }
 
   const logLocalPackageSync = (message: string, error?: unknown): void => {
@@ -486,21 +492,25 @@ export function apply(ctx: ClientContext): void {
       const remote = localExpertPackagesRemote()
       if (remote?.listLocalExpertPackages === undefined) return { packages: [] }
       const result = await remote.listLocalExpertPackages()
-      if (!result.ok) throw new Error(result.error?.message ?? '无法读取本地专家安装包状态')
+      if (!result.ok) throw new Error(marketErrorMessage(result.error, '无法读取本地专家安装包状态'))
       return result.value
     },
     installLocalExpertPackage: async (agent) => {
       const localPackage = agent.localPackage
-      if (localPackage?.driveUri === undefined || localPackage.entrypoint === '') {
+      if (localPackage === undefined || !hasDownloadableLocalPackage(localPackage)) {
         throw new Error('该专家尚未上传可下载的本地安装包')
       }
       const remote = localExpertPackagesRemote()
       if (remote?.installLocalExpertPackage === undefined) {
         throw new Error('本地专家安装包服务不可用，请重新加载专家插件')
       }
-      const archiveUrl = await resolveLocalPackageArchiveUrl(localPackage.driveUri)
+      const driveUri = localPackageDriveUri(localPackage)
+      const archiveUrl = driveUri !== undefined
+        ? await resolveLocalPackageArchiveUrl(driveUri)
+        : directArchiveUrl(localPackage.archiveRef)
+      if (archiveUrl === undefined) throw new Error('该专家尚未上传可下载的本地安装包')
       const result = await remote.installLocalExpertPackage(buildLocalExpertPackageDescriptor(agent, archiveUrl))
-      if (!result.ok) throw new Error(result.error?.message ?? '本地专家安装包下载失败')
+      if (!result.ok) throw new Error(marketErrorMessage(result.error, '本地专家安装包下载失败'))
       return {
         installedVersion: result.value.installedVersion,
         package: result.value.package,
@@ -516,7 +526,7 @@ export function apply(ctx: ClientContext): void {
         slug: agent.slug,
         version,
       })
-      if (!result.ok) throw new Error(result.error?.message ?? '无法切换本地专家安装包版本')
+      if (!result.ok) throw new Error(marketErrorMessage(result.error, '无法切换本地专家安装包版本'))
       const activeVersion = result.value.activeVersion ?? version
       return { activeVersion, package: result.value }
     },
@@ -550,7 +560,7 @@ export function apply(ctx: ClientContext): void {
         if (refined !== undefined) selection = refined
       } catch (error) {
         console.warn('[markets] catalog expert failed validation:', error)
-        const detail = error instanceof Error ? error.message.trim() : ''
+        const detail = marketErrorMessage(error).trim()
         summonToast.report(t('experts.summon.failed.validate', {
           kind: t('experts.summon.kind.expert'),
           name,
@@ -564,7 +574,7 @@ export function apply(ctx: ClientContext): void {
         await enableExpert(remote, selection.slug)
       } catch (error) {
         console.warn('[markets] could not enable the catalog expert:', error)
-        const detail = error instanceof Error ? error.message.trim() : ''
+        const detail = marketErrorMessage(error).trim()
         summonToast.report(t('experts.summon.failed.enable', {
           kind: t('experts.summon.kind.expert'),
           name,
@@ -745,7 +755,7 @@ export function apply(ctx: ClientContext): void {
         return
       }
       const result = await session.prompt([{ type: 'text', text }], 'queue')
-      if (!result.ok) console.warn(`[markets] prompt dispatch failed: ${result.error.code}: ${result.error.message}`)
+      if (!result.ok) console.warn(`[markets] prompt dispatch failed: ${marketErrorMessage(result.error)}`)
     })().catch((reason: unknown) => {
       console.warn('[markets] prompt dispatch failed:', reason)
     })
@@ -785,9 +795,7 @@ export function apply(ctx: ClientContext): void {
 
   const summonFailureMessage = (failure: SummonFailure): string => {
     const kind = t(failure.selection.kind === 'team' ? 'experts.summon.kind.team' : 'experts.summon.kind.expert')
-    const rawReason = failure.error instanceof Error
-      ? failure.error.message
-      : typeof failure.error === 'string' ? failure.error : ''
+    const rawReason = marketErrorMessage(failure.error)
     const reason = rawReason.trim() === '' ? t('experts.summon.failed.unknownReason') : rawReason.trim()
     switch (failure.phase) {
       case 'validate':
@@ -850,7 +858,7 @@ export function apply(ctx: ClientContext): void {
     // A local-execution expert's installed package auto-updates to a newly
     // published version before the summon uses its instructions. A failed
     // update keeps the previous active version and does not block the summon.
-    if (result.agent.agentKind === 'local-execution' && result.agent.localPackage?.driveUri !== undefined) {
+    if (result.agent.agentKind === 'local-execution' && hasDownloadableLocalPackage(result.agent.localPackage)) {
       try {
         const summary = await autoSyncLocalPackages([result.agent])
         const firstFailure = summary.failed[0]
@@ -1003,7 +1011,9 @@ export function apply(ctx: ClientContext): void {
         requestSignIn: () => { adapter.requestSignIn() },
         onSkillAdded: (name) => { skillsToast.report({ kind: 'added', name }) },
         onSkillImported: (name) => { skillsToast.report({ kind: 'imported', name }) },
-        onSkillAddFailed: () => { skillsToast.report({ kind: 'failed' }) },
+        onSkillAddFailed: (detail) => {
+          skillsToast.report({ kind: 'failed', ...(detail === undefined ? {} : { detail }) })
+        },
         // "Try it" opens a blank conversation with the skill in its composer,
         // unsent: the reader sees the skill reference in the input box and
         // finishes the sentence. Before opening anything, confirm against the

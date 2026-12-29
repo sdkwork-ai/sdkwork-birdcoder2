@@ -47,13 +47,21 @@ interface MarketplaceMetadataFacts {
   version?: unknown
 }
 
+function isUsableInstallTarget(value: unknown): value is CatalogInstallTarget {
+  if (typeof value !== 'object' || value === null) return false
+  const spec = (value as { spec?: unknown }).spec
+  return typeof spec === 'string' && spec.trim() !== ''
+}
+
 /** The catalog target installation should use: the default one, else the first listed. */
 export function installTargetOf(plugin: PluginRecord): CatalogInstallTarget | undefined {
   const record = plugin as CatalogRecord
-  if (record.installTarget !== undefined && record.installTarget !== null) return record.installTarget
-  const targets = record.installTargets
-  if (!Array.isArray(targets) || targets.length === 0) return undefined
-  return targets.find(target =>  target.isDefault) ?? targets[0]
+  const listed: readonly unknown[] = [
+    ...(record.installTarget === undefined || record.installTarget === null ? [] : [record.installTarget]),
+    ...(Array.isArray(record.installTargets) ? record.installTargets : []),
+  ]
+  const usable = listed.filter(isUsableInstallTarget)
+  return usable.find(target => target.isDefault) ?? usable[0]
 }
 
 function metadataFacts(plugin: PluginRecord): MarketplaceMetadataFacts {
@@ -107,7 +115,10 @@ export function gitOriginOf(source: string | undefined): string | undefined {
 
 function repositoryOrigin(plugin: PluginRecord): string | undefined {
   const record = plugin as CatalogRecord
-  const repository = typeof record.repositoryUrl === 'string' ? record.repositoryUrl : undefined
+  const source = plugin.source
+  const repository = source?.kind === 'git' && typeof source.repositoryUrl === 'string'
+    ? source.repositoryUrl
+    : typeof record.repositoryUrl === 'string' ? record.repositoryUrl : undefined
   const facts = metadataFacts(plugin)
   const fromFacts = typeof facts.repositoryUrl === 'string' ? facts.repositoryUrl : undefined
   return gitOriginOf(repository ?? fromFacts)

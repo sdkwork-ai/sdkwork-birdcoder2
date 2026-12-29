@@ -80,32 +80,32 @@
       "deployApplicationUuid": "b3e3e05a-bb21-4889-b6a1-d38486bec73f"
     },
     "sdkwork-birdcoder2-pc": {
-      "deployApplicationId": "390908439515107328",
-      "deployApplicationUuid": "bfbb5481-d15b-4f75-8434-1579ad19848f"
+      "deployApplicationId": "396338045286092800",
+      "deployApplicationUuid": "f8a6791e-3197-45d6-b786-ca2855ac355b"
     },
     "sdkwork-birdcoder2-h5": {
-      "deployApplicationId": "390908436059000832",
-      "deployApplicationUuid": "47e44424-080d-49b1-b26c-e826377b5c2b"
+      "deployApplicationId": "396337665236013056",
+      "deployApplicationUuid": "ab175470-7090-4fb8-a038-35dc37479253"
     },
     "sdkwork-birdcoder2-pad": {
-      "deployApplicationId": "390908437828997120",
-      "deployApplicationUuid": "e25bfe23-0757-41dc-ae1f-689566315ef5"
+      "deployApplicationId": "396337762279624704",
+      "deployApplicationUuid": "60b387f5-e981-4b9c-9f5b-946ecbbb846f"
     },
     "sdkwork-birdcoder2-flutter-mobile": {
-      "deployApplicationId": "390908435991891968",
-      "deployApplicationUuid": "583d3e59-3d9d-4ee2-8bc5-85bc8acc73d2"
+      "deployApplicationId": "396337613683822592",
+      "deployApplicationUuid": "8fcea383-3a3b-4492-8fb5-275571c66228"
     },
     "sdkwork-birdcoder2-mini-program": {
-      "deployApplicationId": "390908437816414208",
-      "deployApplicationUuid": "21e3ec22-d7c2-4e1e-aa35-71ea01a2fe27"
+      "deployApplicationId": "396337667723235328",
+      "deployApplicationUuid": "79865bb8-df12-4148-a2be-eda6e52862be"
     },
     "sdkwork-birdcoder2-desktop": {
-      "deployApplicationId": "390908434330947584",
-      "deployApplicationUuid": "61268a83-aac4-4fd9-8ba1-6dd33cefed44"
+      "deployApplicationId": "396337404329332736",
+      "deployApplicationUuid": "6f6ec875-1de2-4eb4-9cd1-81eca4c23f82"
     },
     "sdkwork-birdcoder2-web-app": {
-      "deployApplicationId": "390908439569633280",
-      "deployApplicationUuid": "02ca4df4-ebb8-4561-9d42-3a87ad14d3bc"
+      "deployApplicationId": "396339011234304000",
+      "deployApplicationUuid": "797954a8-0c83-4786-bee2-0ad05329c88d"
     }
   },
   "tokens": {
@@ -115,7 +115,7 @@
     "ownershipScope": "TENANT"
   },
   "repository": {
-    "deployApplicationId": "390908434339336192",
-    "deployApplicationUuid": "b3e3e05a-bb21-4889-b6a1-d38486bec73f"
+    "deployApplicationId": "396337403343671296",
+    "deployApplicationUuid": "dfc5466e-2f13-4ecc-86e5-b2038df4bad5"
   }
 }

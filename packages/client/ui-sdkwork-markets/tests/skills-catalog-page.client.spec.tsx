@@ -780,6 +780,7 @@ describe('SkillsCatalogPage', () => {
     const add = recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })
     fireEvent.click(add)
     await waitFor(() => { expect(onAddFailed).toHaveBeenCalledTimes(1) })
+    expect(onAddFailed).toHaveBeenCalledWith('offline')
     expect(view.queryByRole('alert')).toBeNull()
     expect(add.hasAttribute('disabled')).toBe(false)
   })
@@ -915,6 +916,105 @@ describe('SkillsCatalogPage', () => {
     })
     expect(view.container.querySelector('[data-install-notice]')?.textContent)
       .toContain('skills.catalog.installDone')
+  })
+
+  it('installs an uploaded ZIP artifact from the Skills catalog and records its installation', async () => {
+    const mocks = catalogClient()
+    mocks.artifacts.mockResolvedValue(artifactsPage([
+      artifact({
+        id: 'artifact-upload',
+        versionLabel: '1.0.0',
+        source: {
+          kind: 'upload',
+          storageKey: `${'c'.repeat(64)}.zip`,
+          checksumSha256: 'c'.repeat(64),
+          sizeBytes: '1024',
+        },
+      }),
+    ]))
+    const installArtifact = vi.fn<NonNullable<SkillsCatalogActions['installArtifact']>>(async () => ({
+      imported: {
+        skill: installedSkill({
+          id: 'local--alpha',
+          packageKey: '',
+          catalogKey: 'sdkwork-skills:package-alpha',
+          version: '1.0.0',
+        }),
+        files: [{ path: 'SKILL.md', size: 10 }],
+        name: 'Alpha',
+        description: 'Alpha description',
+      },
+      restartRequired: false,
+    }))
+    mocks.actions.installArtifact = installArtifact
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => { expect(installArtifact).toHaveBeenCalledTimes(1) })
+    expect(installArtifact.mock.calls[0]?.[1]).toMatchObject({
+      id: 'artifact-upload',
+      source: { kind: 'upload' },
+    })
+    await waitFor(() => {
+      expect(mocks.createInstallation).toHaveBeenCalledWith(
+        'package-alpha',
+        { artifactId: 'artifact-upload' },
+        expect.anything(),
+      )
+    })
+  })
+
+  it('updates an existing cloud installation when reinstalling a newer artifact', async () => {
+    const mocks = catalogClient()
+    mocks.installations.mockResolvedValue(installationsPage([
+      installation({ id: 'installation-alpha', artifactId: 'artifact-old', version: '1' }),
+    ]))
+    mocks.artifacts.mockResolvedValue(artifactsPage([
+      artifact({
+        id: 'artifact-upload',
+        versionLabel: '1.0.0',
+        source: {
+          kind: 'upload',
+          storageKey: `${'c'.repeat(64)}.zip`,
+          checksumSha256: 'c'.repeat(64),
+          sizeBytes: '1024',
+        },
+      }),
+    ]))
+    mocks.updateInstallation.mockResolvedValue(installation({
+      id: 'installation-alpha',
+      artifactId: 'artifact-upload',
+      version: '2',
+    }))
+    const installArtifact = vi.fn<NonNullable<SkillsCatalogActions['installArtifact']>>(async () => ({
+      imported: {
+        skill: installedSkill({
+          id: 'local--alpha',
+          packageKey: '',
+          catalogKey: 'sdkwork-skills:package-alpha',
+          version: '1.0.0',
+        }),
+        files: [{ path: 'SKILL.md', size: 10 }],
+        name: 'Alpha',
+        description: 'Alpha description',
+      },
+      restartRequired: false,
+    }))
+    mocks.actions.installArtifact = installArtifact
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks)} />)
+    await waitForCards(view)
+
+    fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
+    await waitFor(() => { expect(installArtifact).toHaveBeenCalledTimes(1) })
+    await waitFor(() => {
+      expect(mocks.updateInstallation).toHaveBeenCalledWith(
+        'installation-alpha',
+        { expectedVersion: '1', installStatus: 'installed', artifactId: 'artifact-upload' },
+        expect.anything(),
+      )
+    })
+    expect(mocks.createInstallation).not.toHaveBeenCalled()
   })
 
   it('falls back to the next artifact source when the first source cannot install', async () => {
@@ -1239,6 +1339,22 @@ describe('SkillsCatalogPage', () => {
     })
   })
 
+  it('ignores a removed cloud installation record when deciding installed state', async () => {
+    const mocks = catalogClient()
+    mocks.marketplace.mockResolvedValue(skillsPage([skill()]))
+    mocks.installations.mockResolvedValue(installationsPage([
+      installation({ installStatus: 'removed' }),
+    ]))
+    const onInstalledCountChange = vi.fn()
+    const view = render(<SkillsCatalogPage {...catalogProps(mocks, { onInstalledCountChange })} />)
+    await waitForCards(view)
+    await waitFor(() => { expect(onInstalledCountChange).toHaveBeenLastCalledWith(0) })
+    const add = recommended(view).getByRole('button', { name: 'skills.catalog.addAria' })
+    expect(add).toBeTruthy()
+    fireEvent.click(add)
+    await waitFor(() => { expect(mocks.createInstallation).toHaveBeenCalledTimes(1) })
+  })
+
   it('uninstalls a cloud installation from the detail sheet by marking it removed', async () => {
     const mocks = catalogClient()
     mocks.installations.mockResolvedValue(installationsPage([
@@ -1355,7 +1471,7 @@ describe('SkillsCatalogPage', () => {
     await waitForCards(view)
 
     fireEvent.click(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }))
-    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('skills.catalog.installFailed') })
+    await waitFor(() => { expect(view.getByRole('alert').textContent).toBe('install.failed') })
     expect(recommended(view).getByRole('button', { name: 'skills.catalog.addAria' }).hasAttribute('disabled')).toBe(false)
   })
 

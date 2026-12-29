@@ -70,4 +70,11 @@ describe('SkillsToast', () => {
     expect(source.hooks.toast.getSnapshot()).toBeNull()
     expect(screen.queryByRole('alert')).toBeNull()
   })
+
+  it('shows the server failure detail in an add failure toast', () => {
+    const source = createSkillsToastSource()
+    mount(source, en)
+    act(() => { source.report({ kind: 'failed', detail: 'database offline' }) })
+    expect(screen.getByRole('alert').textContent).toBe('Install failed: database offline')
+  })
 })

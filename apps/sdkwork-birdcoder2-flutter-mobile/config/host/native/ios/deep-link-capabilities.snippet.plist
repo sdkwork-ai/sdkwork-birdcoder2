@@ -4,3 +4,14 @@
 <array>
   <string>applinks:harness-dev.sdkwork.com</string>
 </array>
+<key>CFBundleURLTypes</key>
+<array>
+  <dict>
+    <key>CFBundleURLName</key>
+    <string>com.sdkwork.birdcoder2.mobile.oauth</string>
+    <key>CFBundleURLSchemes</key>
+    <array>
+      <string>birdcoder2</string>
+    </array>
+  </dict>
+</array>

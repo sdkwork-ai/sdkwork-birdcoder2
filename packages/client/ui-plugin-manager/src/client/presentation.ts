@@ -2,6 +2,7 @@
 
 import { EXPERIMENTAL_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import type { ManagementError, Registry, RestartReason } from '@deepseek-ai/dsh-api-remotes/client'
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { PluginManagerLocaleKey } from './locales.ts'
 import type { FailedAction, ManagerNotice, PackageRow, PackageView, PluginManagerFace } from './manager-store.ts'
@@ -121,8 +122,11 @@ export function managementText(error: ManagementError & {
       ? t('reasonUnsupportedPlatform')
       : t('reasonUnsupportedPlatformList', { platforms: platformList(platforms, t) })
   }
-  if (error.code !== 'operation-error') return t(CODE_KEYS[error.code])
-  return error.diagnostic === undefined || error.diagnostic === '' ? t('reasonOperationError') : error.diagnostic
+  if (error.code === 'operation-error') return marketErrorMessage(error, t('reasonOperationError'))
+  if (!Object.prototype.hasOwnProperty.call(CODE_KEYS, error.code)) {
+    return marketErrorMessage(error, t('reasonOperationError'))
+  }
+  return t(CODE_KEYS[error.code])
 }
 
 /**

@@ -55,6 +55,8 @@ export interface CompilerImplementation {
   readonly nodeArguments: readonly string[]
   /** Compiler arguments that make its watch mode poll for changes; empty when it has no polling option. */
   readonly pollingWatchArguments: readonly string[]
+  /** Platforms on which the implementation rejects `--watch`; empty when it accepts watch mode everywhere. */
+  readonly watchUnsupportedPlatforms: readonly NodeJS.Platform[]
   /** Name of the official compiler of the other TypeScript major, which type-checks a second time what this one builds. */
   readonly crossCheck: string
 }
@@ -70,10 +72,11 @@ export const IMPLEMENTATIONS = {
     bin: 'tsc',
     nodeArguments: ['--max-old-space-size=8192'],
     pollingWatchArguments: ['--watchFile', 'fixedPollingInterval', '--watchDirectory', 'fixedPollingInterval'],
+    watchUnsupportedPlatforms: [],
     crossCheck: 'typescript7',
   },
-  typescript7: { package: 'typescript7', bin: 'tsc', nodeArguments: [], pollingWatchArguments: [], crossCheck: 'typescript6' },
-  tsrs: { package: 'tsrs', bin: 'tsrs', nodeArguments: [], pollingWatchArguments: [], crossCheck: 'typescript6' },
+  typescript7: { package: 'typescript7', bin: 'tsc', nodeArguments: [], pollingWatchArguments: [], watchUnsupportedPlatforms: [], crossCheck: 'typescript6' },
+  tsrs: { package: 'tsrs', bin: 'tsrs', nodeArguments: [], pollingWatchArguments: [], watchUnsupportedPlatforms: ['win32'], crossCheck: 'typescript6' },
 } as const satisfies Record<string, CompilerImplementation>
 
 /** Name of a compiler implementation. */
@@ -163,6 +166,19 @@ export function resolveCommandCompiler(env: NodeJS.ProcessEnv = process.env): Ty
   const compiler = resolveCompiler(env)
   env[COMPILER_SELECTOR] = compiler
   return compiler
+}
+
+/**
+ * Resolve the implementation that runs a watch stage on a platform. The stage keeps the selected implementation
+ * when it can watch there and substitutes `typescript7`, the official native compiler, when it cannot: `tsrs`
+ * rejects `--watch` on Windows.
+ * @param compiler - Implementation selected for the command.
+ * @param platform - Platform the watch stage runs on.
+ * @returns `compiler`, or `typescript7` when `compiler` rejects `--watch` on `platform`.
+ */
+export function resolveWatchCompiler(compiler: TypeScriptCompiler, platform: NodeJS.Platform = process.platform): TypeScriptCompiler {
+  const unsupported: readonly string[] = IMPLEMENTATIONS[compiler].watchUnsupportedPlatforms
+  return unsupported.includes(platform) ? 'typescript7' : compiler
 }
 
 /** The manifest fields this repository reads from an installed compiler package. */

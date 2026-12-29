@@ -309,6 +309,22 @@ describe('local expert package host service', () => {
     expect(await service.readActiveInstructions('local-reviewer')).toBe('replacement body')
   })
 
+  it('surfaces a ProblemDetail body from a refused archive download', async () => {
+    const root = await tempRoot()
+    const service = createLocalExpertPackageService(root, {
+      fetchImpl: (async () => new Response(JSON.stringify({
+        problem: {
+          status: 404,
+          title: 'Archive missing',
+          detail: 'The published expert archive is unavailable.',
+          errors: [{ field: 'archive', message: 'was removed' }],
+        },
+      }), { status: 404, headers: { 'content-type': 'application/problem+json' } })) as typeof fetch,
+    })
+    await expect(service.install(descriptor('1.0.0', 'https://drive.example/missing.zip')))
+      .rejects.toThrow(/HTTP 404: The published expert archive is unavailable\. \(archive: was removed\)/u)
+  })
+
   it('keeps the previous active version when an update fails verification', async () => {
     const root = await tempRoot()
     const v1 = buildZip({ 'openclaw/manifest.json': JSON.stringify({ prompt: 'stable v1' }) })

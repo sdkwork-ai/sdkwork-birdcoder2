@@ -302,6 +302,54 @@ describe('sdkwork-skillhub plugin', () => {
     })
   })
 
+  it('replaces the live registration when the same skill is imported again', async () => {
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
+    const { registrations, root } = await harness({ register })
+    const route = routeOf(registrations, SKILLHUB_IMPORT_PATH)
+    // A UTF-8 BOM must not hide the frontmatter from the importer.
+    const first = Buffer.from(zipOf({
+      'SKILL.md': '\uFEFF---\nname: refreshable\ndescription: First version\n---\n\n# v1\n',
+    })).toString('base64')
+    expect((await call(route, {
+      method: 'POST',
+      body: { archive: first, fileName: 'refreshable.zip' },
+    })).status).toBe(200)
+    expect(register).toHaveBeenCalledTimes(1)
+    const disposeFirst = register.mock.results[0]!.value as ReturnType<typeof vi.fn>
+
+    const second = Buffer.from(zipOf({
+      'refreshable/SKILL.md': '---\nname: refreshable\ndescription: Second version\n---\n\n# v2\n',
+      'refreshable/scripts/run.mjs': 'console.log(2)\n',
+    })).toString('base64')
+    expect((await call(route, {
+      method: 'POST',
+      body: { archive: second, fileName: 'refreshable.zip' },
+    })).status).toBe(200)
+    expect(disposeFirst).toHaveBeenCalledTimes(1)
+    expect(register).toHaveBeenCalledTimes(2)
+    expect(register.mock.calls[1]![0]).toMatchObject({
+      name: 'refreshable',
+      description: 'Second version',
+    })
+    expect(await readFile(join(root, 'skills', 'local--refreshable', 'scripts', 'run.mjs'), 'utf8'))
+      .toBe('console.log(2)\n')
+  })
+
+  it('normalizes a BOM-prefixed SKILL.md on import', async () => {
+    const { registrations, root } = await harness()
+    const archive = Buffer.from(zipOf({
+      'SKILL.md': '\uFEFF---\nname: bom-skill\ndescription: BOM package\n---\n\n# body\n',
+    })).toString('base64')
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: { archive, fileName: 'bom-skill.zip' },
+    })
+    expect(result.status).toBe(200)
+    const written = await readFile(join(root, 'skills', 'local--bom-skill', 'SKILL.md'))
+    expect(written[0]).toBe(0x2d)
+    expect(written.toString('utf8').startsWith('---\n')).toBe(true)
+  })
+
   it('imports a picked folder after validating SKILL.md and keeps supporting files', async () => {
     const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
     const { registrations, emitted, root } = await harness({ register })
@@ -388,6 +436,44 @@ describe('sdkwork-skillhub plugin', () => {
       body: { id: 'local--drive-skill' },
     })
     expect(await readdir(join(root, 'skills'))).toEqual([])
+  })
+
+  it('imports a Drive-folder archive with its wrapper folder stripped', async () => {
+    const { registrations, root } = await harness()
+    const archive = zipOf({
+      'drive-folder/SKILL.md': '---\nname: drive-folder-skill\ndescription: Drive folder\n---\n',
+      'drive-folder/references/guide.md': 'guide\n',
+    })
+    const download = vi.fn(async () => new Response(archive, {
+      headers: { 'content-type': 'application/zip', 'content-length': String(archive.byteLength) },
+    }))
+    vi.stubGlobal('fetch', download)
+
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: {
+        archiveUrl: 'https://fixture.example/packages/drive-folder.zip',
+        fileName: 'skill.zip',
+        catalogKey: 'sdkwork-skills:package-folder',
+        version: '1.0.0',
+      },
+    })
+    expect(result.status).toBe(200)
+    expect(result.body).toMatchObject({
+      imported: {
+        name: 'drive-folder-skill',
+        skill: {
+          id: 'local--drive-folder-skill',
+          catalogKey: 'sdkwork-skills:package-folder',
+          version: '1.0.0',
+          files: 2,
+        },
+      },
+    })
+    expect(await readFile(join(root, 'skills', 'local--drive-folder-skill', 'SKILL.md'), 'utf8'))
+      .toContain('name: drive-folder-skill')
+    expect(await readFile(join(root, 'skills', 'local--drive-folder-skill', 'references', 'guide.md'), 'utf8'))
+      .toBe('guide\n')
   })
 
   it('imports an uploaded archive with a checksum and records its catalog identity', async () => {
@@ -551,6 +637,25 @@ describe('sdkwork-skillhub plugin', () => {
     expect((await call(counts)).body).toEqual({ counts: { 'office-efficiency': 7, 'dev-programming': 42 } })
     expect(fetchMock).not.toHaveBeenCalled()
     expect(await call(counts, { method: 'POST' })).toMatchObject({ status: 405 })
+  })
+
+  it('surfaces a ProblemDetail body from a refused archive download', async () => {
+    const { registrations } = await harness()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      problem: {
+        status: 404,
+        detail: 'The artifact has expired.',
+        errors: [{ field: 'artifact', message: 'not published' }],
+      },
+    }), { status: 404, headers: { 'content-type': 'application/problem+json' } })))
+    const result = await call(routeOf(registrations, SKILLHUB_IMPORT_PATH), {
+      method: 'POST',
+      body: { archiveUrl: 'https://fixture.example/expired.zip', fileName: 'skill.zip' },
+    })
+    expect(result.status).toBe(502)
+    expect(result.body).toMatchObject({ code: 'unavailable' })
+    expect(String((result.body as { message?: string }).message))
+      .toContain('the skill archive download answered 404: The artifact has expired. (artifact: not published)')
   })
 
   it('reads one file from a package version and from this machine', async () => {

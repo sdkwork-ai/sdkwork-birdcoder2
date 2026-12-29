@@ -192,7 +192,7 @@ describe('createIamDesktopLogin', () => {
       onSession: vi.fn(),
     })
     const runtimeOptions = vi.mocked(createSdkworkIamDesktopAuthRuntime).mock.calls.at(-1)![0]
-    const create = runtimeOptions.appSdkClient.oauth?.desktopSessions?.create
+    const create = runtimeOptions.appSdkClient.oauth?.sessionExchanges?.create
     expect(create).toBeDefined()
 
     const command = {
@@ -207,7 +207,7 @@ describe('createIamDesktopLogin', () => {
     // A single-use code: the transport sees one POST, and a repeat delivery of
     // the same deep link observes that request's outcome.
     expect(request).toHaveBeenCalledTimes(1)
-    expect(request).toHaveBeenCalledWith('/app/v3/api/oauth/desktop_sessions', {
+    expect(request).toHaveBeenCalledWith('/app/v3/api/oauth/session_exchanges', {
       method: 'POST',
       contentType: 'application/json',
       skipAuth: true,

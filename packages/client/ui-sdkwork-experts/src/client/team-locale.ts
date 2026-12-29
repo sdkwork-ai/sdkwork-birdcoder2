@@ -1,4 +1,5 @@
 import React from 'react'
+import { marketErrorMessage, readMarketError } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { teamText, type TeamLocale } from '../team-i18n.js'
 import type { ExpertSummary } from '../expert-contract.js'
 import { personaLocale } from '../agency-locale.js'
@@ -30,16 +31,16 @@ const staleMessages = new Set([
 
 /** Existing Remotes may expose only a message. Match exact known conflicts, not generic words. */
 export function isStaleTeamRevision(cause: unknown): boolean {
-  if (typeof cause !== 'object' || cause === null) return false
-  if ('code' in cause && cause.code === 'SETTINGS_CONFLICT') return true
-  if (!('message' in cause) || typeof cause.message !== 'string') return false
-  return staleMessages.has(cause.message)
-    || /^settings namespace "sdkwork-experts" changed since it was read \(expected revision \d+, now \d+\)$/u.test(cause.message)
+  const info = readMarketError(cause)
+  if (info.sdkCode === 'SETTINGS_CONFLICT' || info.code === 'SETTINGS_CONFLICT') return true
+  if (info.message === '') return false
+  return staleMessages.has(info.message)
+    || /^settings namespace "sdkwork-experts" changed since it was read \(expected revision \d+, now \d+\)$/u.test(info.message)
 }
 
 export function teamErrorText(locale: TeamLocale, cause: unknown, fallback: string): string {
   if (isStaleTeamRevision(cause)) return teamText(locale, STALE_TEAM_REVISION)
-  return teamText(locale, cause instanceof Error ? cause.message : fallback)
+  return teamText(locale, marketErrorMessage(cause, fallback))
 }
 
 export const TeamLocaleContext = React.createContext<TeamLocale>('zh')

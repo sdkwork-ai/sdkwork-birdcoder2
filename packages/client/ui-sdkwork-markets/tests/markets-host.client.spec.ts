@@ -23,12 +23,13 @@ const skillsPage = vi.hoisted(() => ({
   }) => 'skills-catalog'),
 }))
 const sdkMocks = vi.hoisted(() => ({
-  pluginsClient: { plugins: { list: vi.fn(), listCategories: vi.fn(), syncInstallation: vi.fn() } },
+  pluginsClient: { plugins: { marketplace: { list: vi.fn(), retrieve: vi.fn() }, pluginCategories: { list: vi.fn() }, featuredShelves: { list: vi.fn() }, pluginInstallations: { update: vi.fn() } } },
   skillsClient: {
     skills: {
       featuredShelves: {
         list: vi.fn(async (): Promise<{ items: Array<{ shelfCode: string }> }> => ({ items: [] })),
       },
+      skillArtifactContent: { retrieve: vi.fn() },
     },
     http: { request: vi.fn() },
   },
@@ -105,7 +106,7 @@ import {
 const t = (key: string): string => key
 
 beforeEach(() => {
-  sdkMocks.pluginsClient.plugins.syncInstallation.mockReset()
+  sdkMocks.pluginsClient.plugins.pluginInstallations.update.mockReset()
   sdkMocks.createSkillsAppClient.mockClear()
   sdkMocks.syncTokens.mockClear()
   skillsPage.render.mockClear()
@@ -261,12 +262,32 @@ describe('toMarketsSession', () => {
 })
 
 describe('MarketsHostRuntime', () => {
+  it('normalizes Problems returned by the plugin marketplace catalog client', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'static-token' }))
+    sdkMocks.pluginsClient.plugins.marketplace.list.mockRejectedValueOnce(Object.assign(new Error('request failed'), {
+      httpStatus: 403,
+      problem: {
+        status: 403,
+        code: 40304,
+        title: 'Organization login required',
+        detail: 'This catalog requires an organization login.',
+        traceId: 'trace-plugin-catalog',
+      },
+    }))
+    await expect(adapter.getPluginsMarketplaceHost().client.plugins.marketplace.list({})).rejects.toMatchObject({
+      name: 'Error',
+      httpStatus: 403,
+      message: 'This catalog requires an organization login.',
+    })
+    adapter.dispose()
+  })
+
   it('creates Plugins and Drive SDK clients against the active gateway with shared IAM tokens', () => {
     const h = harness({ baseUrl: 'https://gw.example/', accessToken: 'static-token' })
     const adapter = createMarketsHostRuntime(h)
     const marketplace = adapter.getPluginsMarketplaceHost()
 
-    expect(typeof marketplace.client.plugins.list).toBe('function')
+    expect(typeof marketplace.client.plugins.marketplace.list).toBe('function')
     expect(marketplace.client).toBe(adapter.getPluginsMarketplaceHost().client)
     expect(marketplace.canInstall).toBe(true)
     expect(sdkMocks.createPluginsAppClient).toHaveBeenCalledWith(expect.objectContaining({
@@ -659,6 +680,43 @@ describe('pluginsInstallSpec', () => {
     expect(spec).toBe('https://cdn.example.com/plugins.zip')
   })
 
+  it('falls back to the Download URL when a Drive grant carries no signed source', async () => {
+    const checksum = 'b'.repeat(64)
+    const retrieve = vi.fn().mockResolvedValue({
+      signedSourceUrl: '',
+      downloadUrl: 'https://cdn.example.com/calendar-fallback.zip',
+    })
+    const driveClient = { drive: { nodes: { downloadUrls: { retrieve } } } }
+    const spec = await pluginsInstallSpec({
+      kind: 'drive_file',
+      driveUri: 'drive://spaces/plugins/nodes/calendar-archive',
+      checksumSha256: checksum,
+    }, driveClient as never)
+    expect(spec).toBe(`https://cdn.example.com/calendar-fallback.zip#sha256=${checksum}`)
+
+    const create = vi.fn().mockResolvedValue({
+      signedSourceUrl: '',
+      downloadUrl: 'https://cdn.example.com/directory-fallback.zip',
+    })
+    const directorySpec = await pluginsInstallSpec({
+      kind: 'drive_directory',
+      driveUri: 'drive://spaces/plugins/nodes/calendar-directory',
+    }, { drive: { downloadPackages: { create } } } as never)
+    expect(directorySpec).toBe('https://cdn.example.com/directory-fallback.zip')
+  })
+
+  it('rejects an uploaded archive source that has no downloadable representation', async () => {
+    await expect(pluginsInstallSpec({
+      kind: 'upload',
+      storageKey: `${'c'.repeat(64)}.zip`,
+      checksumSha256: 'c'.repeat(64),
+      sizeBytes: '2048',
+    }, {} as never)).rejects.toMatchObject({
+      name: 'MarketInstallError',
+      problem: 'unsupported-source',
+    })
+  })
+
   it('rejects malformed Drive URIs before calling the Drive SDK', async () => {
     const retrieve = vi.fn()
     await expect(pluginsInstallSpec({
@@ -689,6 +747,18 @@ describe('marketplaceInstallSpec', () => {
         version: '1.2.3',
       },
     } as never)).toBe('@example/dsh-notify@1.2.3')
+  })
+
+  it('maps top-level saved catalog fields when the imported metadata projection is absent', () => {
+    expect(marketplaceInstallSpec({
+      npmPackage: '@scope/top-level',
+      registryVersion: '2.3.4',
+    } as never)).toBe('@scope/top-level@2.3.4')
+    expect(marketplaceInstallSpec({
+      repositoryUrl: 'https://github.com/example/plugins',
+      repositoryPath: 'packages/calendar',
+      repositoryRef: 'v1.4.0',
+    } as never)).toBe('git+https://github.com/example/plugins.git#v1.4.0&path:/packages/calendar')
   })
 
   it('maps the typed SDKWork dsh-market projection without using display install text', () => {
@@ -793,7 +863,7 @@ describe('marketplaceInstallSpec', () => {
     } as never, store as never)
     expect(store.openInstall).toHaveBeenCalledWith('sdkwork-plugin@2.0.0')
     expect(store.runInstall).toHaveBeenCalledOnce()
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenCalledWith('web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenCalledWith('web-anonymous', {
       pluginKey: 'dsh-plugin',
       action: 'installed',
       packageName: 'sdkwork-plugin',
@@ -819,6 +889,132 @@ describe('marketplaceInstallSpec', () => {
       },
     } as never, store as never)
     expect(store.openInstall).toHaveBeenCalledWith('demo-plugin@1.0.0')
+    adapter.dispose()
+  })
+
+  it('resolves a saved raw Drive install target before installing', async () => {
+    const retrieve = sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve
+    const create = sdkMocks.driveClient.drive.downloadPackages.create
+    retrieve.mockReset()
+    create.mockReset()
+    retrieve.mockRejectedValueOnce(new Error('not a file node'))
+    create.mockResolvedValueOnce({ downloadUrl: 'https://cdn.example.com/plugins.zip' })
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'drive-target',
+      installTarget: { kind: 'drive', spec: 'drive://spaces/space-1/nodes/node-1', packageName: null, packageVersion: null, isDefault: true },
+      installTargets: [{ kind: 'drive', spec: 'drive://spaces/space-1/nodes/node-1', packageName: null, packageVersion: null, isDefault: true }],
+    } as never, store as never)
+    expect(retrieve).toHaveBeenCalledWith('node-1')
+    expect(create).toHaveBeenCalledWith({ nodeIds: ['node-1'], packageName: 'sdkwork-plugin.zip' })
+    expect(store.openInstall).toHaveBeenCalledWith('drive+https://cdn.example.com/plugins.zip')
+    adapter.dispose()
+  })
+
+  it('installs a top-level saved catalog record without metadata or source', async () => {
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'top-level-plugin',
+      npmPackage: 'top-level-plugin',
+      registryVersion: '3.2.1',
+    } as never, store as never)
+    expect(store.openInstall).toHaveBeenCalledWith('top-level-plugin@3.2.1')
+    adapter.dispose()
+  })
+
+  it('falls back to a saved install target when the saved source is an uploaded archive', async () => {
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'uploaded-plugin',
+      source: {
+        kind: 'upload',
+        storageKey: `${'d'.repeat(64)}.zip`,
+        checksumSha256: 'd'.repeat(64),
+        sizeBytes: '2048',
+      },
+      installTarget: {
+        kind: 'archive',
+        spec: 'https://cdn.example.com/uploaded-plugin.zip',
+        packageName: null,
+        packageVersion: null,
+        isDefault: true,
+      },
+      installTargets: [{
+        kind: 'archive',
+        spec: 'https://cdn.example.com/uploaded-plugin.zip',
+        packageName: null,
+        packageVersion: null,
+        isDefault: true,
+      }],
+    } as never, store as never)
+    expect(store.openInstall).toHaveBeenCalledWith('https://cdn.example.com/uploaded-plugin.zip')
+    expect(store.runInstall).toHaveBeenCalledOnce()
+    adapter.dispose()
+  })
+
+  it('rejects an uploaded archive source with no usable install target', async () => {
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await expect(adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'uploaded-only',
+      source: {
+        kind: 'upload',
+        storageKey: `${'e'.repeat(64)}.zip`,
+        checksumSha256: 'e'.repeat(64),
+        sizeBytes: '2048',
+      },
+    } as never, store as never)).rejects.toMatchObject({
+      name: 'MarketInstallError',
+      problem: 'unsupported-source',
+    })
+    expect(store.openInstall).not.toHaveBeenCalled()
+    adapter.dispose()
+  })
+
+  it('falls back to a saved install target when the saved source cannot be materialized', async () => {
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'malformed-source-plugin',
+      source: {
+        kind: 'drive_file',
+        driveUri: 'https://example.com/not-a-drive-uri.zip',
+        checksumSha256: 'f'.repeat(64),
+      },
+      installTarget: {
+        kind: 'registry',
+        spec: 'demo-plugin@5.0.0',
+        packageName: 'demo-plugin',
+        packageVersion: '5.0.0',
+        isDefault: true,
+      },
+      installTargets: [{
+        kind: 'registry',
+        spec: 'demo-plugin@5.0.0',
+        packageName: 'demo-plugin',
+        packageVersion: '5.0.0',
+        isDefault: true,
+      }],
+    } as never, store as never)
+    expect(store.openInstall).toHaveBeenCalledWith('demo-plugin@5.0.0')
     adapter.dispose()
   })
 
@@ -864,13 +1060,13 @@ describe('marketplaceInstallSpec', () => {
     expect(store.updatePlugin).toHaveBeenCalledWith('demo-plugin', '1.1.0')
     await host.remove({ pluginKey: 'dsh-demo' } as never, installation, store as never)
     expect(store.removePlugin).toHaveBeenCalledWith('demo-plugin')
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenNthCalledWith(1, 'web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenNthCalledWith(1, 'web-anonymous', {
       pluginKey: 'dsh-demo',
       action: 'updated',
       packageName: 'demo-plugin',
       version: '1.1.0',
     })
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenNthCalledWith(2, 'web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenNthCalledWith(2, 'web-anonymous', {
       pluginKey: 'dsh-demo',
       action: 'removed',
       packageName: 'demo-plugin',
@@ -890,7 +1086,7 @@ describe('marketplaceInstallSpec', () => {
       pluginKey: 'dsh-demo',
       marketplaceMetadata: { provider: 'dsh-market', npmPackage: 'demo-plugin', version: '1.0.0' },
     } as never, store as never)
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenCalledWith('web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenCalledWith('web-anonymous', {
       pluginKey: 'dsh-demo',
       action: 'installed',
       packageName: 'demo-plugin',
@@ -911,13 +1107,13 @@ describe('marketplaceInstallSpec', () => {
     const installation = { status: 'update-available' as const, packageName: 'demo-plugin', installedVersion: '1.0.0', version: '1.1.0' }
     await host.update({ pluginKey: 'dsh-demo' } as never, installation, store as never)
     await host.remove({ pluginKey: 'dsh-demo' } as never, installation, store as never)
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenNthCalledWith(1, 'web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenNthCalledWith(1, 'web-anonymous', {
       pluginKey: 'dsh-demo',
       action: 'updated',
       packageName: 'demo-plugin',
       version: '1.1.0',
     })
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).toHaveBeenNthCalledWith(2, 'web-anonymous', {
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).toHaveBeenNthCalledWith(2, 'web-anonymous', {
       pluginKey: 'dsh-demo',
       action: 'removed',
       packageName: 'demo-plugin',
@@ -944,12 +1140,12 @@ describe('marketplaceInstallSpec', () => {
     } as never, store as never)
     expect(store.runInstall).toHaveBeenCalledOnce()
     expect(store.refresh).not.toHaveBeenCalled()
-    expect(sdkMocks.pluginsClient.plugins.syncInstallation).not.toHaveBeenCalled()
+    expect(sdkMocks.pluginsClient.plugins.pluginInstallations.update).not.toHaveBeenCalled()
     adapter.dispose()
   })
 
   it('reports a database sync failure without changing the Host result', async () => {
-    sdkMocks.pluginsClient.plugins.syncInstallation.mockRejectedValueOnce(new Error('database offline'))
+    sdkMocks.pluginsClient.plugins.pluginInstallations.update.mockRejectedValueOnce(new Error('database offline'))
     const adapter = createMarketsHostRuntime(harness({
       baseUrl: 'https://gw.example',
       session: { accessToken: 'iam-token' },
@@ -958,8 +1154,39 @@ describe('marketplaceInstallSpec', () => {
     await expect(adapter.getPluginsMarketplaceHost().install({
       pluginKey: 'dsh-demo',
       marketplaceMetadata: { provider: 'dsh-market', npmPackage: 'demo-plugin', version: '1.0.0' },
-    } as never, store as never)).rejects.toBeInstanceOf(MarketSyncError)
+    } as never, store as never)).rejects.toMatchObject({
+      name: 'MarketSyncError',
+      message: 'database offline',
+    })
     expect(store.runInstall).toHaveBeenCalledOnce()
+    adapter.dispose()
+  })
+
+  it('surfaces a ProblemDetail message from a failed installation sync', async () => {
+    const problemError = Object.assign(new Error('request failed'), {
+      httpStatus: 422,
+      code: 'VALIDATION_ERROR',
+      problem: {
+        status: 422,
+        code: 40001,
+        title: 'Validation failed',
+        detail: 'The plugin record is invalid.',
+        errors: [{ field: 'pluginKey', message: 'must not be empty' }],
+      },
+    })
+    sdkMocks.pluginsClient.plugins.pluginInstallations.update.mockRejectedValueOnce(problemError)
+    const adapter = createMarketsHostRuntime(harness({
+      baseUrl: 'https://gw.example',
+      session: { accessToken: 'iam-token' },
+    }))
+    const store = settledStore()
+    await expect(adapter.getPluginsMarketplaceHost().install({
+      pluginKey: 'dsh-demo',
+      marketplaceMetadata: { provider: 'dsh-market', npmPackage: 'demo-plugin', version: '1.0.0' },
+    } as never, store as never)).rejects.toMatchObject({
+      name: 'MarketSyncError',
+      message: 'The plugin record is invalid. (pluginKey: must not be empty)',
+    })
     adapter.dispose()
   })
 })
@@ -1182,20 +1409,29 @@ describe('Skills artifact installation', () => {
     const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
     const install = adapter.skillsCatalog.installArtifact
     if (install === undefined) throw new Error('installArtifact is missing')
-    sdkMocks.skillsClient.http.request.mockReset()
-    sdkMocks.skillsClient.http.request.mockResolvedValue(new Uint8Array([1, 2, 3]))
+    sdkMocks.skillsClient.skills.skillArtifactContent.retrieve.mockReset()
+    sdkMocks.skillsClient.skills.skillArtifactContent.retrieve.mockResolvedValue(
+      new Blob([new Uint8Array([1, 2, 3])], { type: 'application/zip' }),
+    )
     const fetchMock = vi.fn(async () => Response.json(importedSkill()))
     vi.stubGlobal('fetch', fetchMock)
     const artifact = {
       id: 'artifact-upload',
+      packageId: 'package-alpha',
       versionLabel: '1.0.0',
-      source: { kind: 'upload', storageKey: `${'c'.repeat(64)}.zip`, checksumSha256: 'c'.repeat(64) },
+      source: {
+        kind: 'upload',
+        storageKey: `${'c'.repeat(64)}.zip`,
+        checksumSha256: 'c'.repeat(64),
+        sizeBytes: '3',
+      },
     } as never
 
     await expect(install(skill, artifact)).resolves.toMatchObject({ name: 'Alpha' })
-    expect(sdkMocks.skillsClient.http.request).toHaveBeenCalledWith(
-      '/app/v3/api/skill_packages/package-alpha/artifacts/artifact-upload/download',
-      expect.objectContaining({ rawResponse: true }),
+    expect(sdkMocks.skillsClient.skills.skillArtifactContent.retrieve).toHaveBeenCalledWith(
+      'package-alpha',
+      'artifact-upload',
+      expect.objectContaining({ timeout: 60_000 }),
     )
     const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(route).toBe(SKILLHUB_IMPORT_ROUTE)
@@ -1239,6 +1475,36 @@ describe('Skills artifact installation', () => {
       checksumSha256: 'd'.repeat(64),
       catalogKey: 'sdkwork-skills:package-alpha',
       version: '1.0.0',
+    })
+    adapter.dispose()
+  })
+
+  it('falls back to the Drive download URL when the signed source URL is http', async () => {
+    const adapter = createMarketsHostRuntime(harness({ baseUrl: 'https://gw.example', accessToken: 'token' }))
+    const install = adapter.skillsCatalog.installArtifact
+    if (install === undefined) throw new Error('installArtifact is missing')
+    sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve.mockReset()
+    sdkMocks.driveClient.drive.nodes.downloadUrls.retrieve.mockResolvedValue({
+      signedSourceUrl: 'http://127.0.0.1:9000/bucket/skill.zip',
+      downloadUrl: 'https://api.example.com/app/v3/api/drive/download_tokens/token',
+    })
+    const fetchMock = vi.fn(async () => Response.json(importedSkill()))
+    vi.stubGlobal('fetch', fetchMock)
+    const artifact = {
+      id: 'artifact-drive-http',
+      versionLabel: '1.0.0',
+      source: {
+        kind: 'drive_file',
+        driveUri: 'drive://spaces/space/nodes/node-zip',
+        checksumSha256: 'd'.repeat(64),
+      },
+    } as never
+
+    await install(skill, artifact)
+    const [route, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(route).toBe(SKILLHUB_IMPORT_ROUTE)
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      archiveUrl: 'https://api.example.com/app/v3/api/drive/download_tokens/token',
     })
     adapter.dispose()
   })

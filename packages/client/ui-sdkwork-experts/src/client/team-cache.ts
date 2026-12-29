@@ -1,3 +1,4 @@
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { TeamSnapshot } from '../team-contract.js'
 import type { AgencyTeamsRemote } from './remote.js'
 
@@ -61,7 +62,7 @@ export function refreshTeams(remote: AgencyTeamsRemote): Promise<TeamSnapshot> {
   if (entry.pending !== undefined) return entry.pending
   const generation = entry.generation
   const pending = remote.getTeams().then((result) => {
-    if (!result.ok) throw new Error(result.error.message)
+    if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
     if (generation !== entry.generation && entry.value !== null) return entry.value
     return publishTeams(remote, result.value)
   }).finally(() => { if (entry.pending === pending) entry.pending = undefined })

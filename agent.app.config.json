@@ -43,7 +43,21 @@
       "redirectUris": [
         "birdcoder://auth/callback",
         "com.sdkwork.birdcoder://auth/callback",
-        "http://127.0.0.1:0/auth/callback"
+        "birdcoder2://auth/callback",
+        "http://127.0.0.1:0/auth/callback",
+        "http://127.0.0.1:0/",
+        "http://localhost:7780/",
+        "http://localhost:3000/",
+        "https://birdcoder2.sdkwork.com/",
+        "https://birdcoder2-dev.sdkwork.com/",
+        "https://birdcoder2-test.sdkwork.com/",
+        "https://birdcoder2-staging.sdkwork.com/",
+        "https://birdcoder2-demo.sdkwork.com/",
+        "https://harness.sdkwork.com/",
+        "https://harness-dev.sdkwork.com/",
+        "https://harness-test.sdkwork.com/",
+        "https://harness-staging.sdkwork.com/",
+        "https://harness-demo.sdkwork.com/"
       ],
       "allowedScopes": [
         "openid",

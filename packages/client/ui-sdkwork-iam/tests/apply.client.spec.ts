@@ -172,6 +172,12 @@ describe('ui-sdkwork-iam client plugin', () => {
     expect(source.getSnapshot()).toEqual({ signedIn: false, signInAvailable: true })
   })
 
+  it('starts session restore at apply time from the boot deployment profile', async () => {
+    const { ctx } = await bench({}, { apiBaseUrl: 'https://iam.example' })
+    const iam = ctx.get('iam') as IamService
+    await vi.waitFor(() => { expect(iam.controller.getState().isBootstrapped).toBe(true) })
+  })
+
   it('bootstraps the session once the environment reports a base URL', async () => {
     const { setEnvProfile, ctx } = await bench()
     const iam = ctx.get('iam') as IamService

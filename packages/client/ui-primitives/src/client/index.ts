@@ -176,6 +176,10 @@ export {
 export { GuideArtworkBrowser, GuideArtworkFiles } from './guide-artwork.tsx'
 export { ImageLightbox } from './ImageLightbox.tsx'
 export type { ImageLightboxLabels } from './ImageLightbox.tsx'
+export {
+  marketErrorMessage, normalizeMarketError, readMarketError, withReadableClientErrors,
+} from './marketError.ts'
+export type { MarketErrorInfo, MarketErrorKind } from './marketError.ts'
 
 export { QuotePreview } from './QuotePreview.tsx'
 export type { QuotePreviewProps, QuotePreviewRemoval, QuoteSummary } from './QuotePreview.tsx'

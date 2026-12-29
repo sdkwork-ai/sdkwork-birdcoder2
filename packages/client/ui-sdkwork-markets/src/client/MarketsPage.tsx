@@ -354,7 +354,7 @@ export interface MarketsPageInjected {
   /** Report a transient local skill import success. */
   onSkillImported: (name: string) => void
   /** Report a transient cloud-library installation failure. */
-  onSkillAddFailed: () => void
+  onSkillAddFailed: (detail?: string) => void
   /**
    * Start a fresh conversation on one catalog skill. The record reaches the
    * plugin, which validates it against the Host's live skill catalog, composes

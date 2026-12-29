@@ -10,6 +10,7 @@
  *
  * @module @deepseek-ai/dsh-client-ui-sdkwork-experts/summon-store
  */
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { AgencySummonRemote } from './remote.js'
 
 /** The client service the market's summon action calls. */
@@ -124,7 +125,7 @@ export function createSummonStore(remote: () => AgencySummonRemote | undefined):
     const face = remote()
     if (face === undefined) throw new Error('专家会话绑定服务不可用，请重新加载专家插件。')
     const result = await face.setSummoned(sessionId, [...next])
-    if (!result.ok) throw new Error(result.error.message || '会话绑定写入被拒绝。')
+    if (!result.ok) throw new Error(marketErrorMessage(result.error, '会话绑定写入被拒绝。'))
     generations.set(sessionId, (generations.get(sessionId) ?? 0) + 1)
     publish(sessionId, result.value.experts)
     return true

@@ -41,6 +41,7 @@ import { ConnectorsIcon } from './icons.tsx'
 import type { MarketsKey } from './locales.ts'
 import type { McpConnectorBridge } from './connectorBridge.ts'
 import { applyConnectorTheme, readConnectorTheme } from './connectorTheme.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 import {
   MCP_CONNECTOR_FRAME_TYPES, MCP_CONNECTOR_HOST_API_PATH, type McpConnectorHostState, type McpConnectorPanel,
   type McpConnectorCategory, type McpConnectorView, type McpConnectorWorkspace,
@@ -323,7 +324,7 @@ export function McpConnectorSurface({
       try {
         bridge.startSession(prompt)
       } catch (error: unknown) {
-        reply(false, error instanceof Error ? error.message : String(error))
+        reply(false, marketErrorMessage(error))
         return
       }
       reply(true, t('connectors.bridge.drafted'))

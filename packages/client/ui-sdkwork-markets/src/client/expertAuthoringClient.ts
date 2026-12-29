@@ -20,6 +20,7 @@ import {
   withManagedAgentUiConfigSystemPrompt,
   type ManagedAgentRecord,
 } from './managedAgents.ts'
+import { normalizeMarketError } from './marketErrors.ts'
 import {
   buildExpertUpdateRequest,
   createExpertThroughAgentsApp,
@@ -143,6 +144,13 @@ export function createExpertAuthoringAgentsClient<C extends object>(client: C): 
   const rawCreate = agents.create.bind(agents)
   const rawUpdate = agents.update.bind(agents)
   const rawRetrieve = agents.retrieve.bind(agents)
+  const readable = async <T>(work: () => Promise<T>): Promise<T> => {
+    try {
+      return await work()
+    } catch (error) {
+      throw normalizeMarketError(error)
+    }
+  }
   const rawClient: ExpertCreationClient = {
     ai: {
       agents: {
@@ -155,7 +163,7 @@ export function createExpertAuthoringAgentsClient<C extends object>(client: C): 
   const wrappedAgents = new Proxy(agents, {
     get(target, property) {
       if (property === 'create') {
-        return async (body: Record<string, unknown>, ...rest: unknown[]) => {
+        return async (body: Record<string, unknown>, ...rest: unknown[]) => readable(async () => {
           const created = await createExpertThroughAgentsApp(
             rawClient,
             expertCreationConfigFromAgentBody(body),
@@ -165,10 +173,10 @@ export function createExpertAuthoringAgentsClient<C extends object>(client: C): 
             agentId: created.id,
             ...(created.version === undefined ? {} : { version: created.version }),
           }
-        }
+        })
       }
       if (property === 'update') {
-        return async (agentId: string, body: Record<string, unknown>, ...rest: unknown[]) => {
+        return async (agentId: string, body: Record<string, unknown>, ...rest: unknown[]) => readable(async () => {
           const current = unwrapAgentPayload(await rawRetrieve(agentId))
           const record = asManagedAgentRecord(current, agentId)
           if (record === undefined) {
@@ -236,7 +244,7 @@ export function createExpertAuthoringAgentsClient<C extends object>(client: C): 
             if (sanitizedIntent !== storedIntent) transformed.defaultCodeTaskIntent = sanitizedIntent
           }
           return unwrapAgentPayload(await rawUpdate(agentId, transformed, ...rest))
-        }
+        })
       }
       const value = Reflect.get(target, property, target)
       return typeof value === 'function' ? value.bind(target) : value

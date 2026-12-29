@@ -145,6 +145,13 @@ async function bench(declare = true, withDraftOpener = true) {
         ok: true as const,
         value: { changed: true, application: 'applied', stage: 'enable', target: 'demo-plugin', bundle: 'demo-plugin' },
       })),
+      updateBundle: vi.fn(async () => ({
+        ok: true as const,
+        value: {
+          from: 'demo-plugin', to: '2.0.0', step: 'install',
+          result: { changed: true, application: 'applied', stage: 'enable', target: 'demo-plugin', bundle: 'demo-plugin' },
+        },
+      })),
       cancelInstall: vi.fn(async () => ({ ok: true as const, value: { status: 'cancelled' } })),
     },
   }
@@ -387,6 +394,29 @@ describe('ui-sdkwork-markets apply', () => {
     await expect(injected.store.setPluginEnabled('e1' as never, true)).rejects.toThrow(/setPluginEnabled/)
   })
 
+  it('surfaces a ProblemDetail from a failed manager write with its field errors', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const injected = (page.inject as unknown as () => MarketsPageInjected)()
+    b.manager.setPluginEnabled.mockResolvedValueOnce({
+      ok: false,
+      error: Object.assign(new Error('request failed'), {
+        httpStatus: 422,
+        code: 'VALIDATION_ERROR',
+        problem: {
+          status: 422,
+          code: 40001,
+          title: 'Validation failed',
+          detail: 'The plugin row is locked.',
+          errors: [{ field: 'entryId', message: 'must be writable' }],
+        },
+      }),
+    } as never)
+    await expect(injected.store.setPluginEnabled('e1' as never, true))
+      .rejects.toThrow(/pluginManager\.setPluginEnabled: The plugin row is locked\. \(entryId: must be writable\)/)
+  })
+
   it('covers the bundle and install faces through the same unwrapped store', async () => {
     const b = await bench()
     await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -451,6 +481,83 @@ describe('ui-sdkwork-markets apply', () => {
     // call it came from — never a generic "something went wrong".
     expect(install?.detail).toContain('pnpm took too long')
     expect(install?.detail).toContain('pluginManager.installBundle')
+  })
+
+  it('does not resurrect a closed install session after its run settles', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const store = (page.inject as unknown as () => MarketsPageInjected)().store
+    let resolveInstall: ((value: unknown) => void) | undefined
+    b.manager.installBundle.mockImplementationOnce(() => new Promise((resolve) => { resolveInstall = resolve }))
+    store.openInstall('demo-plugin')
+    const running = store.runInstall()
+    await vi.waitFor(() => { expect(b.manager.installBundle).toHaveBeenCalled() })
+    store.closeInstall()
+    expect(store.getSnapshot().install).toBeUndefined()
+    resolveInstall?.({
+      ok: true,
+      value: { changed: true, application: 'cancelled', stage: 'install', target: 'demo-plugin' },
+    })
+    await running
+    await Promise.resolve()
+    expect(store.getSnapshot().install).toBeUndefined()
+  })
+
+  it('surfaces structured server detail from a failed install settlement', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const store = (page.inject as unknown as () => MarketsPageInjected)().store
+    b.manager.installBundle.mockResolvedValueOnce({
+      ok: true,
+      value: {
+        changed: false,
+        application: 'failed',
+        stage: 'install',
+        target: 'demo-plugin',
+        error: Object.assign(new Error('request failed'), {
+          code: 'VALIDATION_ERROR',
+          problem: {
+            status: 422,
+            title: 'Validation failed',
+            detail: 'The plugin package is invalid.',
+            errors: [{ field: 'manifest', message: 'is required' }],
+          },
+        }),
+      },
+    } as never)
+    store.openInstall('demo-plugin')
+    await store.runInstall()
+    const install = store.getSnapshot().install
+    expect(install?.phase).toBe('failed')
+    expect(install?.detail).toBe('The plugin package is invalid. (manifest: is required)')
+  })
+
+  it('surfaces structured server detail from failed update and remove changes', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const [page] = b.slots.entries(PAGE)
+    const store = (page.inject as unknown as () => MarketsPageInjected)().store
+    const failure = {
+      application: 'failed',
+      stage: 'remove',
+      target: 'demo-plugin',
+      error: {
+        code: 'VALIDATION_ERROR',
+        detail: 'The plugin record is locked.',
+        errors: [{ field: 'version', message: 'must be semver' }],
+      },
+    }
+    b.manager.updateBundle.mockResolvedValueOnce({
+      ok: true,
+      value: { from: 'demo-plugin', to: '2.0.0', step: 'install', result: failure },
+    } as never)
+    await expect(store.updatePlugin('demo-plugin', '2.0.0'))
+      .rejects.toMatchObject({ message: 'pluginManager.updateBundle: The plugin record is locked. (version: must be semver)' })
+    b.manager.removeBundle.mockResolvedValueOnce({ ok: true, value: { changed: false, ...failure } } as never)
+    await expect(store.removePlugin('demo-plugin'))
+      .rejects.toMatchObject({ message: 'pluginManager.removeBundle: The plugin record is locked. (version: must be semver)' })
   })
 
   it('dispatches a prompt: new session flow, then the prompt into the landed face', async () => {

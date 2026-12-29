@@ -30,13 +30,13 @@ const SHELF_MEMBER_FETCH_BATCH = 4
 export function createMarketplaceClientView(
   client: Pick<SdkworkPluginsAppClient, 'plugins'>,
 ): MarketplaceAppClient {
-  const { plugins } = client
+  const { marketplace, pluginCategories, featuredShelves } = client.plugins
 
   const readShelfMemberKeys = async (
-    options: Parameters<typeof plugins.list>[1],
+    options: Parameters<typeof marketplace.list>[1],
   ): Promise<readonly string[]> => {
     try {
-      const page = await plugins.listFeaturedShelves({ scope: 'plugin' }, options)
+      const page = await featuredShelves.list({ scope: 'plugin' }, options)
       return (page.items ?? []).flatMap(shelf => shelf.items.map(item => item.itemKey))
     } catch {
       // An older deployment without the shelf route keeps the `is_featured`
@@ -47,32 +47,38 @@ export function createMarketplaceClientView(
 
   return {
     plugins: {
-      list: async (params, options) => {
-        const page = await plugins.list(params, options)
-        if (params?.featuredOnly !== true) return page
-        const known = new Map(page.items.map(plugin => [plugin.pluginKey, plugin]))
-        const missing = [...new Set(await readShelfMemberKeys(options))]
-          .filter(key => !known.has(key))
-        for (let offset = 0; offset < missing.length; offset += SHELF_MEMBER_FETCH_BATCH) {
-          const batch = missing.slice(offset, offset + SHELF_MEMBER_FETCH_BATCH)
-          const resolved = await Promise.all(batch.map(async (key) => {
-            try {
-              return await plugins.retrieve(key, options)
-            } catch {
-              // A member removed or hidden between the shelf read and record
-              // retrieval is simply dropped; the shelf's remaining members
-              // still render from the records the caller can read.
-              return undefined
+      marketplace: {
+        list: async (params, options) => {
+          const page = await marketplace.list(params, options)
+          if (params?.featuredOnly !== true) return page
+          const known = new Map(page.items.map(plugin => [plugin.pluginKey, plugin]))
+          const missing = [...new Set(await readShelfMemberKeys(options))]
+            .filter(key => !known.has(key))
+          for (let offset = 0; offset < missing.length; offset += SHELF_MEMBER_FETCH_BATCH) {
+            const batch = missing.slice(offset, offset + SHELF_MEMBER_FETCH_BATCH)
+            const resolved = await Promise.all(batch.map(async (key) => {
+              try {
+                return await marketplace.retrieve(key, options)
+              } catch {
+                // A member removed or hidden between the shelf read and record
+                // retrieval is simply dropped; the shelf's remaining members
+                // still render from the records the caller can read.
+                return undefined
+              }
+            }))
+            for (const record of resolved) {
+              if (record !== undefined) known.set(record.pluginKey, record)
             }
-          }))
-          for (const record of resolved) {
-            if (record !== undefined) known.set(record.pluginKey, record)
           }
-        }
-        return { ...page, items: [...known.values()] }
+          return { ...page, items: [...known.values()] }
+        },
       },
-      listCategories: (params, options) => plugins.listCategories(params, options),
-      listFeaturedShelves: (params, options) => plugins.listFeaturedShelves(params, options),
+      pluginCategories: {
+        list: (params, options) => pluginCategories.list(params, options),
+      },
+      featuredShelves: {
+        list: (params, options) => featuredShelves.list(params, options),
+      },
     },
   }
 }

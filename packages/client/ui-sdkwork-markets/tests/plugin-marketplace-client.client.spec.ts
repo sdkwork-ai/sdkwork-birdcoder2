@@ -5,6 +5,25 @@ function plugin(pluginKey: string) {
   return { pluginKey, name: pluginKey }
 }
 
+function clientOf(input: {
+  list?: ReturnType<typeof vi.fn>
+  retrieve?: ReturnType<typeof vi.fn>
+  listCategories?: ReturnType<typeof vi.fn>
+  listFeaturedShelves?: ReturnType<typeof vi.fn>
+}) {
+  return {
+    plugins: {
+      marketplace: {
+        list: input.list ?? vi.fn(),
+        retrieve: input.retrieve ?? vi.fn(),
+      },
+      pluginCategories: { list: input.listCategories ?? vi.fn() },
+      featuredShelves: { list: input.listFeaturedShelves ?? vi.fn() },
+      pluginInstallations: { update: vi.fn() },
+    },
+  } as never
+}
+
 describe('createMarketplaceClientView', () => {
   it('resolves curated shelf members into the featuredOnly plugin list', async () => {
     const list = vi.fn(async () => ({
@@ -30,17 +49,9 @@ describe('createMarketplaceClientView', () => {
       if (pluginKey === 'removed') throw new Error('not found')
       return plugin(pluginKey)
     })
-    const view = createMarketplaceClientView({
-      plugins: {
-        list,
-        listCategories: vi.fn(),
-        listFeaturedShelves,
-        retrieve,
-        syncInstallation: vi.fn(),
-      },
-    } as never)
+    const view = createMarketplaceClientView(clientOf({ list, retrieve, listFeaturedShelves }))
 
-    const page = await view.plugins.list({ featuredOnly: true })
+    const page = await view.plugins.marketplace.list({ featuredOnly: true })
 
     expect(page.items.map(record => record.pluginKey)).toEqual(['flagged', 'curated'])
     expect(page.pageInfo).toEqual({ page: 1, pageSize: 4 })
@@ -53,17 +64,14 @@ describe('createMarketplaceClientView', () => {
     const list = vi.fn(async () => ({ items: [plugin('alpha')], pageInfo: { page: 1 } }))
     const listCategories = vi.fn(async () => ({ items: [], pageInfo: {} }))
     const listFeaturedShelves = vi.fn(async () => ({ items: [], pageInfo: {} }))
-    const retrieve = vi.fn()
-    const view = createMarketplaceClientView({
-      plugins: { list, listCategories, listFeaturedShelves, retrieve, syncInstallation: vi.fn() },
-    } as never)
+    const view = createMarketplaceClientView(clientOf({ list, listCategories, listFeaturedShelves }))
 
-    const page = await view.plugins.list({ sort: 'usage_count_desc' })
+    const page = await view.plugins.marketplace.list({ sort: 'usage_count_desc' })
     expect(page.items.map(record => record.pluginKey)).toEqual(['alpha'])
     expect(listFeaturedShelves).not.toHaveBeenCalled()
 
-    await view.plugins.listCategories({ page: 1, pageSize: 200 })
-    await view.plugins.listFeaturedShelves({ scope: 'plugin' })
+    await view.plugins.pluginCategories.list({ page: 1, pageSize: 200 })
+    await view.plugins.featuredShelves.list({ scope: 'plugin' })
     expect(listCategories).toHaveBeenCalledWith({ page: 1, pageSize: 200 }, undefined)
     expect(listFeaturedShelves).toHaveBeenCalledWith({ scope: 'plugin' }, undefined)
   })
@@ -71,17 +79,9 @@ describe('createMarketplaceClientView', () => {
   it('keeps the is_featured list when the shelf route is unavailable', async () => {
     const list = vi.fn(async () => ({ items: [plugin('alpha')], pageInfo: {} }))
     const listFeaturedShelves = vi.fn(async () => { throw new Error('404') })
-    const view = createMarketplaceClientView({
-      plugins: {
-        list,
-        listCategories: vi.fn(),
-        listFeaturedShelves,
-        retrieve: vi.fn(),
-        syncInstallation: vi.fn(),
-      },
-    } as never)
+    const view = createMarketplaceClientView(clientOf({ list, listFeaturedShelves }))
 
-    const page = await view.plugins.list({ featuredOnly: true })
+    const page = await view.plugins.marketplace.list({ featuredOnly: true })
 
     expect(page.items.map(record => record.pluginKey)).toEqual(['alpha'])
   })

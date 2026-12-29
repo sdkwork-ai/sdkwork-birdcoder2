@@ -29,6 +29,7 @@ import type {
   PluginInstallLogChunk, PluginInstallProgress, PluginInstallRequestId,
   PluginInventorySnapshot, PluginSpecInspection,
 } from '@deepseek-ai/dsh-api-remotes/client'
+import { marketErrorMessage, readMarketError } from './marketErrors.ts'
 
 /** One complete read of the tree: entries, their addressability, and the bundles. */
 export interface PluginSnapshot {
@@ -158,12 +159,23 @@ export interface PluginStore {
 
 /** One unwrapped Remote answer, or a rejection carrying the Host's own words. */
 async function unwrap<T>(
-  call: () => Promise<{ ok: true; value: T } | { ok: false; error: { code: string; message: string } }>,
+  call: () => Promise<{ ok: true; value: T } | { ok: false; error: unknown }>,
   label: string,
 ): Promise<T> {
   const result = await call()
-  if (!result.ok) throw new PluginStoreError(result.error.code, `${label}: ${result.error.message}`)
+  if (!result.ok) {
+    const info = readMarketError(result.error)
+    const detail = info.message !== '' ? info.message : info.code ?? info.sdkCode ?? 'Remote call failed.'
+    throw new PluginStoreError(info.code ?? info.sdkCode ?? 'remote', `${label}: ${detail}`)
+  }
   return result.value
+}
+
+/** Extract the readable detail of one Host failure, falling back to its code. */
+function hostFailureDetail(error: unknown): string | undefined {
+  if (error === undefined) return undefined
+  const info = readMarketError(error)
+  return info.message !== '' ? info.message : info.code ?? info.sdkCode
 }
 
 /** Flatten one Host phase onto the client's session phase. */
@@ -191,6 +203,7 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
   let generation = 0
   let inFlight: Promise<void> | undefined
   let rerun = false
+  let installEpoch = 0
 
   const publish = (): void => {
     state = { read, install }
@@ -229,7 +242,7 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
     // than a queue of them.
     if (inFlight !== undefined) { rerun = true; return inFlight }
     inFlight = load().catch((error: unknown) => {
-      setState({ status: 'error', detail: error instanceof PluginStoreError ? error.message : String(error) })
+      setState({ status: 'error', detail: marketErrorMessage(error) })
       throw error
     }).finally(() => {
       inFlight = undefined
@@ -259,9 +272,10 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
     )
     const last = update.result
     if (last.application === 'failed' || last.application === 'cancelled') {
+      const detail = hostFailureDetail(last.error) ?? `${name}@${version}`
       throw new PluginStoreError(
-        last.error?.code ?? 'update-failed',
-        last.error?.diagnostic ?? `pluginManager.updateBundle: ${name}@${version}`,
+        last.error?.code ?? readMarketError(last.error).sdkCode ?? 'update-failed',
+        `pluginManager.updateBundle: ${detail}`,
       )
     }
     void refresh().catch(() => {})
@@ -271,9 +285,10 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
   const removePlugin: PluginStore['removePlugin'] = async (name) => {
     const result = await removeBundle(name)
     if (result.application === 'failed' || result.application === 'cancelled') {
+      const detail = hostFailureDetail(result.error) ?? name
       throw new PluginStoreError(
-        result.error?.code ?? 'remove-failed',
-        result.error?.diagnostic ?? `pluginManager.removeBundle: ${name}`,
+        result.error?.code ?? readMarketError(result.error).sdkCode ?? 'remove-failed',
+        `pluginManager.removeBundle: ${detail}`,
       )
     }
     void refresh().catch(() => {})
@@ -289,7 +304,7 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
         phase: 'failed',
         requestId: undefined,
         ...(pending === undefined || pending.length === 0 ? {} : { pendingBuilds: pending }),
-        detail: result.error?.diagnostic ?? result.error?.code,
+        detail: hostFailureDetail(result.error),
       })
     } else if (result.application === 'cancelled') {
       setInstall({ ...base, phase: 'cancelled', requestId: undefined })
@@ -320,11 +335,13 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
     if (spec === '' || current.phase === 'checking') return
     // A run already on the wire ignores a second trigger.
     if (current.phase === 'installing' || current.phase === 'cancelling' || current.phase === 'applying') return
+    const epoch = installEpoch
     // First read what the spec names; a refused spec returns to the field with
     // the Host's own reason, an accepted one proceeds to the install.
     setInstall({ ...current, phase: 'checking', problem: undefined, inspection: undefined, detail: undefined, log: [] })
     try {
       const inspected = await unwrap(() => ctx.remote.pluginManager.inspect(spec, {}), 'pluginManager.inspect')
+      if (installEpoch !== epoch) return
       const live = install ?? current
       if (inspected.status === 'refused') {
         setInstall({ ...live, phase: 'ready', problem: { problem: inspected.problem, reason: inspected.reason } })
@@ -341,15 +358,23 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
         }),
         'pluginManager.installBundle',
       )
+      if (installEpoch !== epoch) {
+        void refresh().catch(() => {})
+        return
+      }
       settle(result, spec)
     } catch (error) {
+      if (installEpoch !== epoch) {
+        void refresh().catch(() => {})
+        return
+      }
       // A transport rejection has no ChangeResult, so there is no change to
       // fold: the session keeps its own spec and reports the transport's word.
       setInstall({
         ...(install ?? emptyInstallSession(current.spec)),
         phase: 'failed',
         requestId: undefined,
-        detail: error instanceof PluginStoreError ? error.message : String(error),
+        detail: marketErrorMessage(error),
       })
       void refresh().catch(() => {})
     }
@@ -358,9 +383,11 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
   const inspectInstall = async (): Promise<void> => {
     const current = install
     if (current === undefined) return
+    const epoch = installEpoch
     setInstall({ ...current, phase: 'checking', problem: undefined, inspection: undefined, detail: undefined })
     try {
       const inspection = await unwrap(() => ctx.remote.pluginManager.inspect(current.spec, {}), 'pluginManager.inspect')
+      if (installEpoch !== epoch) return
       const live = install ?? current
       if (inspection.status === 'refused') {
         setInstall({ ...live, phase: 'ready', problem: { problem: inspection.problem, reason: inspection.reason } })
@@ -368,7 +395,8 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
       }
       setInstall({ ...live, phase: 'ready', inspection })
     } catch (error) {
-      const detail = error instanceof PluginStoreError ? error.message : String(error)
+      if (installEpoch !== epoch) return
+      const detail = marketErrorMessage(error)
       setInstall({ ...(install ?? current), phase: 'ready', problem: { problem: 'unknown', reason: detail } })
     }
   }
@@ -376,24 +404,31 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
   const cancelInstall = async (): Promise<void> => {
     const current = install
     if (current === undefined || current.requestId === undefined) return
+    const epoch = installEpoch
+    const requestId = current.requestId
     setInstall({ ...current, phase: 'cancelling' })
     try {
       const answer: PluginInstallCancellation = await unwrap(
-        () => ctx.remote.pluginManager.cancelInstall(current.requestId as PluginInstallRequestId),
+        () => ctx.remote.pluginManager.cancelInstall(requestId),
         'pluginManager.cancelInstall',
       )
-      const live = install ?? current
+      if (installEpoch !== epoch) return
+      const live = install
+      if (live === undefined || live.requestId !== requestId) return
       // The Host's own answer decides what the dialog says: a run already
       // applying cannot be stopped, and one already gone is not an error.
       if (answer.status === 'cancelled') setInstall({ ...live, phase: 'cancelled', requestId: undefined })
       else if (answer.status === 'too-late') setInstall({ ...live, phase: 'applying', detail: 'too-late' })
       else setInstall({ ...live, phase: 'failed', requestId: undefined, detail: 'not-running' })
     } catch (error) {
+      if (installEpoch !== epoch) return
+      const live = install
+      if (live === undefined || live.requestId !== requestId) return
       setInstall({
-        ...(install ?? current),
+        ...live,
         phase: 'failed',
         requestId: undefined,
-        detail: error instanceof PluginStoreError ? error.message : String(error),
+        detail: marketErrorMessage(error),
       })
     }
   }
@@ -430,7 +465,7 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
     removeBundle,
     updatePlugin,
     removePlugin,
-    openInstall: (spec) => { setInstall(emptyInstallSession(spec ?? '')) },
+    openInstall: (spec) => { installEpoch += 1; setInstall(emptyInstallSession(spec ?? '')) },
     closeInstall: () => {
       const current = install
       // Closing a run in flight stops it, so no pnpm process keeps writing
@@ -439,6 +474,7 @@ export function createPluginStore(ctx: ClientContext): PluginStore {
         && (current.phase === 'installing' || current.phase === 'applying' || current.phase === 'cancelling')) {
         void cancelInstall().catch(() => {})
       }
+      installEpoch += 1
       setInstall(undefined)
     },
     editInstallSpec: (spec) => {

@@ -227,6 +227,9 @@ export class SkillhubClient {
       if (!isSafeSkillFilePath(path)) {
         throw new SkillhubError('unavailable', `SkillHub returned an unsafe file path: ${path}`, 502)
       }
+      if (!Number.isInteger(size) || size < 0 || size > MAX_FILE_BYTES) {
+        throw new SkillhubError('unavailable', `SkillHub returned a file size outside the install bound for ${path}`, 502)
+      }
       total += size
       files.push({ path, size, sha256: sha256.toLowerCase() })
     }
@@ -255,9 +258,27 @@ export class SkillhubClient {
     }
     if (response.status === 404) throw new SkillhubError('not-found', `SkillHub does not list ${path} at ${version}`, 404)
     if (!response.ok) throw new SkillhubError('unavailable', `SkillHub answered ${response.status} for ${path}`, 502)
-    const bytes = Buffer.from(await response.arrayBuffer())
-    if (bytes.byteLength > MAX_FILE_BYTES) throw new SkillhubError('unavailable', `skill file ${path} exceeds the per-file bound`, 502)
-    return bytes
+    const declared = Number(response.headers.get('content-length') ?? '')
+    if (Number.isFinite(declared) && declared > MAX_FILE_BYTES) {
+      await response.body?.cancel().catch((cause: unknown) => { void cause })
+      throw new SkillhubError('unavailable', `skill file ${path} exceeds the per-file bound`, 502)
+    }
+    const reader = response.body?.getReader()
+    if (reader === undefined) return Buffer.alloc(0)
+    const chunks: Uint8Array[] = []
+    let total = 0
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      if (value === undefined) continue
+      total += value.byteLength
+      if (total > MAX_FILE_BYTES) {
+        await reader.cancel().catch((cause: unknown) => { void cause })
+        throw new SkillhubError('unavailable', `skill file ${path} exceeds the per-file bound`, 502)
+      }
+      chunks.push(value)
+    }
+    return Buffer.concat(chunks.map(chunk => Buffer.from(chunk)))
   }
 
   /**

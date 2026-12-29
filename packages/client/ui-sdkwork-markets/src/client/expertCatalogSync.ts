@@ -22,6 +22,7 @@ import {
   type ManagedAgentRecord,
   type SummonableManagedAgent,
 } from './managedAgents.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 
 /** One page response of the generated App SDK list methods. */
 export interface ExpertCatalogPage<T> {
@@ -153,11 +154,11 @@ export interface ExpertCatalogSyncRemote {
   syncSdkworkCatalog(payload: {
     experts: ExpertCatalogSyncExpert[]
     teams: ExpertCatalogSyncTeam[]
-  }): Promise<{ ok: true; value: { experts: number; teams: number } } | { ok: false; error: { message: string } }>
+  }): Promise<{ ok: true; value: { experts: number; teams: number } } | { ok: false; error: unknown }>
   syncSdkworkPersonas(payload: {
     locale: ExpertCatalogLocale
     personas: { slug: string; text: string }[]
-  }): Promise<{ ok: true; value: { count: number } } | { ok: false; error: { message: string } }>
+  }): Promise<{ ok: true; value: { count: number } } | { ok: false; error: unknown }>
 }
 
 /** What one successful sync delivered. */
@@ -262,8 +263,8 @@ async function readManagedAgents(
 }
 
 /** Unwrap a Remote result or throw its error. */
-function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: { message: string } }): T {
-  if (!result.ok) throw new Error(result.error.message)
+function unwrap<T>(result: { ok: true; value: T } | { ok: false; error: unknown }): T {
+  if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
   return result.value
 }
 

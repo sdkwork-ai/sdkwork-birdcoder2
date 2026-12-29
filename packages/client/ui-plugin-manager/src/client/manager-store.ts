@@ -33,6 +33,7 @@ import type {
 } from '@deepseek-ai/dsh-api-remotes/client'
 import { normalizeRegistry, NPMMIRROR_REGISTRY, OFFICIAL_NPM_REGISTRY, REGISTRY_URL } from '@deepseek-ai/dsh-plugin-manager/registry'
 import { createSnapshotStore, type SnapshotStore } from '@deepseek-ai/dsh-client-store'
+import { marketErrorMessage, readMarketError } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { HostObservable } from '@deepseek-ai/dsh-client-ui-slots/client'
 import type { LocalizedText, PluginLocalizedMeta } from '@deepseek-ai/dsh-package-manifest'
 import type { SettingsDescribeFace, ConfigForms } from '@deepseek-ai/dsh-client-ui-settings/client'
@@ -544,7 +545,7 @@ function failureOf(
   failedAt: ChangeResult['failedAt'], stage: ChangeResult['stage'], enabled: ChangeResult['enabled'],
 ): NonNullable<InstallState['failure']> {
   return {
-    reason: error?.diagnostic ?? '',
+    reason: error === undefined ? '' : marketErrorMessage(error, error.diagnostic ?? ''),
     ...error === undefined ? {} : { error },
     ...kind === undefined ? {} : { kind },
     stage,
@@ -956,7 +957,7 @@ export class PluginManagerController {
     const check = (async () => {
       // The generated Remote takes every business argument before its optional signal; `{}` asks the Host's own plan.
       const answer = await this.ctx.remote.pluginManager.listVersions(packageName, {})
-      const list: PluginVersionList = answer.ok ? answer.value : { status: 'refused', problem: 'unknown', reason: answer.error.message, attempts: [] }
+      const list: PluginVersionList = answer.ok ? answer.value : { status: 'refused', problem: 'unknown', reason: answerErrorText(answer.error, 'Remote call failed.'), attempts: [] }
       this.patchVersions(packageName, { phase: 'done', list, checkedAt: Date.now() })
     })().finally(() => { this.versionChecks.delete(packageName) })
     this.versionChecks.set(packageName, check)
@@ -997,7 +998,7 @@ export class PluginManagerController {
     const current = this.getSnapshot().update as UpdateState
     const succeeded = answer.ok && answer.value.step === 'install' && !failedChange(answer.value.result)
     this.patch({
-      update: { ...current, phase: 'done', ...answer.ok ? { result: answer.value } : { lost: answer.error.message } },
+      update: { ...current, phase: 'done', ...answer.ok ? { result: answer.value } : { lost: answerErrorText(answer.error, 'Remote call failed.') } },
       ...succeeded ? { highlight: update.packageName } : {},
     })
     if (source.kind === 'registry') await this.checkVersions(update.packageName)
@@ -1338,8 +1339,8 @@ export class PluginManagerController {
     if (this.gone(controller.signal)) return
     this.inspectAbort = undefined
     if (!inspected.ok) {
-      this.finishAnalytics('failed', inspected.error.code)
-      this.patchInstall({ phase: 'idle', inputError: { problem: 'unknown', reason: inspected.error.message } })
+      this.finishAnalytics('failed', readMarketError(inspected.error).code ?? 'unknown')
+      this.patchInstall({ phase: 'idle', inputError: { problem: 'unknown', reason: answerErrorText(inspected.error, 'Remote call failed.') } })
       return
     }
     if (inspected.value.status === 'refused') {
@@ -1376,7 +1377,7 @@ export class PluginManagerController {
     if (this.disposed || this.request !== request) return
     if (!result.ok) {
       request.replyLost = true
-      this.installUncertain('result', result.error.message)
+      this.installUncertain('result', answerErrorText(result.error, 'Remote call failed.'))
       void this.reconcileInstall()
       return
     }
@@ -1392,7 +1393,7 @@ export class PluginManagerController {
     if (this.disposed || this.request !== request) return
     request.recovering = false
     if (!result.ok) {
-      this.installUncertain('result', result.error.message)
+      this.installUncertain('result', answerErrorText(result.error, 'Remote call failed.'))
       return
     }
     if (result.value !== null) {
@@ -1511,7 +1512,7 @@ export class PluginManagerController {
     if (!result.ok) {
       cancellation.waitingForStart = !request.acknowledged
       if (request.acknowledged) request.cancellation = undefined
-      this.installUncertain(request.replyLost ? 'result' : 'cancellation', result.error.message)
+      this.installUncertain(request.replyLost ? 'result' : 'cancellation', answerErrorText(result.error, 'Remote call failed.'))
       return
     }
     if (result.value.status === 'cancelled') {
@@ -1567,7 +1568,7 @@ export class PluginManagerController {
       const result = await this.ctx.remote.pluginManager.setBundleEnabled(name, true)
       if (this.disposed) return
       this.finishAnalytics(result.ok && result.value.application !== 'failed' ? 'success' : 'failed',
-        result.ok ? result.value.error?.code : result.error.code, name)
+        result.ok ? readMarketError(result.value.error).code : readMarketError(result.error).code, name)
       try {
         this.applied(result, name)
         if (result.ok && (result.value.application === 'applied' || result.value.application === 'restart-required')) this.trackToggle(name, true)
@@ -1611,11 +1612,11 @@ export class PluginManagerController {
    * said in passing.
    */
   private applied(answer: Answer<ChangeResult>, packageName: string): void {
-    if (!answer.ok) throw new RemoteAnswerError(answer.error.message)
+    if (!answer.ok) throw new RemoteAnswerError(answerErrorText(answer.error, 'Remote call failed.'))
     const result = answer.value
     switch (result.application) {
       case 'failed':
-        throw new RemoteAnswerError(result.error?.diagnostic ?? '', result.error)
+        throw new RemoteAnswerError(marketErrorMessage(result.error, result.error?.diagnostic ?? ''), result.error)
       case 'cancelled':
         this.patch({ notice: { kind: 'cancelled', seq: ++this.noticeSeq } })
         return
@@ -1661,7 +1662,13 @@ export class PluginManagerController {
   }
 }
 
-/** What a thrown failure said: a refused answer's reason, else the error's message. */
+/** Readable text for a Remote answer's error envelope. */
+function answerErrorText(error: unknown, fallback: string): string {
+  const info = readMarketError(error)
+  return info.message !== '' ? info.message : info.code ?? fallback
+}
+
+/** What a thrown failure said: a refused answer's reason, else the normalized error message. */
 function reasonOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return marketErrorMessage(error, error instanceof Error ? error.message : String(error))
 }

@@ -43,6 +43,7 @@ function clientStub() {
       },
       providers: { list: vi.fn() },
       scanLoginModes: { list: vi.fn() },
+      sessionExchanges: { create: vi.fn() },
       sessions: { create: vi.fn() },
     },
     system: {

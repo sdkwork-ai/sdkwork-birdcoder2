@@ -37,6 +37,10 @@ const MAX_PACKAGE_BYTES = 64 * 1024 * 1024
 const MAX_ENTRIES = 2_000
 /** Directory depth, matched to the catalog installer's path rules. */
 const MAX_SEGMENT_LENGTH = 128
+/** A signed archive download is bounded like the Git clone. */
+const ARCHIVE_DOWNLOAD_TIMEOUT_MS = 60_000
+/** Failure responses are read with a small bound so error detail cannot exhaust memory. */
+const MAX_ERROR_BODY_BYTES = 64 * 1024
 
 /** The instruction file names an archive may carry in place of `SKILL.md`. */
 const INSTRUCTION_FILE = SKILL_INSTRUCTION_FILE.toLowerCase()
@@ -273,6 +277,55 @@ async function readResponseBytes(response: Response, limit: number): Promise<Buf
   return Buffer.concat(chunks.map(chunk => Buffer.from(chunk)))
 }
 
+/** Extract readable server error text from one bounded failure response body. */
+function failureDetailFromBody(text: string): string {
+  const trimmed = text.trim()
+  if (trimmed === '') return ''
+  try {
+    const parsed: unknown = JSON.parse(trimmed)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>
+      const nested = record.problem !== null && typeof record.problem === 'object' && !Array.isArray(record.problem)
+        ? record.problem as Record<string, unknown>
+        : undefined
+      let detail = ''
+      for (const candidate of [nested?.detail, nested?.title, nested?.message, record.detail, record.title, record.message, record.reason, record.diagnostic, typeof record.error === 'string' ? record.error : undefined]) {
+        if (typeof candidate === 'string' && candidate.trim() !== '') { detail = candidate.trim(); break }
+      }
+      const items = Array.isArray(nested?.errors) ? nested.errors : record.errors
+      const messages: string[] = []
+      if (Array.isArray(items)) {
+        for (const entry of items) {
+          if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
+          const field = entry as Record<string, unknown>
+          const message = typeof field.message === 'string' ? field.message.trim() : ''
+          if (message === '') continue
+          const name = typeof field.field === 'string' ? field.field.trim() : ''
+          const line = name === '' ? message : `${name}: ${message}`
+          if (!detail.includes(line)) messages.push(line)
+        }
+      }
+      if (messages.length > 0) return detail === '' ? messages.join('; ') : `${detail} (${messages.join('; ')})`
+      if (detail !== '') return detail
+    }
+  } catch (cause) {
+    void cause
+  }
+  return trimmed.startsWith('<') ? '' : trimmed.slice(0, 300)
+}
+
+async function archiveDownloadErrorMessage(response: Response): Promise<string> {
+  const base = `the skill archive download answered ${String(response.status)}`
+  let body = ''
+  try {
+    body = (await readResponseBytes(response, MAX_ERROR_BODY_BYTES)).toString('utf8')
+  } catch (cause) {
+    void cause
+  }
+  const detail = failureDetailFromBody(body)
+  return detail === '' ? base : `${base}: ${detail}`
+}
+
 /** Read every regular file under a cloned repository path, bounding before read. */
 async function readDirectorySource(directory: string): Promise<SourceFile[]> {
   const files: SourceFile[] = []
@@ -282,6 +335,9 @@ async function readDirectorySource(directory: string): Promise<SourceFile[]> {
       withFileTypes: true,
     })
     for (const entry of entries) {
+      // Git metadata is never part of a skill package; a repository-root
+      // package would otherwise copy .git into the skill directory.
+      if (entry.name === '.git') continue
       const path = relative === '' ? entry.name : `${relative}/${entry.name}`
       if (!isSafePackagePath(path)) {
         throw new SkillhubError('invalid-package', `the Git package declares an unsafe path: ${path}`, 400)
@@ -335,13 +391,32 @@ function looksLikeZip(bytes: Uint8Array): boolean {
  */
 function unzipOrThrow(bytes: Uint8Array): Record<string, Uint8Array> {
   const expanded: Record<string, Uint8Array> = {}
+  let declaredEntries = 0
+  let declaredBytes = 0
   try {
-    const entries = unzipSync(bytes)
+    const entries = unzipSync(bytes, {
+      filter: (file) => {
+        if (file.name.endsWith('/')) return false
+        declaredEntries += 1
+        if (declaredEntries > MAX_ENTRIES) {
+          throw new SkillhubError('invalid-package', `the package holds more than ${String(MAX_ENTRIES)} files`, 413)
+        }
+        if (file.originalSize > MAX_FILE_BYTES) {
+          throw new SkillhubError('invalid-package', `${file.name} is larger than the per-file bound`, 413)
+        }
+        declaredBytes += file.originalSize
+        if (declaredBytes > MAX_PACKAGE_BYTES) {
+          throw new SkillhubError('invalid-package', 'the package expands beyond the import size bound', 413)
+        }
+        return true
+      },
+    })
     for (const [path, content] of Object.entries(entries)) {
       if (path.endsWith('/')) continue
       expanded[path.replace(/^\.\//u, '')] = content
     }
   } catch (error) {
+    if (error instanceof SkillhubError) throw error
     throw new SkillhubError(
       'invalid-package',
       `the archive could not be read: ${error instanceof Error ? error.message : String(error)}`,
@@ -474,6 +549,7 @@ export class SkillhubImporter {
       response = await fetchImpl(url, {
         headers: { accept: 'application/zip, application/octet-stream' },
         redirect: 'follow',
+        signal: AbortSignal.timeout(ARCHIVE_DOWNLOAD_TIMEOUT_MS),
       })
     } catch (error) {
       throw new SkillhubError(
@@ -483,8 +559,7 @@ export class SkillhubImporter {
       )
     }
     if (!response.ok) {
-      await response.body?.cancel().catch(() => {})
-      throw new SkillhubError('unavailable', `the skill archive download answered ${String(response.status)}`, 502)
+      throw new SkillhubError('unavailable', await archiveDownloadErrorMessage(response), 502)
     }
     const declaredLength = response.headers.get('content-length')
     if (declaredLength !== null) {
@@ -578,7 +653,7 @@ export class SkillhubImporter {
       for (const file of files) {
         const target = join(staging, ...file.path.split('/'))
         await mkdir(dirname(target), { recursive: true })
-        await writeFile(target, file.bytes)
+        await writeFile(target, normalizedInstructionBytes(file.path, file.bytes))
       }
     } catch (error) {
       await rm(staging, { recursive: true, force: true })
@@ -613,6 +688,13 @@ export class SkillhubImporter {
     }
     return { skill, files: written, name: manifest.name, description: manifest.description }
   }
+}
+
+/** Strip a leading UTF-8 BOM from the instruction file so every skill loader parses it. */
+function normalizedInstructionBytes(path: string, bytes: Uint8Array): Uint8Array {
+  if (path !== SKILL_INSTRUCTION_FILE || bytes.byteLength < 3) return bytes
+  if (bytes[0] !== 0xef || bytes[1] !== 0xbb || bytes[2] !== 0xbf) return bytes
+  return bytes.subarray(3)
 }
 
 async function renameOrFail(from: string, to: string): Promise<void> {

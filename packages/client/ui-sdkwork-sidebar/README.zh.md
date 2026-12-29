@@ -102,7 +102,7 @@ ctx.effect(() => ctx.sdkworkSidebar.suppressPanel('other-panel'), 'my-plugin: em
 
 本包占用布局的 `sidebar` 槽位——整条左侧列——替代上游 `@deepseek-ai/dsh-client-ui-sidebar`。它保留上游的槽位契约并新增页面注册表：插件通过 `ctx.sdkworkSidebar` 贡献一个左侧页面，外壳负责绘制该行；这与随仓引入的 [dsh-better-sidebar](../../../plugins/dsh-better-sidebar) 通过 `ctx.betterSidebar.registerTab` 让插件注册侧栏标签页/页面的方式一致。
 
-列内仍然显示品牌行与版本徽标、新会话入口、快捷入口栈、全局面板行、Workspace/Session 浏览器、底部操作与设置——上游各槽位的占用方仍在同一批洞位上注册，下游无需任何改动。列同时持有可见性偏好：设置弹窗的「侧边栏」页列出列内可绘制的每一行，并逐行提供开关。
+列内仍然显示品牌行、新会话入口、快捷入口、全局面板行、Workspace/Session 浏览器、底部操作与设置——上游各槽位的占用方仍在同一批洞位上注册，下游无需任何改动。列同时持有可见性偏好：设置弹窗的「侧边栏」页列出列内可绘制的每一行，并逐行提供开关。
 
 <a id="further-exploration"></a>
 ## 进一步探索

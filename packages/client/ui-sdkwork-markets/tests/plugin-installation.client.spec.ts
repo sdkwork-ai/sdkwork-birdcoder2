@@ -32,6 +32,16 @@ describe('installTargetOf', () => {
     } as never)).toEqual({ kind: 'archive', spec: 'archive+https://example.com/demo.tgz', isDefault: true })
     expect(installTargetOf({ pluginKey: 'demo' } as never)).toBeUndefined()
   })
+
+  it('skips blank saved targets and keeps default priority among usable ones', () => {
+    expect(installTargetOf({
+      installTarget: { kind: 'registry', spec: '   ' },
+      installTargets: [
+        { kind: 'archive', spec: 'https://cdn.example.com/demo.zip' },
+        { kind: 'git', spec: 'git+https://github.com/example/demo.git', isDefault: true },
+      ],
+    } as never)).toEqual({ kind: 'git', spec: 'git+https://github.com/example/demo.git', isDefault: true })
+  })
 })
 
 describe('catalog facts', () => {
@@ -80,6 +90,20 @@ describe('findInstallation', () => {
       installTarget: { kind: 'git', spec: 'git+https://github.com/example/plugin.git#main&path:/packages/plugin' },
     } as never, [bundle({ name: 'some-package-name', version: '0.3.0', source: 'git+https://github.com/example/plugin.git#abcdef&path:/packages/plugin' })])
     expect(installation).toEqual({ status: 'installed', packageName: 'some-package-name', installedVersion: '0.3.0' })
+  })
+
+  it('recognizes a Git-source catalog record by its saved source repository', () => {
+    expect(findInstallation({
+      pluginKey: 'git-plugin',
+      source: {
+        kind: 'git',
+        repositoryUrl: 'https://github.com/example/plugin',
+        repositoryPath: '.',
+        gitRef: null,
+      },
+    } as never, [
+      bundle({ name: 'plugin-pkg', version: '1.0.0', source: 'git+https://github.com/example/plugin.git#abcdef' }),
+    ])).toEqual({ status: 'installed', packageName: 'plugin-pkg', installedVersion: '1.0.0' })
   })
 
   it('does not claim a record the profile does not hold', () => {

@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rename as renameDirectory, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -43,6 +43,13 @@ describe('parseSkillFrontmatter', () => {
     expect(parseSkillFrontmatter('# no frontmatter')).toBeUndefined()
     expect(isSkillName('demo-skill')).toBe(true)
     expect(isSkillName('demo--skill')).toBe(false)
+  })
+
+  it('accepts a SKILL.md that starts with a UTF-8 byte-order mark', () => {
+    expect(parseSkillFrontmatter(`\uFEFF${VALID}`)).toMatchObject({
+      name: 'demo-skill',
+      description: 'Helps with demos',
+    })
   })
 })
 
@@ -93,5 +100,45 @@ describe('SkillhubSkillRegistry', () => {
     const summary = await registry.sync([installed('demo--broken', directory, true)])
     expect(summary).toEqual({ registered: [], skipped: ['demo--broken'] })
     expect(register).not.toHaveBeenCalled()
+  })
+
+  it('replaces a live registration when the installed content or directory changes', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'skillhub-registry-'))
+    roots.push(root)
+    const directory = await skillDirectory(root, 'demo--one', VALID)
+    const register = vi.fn<(...args: unknown[]) => () => void>(() => vi.fn())
+    const registry = new SkillhubSkillRegistry({ register })
+
+    await registry.sync([installed('demo--one', directory, true)])
+    const firstDispose = register.mock.results[0]!.value as ReturnType<typeof vi.fn>
+
+    // A newer package version replaces the files in the same directory; the
+    // running session must receive the new instruction body, not the old one.
+    const updated = '---\nname: demo-skill\ndescription: Updated demo\n---\n\n# updated body\n'
+    await writeFile(join(directory, 'SKILL.md'), updated, 'utf8')
+    await registry.sync([installed('demo--one', directory, true)])
+    expect(firstDispose).toHaveBeenCalledTimes(1)
+    expect(register).toHaveBeenCalledTimes(2)
+    expect(register.mock.calls[1]![0]).toMatchObject({
+      description: 'Updated demo',
+      content: updated,
+    })
+
+    // Enable/disable moves the directory; the resource base must follow it.
+    const moved = join(root, 'disabled', 'demo--one')
+    await mkdir(join(root, 'disabled'), { recursive: true })
+    await renameDirectory(directory, moved)
+    const secondDispose = register.mock.results[1]!.value as ReturnType<typeof vi.fn>
+    await registry.sync([installed('demo--one', moved, true)])
+    expect(secondDispose).toHaveBeenCalledTimes(1)
+    expect(register).toHaveBeenCalledTimes(3)
+    expect(register.mock.calls[2]![0]).toMatchObject({
+      path: moved,
+      resourceBase: { kind: 'directory', path: moved },
+    })
+
+    // An unchanged sync leaves the live registration alone.
+    await registry.sync([installed('demo--one', moved, true)])
+    expect(register).toHaveBeenCalledTimes(3)
   })
 })

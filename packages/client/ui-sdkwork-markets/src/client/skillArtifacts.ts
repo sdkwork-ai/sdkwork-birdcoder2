@@ -9,25 +9,11 @@
  */
 import type { SkillArtifactRecord, SkillRecord } from '@sdkwork/skills-app-sdk'
 
-/**
- * The Skills App API also emits uploaded ZIP artifacts; the generated client
- * this checkout links predates that union member, so the local surface states
- * it explicitly.
- */
-export interface SkillArtifactUploadSource {
-  readonly kind: 'upload'
-  readonly storageKey: string
-  readonly checksumSha256: string
-  readonly sizeBytes?: string | null
-}
-
-/** A Skills artifact source with the upload ZIP member included. */
-export type SkillCatalogSource = SkillArtifactRecord['source'] | SkillArtifactUploadSource
+/** A Skills artifact source: an uploaded ZIP, Drive archive, Drive folder, or Git path. */
+export type SkillCatalogSource = SkillArtifactRecord['source']
 
 /** One artifact with the complete source union. */
-export type SkillCatalogArtifact = Omit<SkillArtifactRecord, 'source'> & {
-  readonly source: SkillCatalogSource
-}
+export type SkillCatalogArtifact = SkillArtifactRecord
 
 /** Compare two version labels segment by segment (`1.0.10` > `1.0.9`). */
 export function compareVersionLabels(left: string, right: string): number {

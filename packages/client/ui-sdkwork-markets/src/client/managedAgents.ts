@@ -18,6 +18,8 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/managedAgents
  */
 
+import { readMarketError } from './marketErrors.ts'
+
 /** The two delivery shapes a managed agent may declare. */
 export type ManagedAgentKind = 'conversation' | 'local-execution'
 
@@ -236,6 +238,37 @@ function hasArchiveDistribution(manifest: Record<string, unknown> | undefined): 
   const checksum = textOf(distribution.checksum)
   if (checksum !== '' && !/^[a-f0-9]{64}$/iu.test(checksum)) return false
   return textOf(distribution.archiveRef) !== '' || textOf(distribution.driveUri) !== ''
+}
+
+/** Read an archiveRef that is already a direct http(s) URL; catalog package keys return undefined. */
+export function directArchiveUrl(value: string | undefined): string | undefined {
+  const trimmed = (value ?? '').trim()
+  if (trimmed === '') return undefined
+  try {
+    const parsed = new URL(trimmed)
+    if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && parsed.username === '' && parsed.password === '') {
+      return parsed.href
+    }
+  } catch {
+    // Catalog package references such as archive.sdkwork.openclaw are not URLs.
+    return undefined
+  }
+  return undefined
+}
+
+/** Resolve the Drive locator from either saved distribution field. */
+export function localPackageDriveUri(localPackage: ManagedAgentLocalPackage | undefined): string | undefined {
+  if (localPackage === undefined) return undefined
+  if (localPackage.driveUri !== undefined) return localPackage.driveUri
+  const archiveRef = localPackage.archiveRef?.trim() ?? ''
+  return archiveRef.startsWith('drive://spaces/') ? archiveRef : undefined
+}
+
+/** Whether a local package descriptor names a downloadable archive. */
+export function hasDownloadableLocalPackage(localPackage: ManagedAgentLocalPackage | undefined): boolean {
+  return localPackage !== undefined
+    && localPackage.entrypoint !== ''
+    && (localPackageDriveUri(localPackage) !== undefined || directArchiveUrl(localPackage.archiveRef) !== undefined)
 }
 
 /** Archive distribution facts of a local-execution managed agent. */
@@ -574,62 +607,18 @@ export interface ManagedAgentLookupClient {
   }
 }
 
-const ERROR_CODE_STATUS: Readonly<Record<string, number>> = {
-  CONFLICT: 409,
-  FORBIDDEN: 403,
-  NOT_FOUND: 404,
-  UNAUTHORIZED: 401,
-  VALIDATION_ERROR: 400,
-}
-
-function statusCodeOf(raw: unknown): number | undefined {
-  if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 100 && raw <= 599) return raw
-  if (typeof raw === 'string' && /^\d{3}$/u.test(raw.trim())) return Number(raw.trim())
-  return undefined
-}
-
 /**
- * Read the HTTP status and message of an SDK or transport error.
- *
- * The generated SDK reports the status as `httpStatus`, the raw `problem.status`
- * or a `code` such as `NOT_FOUND`; fetch transports report `status` or
- * `response.status`. All of them identify a missing agent the same way.
+ * Read the HTTP status, code and message of an SDK, Remote, or transport error.
+ * @param error - the failure thrown by a generated client or Remote result.
+ * @returns the extracted classification fields.
  */
 function errorDetails(error: unknown): { status?: number; code?: string; message: string } {
-  if (error !== null && typeof error === 'object') {
-    const record = error as {
-      status?: unknown
-      statusCode?: unknown
-      httpStatus?: unknown
-      code?: unknown
-      message?: unknown
-      problem?: { status?: unknown; detail?: unknown; title?: unknown; message?: unknown }
-      response?: { status?: unknown }
-      body?: { message?: unknown }
-    }
-    const rawStatus = statusCodeOf(record.status)
-      ?? statusCodeOf(record.statusCode)
-      ?? statusCodeOf(record.httpStatus)
-      ?? statusCodeOf(record.problem?.status)
-      ?? statusCodeOf(record.response?.status)
-    const rawCode = typeof record.code === 'string' ? record.code.trim().toUpperCase() : ''
-    const status = rawStatus ?? ERROR_CODE_STATUS[rawCode]
-    const message = typeof record.message === 'string'
-      ? record.message
-      : typeof record.problem?.detail === 'string'
-        ? record.problem.detail
-        : typeof record.problem?.message === 'string'
-          ? record.problem.message
-          : typeof record.problem?.title === 'string'
-            ? record.problem.title
-            : typeof record.body?.message === 'string' ? record.body.message : ''
-    return {
-      ...(status === undefined ? {} : { status }),
-      ...(rawCode === '' ? {} : { code: rawCode }),
-      message,
-    }
+  const info = readMarketError(error)
+  return {
+    ...(info.status === undefined ? {} : { status: info.status }),
+    ...(info.code === undefined ? {} : { code: info.code.toUpperCase() }),
+    message: info.message,
   }
-  return { message: error instanceof Error ? error.message : String(error ?? '') }
 }
 
 /**

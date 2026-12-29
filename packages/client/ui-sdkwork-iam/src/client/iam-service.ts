@@ -21,8 +21,28 @@ import {
   DEFAULT_IAM_AUTHORIZE_BASE_URL, DEFAULT_IAM_BASE_URL, DEFAULT_IAM_CLIENT_ID, DEFAULT_IAM_REDIRECT_URI,
   readOemIamAuthorizeBaseUrl, readOemIamBaseUrl, readOemIamClientId, readOemIamRedirectUri,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { isSdkworkDesktopAuthError, type SdkworkDesktopAuthSession } from '@sdkwork/iam-desktop-auth'
-import { createIamDesktopLogin, readSdkworkDesktopBridge, readSdkworkDesktopIamSessionBridge, type IamDesktopCallbackDiagnostics, type IamDesktopLogin } from './iam-desktop.ts'
+import {
+  DEFAULT_DESKTOP_LOGIN_SCOPES,
+  isSdkworkDesktopAuthError,
+  SdkworkDesktopAuthError,
+  type SdkworkDesktopAuthSession,
+} from '@sdkwork/iam-desktop-auth'
+import {
+  createIamDesktopLogin,
+  readCallbackDiagnostics,
+  readSdkworkDesktopBridge,
+  readSdkworkDesktopIamSessionBridge,
+  type IamDesktopCallbackDiagnostics,
+  type IamDesktopLogin,
+} from './iam-desktop.ts'
+import {
+  clearIamWebOAuthCallbackUrl,
+  createBrowserIamWebOAuthFlowStore,
+  createIamWebOAuthAuthorizeRequest,
+  createIamWebSessionExchange,
+  handleIamWebOAuthCallback,
+  isIamWebOAuthCallback,
+} from './iam-web-oauth.ts'
 import { readServerFailureResponse, type IamServerFailureResponse } from './iam-server-failure.ts'
 import { buildOauthLogoutUrl, buildOauthSignOutUrl } from './oauth-session.ts'
 import { readDesktopSignInPage, type DesktopSignInPage } from './desktop-sign-in-page.ts'
@@ -341,6 +361,21 @@ export function buildEnterpriseCertificationUrl(
   const resubmit = status === 'rejected' || status === 'expired'
   return `${origin}${ENTERPRISE_CERTIFICATION_PATH}?organizationId=${encodeURIComponent(target)}`
     + `&resubmit=${resubmit ? 'true' : 'false'}&returnTo=/console/user`
+}
+
+/** Default browser navigation for the Web OAuth redirect flow. */
+function navigateBrowser(url: string): void {
+  const location = globalThis.location
+  if (location === undefined || typeof location.assign !== 'function') {
+    throw new Error('ui-sdkwork-iam: browser navigation is unavailable')
+  }
+  location.assign(url)
+}
+
+/** Optional service dependencies injected by tests. */
+export interface IamServiceOptions {
+  /** Replace page navigation in tests. */
+  navigateTo?: (url: string) => void
 }
 
 /** Normalize a configured app-api origin for a generated client that appends the suffix itself. */
@@ -742,6 +777,13 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   private desktopFailure: IamBrowserLoginFailure | undefined
   /** The server's report for the redeem of the attempt that is now failing, if any. */
   private desktopServerFailure: IamServerFailureResponse | undefined
+  /** The last web redirect authorize URL started by this page, kept while navigation runs. */
+  private webAuthorizeUrl: string | undefined
+  /** Failure diagnostics carried by the web OAuth callback URL, if any. */
+  private webCallbackDiagnostics: IamDesktopCallbackDiagnostics | undefined
+  /** The page callback is handled at most once per document load. */
+  private webCallbackHandled = false
+  private readonly navigateTo: (url: string) => void
   /** Whether the sign-in dialog is on screen, so a late callback knows how to answer. */
   private surfaceOpen = false
   private noticeSeq = 0
@@ -750,10 +792,16 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   private readonly desktopListeners = new Set<() => void>()
   private readonly authTokenListeners = new Set<() => void>()
 
-  constructor(scope: ConfigForm<UiIamSettings>, env: EnvService, layout: ILayout) {
+  constructor(
+    scope: ConfigForm<UiIamSettings>,
+    env: EnvService,
+    layout: ILayout,
+    options: IamServiceOptions = {},
+  ) {
     this.scope = scope
     this.env = env
     this.layout = layout
+    this.navigateTo = options.navigateTo ?? navigateBrowser
     this.tokenManager = getSdkworkGlobalTokenManager()
     this.tokenStore = createIamTokenStore({
       storageKey: IAM_SESSION_STORAGE_KEY,
@@ -801,12 +849,25 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   }
 
   /**
-   * Whether this page can start the desktop browser-login flow (the desktop
-   * shell's `sdkworkDesktop` preload bridge is present).
-   * @returns true when the deep-link bridge exists.
+   * Whether this page can start a browser OAuth login: the desktop shell's
+   * `sdkworkDesktop` preload bridge handles native deep-link/loopback callbacks,
+   * while a plain Web page uses the full-page OAuth redirect.
+   * @returns true when a desktop bridge or an HTTP(S) page origin exists.
    */
   browserSignInAvailable(): boolean {
-    return readSdkworkDesktopBridge() !== undefined
+    return readSdkworkDesktopBridge() !== undefined || this.webOAuthRedirectUri() !== undefined
+  }
+
+  /**
+   * The registered Web redirect URI for the current page origin. Root path is
+   * used so the static server answers the callback with the application page.
+   * @returns the origin-root redirect URI, or undefined outside an HTTP(S) page.
+   */
+  private webOAuthRedirectUri(): string | undefined {
+    const location = globalThis.location
+    if (location === undefined) return undefined
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return undefined
+    return `${location.origin}/`
   }
 
   /**
@@ -829,7 +890,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * @returns the absolute authorize URL, or undefined when no attempt is waiting.
    */
   browserSignInUrl(): string | undefined {
-    return this.desktopLogin?.authorizeUrl()
+    return this.desktopLogin?.authorizeUrl() ?? this.webAuthorizeUrl
   }
 
   /**
@@ -866,11 +927,17 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * @returns once the browser has been opened.
    */
   async beginBrowserSignIn(): Promise<void> {
-    const login = this.ensureDesktopLogin()
-    if (login === undefined) throw new Error('ui-sdkwork-iam: desktop browser login is unavailable')
     this.desktopFailed = false
     this.desktopFailure = undefined
     this.desktopServerFailure = undefined
+    this.webCallbackDiagnostics = undefined
+    this.webAuthorizeUrl = undefined
+    if (readSdkworkDesktopBridge() === undefined) {
+      await this.beginWebBrowserSignIn()
+      return
+    }
+    const login = this.ensureDesktopLogin()
+    if (login === undefined) throw new Error('ui-sdkwork-iam: desktop browser login is unavailable')
     try {
       await login.begin()
     } catch (error) {
@@ -880,9 +947,55 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     this.notifyDesktop()
   }
 
-  /** Abandon a waiting desktop browser login. */
+  /**
+   * Start the Web full-page OAuth redirect flow: persist the PKCE flow and
+   * navigate the page to the IAM authorize endpoint. The callback is redeemed
+   * by {@link bootstrap} when the page returns.
+   */
+  private async beginWebBrowserSignIn(): Promise<void> {
+    const baseUrl = resolveIamBaseUrl(this.env.apiBaseUrl(), readOemIamBaseUrl())
+    const redirectUri = this.webOAuthRedirectUri()
+    if (baseUrl.trim() === '' || redirectUri === undefined) {
+      const error = new SdkworkDesktopAuthError(
+        'host-unavailable',
+        'Web OAuth login requires a configured IAM origin and an HTTP(S) page origin.',
+      )
+      this.reportBrowserFailure(error)
+      throw error
+    }
+    const flowStore = createBrowserIamWebOAuthFlowStore()
+    try {
+      const { authorizeUrl } = await createIamWebOAuthAuthorizeRequest({
+        authorizeBaseUrl: this.hostedAuthOrigin(),
+        clientId: this.oauthClientId(),
+        flowStore,
+        flowTtlMs: IAM_DESKTOP_LOGIN_WINDOW_MS,
+        redirectUri,
+        scopes: DEFAULT_DESKTOP_LOGIN_SCOPES,
+      })
+      this.webAuthorizeUrl = authorizeUrl
+      this.notifyDesktop()
+      this.navigateTo(authorizeUrl)
+    } catch (error) {
+      flowStore.clear()
+      this.webAuthorizeUrl = undefined
+      const failure = isSdkworkDesktopAuthError(error)
+        ? error
+        : new SdkworkDesktopAuthError(
+          'browser-open-failed',
+          'The browser could not be redirected to login.',
+          error instanceof Error ? error.message : undefined,
+        )
+      this.reportBrowserFailure(failure)
+      throw failure
+    }
+  }
+
+  /** Abandon a waiting desktop or web browser login. */
   cancelBrowserSignIn(): void {
     void this.desktopLogin?.cancel()
+    createBrowserIamWebOAuthFlowStore().clear()
+    this.webAuthorizeUrl = undefined
     this.notifyDesktop()
   }
 
@@ -1201,19 +1314,21 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       if (detail.currentAssignment !== null && detail.currentAssignment !== undefined) {
         assignment = toEnterpriseSeatAssignment(detail.currentAssignment, detail)
       }
-    } else if (overview !== undefined) {
-      if (overview.hasSubscription !== true) {
-        // An organization without a team subscription has no seats to occupy.
-        ownSeatKnown = true
-      } else if (
-        overview.managementScope === 'all_organization'
-        && detailResult.status === 'rejected'
-        && isSeatNotFoundError(detailResult.reason)
-      ) {
-        // A full-organization seat reader gets not-found when the member has
-        // no seat history at all, which resolves as unallocated.
-        ownSeatKnown = true
-      }
+    } else if (
+      overview !== undefined
+      && (
+        overview.hasSubscription !== true
+        || (
+          overview.managementScope === 'all_organization'
+          && detailResult.status === 'rejected'
+          && isSeatNotFoundError(detailResult.reason)
+        )
+      )
+    ) {
+      // An organization without a team subscription has no seats to occupy;
+      // a full-organization seat reader gets not-found when the member has no
+      // seat history at all, which resolves as unallocated.
+      ownSeatKnown = true
     }
     return { ownSeatKnown, assignment, pool }
   }
@@ -1503,7 +1618,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    */
   openSignInMethods(): void {
     if (this.isSignedIn()) return
-    if (this.browserSignInWaiting()) this.cancelBrowserSignIn()
+    if (this.browserSignInWaiting() || this.webAuthorizeUrl !== undefined) this.cancelBrowserSignIn()
     const modal = this.modal
     if (modal === undefined) return
     modal.openLogin()
@@ -1511,24 +1626,27 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   }
 
   /**
-   * Whether the login panel's Sign in gesture hands the flow to the system
-   * browser, leaving the in-app account form as the alternate path.
-   * @returns true when the configured gesture is the browser hand-off and this page carries the desktop bridge.
+   * Whether the login panel's Sign in gesture hands the flow to the browser,
+   * leaving the in-app account form as the alternate path. `auto` uses the
+   * desktop deep-link bridge when present and keeps the built-in in-app form
+   * on a plain Web page; explicit `browser` also selects the Web OAuth
+   * redirect; `modal` always keeps the built-in form.
+   * @returns true when Sign in starts the browser OAuth flow instead of the in-app form.
    */
   usesBrowserHandoff(): boolean {
-    return this.currentSettings().signInMethod === 'browser' && this.browserSignInAvailable()
+    const method = this.currentSettings().signInMethod
+    if (method === 'modal') return false
+    if (method === 'browser') return this.browserSignInAvailable()
+    return readSdkworkDesktopBridge() !== undefined
   }
 
   /**
    * The login panel's Sign in gesture, dispatched by the `signInMethod`
-   * setting: `browser` (the default) hands the flow to the system browser and
-   * returns through the desktop deep link; `modal` raises the in-app account
-   * methods. The browser gesture needs the tenant application's OAuth
-   * relying-party registration — the app manifest declares it — so a
-   * deployment whose tenant has not applied it sets `modal`, or reaches the
-   * same in-app form from the entry's quiet in-app login link. A page without
-   * the desktop bridge can never receive the deep link, so it always uses the
-   * in-app form.
+   * setting. `auto` (the default) preserves each surface's native entry: the
+   * desktop shell's system-browser hand-off with deep-link/loopback callback,
+   * or the Web page's built-in in-app login form. `browser` forces the hosted
+   * OAuth flow everywhere (full-page redirect on Web, system browser plus deep
+   * link/loopback on desktop). `modal` raises the in-app account methods.
    */
   startSignIn(): void {
     if (this.isSignedIn()) return
@@ -1549,8 +1667,10 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     this.desktopFailed = false
     this.desktopFailure = undefined
     this.desktopServerFailure = undefined
+    this.webCallbackDiagnostics = undefined
+    this.webAuthorizeUrl = undefined
     const modal = this.modal
-    if (modal !== undefined) {
+    if (modal !== undefined && readSdkworkDesktopBridge() !== undefined) {
       modal.openBrowser()
       this.surfaceOpen = true
     }
@@ -1747,6 +1867,9 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     this.desktopLogin = undefined
     this.desktopLoginKey = undefined
     this.desktopServerFailure = undefined
+    this.webAuthorizeUrl = undefined
+    this.webCallbackDiagnostics = undefined
+    this.webCallbackHandled = false
     this.notice = undefined
     this.pendingSignIn = undefined
     this.desktopListeners.clear()
@@ -1794,6 +1917,58 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
         // from the app.
         if (!isIgnorableCallbackFailure(error)) this.reportBrowserFailure(error)
       }
+    }
+    if (readSdkworkDesktopBridge() === undefined) {
+      await this.processWebOAuthCallback()
+    }
+  }
+
+  /**
+   * Process one Web OAuth redirect callback after the page returns from the
+   * hosted authorize surface: validate state, redeem the code through the
+   * unified session exchange, commit the dual-token session, and strip the
+   * one-time callback parameters from the address bar. A failure is recorded
+   * on the browser-login card; the callback is never replayed.
+   * @returns true when a callback was handled and redeemed.
+   */
+  private async processWebOAuthCallback(): Promise<boolean> {
+    if (this.webCallbackHandled) return false
+    const location = globalThis.location
+    if (location === undefined || !isIamWebOAuthCallback(location.href)) return false
+    const flowStore = createBrowserIamWebOAuthFlowStore()
+    // Query parameters named code/error are also ordinary application state
+    // (routes, previews, embeds). Without a pending login this URL is not an
+    // OAuth callback, so leave it untouched and let the built-in login work.
+    if (flowStore.load() === null) return false
+    this.webCallbackHandled = true
+    const href = location.href
+    this.webCallbackDiagnostics = readCallbackDiagnostics(href)
+    const redirectUri = this.webOAuthRedirectUri() ?? `${location.origin}/`
+    const deviceId = readOrCreateIamDeviceId()
+    this.desktopFailed = false
+    this.desktopFailure = undefined
+    this.desktopServerFailure = undefined
+    try {
+      const runtime = this.readRuntime()
+      const exchange = createIamWebSessionExchange(runtime.client, (response) => {
+        this.recordServerFailure(response)
+      })
+      const { session } = await handleIamWebOAuthCallback({
+        clientId: this.oauthClientId(),
+        exchange,
+        flowStore,
+        href,
+        redirectUri,
+        ...(deviceId === undefined ? {} : { deviceId }),
+      })
+      await this.commitDesktopSession(session)
+      return true
+    } catch (error) {
+      this.webAuthorizeUrl = undefined
+      this.reportBrowserFailure(error)
+      return false
+    } finally {
+      clearIamWebOAuthCallbackUrl()
     }
   }
 
@@ -1992,6 +2167,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
    * @param session - the redeemed dual-token session from the deep-link exchange.
    */
   private async commitDesktopSession(session: SdkworkDesktopAuthSession): Promise<void> {
+    // Shared by the desktop deep-link exchange and the Web redirect exchange.
     if (!await this.prepareDesktopSessionReplacement(session)) return
     const exchangeUser = session.user ?? null
     const exchangeIdentity = desktopSessionUser(exchangeUser, undefined)
@@ -2203,7 +2379,10 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     // The callback is consumed before this point, so the host keeps what it
     // named: a failed hosted completion answers through the deep link with the
     // server's description and trace id that the runtime drops.
-    const failure = browserFailureOf(error, this.desktopLogin?.callbackDiagnostics())
+    const failure = browserFailureOf(
+      error,
+      this.webCallbackDiagnostics ?? this.desktopLogin?.callbackDiagnostics(),
+    )
     // The redeem runs inside the desktop auth runtime, which wraps a rejected
     // request into one message; the transport tap kept the server's own report
     // for the details view.

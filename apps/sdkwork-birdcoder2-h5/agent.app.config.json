@@ -35,6 +35,30 @@
       "iam.permissions.read"
     ]
   },
+  "oauth": {
+    "relyingParty": {
+      "enabled": true,
+      "clientId": "birdcoder",
+      "redirectUris": [
+        "birdcoder2://auth/callback",
+        "http://127.0.0.1:0/",
+        "http://localhost:5173/",
+        "https://harness.sdkwork.com/",
+        "https://harness-dev.sdkwork.com/",
+        "https://harness-test.sdkwork.com/",
+        "https://harness-staging.sdkwork.com/",
+        "https://harness-demo.sdkwork.com/",
+        "https://sdkwork-birdcoder2-h5.production.sdkwork.com/"
+      ],
+      "allowedScopes": [
+        "openid",
+        "profile",
+        "email",
+        "offline_access"
+      ],
+      "confidential": false
+    }
+  },
   "runtime": {
     "family": "mobile",
     "framework": "react-capacitor",

@@ -14,6 +14,7 @@ import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shar
 import type { PickedSkillFile } from './skillsInstaller.ts'
 import type { MarketsKey } from './locales.ts'
 import { SkillInstallerError } from './skillsInstaller.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 import { FolderUploadIcon } from './icons.tsx'
 import { MarketsDialog } from './MarketsDialog.tsx'
 import css from './ImportSkillDialog.module.css'
@@ -74,9 +75,9 @@ const WORDED_IMPORT_CODES: Readonly<Record<string, MarketsKey | undefined>> = {
 function failureText(t: Translate, error: unknown): string {
   if (error instanceof SkillInstallerError) {
     const key = WORDED_IMPORT_CODES[error.code]
-    return key === undefined ? error.message : t(key)
+    return key === undefined ? marketErrorMessage(error, error.message) : t(key)
   }
-  return error instanceof Error ? error.message : String(error)
+  return marketErrorMessage(error, error instanceof Error ? error.message : String(error))
 }
 
 /** The folder-relative path a browser gives a picked directory file. */

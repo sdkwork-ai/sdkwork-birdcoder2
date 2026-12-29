@@ -199,21 +199,68 @@ afterEach(() => {
 })
 
 describe('IamService desktop browser login', () => {
-  it('is unavailable in a plain page and available with the preload bridge', () => {
-    expect(new IamService(scopeOf(), envOf('https://api.example'), layoutOf()).browserSignInAvailable()).toBe(false)
+  it('uses the Web redirect in a plain page and the preload bridge on desktop', () => {
+    expect(new IamService(scopeOf(), envOf('https://api.example'), layoutOf()).browserSignInAvailable()).toBe(true)
     Reflect.set(globalThis, 'sdkworkDesktop', BRIDGE)
     expect(new IamService(scopeOf(), envOf('https://api.example'), layoutOf()).browserSignInAvailable()).toBe(true)
   })
 
-  it('consumes the welcome sign-in request through the in-app surface without the deep-link bridge', async () => {
+  it('keeps the built-in in-app login on a plain Web page under the default auto method', async () => {
+    const navigateTo = vi.fn()
+    const service = new IamService(
+      scopeOf(),
+      envOf('https://api.example'),
+      layoutOf(),
+      { navigateTo },
+    )
+    const openBrowser = vi.fn()
+    const openLogin = vi.fn()
+    service.attachModal({ openEntry: vi.fn(), openLogin, openBrowser, close: vi.fn() })
+
+    service.startSignIn()
+    expect(openLogin).toHaveBeenCalledTimes(1)
+    expect(openBrowser).not.toHaveBeenCalled()
+    expect(navigateTo).not.toHaveBeenCalled()
+    expect(desktop.begin).not.toHaveBeenCalled()
+  })
+
+  it('opens the built-in in-app login for the welcome request on plain Web by default', async () => {
     Reflect.set(globalThis, '__DSH_IAM_SIGN_IN__', true)
-    const service = new IamService(scopeOf(), envOf('https://api.example'), layoutOf())
+    const navigateTo = vi.fn()
+    const service = new IamService(
+      scopeOf(),
+      envOf('https://api.example'),
+      layoutOf(),
+      { navigateTo },
+    )
     const openLogin = vi.fn()
     service.attachModal({ openEntry: vi.fn(), openLogin, openBrowser: vi.fn(), close: vi.fn() })
     await service.startPendingSignIn()
-    // No desktop bridge, so the deep link could never return: the gesture
-    // degrades to the account methods.
     expect(openLogin).toHaveBeenCalledTimes(1)
+    expect(navigateTo).not.toHaveBeenCalled()
+    expect(desktop.begin).not.toHaveBeenCalled()
+    expect(Reflect.get(globalThis, '__DSH_IAM_SIGN_IN__')).toBeUndefined()
+  })
+
+  it('consumes the welcome sign-in request through the Web OAuth redirect when browser is selected', async () => {
+    Reflect.set(globalThis, '__DSH_IAM_SIGN_IN__', true)
+    const navigateTo = vi.fn()
+    const service = new IamService(
+      scopeOf({ signInMethod: 'browser' }),
+      envOf('https://api.example'),
+      layoutOf(),
+      { navigateTo },
+    )
+    const openLogin = vi.fn()
+    service.attachModal({ openEntry: vi.fn(), openLogin, openBrowser: vi.fn(), close: vi.fn() })
+    await service.startPendingSignIn()
+    await vi.waitFor(() => { expect(navigateTo).toHaveBeenCalledTimes(1) })
+    const authorizeUrl = new URL(navigateTo.mock.calls[0][0] as string)
+    expect(authorizeUrl.pathname).toBe('/iam/oauth/authorize')
+    expect(authorizeUrl.searchParams.get('client_id')).toBe('birdcoder')
+    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe(`${globalThis.location.origin}/`)
+    expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256')
+    expect(openLogin).not.toHaveBeenCalled()
     expect(desktop.begin).not.toHaveBeenCalled()
     expect(Reflect.get(globalThis, '__DSH_IAM_SIGN_IN__')).toBeUndefined()
   })
@@ -464,25 +511,40 @@ describe('IamService desktop browser login', () => {
     expect(desktop.begin).not.toHaveBeenCalled()
   })
 
-  it('falls back to the in-app account methods where no deep link can return', () => {
-    const service = new IamService(scopeOf({ signInMethod: 'browser' }), envOf('https://api.example'), layoutOf())
+  it('redirects a plain Web page through OAuth when the browser method is selected explicitly', async () => {
+    const navigateTo = vi.fn()
+    const service = new IamService(
+      scopeOf({ signInMethod: 'browser' }),
+      envOf('https://api.example'),
+      layoutOf(),
+      { navigateTo },
+    )
     const openBrowser = vi.fn()
     const openLogin = vi.fn()
     service.attachModal({ openEntry: vi.fn(), openLogin, openBrowser, close: vi.fn() })
 
     service.startSignIn()
-    expect(openLogin).toHaveBeenCalledTimes(1)
+    await vi.waitFor(() => { expect(navigateTo).toHaveBeenCalledTimes(1) })
+    expect(openLogin).not.toHaveBeenCalled()
     expect(openBrowser).not.toHaveBeenCalled()
   })
 
   it('reports the hand-off decision the entry link keys off', () => {
     Reflect.set(globalThis, 'sdkworkDesktop', BRIDGE)
+    // auto and explicit browser both use the desktop deep-link hand-off.
     expect(new IamService(scopeOf(), envOf('https://api.example'), layoutOf()).usesBrowserHandoff()).toBe(true)
+    expect(new IamService(scopeOf({ signInMethod: 'browser' }), envOf('https://api.example'), layoutOf())
+      .usesBrowserHandoff()).toBe(true)
     expect(new IamService(scopeOf({ signInMethod: 'modal' }), envOf('https://api.example'), layoutOf())
       .usesBrowserHandoff()).toBe(false)
     Reflect.deleteProperty(globalThis, 'sdkworkDesktop')
-    // Without the deep-link bridge Sign in already raises the in-app form.
+    // A plain Web page keeps the built-in in-app form under auto, and selects
+    // the full-page OAuth redirect only when browser is configured explicitly.
     expect(new IamService(scopeOf(), envOf('https://api.example'), layoutOf()).usesBrowserHandoff()).toBe(false)
+    expect(new IamService(scopeOf({ signInMethod: 'browser' }), envOf('https://api.example'), layoutOf())
+      .usesBrowserHandoff()).toBe(true)
+    expect(new IamService(scopeOf({ signInMethod: 'modal' }), envOf('https://api.example'), layoutOf())
+      .usesBrowserHandoff()).toBe(false)
   })
 
   it('raises the in-app account form directly for the entry link', () => {

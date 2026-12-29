@@ -122,10 +122,12 @@ async function buildWindows({ native, prepared, arch }: Target, root: string, en
     else await runner.run(dotnet, args)
     if (!(await stat(join(stage, 'dsh-cua-windows.exe'))).isFile()) throw new Error('CUA: dotnet publish did not produce a Windows helper')
     // Keep the whole publish directory, including sidecar DLLs, immutable while a running Host uses it.
-    const generation = cuaApplicationDigest(stage)
+    // The running helper appends its exception log beside the executable, which is runtime state, not build output.
+    const runtimeFiles = ['dsh-cua-windows.log']
+    const generation = cuaApplicationDigest(stage, runtimeFiles)
     const destination = join(prepared, generation)
     if (!existsSync(destination)) await rename(stage, destination)
-    else if (cuaApplicationDigest(destination) !== generation) throw new Error(`CUA: corrupted Windows helper at ${destination}`)
+    else if (cuaApplicationDigest(destination, runtimeFiles) !== generation) throw new Error(`CUA: corrupted Windows helper at ${destination}`)
     return generation
   } finally {
     await rm(stage, { recursive: true, force: true })

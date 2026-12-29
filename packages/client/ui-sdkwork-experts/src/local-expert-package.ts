@@ -244,8 +244,9 @@ function readEntryBytes(bytes: Uint8Array, entry: ZipEntry): Uint8Array {
   const raw = bytes.subarray(dataStart, dataEnd)
   if (entry.method === 0) return raw
   try {
-    const output = inflateRawSync(raw)
-    if (output.byteLength > LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES) throw invalid(`archive entry expands too large: ${entry.path}`)
+    const limit = Math.max(1, Math.min(LOCAL_EXPERT_ARCHIVE_MAX_FILE_BYTES, entry.uncompressedSize))
+    const output = inflateRawSync(raw, { maxOutputLength: limit })
+    if (output.byteLength > entry.uncompressedSize) throw invalid(`archive entry expands beyond its declared size: ${entry.path}`)
     return new Uint8Array(output.buffer, output.byteOffset, output.byteLength)
   } catch (error) {
     if (error instanceof Error && error.message.startsWith('local-expert-package:')) throw error
@@ -374,6 +375,56 @@ function validateDescriptor(value: LocalExpertPackageDescriptor): {
   }
 }
 
+async function readFailureText(response: Response): Promise<string> {
+  const reader = response.body?.getReader()
+  if (reader === undefined) return ''
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    if (value === undefined) continue
+    if (total + value.byteLength > 65_536) {
+      chunks.push(value.subarray(0, 65_536 - total))
+      await reader.cancel().catch((cause: unknown) => { void cause })
+      break
+    }
+    chunks.push(value)
+    total += value.byteLength
+  }
+  const text = Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString('utf8').trim()
+  if (text === '') return ''
+  try {
+    const parsed: unknown = JSON.parse(text)
+    if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>
+      const problem = record.problem !== null && typeof record.problem === 'object' && !Array.isArray(record.problem)
+        ? record.problem as Record<string, unknown>
+        : undefined
+      let detail = ''
+      for (const value of [problem?.detail, problem?.title, problem?.message, record.detail, record.title, record.message, record.reason, record.diagnostic, record.error]) {
+        if (typeof value === 'string' && value.trim() !== '') { detail = value.trim(); break }
+      }
+      const errors = problem?.errors ?? record.errors
+      const lines = Array.isArray(errors)
+        ? errors.map((entry) => {
+          if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) return ''
+          const item = entry as Record<string, unknown>
+          const field = typeof item.field === 'string' ? item.field.trim() : ''
+          const message = typeof item.message === 'string' ? item.message.trim() : ''
+          if (message === '') return ''
+          return field === '' ? message : `${field}: ${message}`
+        }).filter(line => line !== '' && !detail.includes(line))
+        : []
+      if (lines.length > 0) return detail === '' ? lines.join('; ') : `${detail} (${lines.join('; ')})`
+      if (detail !== '') return detail
+    }
+  } catch (cause) {
+    void cause
+  }
+  return text.startsWith('<') ? '' : text.slice(0, 300)
+}
+
 async function downloadArchive(
   descriptor: ReturnType<typeof validateDescriptor>,
   fetchImpl: typeof fetch,
@@ -385,9 +436,15 @@ async function downloadArchive(
     signal: AbortSignal.timeout(timeoutMs),
     headers: { accept: 'application/zip, application/octet-stream;q=0.9, */*;q=0.1' },
   })
-  if (!response.ok) throw invalid(`archive download failed with HTTP ${String(response.status)}`)
+  if (!response.ok) {
+    const failure = await readFailureText(response)
+    throw invalid(failure === ''
+      ? `archive download failed with HTTP ${String(response.status)}`
+      : `archive download failed with HTTP ${String(response.status)}: ${failure}`)
+  }
   const declared = Number(response.headers.get('content-length') ?? '')
   if (Number.isFinite(declared) && declared > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) {
+    await response.body?.cancel().catch((cause: unknown) => { void cause })
     throw invalid(`archive is ${String(declared)} bytes, over the ${String(LOCAL_EXPERT_ARCHIVE_MAX_BYTES)} byte limit`)
   }
   const body = response.body
@@ -399,7 +456,10 @@ async function downloadArchive(
     const { done, value } = await reader.read()
     if (done) break
     total += value.byteLength
-    if (total > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) throw invalid('archive exceeds the download size limit')
+    if (total > LOCAL_EXPERT_ARCHIVE_MAX_BYTES) {
+      await reader.cancel().catch((cause: unknown) => { void cause })
+      throw invalid('archive exceeds the download size limit')
+    }
     chunks.push(value)
   }
   const output = new Uint8Array(total)
@@ -550,6 +610,12 @@ export function createLocalExpertPackageService(
         try {
           for (const entry of entries.values()) {
             const content = readEntryBytes(bytes, entry)
+            if (content.byteLength > entry.uncompressedSize) {
+              throw invalid(`archive entry expands beyond its declared size: ${entry.path}`)
+            }
+            if (byteCount + content.byteLength > LOCAL_EXPERT_ARCHIVE_MAX_UNCOMPRESSED_BYTES) {
+              throw invalid('archive expands past the size limit')
+            }
             const target = resolveInside(staging, entry.path)
             await mkdir(dirname(target), { recursive: true })
             await writeFile(target, content)
@@ -557,10 +623,22 @@ export function createLocalExpertPackageService(
             byteCount += content.byteLength
           }
           await mkdir(slugDir, { recursive: true })
+          let previousVersionDir: string | undefined
           if (existsSync(versionDir)) {
-            await rm(versionDir, { recursive: true, force: true })
+            previousVersionDir = join(slugDir, `.previous-${randomUUID()}`)
+            await rename(versionDir, previousVersionDir)
           }
-          await rename(staging, versionDir)
+          try {
+            await rename(staging, versionDir)
+          } catch (error) {
+            if (previousVersionDir !== undefined) {
+              await rename(previousVersionDir, versionDir).catch(() => undefined)
+            }
+            throw error
+          }
+          if (previousVersionDir !== undefined) {
+            await rm(previousVersionDir, { recursive: true, force: true }).catch(() => undefined)
+          }
         } catch (error) {
           await rm(staging, { recursive: true, force: true }).catch(() => undefined)
           throw error

@@ -252,16 +252,21 @@ export function apply(ctx: Context, config: Config): void {
   // registry still serves the catalog and the file operations.
   const skills = ctx.get('skills') as unknown as import('./registry.ts').SkillRegistrar | undefined
   const registry = new SkillhubSkillRegistry(skills)
-  const syncSkills = async (): Promise<void> => {
-    try {
-      const before = registry.count
-      const summary = await registry.sync(await installer.list())
-      if (registry.count !== before) {
-        ctx.logger?.debug?.(`sdkwork-skillhub: live skills now ${summary.registered.length} (${summary.registered.join(', ')})`)
+  let syncTail: Promise<void> = Promise.resolve()
+  const syncSkills = (): Promise<void> => {
+    const next = syncTail.then(async () => {
+      try {
+        const before = registry.count
+        const summary = await registry.sync(await installer.list())
+        if (registry.count !== before) {
+          ctx.logger?.debug?.(`sdkwork-skillhub: live skills now ${summary.registered.length} (${summary.registered.join(', ')})`)
+        }
+      } catch (error) {
+        ctx.logger?.warn?.(`sdkwork-skillhub: skill registry sync failed: ${error instanceof Error ? error.message : String(error)}`)
       }
-    } catch (error) {
-      ctx.logger?.warn?.(`sdkwork-skillhub: skill registry sync failed: ${error instanceof Error ? error.message : String(error)}`)
-    }
+    })
+    syncTail = next
+    return next
   }
   ctx.effect(() => {
     void syncSkills()

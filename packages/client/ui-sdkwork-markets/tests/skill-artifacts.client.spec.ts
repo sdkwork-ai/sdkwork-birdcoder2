@@ -47,6 +47,7 @@ const upload: SkillCatalogSource = {
   kind: 'upload',
   storageKey: `${'b'.repeat(64)}.zip`,
   checksumSha256: 'b'.repeat(64),
+  sizeBytes: '1024',
 }
 
 describe('skill artifact ordering', () => {

@@ -87,8 +87,8 @@ const client = {
         if (authorizationBootstrapError !== undefined) throw authorizationBootstrapError
         return { item: { authorizationStateId: 'diagnostics-state-1' } }
       }
-      if (path !== '/app/v3/api/oauth/desktop_sessions') throw new Error(`unexpected request: ${path}`)
-      return client.oauth.desktopSessions.create(options.body)
+      if (path !== '/app/v3/api/oauth/session_exchanges') throw new Error(`unexpected request: ${path}`)
+      return client.oauth.sessionExchanges.create(options.body)
     }),
   },
   auth: {
@@ -104,7 +104,7 @@ const client = {
     },
   },
   oauth: {
-    desktopSessions: {
+    sessionExchanges: {
       create: vi.fn(async (body: unknown) => {
         exchangeCalls.push(body)
         return SESSION
@@ -267,7 +267,7 @@ describe('deeplink login end to end', () => {
     loopbackHandlers = []
     loopbackCanceled = 0
     authorizationBootstrapError = undefined
-    client.oauth.desktopSessions.create.mockClear()
+    client.oauth.sessionExchanges.create.mockClear()
     client.http.request.mockClear()
     client.iam.users.current.retrieve.mockClear()
     globalThis.localStorage = {
@@ -323,6 +323,7 @@ describe('deeplink login end to end', () => {
       clientId: 'birdcoder',
       authorizationCode: 'code-1',
       redirectUri: REDIRECT,
+      surface: 'desktop',
     })
     expect(typeof (exchangeCalls[0] as { codeVerifier?: unknown }).codeVerifier).toBe('string')
 
@@ -399,7 +400,7 @@ describe('deeplink login end to end', () => {
   })
 
   it('keeps the enterprise login scope from the browser callback through persistence and restore', async () => {
-    client.oauth.desktopSessions.create.mockImplementationOnce(async (body: unknown) => {
+    client.oauth.sessionExchanges.create.mockImplementationOnce(async (body: unknown) => {
       exchangeCalls.push(body)
       return ENTERPRISE_SESSION
     })
@@ -450,7 +451,7 @@ describe('deeplink login end to end', () => {
   it('keeps personal and enterprise scope consistent when a browser login switches accounts', async () => {
     const service = new IamService(scopeOf(), envOf(), layoutOf())
     const signInThroughDeepLink = async (code: string, session: typeof SESSION): Promise<void> => {
-      client.oauth.desktopSessions.create.mockImplementationOnce(async (body: unknown) => {
+      client.oauth.sessionExchanges.create.mockImplementationOnce(async (body: unknown) => {
         exchangeCalls.push(body)
         return session
       })
@@ -554,7 +555,11 @@ describe('deeplink login end to end', () => {
       handler(`${LOOPBACK_REDIRECT}?code=real&state=${state}`)
     }
     await vi.waitFor(() => { expect(service.isSignedIn()).toBe(true) })
-    expect(exchangeCalls[0]).toMatchObject({ authorizationCode: 'real', redirectUri: LOOPBACK_REDIRECT })
+    expect(exchangeCalls[0]).toMatchObject({
+      authorizationCode: 'real',
+      redirectUri: LOOPBACK_REDIRECT,
+      surface: 'desktop',
+    })
   })
 
   it('completes a login through a real loopback HTTP redirect', async () => {
@@ -746,7 +751,7 @@ describe('deeplink login end to end', () => {
     const service = new IamService(scopeOf(), envOf(), layoutOf())
     await service.beginBrowserSignIn()
     const state = new URL(openedUrls[0]).searchParams.get('state')
-    client.oauth.desktopSessions.create.mockRejectedValueOnce(new Error('authorization code is invalid or expired'))
+    client.oauth.sessionExchanges.create.mockRejectedValueOnce(new Error('authorization code is invalid or expired'))
     emitDeepLink(`${REDIRECT}?code=code-4&state=${state}`)
 
     await vi.waitFor(() => { expect(service.browserSignInFailed()).toBe(true) })
@@ -771,7 +776,7 @@ describe('deeplink login end to end', () => {
       detail: 'installation is not bound to a deploy application (安装未绑定部署应用)',
       traceId: 'trace-exchange-1',
     }
-    client.oauth.desktopSessions.create.mockRejectedValueOnce(Object.assign(
+    client.oauth.sessionExchanges.create.mockRejectedValueOnce(Object.assign(
       new Error(problem.detail),
       { httpStatus: 400, code: 'VALIDATION_ERROR', traceId: problem.traceId, problem },
     ))
@@ -828,7 +833,7 @@ describe('deeplink login end to end', () => {
     // second after the login, which exercises the real scheduled path.
     const soon = jwtExpiringAt(61)
     const refreshedAccess = jwtExpiringAt(3_600)
-    client.oauth.desktopSessions.create.mockResolvedValueOnce({
+    client.oauth.sessionExchanges.create.mockResolvedValueOnce({
       accessToken: soon,
       authToken: 'auth.old',
       refreshToken: 'refresh.old',
@@ -910,7 +915,7 @@ describe('deeplink login end to end', () => {
     expect(service.browserSignInFailed()).toBe(false)
     expect(service.browserSignInFailure()).toBeUndefined()
     expect(getSdkworkGlobalTokenManager().getTokens()).toEqual(tokens)
-    expect(client.oauth.desktopSessions.create).toHaveBeenCalledTimes(1)
+    expect(client.oauth.sessionExchanges.create).toHaveBeenCalledTimes(1)
   })
 
   it('keeps a pending login alive when a stale callback arrives', async () => {

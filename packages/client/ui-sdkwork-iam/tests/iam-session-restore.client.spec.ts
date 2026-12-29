@@ -48,7 +48,7 @@ const client = {
     },
   },
   oauth: {
-    desktopSessions: { create: vi.fn(async () => SESSION) },
+    sessionExchanges: { create: vi.fn(async () => SESSION) },
   },
   setTokenManager: vi.fn(() => client),
 }

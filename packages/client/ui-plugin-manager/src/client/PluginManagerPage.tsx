@@ -10,6 +10,7 @@
 
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import type { PluginInstallFailureKind, Registry } from '@deepseek-ai/dsh-api-remotes/client'
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   Button, FailureNotice, focusWithoutRing, IconArrowBigUpOutlineRegular, IconCheckCircleFillRegular, IconChevronDownOutlineRegular,
   IconChevronLeftOutlineMedium,
@@ -1755,7 +1756,7 @@ export function PluginManagerPage(props: PluginManagerPageProps): ReactNode {
   const [failureDialog, setFailureDialog] = useState<{ title: string; target: string | undefined; detail: string } | null>(null)
   const failure = state.notice?.kind === 'failed' ? state.notice : undefined
   const error = failure?.error
-  const detail = error?.code === 'operation-error' ? error.diagnostic?.trim() || undefined : undefined
+  const detail = error === undefined ? undefined : marketErrorMessage(error, '').trim() || undefined
   const noticeLine = state.notice === null || state.notice.kind === 'refresh-failed' ? null : noticeText(state.notice, t)
 
   const desktop = 'dshDesktop' in globalThis

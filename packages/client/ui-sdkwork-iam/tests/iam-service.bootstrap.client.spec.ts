@@ -128,6 +128,36 @@ describe('IamService bootstrap persistence', () => {
   expect(storage.get('dsh.iam.session')).toContain('"authToken":"auth"')
   })
 
+  it('restores a browser session from localStorage across page reloads', async () => {
+    retrieve.mockResolvedValue({
+      accessToken: 'access.1',
+      authToken: 'auth.1',
+      refreshToken: 'refresh.1',
+      context: { tenantId: 'tenant', userId: 'u1' },
+      user: { id: 'u1', displayName: 'Bird' },
+    })
+    storage.set('dsh.iam.session', JSON.stringify({
+      accessToken: 'access.1',
+      authToken: 'auth.1',
+      refreshToken: 'refresh.1',
+      context: { tenantId: 'tenant', userId: 'u1' },
+      user: { id: 'u1', displayName: 'Bird' },
+    }))
+
+    const first = new IamService(scopeOf(), envOf(), layoutOf())
+    await first.bootstrap()
+    expect(first.isSignedIn()).toBe(true)
+    expect(storage.get('dsh.iam.session')).toContain('"authToken":"auth.1"')
+
+    // A reload constructs a fresh service over the same origin storage.
+    const reloaded = new IamService(scopeOf(), envOf(), layoutOf())
+    await reloaded.bootstrap()
+    expect(reloaded.isSignedIn()).toBe(true)
+    expect(reloaded.controller.getState().session?.authToken).toBe('auth.1')
+    expect(storage.get('dsh.iam.session')).toContain('"refreshToken":"refresh.1"')
+    expect(retrieve).toHaveBeenCalledTimes(2)
+  })
+
   it('does not restore a stored session the server refused', async () => {
     storage.set('dsh.iam.session', JSON.stringify({
       accessToken: 'at',

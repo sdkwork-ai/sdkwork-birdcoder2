@@ -239,27 +239,38 @@ export class SkillhubInstaller {
   async #download(coord: SkillhubCoordinate, version: string, files: readonly SkillhubFileInfo[], staging: string): Promise<number> {
     let next = 0
     let bytes = 0
+    let failed = false
     const worker = async (): Promise<void> => {
       for (;;) {
+        if (failed) return
         const index = next
         next += 1
         const file = files[index]
         if (file === undefined) return
-        const content = await this.#client.file(coord, file.path, version)
-        if (content.byteLength !== file.size) {
-          throw new SkillhubError('checksum', `${file.path} is ${content.byteLength} bytes, the manifest declares ${file.size}`, 502)
+        try {
+          const content = await this.#client.file(coord, file.path, version)
+          if (content.byteLength !== file.size) {
+            throw new SkillhubError('checksum', `${file.path} is ${content.byteLength} bytes, the manifest declares ${file.size}`, 502)
+          }
+          const digest = sha256Hex(content)
+          if (digest !== file.sha256) {
+            throw new SkillhubError('checksum', `${file.path} does not match the manifest checksum`, 502)
+          }
+          const target = join(staging, ...file.path.split('/'))
+          await mkdir(dirname(target), { recursive: true })
+          await writeFile(target, content)
+          bytes += content.byteLength
+        } catch (error) {
+          failed = true
+          throw error
         }
-        const digest = sha256Hex(content)
-        if (digest !== file.sha256) {
-          throw new SkillhubError('checksum', `${file.path} does not match the manifest checksum`, 502)
-        }
-        const target = join(staging, ...file.path.split('/'))
-        await mkdir(dirname(target), { recursive: true })
-        await writeFile(target, content)
-        bytes += content.byteLength
       }
     }
-    await Promise.all(Array.from({ length: Math.min(this.#concurrency, files.length) }, worker))
+    const results = await Promise.allSettled(
+      Array.from({ length: Math.min(this.#concurrency, files.length) }, worker),
+    )
+    const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failure !== undefined) throw failure.reason
     return bytes
   }
 

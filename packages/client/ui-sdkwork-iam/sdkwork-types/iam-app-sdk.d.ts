@@ -175,6 +175,7 @@ export interface SdkworkAppClient {
     }
     providers: { list(params?: AppbaseOperationCommand): Promise<Record<string, unknown>> }
     scanLoginModes: { list(params?: AppbaseOperationCommand): Promise<Record<string, unknown>> }
+    sessionExchanges: { create(body: AppbaseOperationCommand): Promise<Record<string, unknown>> }
     sessions: { create(body: AppbaseSessionCreateCommand): Promise<Record<string, unknown>> }
   }
   system: {

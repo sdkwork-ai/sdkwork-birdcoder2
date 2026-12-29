@@ -29,6 +29,7 @@ import {
 import { SurfaceBoundary } from './SurfaceBoundary.tsx'
 import {
   compareLocalExpertPackageVersions,
+  hasDownloadableLocalPackage,
   toSummonableManagedAgent,
   type ManagedAgentRecord,
   type SummonableManagedAgent,
@@ -37,6 +38,7 @@ import type {
   LocalExpertPackageSyncSummary,
   MineExpertsLocalPackageState,
 } from './localExpertPackage.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 import css from './MineExpertsPage.module.css'
 
 export type { MineExpertsLocalPackageState } from './localExpertPackage.ts'
@@ -183,7 +185,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       }
     })().catch((error: unknown) => {
       if (cancelled) return
-      const reason = error instanceof Error ? error.message : String(error ?? '')
+      const reason = marketErrorMessage(error)
       setAgents([])
       setAgentError(reason)
       setLoadingAgents(false)
@@ -204,8 +206,14 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
     void listInstalledPackages().then((snapshot) => {
       if (cancelled) return
       setInstalledPackages(new Map(snapshot.packages.map(pkg => [pkg.slug, pkg])))
-    }).catch(() => {
-      if (!cancelled) setInstalledPackages(new Map())
+    }).catch((error: unknown) => {
+      if (cancelled) return
+      setInstalledPackages(new Map())
+      const reason = marketErrorMessage(error, String(error))
+      setPackageNotice({
+        kind: 'error',
+        text: tRef.current('mine.experts.package.loadFailed', { reason }),
+      })
     })
     return () => { cancelled = true }
   }, [listInstalledPackages, packageRevision])
@@ -231,7 +239,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       if (summary.updated.length > 0) setPackageRevision(revision => revision + 1)
     }).catch((error: unknown) => {
       if (cancelled) return
-      const reason = error instanceof Error ? error.message : String(error ?? '')
+      const reason = marketErrorMessage(error)
       setPackageNotice({
         kind: 'error',
         text: tRef.current('mine.experts.package.autoSyncFailed', { reason }),
@@ -254,7 +262,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       })
       setPackageRevision(revision => revision + 1)
     } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error ?? '')
+      const reason = marketErrorMessage(error)
       setPackageNotice({
         kind: 'error',
         text: t('mine.experts.package.failed', { name: agent.name, reason }),
@@ -279,7 +287,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
       })
       setPackageRevision(revision => revision + 1)
     } catch (error: unknown) {
-      const reason = error instanceof Error ? error.message : String(error ?? '')
+      const reason = marketErrorMessage(error)
       setPackageNotice({
         kind: 'error',
         text: t('mine.experts.package.activateFailed', { name: agent.name, reason }),
@@ -449,9 +457,7 @@ export function MineExpertsPage({ t, dispatchPrompt, onBack, actions, onSummon }
                 const packageReady = activeVersion !== null && activeVersion === packageVersion
                 const packageUpgrade = activeVersion !== null && !packageReady
                   && compareLocalExpertPackageVersions(packageVersion, activeVersion) > 0
-                const canInstall = localPackage !== undefined
-                  && localPackage.driveUri !== undefined
-                  && localPackage.entrypoint !== ''
+                const canInstall = hasDownloadableLocalPackage(localPackage)
                   && actions?.installLocalExpertPackage !== undefined
                 let packageLabel = t('mine.experts.package.download')
                 let packageAction: 'download' | 'upgrade' | 'installed' = 'download'

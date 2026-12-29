@@ -6,7 +6,8 @@
  * long-lived watchers, then `dsh web` (skipped by `--no-serve`). The watchers
  * exist because the compile shell links built lib products rather than
  * sources: the [selected compiler](./typescript-compiler.ts) watching
- * `tsconfig.client.json` emits `lib/types` (the tsdown
+ * `tsconfig.client.json` (the `typescript7` implementation where the selected
+ * one rejects `--watch`) emits `lib/types` (the tsdown
  * lib entries are that emit, not `src`), tsdown watch bundles `lib/index.js`
  * and `lib/client.js`, and `vite build --watch` rewrites `apps/web/dist`, which
  * `dsh web` serves. A missing watcher does not fail — it silently shows the
@@ -61,7 +62,7 @@ import {
   resolveClientBuildEnvironment,
 } from './client-build-environment.ts'
 import { pnpmInvocation } from './pnpm-invocation.ts'
-import { IMPLEMENTATIONS, compilerDisplayCommand, implementationArgs, resolveCommandCompiler } from './typescript-compiler.ts'
+import { IMPLEMENTATIONS, compilerDisplayCommand, implementationArgs, resolveCommandCompiler, resolveWatchCompiler } from './typescript-compiler.ts'
 import type { TypeScriptCompiler } from './typescript-compiler.ts'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
@@ -423,9 +424,11 @@ if (isMain) {
     console.error('dev-web: usage: pnpm run dev:web [--skip-build] [--no-serve] [--poll[=ms]] [--isolate <entry-id>[:mode]]... [dsh web arguments]')
     process.exit(1)
   }
-  // Resolved once: the type stage starts this compiler, and the build stage inherits its name.
+  // Resolved once: the build stage inherits the selected compiler, and the
+  // type watcher runs with an implementation that supports watch on this platform.
   const compiler = resolveCommandCompiler()
-  const typeProgram = compilerDisplayCommand(compiler, `-b ${CLIENT_TYPE_PROGRAM}`)
+  const watchCompiler = resolveWatchCompiler(compiler)
+  const typeProgram = compilerDisplayCommand(watchCompiler, `-b ${CLIENT_TYPE_PROGRAM}`)
 
   // Shutdown is requested once, by a terminal signal or by a stage exiting on
   // its own; `signal` stays unset for SIGINT because the terminal's process
@@ -482,8 +485,8 @@ if (isMain) {
   // that watches natively on a network mount where inotify never fires stops
   // re-emitting lib/types, and the two later stages then rebuild forever from
   // stale input without printing anything.
-  const typeArguments = typeStageArguments(compiler, options.pollInterval !== undefined)
-  spawnStage(supervisor, `${typeProgram} --watch`, process.execPath, implementationArgs(compiler, typeArguments), false)
+  const typeArguments = typeStageArguments(watchCompiler, options.pollInterval !== undefined)
+  spawnStage(supervisor, `${typeProgram} --watch`, process.execPath, implementationArgs(watchCompiler, typeArguments), false)
 
   // tsdown's initial builds are awaited before the dist watcher starts so vite's
   // first build reads current lib bundles rather than whatever the last full

@@ -65,6 +65,7 @@ import type { MarketsHostEnvironment, MarketsHostIam, MarketsHostLocale, Markets
 import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThemeSurface.tsx'
 import { expertDivisionLabels, type MarketsKey } from './locales.ts'
 import { createExpertAuthoringAgentsClient } from './expertAuthoringClient.ts'
+import { withReadableClientErrors } from './marketErrors.ts'
 import { expertDivisionCategories } from './expertCreation.ts'
 import '../../../../../../sdkwork-agents/apps/sdkwork-agents-pc/src/index.css'
 
@@ -442,14 +443,14 @@ class ExpertsCreateHostRuntimeImpl implements ExpertsCreateHostRuntime {
     // standalone Agents app; this adapter rewrites its agent create/update
     // payloads into the expert-catalog managed-agent shape so a BirdCoder
     // expert is the same record the enterprise-admin expert flow creates.
-    configureAgentsAppSdkClientProvider(() => createExpertAuthoringAgentsClient(createAgentsClient(agentsConfig)))
-    configureMemoryAppSdkClientProvider(() => createMemoryClient(memoryConfig))
-    configureSkillsAppSdkClientProvider(() => createSkillsClient(skillsConfig))
+    configureAgentsAppSdkClientProvider(() => withReadableClientErrors(createExpertAuthoringAgentsClient(createAgentsClient(agentsConfig))))
+    configureMemoryAppSdkClientProvider(() => withReadableClientErrors(createMemoryClient(memoryConfig)))
+    configureSkillsAppSdkClientProvider(() => withReadableClientErrors(createSkillsClient(skillsConfig)))
     // The voice and knowledgebase clients have no provider seam: the singleton
     // is re-initialized per sync, and `getXxxAppSdkClient()` keeps returning it
     // until the next environment change replaces it.
     initVoiceAppSdkClient(voiceConfig)
-    knowledgebaseClient = initKnowledgebaseAppSdkClient(knowledgebaseConfig)
+    knowledgebaseClient = withReadableClientErrors(initKnowledgebaseAppSdkClient(knowledgebaseConfig))
     const driveConfig: SdkworkAgentsDriveAppClientConfig = {
       baseUrl: `${baseUrl}${APP_API_SUFFIX}`,
       authMode: 'dual-token',
@@ -457,7 +458,7 @@ class ExpertsCreateHostRuntimeImpl implements ExpertsCreateHostRuntime {
       tokenManager,
       interceptors,
     }
-    configureDriveAppSdkClientProvider(() => createDriveClient(driveConfig))
+    configureDriveAppSdkClientProvider(() => withReadableClientErrors(createDriveClient(driveConfig)))
   }
 }
 

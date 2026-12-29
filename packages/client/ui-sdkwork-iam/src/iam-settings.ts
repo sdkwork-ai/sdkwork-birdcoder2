@@ -20,13 +20,18 @@ export type UiIamPresentation = 'page' | 'modal'
 /**
  * What the product login panel's Sign in button starts:
  *
- * - `browser` — open the hosted authorization page in the system browser and
- *   return through the desktop deep link (the default). Requires the tenant
- *   application to carry its OAuth relying-party registration.
+ * - `auto` (default) — keep the surface's native login entry: the desktop
+ *   shell's hosted browser hand-off (deep link or loopback) when its preload
+ *   bridge exists, otherwise the Web page's built-in in-app login form.
+ * - `browser` — force the hosted OAuth hand-off: the system browser plus deep
+ *   link/loopback on desktop, and the full-page OAuth redirect on a plain Web
+ *   page (the web-deployed desktop shell). Requires the tenant application to
+ *   carry its OAuth relying-party registration.
  * - `modal` — raise the in-app account method form without leaving the app.
- *   The opt-out for a deployment whose tenant has not registered the client.
+ *   The explicit built-in login for a deployment that prefers or has not yet
+ *   registered the OAuth client.
  */
-export type UiIamSignInMethod = 'browser' | 'modal'
+export type UiIamSignInMethod = 'auto' | 'browser' | 'modal'
 
 /**
  * Durable ui-sdkwork-iam section shared by the Host schema and the browser scope.
@@ -51,12 +56,13 @@ export interface UiIamSettings {
  */
 export const UiIamSettingsFields = {
   [UI_IAM_PRESENTATION_FIELD]: z.union([z.const('page'), z.const('modal')]).default('modal'),
-  // Sign in leaves the app for the tenant's hosted login page: the product's
-  // browser-login gesture. The tenant application must carry its OAuth
-  // relying-party registration (`oauth.relyingParty`), which the app manifest
-  // declares and the tenant applies; a deployment that has not done so sets
-  // `modal` instead of sending users to an unregistered-client error page.
-  [UI_IAM_SIGN_IN_METHOD_FIELD]: z.union([z.const('browser'), z.const('modal')]).default('browser'),
+  // `auto` keeps the desktop shell's hosted browser hand-off when its bridge
+  // exists and the Web page's built-in in-app login form otherwise. Explicit
+  // `browser` selects the Web OAuth redirect too, which needs the tenant
+  // application's OAuth relying-party registration (`oauth.relyingParty`);
+  // a deployment that has not applied it selects `modal` instead of sending
+  // users to an unregistered-client error page.
+  [UI_IAM_SIGN_IN_METHOD_FIELD]: z.union([z.const('auto'), z.const('browser'), z.const('modal')]).default('auto'),
   // QR sign-in is the desktop product's primary entry, so a fresh profile
   // offers it; a deployment or user can still switch it off.
   [UI_IAM_QR_LOGIN_FIELD]: z.boolean().default(true),
@@ -69,7 +75,7 @@ export const UiIamSettingsSchema: z<UiIamSettings> = z.object(UiIamSettingsField
 /** The schema defaults, for reads before the settings scope resolves. */
 export const DEFAULT_UI_IAM_SETTINGS: UiIamSettings = {
   [UI_IAM_PRESENTATION_FIELD]: 'modal',
-  [UI_IAM_SIGN_IN_METHOD_FIELD]: 'browser',
+  [UI_IAM_SIGN_IN_METHOD_FIELD]: 'auto',
   [UI_IAM_QR_LOGIN_FIELD]: true,
   [UI_IAM_OAUTH_LOGIN_FIELD]: false,
 }

@@ -13,6 +13,7 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/expertCreation
  */
 
+import { normalizeMarketError } from './marketErrors.ts'
 import type { ManagedAgentRecord } from './managedAgents.ts'
 
 /** Supported local Harness engines, aligned with `sdkwork-agents`. */
@@ -491,7 +492,7 @@ export async function createExpertThroughAgentsApp(
         record: created,
       }
     } catch (error) {
-      if (attempt === EXPERT_SLUG_ATTEMPTS || errorStatus(error) !== 409) throw error
+      if (attempt === EXPERT_SLUG_ATTEMPTS || errorStatus(error) !== 409) throw normalizeMarketError(error)
     }
   }
   throw new Error('The expert could not be created with a unique slug.')
@@ -509,14 +510,24 @@ export async function updateExpertThroughAgentsApp(
   agentId: string,
   patch: Partial<ExpertCreationConfig>,
 ): Promise<{ id: string; version?: string }> {
-  const raw = await client.ai.agents.retrieve(agentId)
+  let raw: unknown
+  try {
+    raw = await client.ai.agents.retrieve(agentId)
+  } catch (error) {
+    throw normalizeMarketError(error)
+  }
   const current = recordOf(raw)
   const item = recordOf(recordOf(current?.data)?.item)
   const record = (item ?? current) as (ManagedAgentRecord & { version?: string | number | null }) | undefined
   if (record === undefined) throw new Error('Expert record was not found')
   // A local agent upload patch carries only `distribution`. Merge it into the
   // stored record's identity so the manifest keeps the selected engine.
-  const saved = await client.ai.agents.update(agentId, buildExpertUpdateRequest(record, patch))
+  let saved: unknown
+  try {
+    saved = await client.ai.agents.update(agentId, buildExpertUpdateRequest(record, patch))
+  } catch (error) {
+    throw normalizeMarketError(error)
+  }
   const savedRecord = recordOf(saved)
   const savedItem = recordOf(recordOf(savedRecord?.data)?.item)
   const payload = savedItem ?? saved

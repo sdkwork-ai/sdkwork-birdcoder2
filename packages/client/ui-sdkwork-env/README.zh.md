@@ -62,6 +62,8 @@ host 注册会把启动环境投影到命名空间的组合 `base` 层，因此 
 - **ui-sdkwork-appstore** 以 `apiBaseUrl` 作为目录 origin，并让 profile 的 `accessToken` 优先于已挂载 IAM 会话的 token。
 - **ui-sdkwork-im** 以 `imEmbedUrl` 作为每页加载一次的 SDKWork IM 嵌入包覆盖地址——为空时加载本构建自带的 `/sdkwork-im/im-pc-embed.js` 路由——以 `imApiBaseUrl`（为空时回退 `apiBaseUrl`）作为交给该嵌入包的 IM 网关 origin。IM SDK 会在其后追加 `/im/v3/api` 并由它派生实时 origin，因此每个环境都走自己的域名。
 
+部署解析不会等待 Host 的设置作用域就绪：页面注入的 profile 与 schema 默认值已经提供活动网关，因此启动时的 IAM 会话恢复与登录可立即工作，缓慢或不可用的设置文档也不会把已配置部署报告为未配置。只有活动 profile 的 `apiBaseUrl` 实际为空时才表示未配置。
+
 活动 profile 的 `apiBaseUrl` 为空即「未配置」：反馈行隐藏、IAM 模式栏条目关闭，应用商店显示配置提示；切换到未配置的环境即可关闭 sdkwork 表面，无需逐个插件设置。`imEmbedUrl` 为空并不意味着缺口——IM 适配层会从自身源站挂载构建自带的嵌入包，因此聊天页与通讯录页无需任何部署键即可工作。`imApiBaseUrl` 为空时复用 `apiBaseUrl`；配置了非空值即可把 IM 指向另一台主机，而不影响 IAM 与 API 网关。`cloudRouterUrl` 为空表示该部署不发布 CloudRouter 控制台：「个人主页」分区不再显示管理中心链接，而登录与退出登录仍使用 OEM 的 `iamAuthorizeBaseUrl` origin。
 
 ### 桌面外壳

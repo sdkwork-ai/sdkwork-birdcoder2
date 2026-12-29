@@ -5,3 +5,9 @@
   <category android:name="android.intent.category.BROWSABLE" />
   <data android:scheme="https" android:host="harness-dev.sdkwork.com" />
 </intent-filter>
+<intent-filter>
+  <action android:name="android.intent.action.VIEW" />
+  <category android:name="android.intent.category.DEFAULT" />
+  <category android:name="android.intent.category.BROWSABLE" />
+  <data android:scheme="birdcoder2" android:host="auth" android:pathPrefix="/callback" />
+</intent-filter>

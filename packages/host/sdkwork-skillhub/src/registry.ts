@@ -9,8 +9,9 @@
  * disable take effect in the running session.
  *
  * `sync()` reads the enabled installs, registers the ones that are not live
- * yet, and disposes registrations whose directory disappeared or moved to the
- * disabled root.
+ * yet, refreshes a live registration whose content or directory changed, and
+ * disposes registrations whose directory disappeared or moved to the disabled
+ * root.
  * @module @deepseek-ai/dsh-sdkwork-skillhub/registry
  */
 import { readFile } from 'node:fs/promises'
@@ -69,7 +70,7 @@ export function isSkillName(name: string): boolean {
  * @returns the parsed manifest, or undefined when the header is missing or incomplete.
  */
 export function parseSkillFrontmatter(text: string): SkillManifest | undefined {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)
+  const match = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text.replace(/^\uFEFF/u, ''))
   if (match === null) return undefined
   const header = match[1] ?? ''
   const fields: Record<string, string> = {}
@@ -111,6 +112,8 @@ export interface SkillhubRegistrySummary {
 
 interface LiveEntry {
   readonly name: string
+  readonly content: string
+  readonly path: string
   readonly dispose: () => void
 }
 
@@ -142,32 +145,56 @@ export class SkillhubSkillRegistry {
     for (const installedSkill of installed) {
       if (!installedSkill.enabled) continue
       wanted.add(installedSkill.id)
-      const existing = this.#live.get(installedSkill.id)
-      if (existing !== undefined) {
-        registered.push(existing.name)
-        continue
-      }
       const definition = await this.#readDefinition(installedSkill.directory)
       if (definition === undefined) {
+        const stale = this.#live.get(installedSkill.id)
+        if (stale !== undefined) {
+          this.#live.delete(installedSkill.id)
+          stale.dispose()
+        }
         skipped.push(installedSkill.id)
         continue
       }
-      const dispose = skills.register({
-        name: definition.manifest.name,
-        description: definition.manifest.description,
-        ...(definition.manifest.whenToUse === undefined ? {} : { whenToUse: definition.manifest.whenToUse }),
-        path: installedSkill.directory,
-        resourceBase: { kind: 'directory', path: installedSkill.directory },
-        content: definition.content,
-        source: 'skillhub',
-        provider: 'skillhub',
-        invocation: {
-          modelInvocable: definition.manifest.modelInvocable,
-          userInvocable: definition.manifest.userInvocable,
-        },
-      })
-      this.#live.set(installedSkill.id, { name: definition.manifest.name, dispose })
-      registered.push(definition.manifest.name)
+      const existing = this.#live.get(installedSkill.id)
+      if (
+        existing !== undefined
+        && existing.content === definition.content
+        && existing.path === installedSkill.directory
+      ) {
+        registered.push(existing.name)
+        continue
+      }
+      if (existing !== undefined) {
+        this.#live.delete(installedSkill.id)
+        existing.dispose()
+      }
+      try {
+        const dispose = skills.register({
+          name: definition.manifest.name,
+          description: definition.manifest.description,
+          ...(definition.manifest.whenToUse === undefined ? {} : { whenToUse: definition.manifest.whenToUse }),
+          path: installedSkill.directory,
+          resourceBase: { kind: 'directory', path: installedSkill.directory },
+          content: definition.content,
+          source: 'skillhub',
+          provider: 'skillhub',
+          invocation: {
+            modelInvocable: definition.manifest.modelInvocable,
+            userInvocable: definition.manifest.userInvocable,
+          },
+        })
+        this.#live.set(installedSkill.id, {
+          name: definition.manifest.name,
+          content: definition.content,
+          path: installedSkill.directory,
+          dispose,
+        })
+        registered.push(definition.manifest.name)
+      } catch {
+        // A duplicate or rejected name must not prevent the remaining installed
+        // skills from registering; retry this one on the next sync.
+        skipped.push(installedSkill.id)
+      }
     }
     for (const [id, entry] of [...this.#live]) {
       if (wanted.has(id)) continue

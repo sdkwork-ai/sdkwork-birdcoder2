@@ -40,19 +40,22 @@ export type CuaHelperManifest = z.infer<typeof Manifest>
 /**
  * Hash application-relative file names, bytes and executable bits, matching build_app.py.
  * @param application - Real application directory; links and special files are rejected.
+ * @param ignored - Root-relative runtime files that are not part of the published application.
  * @returns SHA-256 of the complete application, including its notarization ticket.
  */
-export function cuaApplicationDigest(application: string): string {
+export function cuaApplicationDigest(application: string, ignored: readonly string[] = []): string {
   const root = lstatSync(application)
   if (!root.isDirectory() || root.isSymbolicLink()) throw new Error('CUA application must be a real directory')
+  const runtimeFiles = new Set(ignored)
   const files: string[] = []
   const visit = (directory: string): void => {
     for (const name of readdirSync(join(application, directory))) {
       const path = directory ? `${directory}/${name}` : name
       const stat = lstatSync(join(application, path))
       if (stat.isDirectory()) visit(path)
-      else if (stat.isFile()) files.push(path)
-      else throw new Error(`CUA application contains a link or special file: ${path}`)
+      else if (stat.isFile()) {
+        if (!runtimeFiles.has(path)) files.push(path)
+      } else throw new Error(`CUA application contains a link or special file: ${path}`)
     }
   }
   visit('')

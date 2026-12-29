@@ -3,6 +3,8 @@ import {
   asManagedAgentRecord,
   catalogSlugForAgent,
   deriveManagedAgentSlug,
+  directArchiveUrl,
+  hasDownloadableLocalPackage,
   mergeManagedAgentsIntoCatalog,
   toSummonableManagedAgent,
   validateManagedAgent,
@@ -445,6 +447,23 @@ describe('managed agent catalog merge', () => {
     expect(asManagedAgentRecord({} as never)).toMatchObject({ agentId: '', displayName: '' })
   })
 
+  it('distinguishes downloadable archiveRef URLs from catalog package references', () => {
+    expect(directArchiveUrl('archive.sdkwork.openclaw')).toBeUndefined()
+    expect(directArchiveUrl('https://cdn.example.com/expert.zip?token=1')).toBe('https://cdn.example.com/expert.zip?token=1')
+    expect(hasDownloadableLocalPackage({
+      version: '1.0.0', entrypoint: 'openclaw/manifest.json', archiveRef: 'https://cdn.example.com/expert.zip',
+    })).toBe(true)
+    expect(hasDownloadableLocalPackage({
+      version: '1.0.0', entrypoint: 'openclaw/manifest.json', archiveRef: 'archive.sdkwork.openclaw',
+    })).toBe(false)
+    expect(hasDownloadableLocalPackage({
+      version: '1.0.0', entrypoint: 'openclaw/manifest.json', driveUri: 'drive://spaces/s/nodes/n',
+    })).toBe(true)
+    expect(hasDownloadableLocalPackage({
+      version: '1.0.0', entrypoint: 'openclaw/manifest.json', archiveRef: 'drive://spaces/s/nodes/n',
+    })).toBe(true)
+  })
+
   it('maps the Agents PC local-execution category code to the default expert division', () => {
     const projected = toSummonableManagedAgent(localAgent({
       manifest: {
@@ -775,6 +794,31 @@ describe('expert creation alignment with enterprise admin', () => {
     )
     expect(codeOnly).toHaveBeenCalledTimes(2)
     expect(coded.id).toBe('agent.expert.retry-code-abcdef1234567890')
+  })
+
+  it('surfaces nested ProblemDetail detail and field errors when expert authoring fails', async () => {
+    const failure = Object.assign(new Error('request failed'), {
+      httpStatus: 422,
+      problem: {
+        status: 422,
+        code: 40001,
+        title: 'Validation failed',
+        detail: 'The expert definition is invalid.',
+        errors: [{ field: 'manifest', message: 'is required' }],
+      },
+    })
+    const create = vi.fn().mockRejectedValue(failure)
+    await expect(createExpertThroughAgentsApp(
+      { ai: { agents: { create, update: vi.fn(), retrieve: vi.fn() } } },
+      { name: 'Broken', description: '', agentKind: 'conversation', categoryId: 'research' },
+    )).rejects.toThrow('The expert definition is invalid. (manifest: is required)')
+
+    const retrieve = vi.fn().mockRejectedValue(failure)
+    const client = createExpertAuthoringAgentsClient({
+      ai: { agents: { create: vi.fn(), update: vi.fn(), retrieve } },
+    })
+    await expect(client.ai.agents.update('agent.expert.broken', { displayName: 'Broken' }))
+      .rejects.toThrow('The expert definition is invalid. (manifest: is required)')
   })
 
   it('rewrites generic agent create and update calls into expert authoring', async () => {

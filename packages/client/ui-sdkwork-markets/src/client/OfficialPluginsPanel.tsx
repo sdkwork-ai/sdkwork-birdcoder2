@@ -57,6 +57,7 @@ import {
   PluginDetailView, type DetailEntry, type MarketsPluginSlots, type PluginDetailTarget, type RowToggle,
 } from './PluginDetail.tsx'
 import { PluginInstallDialog } from './PluginInstallDialog.tsx'
+import { marketErrorMessage } from './marketErrors.ts'
 import css from './OfficialPluginsPanel.module.css'
 
 /** One inventory row, narrowed to what the panels render. */
@@ -349,7 +350,10 @@ export function outcomeOf(result: ChangeResult): WriteOutcome {
   if (result.application === 'overridden') return { status: 'overridden' }
   if (result.application === 'cancelled') return { status: 'cancelled' }
   if (result.application === 'failed' || result.error !== undefined) {
-    return { status: 'failed', detail: result.error?.diagnostic ?? result.error?.code }
+    const detail = result.error === undefined
+      ? undefined
+      : marketErrorMessage(result.error, result.error.diagnostic ?? result.error.code)
+    return { status: 'failed', detail }
   }
   return { status: 'applied' }
 }
@@ -373,6 +377,12 @@ function bundleErrorKey(bundle: BundleInfo): MarketsKey {
   if (code === 'not-bundle') return 'bundles.error.not-bundle'
   if (code === 'management-required') return 'bundles.error.management-required'
   return 'bundles.error.other'
+}
+
+/** Extra server detail of a bundle read failure, when it says more than the code. */
+function bundleErrorDetail(error: NonNullable<BundleInfo['error']>): string | undefined {
+  const detail = marketErrorMessage(error, error.diagnostic ?? '').trim()
+  return detail === '' ? undefined : detail
 }
 
 /** The dictionary key naming a write's outcome line. */
@@ -580,7 +590,7 @@ export function OfficialPluginsPanel({
         void store.refresh().catch(() => {})
       },
       (error: unknown) => {
-        const detail = error instanceof Error ? error.message : String(error)
+        const detail = marketErrorMessage(error)
         setWrites(current => ({
           ...current,
           [key]: /management|unaddressable|readonly/i.test(detail)
@@ -1237,6 +1247,9 @@ function BundleCard({
       {bundle.error !== undefined && (
         <p className={css.writeFailed} data-bundle-error={bundle.error.code}>
           {t(bundleErrorKey(bundle))}
+          {bundleErrorDetail(bundle.error) === undefined
+            ? null
+            : ` ${t('official.write.detail', { detail: bundleErrorDetail(bundle.error) ?? '' })}`}
         </p>
       )}
       {rowsOpen && bundle.rows.length > 0 && (
@@ -1259,6 +1272,7 @@ function BundleCard({
           role={write.status === 'failed' ? 'alert' : undefined}
         >
           {t(outcomeKey(write))}
+          {write.detail === undefined ? null : ` ${t('official.write.detail', { detail: write.detail })}`}
         </p>
       )}
       {removeWrite !== undefined && removeWrite.status !== 'busy' && (
@@ -1268,6 +1282,7 @@ function BundleCard({
           role={removeWrite.status === 'failed' ? 'alert' : undefined}
         >
           {t(removeWrite.status === 'failed' ? 'bundles.uninstall.error.other' : outcomeKey(removeWrite))}
+          {removeWrite.detail === undefined ? null : ` ${t('official.write.detail', { detail: removeWrite.detail })}`}
         </p>
       )}
     </li>

@@ -32,6 +32,7 @@ import {
   SKILLHUB_INSTALLED_ROUTE,
   SKILLHUB_UNINSTALL_ROUTE,
 } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
+import { marketErrorMessage, readMarketError } from './marketErrors.ts'
 
 /** A Host route answered with a coded failure. */
 export class SkillInstallerError extends Error {
@@ -53,14 +54,14 @@ async function request<T>(route: string, init?: RequestInit): Promise<T> {
       headers: { accept: 'application/json', ...(init?.body === undefined ? {} : { 'content-type': 'application/json' }) },
     })
   } catch (error) {
-    throw new SkillInstallerError('unreachable', error instanceof Error ? error.message : String(error))
+    throw new SkillInstallerError('unreachable', marketErrorMessage(error, String(error)))
   }
   const body: unknown = await response.json().catch(() => undefined)
   if (!response.ok) {
-    const failure = body as { code?: unknown; message?: unknown } | undefined
+    const failure = readMarketError(body)
     throw new SkillInstallerError(
-      typeof failure?.code === 'string' ? failure.code : `http-${String(response.status)}`,
-      typeof failure?.message === 'string' ? failure.message : `HTTP ${String(response.status)}`,
+      failure.sdkCode ?? failure.code ?? `http-${String(response.status)}`,
+      failure.message === '' ? `HTTP ${String(response.status)}` : failure.message,
     )
   }
   return body as T

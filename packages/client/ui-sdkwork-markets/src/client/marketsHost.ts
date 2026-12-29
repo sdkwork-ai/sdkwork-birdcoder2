@@ -42,6 +42,7 @@ import { SkillsCatalogPage, type SkillsCatalogActions } from './SkillsCatalogPag
 import type { InstalledSkillItem } from './InstalledSkillsView.tsx'
 import type { InstalledSkillIdentity, SkillTryTarget } from './skillPrompts.ts'
 import { skillCatalogKey, type SkillCatalogArtifact } from './skillArtifacts.ts'
+import { marketErrorMessage, withReadableClientErrors } from './marketErrors.ts'
 import { importSkillArchive, importSkillFromUrl, importSkillGit } from './skillsInstaller.ts'
 import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import {
@@ -80,6 +81,9 @@ const ARTIFACT_TRANSPORT = {
   timeout: 60_000,
   retry: { maxRetries: 1 },
 } as const
+
+/** Per-request timeout for an uploaded artifact archive download. */
+const ARTIFACT_DOWNLOAD_TIMEOUT_MS = 60_000
 
 /* jscpd:ignore-start -- the SDKWork host adapter is one deliberate template
    shared with ui-sdkwork-appstore's appstoreHost.ts and the other SDKWork
@@ -267,7 +271,7 @@ export interface PluginsMarketplaceHost {
 }
 
 /** Why a catalog record cannot be installed from this surface, as a locale key. */
-export type MarketInstallProblem = 'no-target'
+export type MarketInstallProblem = 'no-target' | 'unsupported-source'
 
 /** A refused install whose cause the surface can word in its own language. */
 export class MarketInstallError extends Error {
@@ -380,8 +384,23 @@ function githubReleaseArchiveBelongsToRepository(archive: string, repository: un
  */
 export function marketplaceInstallSpec(plugin: PluginRecord): string | undefined {
   const metadata = dshMarketMetadata(plugin)
-  if (metadata === undefined) return undefined
+  if (metadata !== undefined) {
+    const spec = installSpecFromMarketMetadata(metadata)
+    if (spec !== undefined) return spec
+  }
+  return installSpecFromMarketMetadata({
+    npmPackage: typeof plugin.npmPackage === 'string' ? plugin.npmPackage : undefined,
+    version: typeof plugin.registryVersion === 'string' ? plugin.registryVersion : undefined,
+    tarballUrl: typeof plugin.tarballUrl === 'string' ? plugin.tarballUrl : undefined,
+    repositoryUrl: typeof plugin.repositoryUrl === 'string' ? plugin.repositoryUrl : undefined,
+    repositoryPath: typeof plugin.repositoryPath === 'string' ? plugin.repositoryPath : undefined,
+    repositoryRef: typeof plugin.repositoryRef === 'string' ? plugin.repositoryRef : undefined,
+    catalogUrl: typeof plugin.catalogUrl === 'string' ? plugin.catalogUrl : undefined,
+    pageUrl: typeof plugin.catalogPageUrl === 'string' ? plugin.catalogPageUrl : undefined,
+  })
+}
 
+function installSpecFromMarketMetadata(metadata: DshMarketMetadata): string | undefined {
   const npmPackage = typeof metadata.npmPackage === 'string' ? metadata.npmPackage : metadata.npm
   if (typeof npmPackage === 'string' && NPM_PACKAGE_NAME.test(npmPackage)) {
     const version = typeof metadata.version === 'string' && RELEASE_VERSION.test(metadata.version)
@@ -472,7 +491,10 @@ export async function pinMarketplaceGitSpec(plugin: PluginRecord, spec: string):
   try {
     const response = await fetch(
       `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(ref)}`,
-      { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BirdCoder-plugin-market' } },
+      {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BirdCoder-plugin-market' },
+        signal: AbortSignal.timeout(5_000),
+      },
     )
     if (!response.ok) return spec
     const payload: unknown = await response.json()
@@ -740,12 +762,12 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         tokenManager: this.options.tokenManager,
         ...CATALOG_TRANSPORT,
       })
-      marketplaceClient = createMarketplaceClientView(this.pluginsClient)
+      marketplaceClient = withReadableClientErrors(createMarketplaceClientView(this.pluginsClient))
       this.pluginsMarketplaceClient = marketplaceClient
     }
     const client = this.pluginsClient
     if (marketplaceClient === undefined) {
-      marketplaceClient = createMarketplaceClientView(client)
+      marketplaceClient = withReadableClientErrors(createMarketplaceClientView(client))
       this.pluginsMarketplaceClient = marketplaceClient
     }
     const driveClient = this.getDriveClient()
@@ -785,7 +807,12 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         await store.updatePlugin(installation.packageName, version)
         await store.refresh().catch(() => {})
         const catalogInstallation = this.installedCatalogRecord(plugin, store)
-        const installSpec = installTargetOf(plugin)?.spec ?? marketplaceInstallSpec(plugin)
+        let installSpec: string | undefined
+        try {
+          installSpec = await this.resolveInstallSpec(plugin, client, driveClient)
+        } catch {
+          installSpec = undefined
+        }
         const installedVersion = catalogInstallation?.installedVersion ?? version
         await this.syncInstallation(client, 'updated', plugin, {
           packageName: installation.packageName,
@@ -855,12 +882,13 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     const source = artifact.source
     switch (source.kind) {
       case 'upload': {
-        const path = `/app/v3/api/skill_packages/${encodeURIComponent(skill.packageId)}/artifacts/${encodeURIComponent(artifact.id)}/download`
-        const raw = await this.getSkillsCatalogClient().http.request<Uint8Array>(path, {
-          rawResponse: true,
-          headers: { accept: 'application/zip' },
-        })
-        const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw as unknown as ArrayBuffer)
+        const packageId = skill.packageId.trim() === '' ? artifact.packageId.trim() : skill.packageId.trim()
+        const archive = await this.getSkillsCatalogClient().skills.skillArtifactContent.retrieve(
+          packageId,
+          artifact.id,
+          { timeout: ARTIFACT_DOWNLOAD_TIMEOUT_MS },
+        )
+        const bytes = new Uint8Array(await archive.arrayBuffer())
         const result = await importSkillArchive(bytes, 'skill.zip', {
           ...metadata,
           checksumSha256: source.checksumSha256,
@@ -870,7 +898,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
       case 'drive_file': {
         const nodeId = driveNodeIdOf(source.driveUri)
         const grant = await this.getDriveClient().drive.nodes.downloadUrls.retrieve(nodeId)
-        const url = grant.signedSourceUrl === '' ? grant.downloadUrl : grant.signedSourceUrl
+        const url = signedArchiveUrl(grant.signedSourceUrl, grant.downloadUrl)
         const result = await importSkillFromUrl(url, 'skill.zip', {
           ...metadata,
           checksumSha256: source.checksumSha256,
@@ -883,15 +911,16 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
           nodeIds: [nodeId],
           packageName: 'sdkwork-skill.zip',
         })
-        const url = archive.signedSourceUrl === '' ? archive.downloadUrl : archive.signedSourceUrl
+        const url = signedArchiveUrl(archive.signedSourceUrl, archive.downloadUrl)
         const result = await importSkillFromUrl(url, 'skill.zip', metadata)
         return result.imported
       }
       case 'git': {
+        const gitRef = source.gitRef == null ? '' : source.gitRef.trim()
         const result = await importSkillGit({
-          repositoryUrl: source.repositoryUrl,
-          repositoryPath: source.repositoryPath,
-          ...(source.gitRef == null || source.gitRef === '' ? {} : { gitRef: source.gitRef }),
+          repositoryUrl: source.repositoryUrl.trim(),
+          repositoryPath: source.repositoryPath.trim(),
+          ...(gitRef === '' ? {} : { gitRef }),
         }, metadata)
         return result.imported
       }
@@ -928,7 +957,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     const pluginKey = plugin.pluginKey.trim()
     if (pluginKey === '') throw new MarketSyncError('the catalog record has no plugin key')
     try {
-      await client.plugins.syncInstallation(
+      await client.plugins.pluginInstallations.update(
         marketHostId(this.options.iam.controller.getState().session),
         {
           pluginKey,
@@ -939,7 +968,7 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
         },
       )
     } catch (error) {
-      throw new MarketSyncError(error instanceof Error ? error.message : String(error))
+      throw new MarketSyncError(marketErrorMessage(error, error instanceof Error ? error.message : String(error)))
     }
   }
 
@@ -956,11 +985,62 @@ class MarketsHostRuntimeImpl implements MarketsHostRuntime {
     _client: SdkworkPluginsAppClient,
     driveClient: SdkworkDriveAppClient,
   ): Promise<string> {
-    if (plugin.source != null) return pluginsInstallSpec(plugin.source, driveClient)
+    const source = plugin.source
     const target = installTargetOf(plugin)
-    if (target !== undefined) return target.spec
+    let sourceError: unknown
+    if (isInstallablePluginSource(source)) {
+      try {
+        return await pluginsInstallSpec(source, driveClient)
+      } catch (error) {
+        sourceError = error
+      }
+    }
+    let targetError: unknown
+    if (target !== undefined && target.spec.trim() !== '') {
+      try {
+        return await this.resolveTargetSpec(target, driveClient)
+      } catch (error) {
+        targetError = error
+      }
+    }
+    if (sourceError !== undefined) throw sourceError
+    if (targetError !== undefined) throw targetError
+    if (source !== undefined && source !== null) throw new MarketInstallError('unsupported-source')
     const spec = marketplaceInstallSpec(plugin)
     if (spec === undefined) throw new MarketInstallError('no-target')
+    return spec
+  }
+
+  /** Resolve a saved install target, including a raw Drive locator target. */
+  private async resolveTargetSpec(
+    target: { readonly kind: string; readonly spec: string },
+    driveClient: SdkworkDriveAppClient,
+  ): Promise<string> {
+    const spec = target.spec.trim()
+    if (target.kind !== 'drive') return spec
+    if (/^drive\+https?:\/\//i.test(spec)) return spec
+    const nodeId = matchDriveNodeId(spec)
+    if (nodeId !== undefined) {
+      try {
+        const grant = await driveClient.drive.nodes.downloadUrls.retrieve(nodeId)
+        const url = pluginArchiveUrl(grant.signedSourceUrl, grant.downloadUrl)
+        return pluginSourceSpec(parsePluginSource({ kind: 'drive', url, nodeId }))
+      } catch (fileError) {
+        try {
+          const directory = await driveClient.drive.downloadPackages.create({
+            nodeIds: [nodeId],
+            packageName: 'sdkwork-plugin.zip',
+          })
+          const url = pluginArchiveUrl(directory.signedSourceUrl, directory.downloadUrl)
+          return pluginSourceSpec(parsePluginSource({ kind: 'drive', url, nodeId }))
+        } catch {
+          throw fileError
+        }
+      }
+    }
+    if (/^https?:\/\//i.test(spec)) {
+      return pluginSourceSpec(parsePluginSource({ kind: 'drive', url: spec }))
+    }
     return spec
   }
 
@@ -1033,39 +1113,84 @@ function driveNodeIdOf(driveUri: string): string {
   return nodeId
 }
 
+/** Pick the HTTPS archive URL a Drive download grant offers, falling back when one is blank. */
+function signedArchiveUrl(signedSourceUrl: unknown, downloadUrl: unknown): string {
+  const signed = typeof signedSourceUrl === 'string' ? signedSourceUrl.trim() : ''
+  if (signed.startsWith('https://')) return signed
+  const fallback = typeof downloadUrl === 'string' ? downloadUrl.trim() : ''
+  if (fallback === '') throw new Error('skill artifact Drive download URL is missing')
+  return fallback
+}
+
+/** Whether one stored plugin artifact source can be materialized directly by the market host. */
+export function isInstallablePluginSource(source: PluginArtifactSource | null | undefined): source is PluginArtifactSource {
+  return source !== null && source !== undefined
+    && (source.kind === 'git' || source.kind === 'drive_file' || source.kind === 'drive_directory')
+}
+
+/** Resolve the preferred HTTPS archive URL from one Drive download grant. */
+function pluginArchiveUrl(signedSourceUrl: unknown, downloadUrl: unknown): string {
+  const signed = typeof signedSourceUrl === 'string' ? signedSourceUrl.trim() : ''
+  if (signed.startsWith('https://')) return signed
+  const fallback = typeof downloadUrl === 'string' ? downloadUrl.trim() : ''
+  if (fallback === '') throw new Error('Plugin artifact download URL is missing')
+  return fallback
+}
+
 /** Convert the app API artifact descriptor into the Host plugin-manager spec. */
 export async function pluginsInstallSpec(source: PluginArtifactSource, driveClient: SdkworkDriveAppClient): Promise<string> {
-  if (source.kind === 'git') {
-    return pluginSourceSpec(parsePluginSource({
-      kind: 'git',
-      url: source.repositoryUrl,
-      ...(source.gitRef == null ? {} : { ref: source.gitRef }),
-      ...(source.repositoryPath === '.' ? {} : { directory: source.repositoryPath }),
-    }))
-  }
-  const driveUri = source.driveUri
-  const parts = /^drive:\/\/spaces\/([^/]+)\/nodes\/([^/]+)$/.exec(driveUri)
-  if (parts === null) throw new Error('Plugin Drive source is invalid')
-  const [, , nodeId] = parts
-  let downloadUrl: string
-  if (source.kind === 'drive_file') {
-    if (!/^[a-f0-9]{64}$/i.test(source.checksumSha256)) {
-      throw new Error('Plugin artifact checksum is invalid')
+  switch (source.kind) {
+    case 'git':
+      return pluginSourceSpec(parsePluginSource({
+        kind: 'git',
+        url: source.repositoryUrl,
+        ...(source.gitRef == null ? {} : { ref: source.gitRef }),
+        ...(source.repositoryPath === '.' ? {} : { directory: source.repositoryPath }),
+      }))
+    case 'drive_file': {
+      if (!/^[a-f0-9]{64}$/i.test(source.checksumSha256)) {
+        throw new Error('Plugin artifact checksum is invalid')
+      }
+      const nodeId = pluginDriveNodeId(source.driveUri)
+      const grant = await driveClient.drive.nodes.downloadUrls.retrieve(nodeId)
+      return pluginSourceSpec(parsePluginSource({
+        kind: 'archive',
+        url: pluginArchiveUrl(grant.signedSourceUrl, grant.downloadUrl),
+        sha256: source.checksumSha256,
+      }))
     }
-    downloadUrl = (await driveClient.drive.nodes.downloadUrls.retrieve(nodeId)).signedSourceUrl
-  } else {
-    const packageResponse = await driveClient.drive.downloadPackages.create({
-      nodeIds: [nodeId],
-      packageName: 'sdkwork-plugin.zip',
-    })
-    downloadUrl = packageResponse.signedSourceUrl
+    case 'drive_directory': {
+      const nodeId = pluginDriveNodeId(source.driveUri)
+      const packageResponse = await driveClient.drive.downloadPackages.create({
+        nodeIds: [nodeId],
+        packageName: 'sdkwork-plugin.zip',
+      })
+      return pluginSourceSpec(parsePluginSource({
+        kind: 'archive',
+        url: pluginArchiveUrl(packageResponse.signedSourceUrl, packageResponse.downloadUrl),
+      }))
+    }
+    case 'upload':
+      throw new MarketInstallError('unsupported-source')
+    default: {
+      /* v8 ignore next 2 -- the source union is closed and every member is handled above */
+      const unexpected: never = source
+      throw new MarketInstallError('unsupported-source', JSON.stringify(unexpected))
+    }
   }
-  const archive = parsePluginSource({
-    kind: 'archive',
-    url: downloadUrl,
-    ...(source.kind === 'drive_file' ? { sha256: source.checksumSha256 } : {}),
-  })
-  return pluginSourceSpec(archive)
+}
+
+function matchDriveNodeId(driveUri: unknown): string | undefined {
+  if (typeof driveUri !== 'string') return undefined
+  const parts = /^drive:\/\/spaces\/([^/]+)\/nodes\/([^/]+)$/u.exec(driveUri.trim())
+  const nodeId = parts?.[2]
+  return nodeId === undefined || nodeId === '' ? undefined : nodeId
+}
+
+function pluginDriveNodeId(driveUri: unknown): string {
+  const nodeId = matchDriveNodeId(driveUri)
+  if (nodeId === undefined) throw new Error('Plugin Drive source is invalid')
+  return nodeId
 }
 
 let activeAdapter: MarketsHostRuntimeImpl | undefined
@@ -1163,7 +1288,7 @@ export interface SkillsCatalogSurfaceProps {
   requestSignIn: () => void
   onClearSearch?: () => void
   onAdded: (name: string) => void
-  onAddFailed: () => void
+  onAddFailed: (detail?: string) => void
   /** A local skill finished installing. */
   onImported?: (imported: SkillhubLocalImport) => void
   /** Open a fresh conversation on one catalog skill; `false` means preflight rejected it. */
@@ -1381,7 +1506,11 @@ export function SdkworkPluginsMarketplace({
       })
       return
     }
-    setInstallFailure({ key: 'install.failed', detail: error instanceof Error ? error.message : String(error) })
+    const detail = marketErrorMessage(error)
+    setInstallFailure({
+      key: 'install.failed',
+      ...(detail === '' ? {} : { detail }),
+    })
   }
   const install = (plugin: PluginRecord): void => {
     setInstallFailure(undefined)
@@ -1405,8 +1534,12 @@ export function SdkworkPluginsMarketplace({
     if (!managementAvailable) return t('market.install.disabled.management')
     if (installBusy) return t('market.install.disabled.busy')
     if (!host.canInstall) return t('market.install.disabled.signIn')
-    if (installTargetOf(plugin) === undefined && plugin.source == null && marketplaceInstallSpec(plugin) === undefined) {
-      return t('market.install.disabled.noSource')
+    const hasTarget = installTargetOf(plugin) !== undefined
+    const hasSource = isInstallablePluginSource(plugin.source)
+    if (!hasTarget && !hasSource && marketplaceInstallSpec(plugin) === undefined) {
+      return t(plugin.source !== undefined && plugin.source !== null
+        ? 'market.install.disabled.unsupportedSource'
+        : 'market.install.disabled.noSource')
     }
     return undefined
   }

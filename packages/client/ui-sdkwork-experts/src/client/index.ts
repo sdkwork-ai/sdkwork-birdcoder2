@@ -1,5 +1,6 @@
 import { Button, Input } from './plugin-ui.js'
 import * as primitives from '@deepseek-ai/dsh-client-ui-primitives/client'
+import { marketErrorMessage, readMarketError } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { SegmentedControl, SegmentedTabs } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { LibraryCard, LibraryConfirm } from './library-ui.js'
 import { Button as PrimitiveButton } from '@deepseek-ai/dsh-client-ui-primitives/client'
@@ -684,7 +685,9 @@ interface EnabledState {
 
 /** 将写失败映射到 agency 词条；非冲突错误返回 null，由调用方展示原始消息。 */
 export function writeErrorKey(error: unknown, options?: { readonly refreshed?: boolean }): AgencyKey | null {
-  if (error instanceof Error && error.message.includes('changed since it was read')) {
+  const conflict = readMarketError(error).sdkCode === 'SETTINGS_CONFLICT'
+    || marketErrorMessage(error, '').toLowerCase().includes('changed since it was read')
+  if (conflict) {
     if (options?.refreshed === true) return 'error.conflict.refreshed'
     if (options?.refreshed === false) return 'error.conflict.refreshFailed'
     return 'error.conflict'
@@ -699,7 +702,7 @@ export function writeErrorMessage(
 ): string {
   const key = writeErrorKey(error, options)
   if (key !== null) return (options?.t ?? ((item: AgencyKey) => zh[item]))(key)
-  return error instanceof Error ? error.message : String(error)
+  return marketErrorMessage(error, String(error))
 }
 
 async function readEnabled(remote: AgencyAgentsRemoteApi): Promise<EnabledState> {
@@ -710,13 +713,13 @@ export async function writeEnabled(
   remote: AgencyAgentsRemoteApi, enabled: ReadonlySet<string>, expectedRevision: number,
 ): Promise<EnabledState> {
   const result = await remote.setEnabled([...enabled], expectedRevision)
-  if (!result.ok) throw new Error(result.error.message)
+  if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
   return acceptEnabled(remote, result.value)
 }
 
 async function readPrompt(remote: AgencyAgentsRemoteApi, slug: string, division: string): Promise<string> {
   const result = await remote.getPrompt(slug, division)
-  if (!result.ok) throw new Error(result.error.message)
+  if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
   return result.value.prompt
 }
 
@@ -1416,9 +1419,9 @@ function ExpertCardsSettings(props: PropsLocale<'sdkwork-experts'> & {
     if (expert.custom) {
       promptLock.current = true
       void props.remote.getCustomExpert(expert.slug).then((result) => {
-        if (!result.ok) throw new Error(result.error.message)
+        if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
         setEditor({ expert: result.value, enabled, revision })
-      }).catch((cause: unknown) =>{  setError(cause instanceof Error ? cause.message : String(cause)) })
+      }).catch((cause: unknown) =>{  setError(marketErrorMessage(cause, String(cause))) })
         .finally(() => { promptLock.current = false })
     } else {
       withPrompt(expert, (prompt) => {
@@ -1440,12 +1443,12 @@ function ExpertCardsSettings(props: PropsLocale<'sdkwork-experts'> & {
     setDeleteError(null)
     void props.remote.deleteCustomExpert(slug, current.revision)
       .then((result) => {
-        if (!result.ok) throw new Error(result.error.message)
+        if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
         accept(result.value)
         setDeleting(null)
         setNotice(props.t('custom.deleted'))
       }).catch((cause: unknown) => {
-        const message = cause instanceof Error ? cause.message : String(cause)
+        const message = marketErrorMessage(cause, String(cause))
         setDeleteError(message)
       }).finally(() => { saving.current = false; setIsSaving(false) })
   }
@@ -1509,7 +1512,7 @@ function ExpertCardsSettings(props: PropsLocale<'sdkwork-experts'> & {
         return loadCatalog()
       })
     void pending.catch((err: unknown) => {
-      if (alive && catalogState(props.remote).revision < 0) setError(err instanceof Error ? err.message : String(err))
+      if (alive && catalogState(props.remote).revision < 0) setError(marketErrorMessage(err, String(err)))
     })
     return () => { alive = false }
   }, [props.onEnabledChange, props.remote])
@@ -1563,7 +1566,7 @@ function ExpertCardsSettings(props: PropsLocale<'sdkwork-experts'> & {
     setError(null)
     void readPrompt(props.remote, expert.slug, expert.division)
       .then(action)
-      .catch((err: unknown) =>{  setError(err instanceof Error ? err.message : String(err)) })
+      .catch((err: unknown) =>{  setError(marketErrorMessage(err, String(err))) })
       .finally(() => { promptLock.current = false })
   }
 
@@ -2168,9 +2171,10 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
     if (!res.ok) {
       let errText = httpStatusText(res.status)
       try {
-        const body = await res.json()
-        if (body?.error) errText = `${errText}: ${body.error}`
-      } catch {}
+        const body: unknown = await res.json()
+        const detail = marketErrorMessage(body)
+        if (detail !== '') errText = `${errText}: ${detail}`
+      } catch (cause) { void cause }
       console.error('[sdkwork-experts] API 请求失败：', url, errText)
       throw new Error(errText)
     }
@@ -2481,7 +2485,7 @@ export async function apply(ctx: ClientContext): Promise<() => void> {
           const target = resolveTarget(pick.session.sessionId)
           const locale = getTeamLocale()
           if (!target) return { insert: teamReference(localizeTeam(team, locale), locale) }
-          void insertTeamTask(target, team, undefined, pick.session.sessionId, pick.span).catch(error => target.notify?.('error', error instanceof Error ? error.message : teamText(locale, '操作失败。')))
+          void insertTeamTask(target, team, undefined, pick.session.sessionId, pick.span).catch(error => target.notify?.('error', marketErrorMessage(error, teamText(locale, '操作失败。'))))
           return 'handled'
         },
         codec: {

@@ -1,4 +1,5 @@
 import { adoptSharedRevision, catalogState, subscribeCatalog } from './catalog.js'
+import { normalizeMarketError } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { acceptTeams, refreshTeams, subscribeTeams, teamState } from './team-cache.js'
 import { useTeamLocale, localizeTeam, localizedExperts, teamColon, teamMemberSeparator, teamErrorText } from './team-locale.js'
 import { LibraryCard } from './library-ui.js'
@@ -24,8 +25,7 @@ export async function unwrap<T>(promise: Promise<{
   }
 }>): Promise<T> {
   const result = await promise
-  if (!result.ok)
-    throw result.error instanceof Error ? result.error : Object.assign(new Error(result.error.message), result.error)
+  if (!result.ok) throw normalizeMarketError(result.error, 'Remote call failed.')
   return result.value
 }
 export function TeamDetails(props: {

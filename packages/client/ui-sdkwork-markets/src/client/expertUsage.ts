@@ -21,6 +21,8 @@
  * @module @deepseek-ai/dsh-client-ui-sdkwork-markets/expertUsage
  */
 
+import { marketErrorMessage } from './marketErrors.ts'
+
 /**
  * The built-in expert package's `main` panel key. The market page suppresses
  * that panel's sidebar row because the Experts tab is the expert navigation
@@ -29,10 +31,12 @@
  */
 export const EXPERT_LIBRARY_PANEL_ID = 'sdkwork-experts'
 
-/** The Remote call envelope the `sdkworkExperts` service answers with. */export interface ExpertRemoteResult<T> {
+/** The Remote call envelope the `sdkworkExperts` service answers with. */
+export interface ExpertRemoteResult<T> {
   ok: boolean
   value?: T
-  error?: { message?: string }
+  /** Host/transport error object: `{code, message}`, a RemoteError, or a ProblemDetail. */
+  error?: unknown
 }
 
 /** One expert team's enablement row as the package reports it. */
@@ -56,8 +60,7 @@ export interface AgencyExpertsRemote {
 function valueOf<T>(result: ExpertRemoteResult<T> | undefined, fallback: string): T {
   if (result === undefined) throw new Error(fallback)
   if (!result.ok) {
-    const reason = typeof result.error?.message === 'string' ? result.error.message.trim() : ''
-    throw new Error(reason === '' ? fallback : reason)
+    throw new Error(marketErrorMessage(result.error, fallback))
   }
   if (result.value === undefined) throw new Error(fallback)
   return result.value

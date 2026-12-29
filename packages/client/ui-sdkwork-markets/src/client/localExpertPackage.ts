@@ -15,9 +15,13 @@
 
 import {
   compareLocalExpertPackageVersions,
+  directArchiveUrl,
+  hasDownloadableLocalPackage,
+  localPackageDriveUri,
   type ManagedAgentLocalPackage,
   type SummonableManagedAgent,
 } from './managedAgents.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 
 /** Installed versions of one local expert package on this machine. */
 export interface MineExpertsLocalPackageState {
@@ -60,7 +64,7 @@ export interface LocalExpertPackageActivation {
 /** Remote result envelope returned by the Host `sdkworkExperts` namespace. */
 export type LocalExpertPackageRemoteResult<T> =
   | { readonly ok: true; readonly value: T }
-  | { readonly ok: false; readonly error?: { readonly message?: string } }
+  | { readonly ok: false; readonly error?: unknown }
 
 /** The Host package Remote slice the market consumes. */
 export interface LocalExpertPackagesRemote {
@@ -163,7 +167,7 @@ export function selectLocalExpertPackageUpdates(
   for (const agent of agents) {
     if (agent.agentKind !== 'local-execution') continue
     const localPackage = agent.localPackage
-    if (localPackage === undefined || localPackage.driveUri === undefined || localPackage.entrypoint === '') continue
+    if (localPackage === undefined || !hasDownloadableLocalPackage(localPackage)) continue
     const dedupeKey = agent.agentId.trim() || agent.slug
     if (dedupeKey === '' || seen.has(dedupeKey)) continue
     const installed = byAgentId.get(agent.agentId) ?? bySlug.get(agent.slug)
@@ -225,19 +229,25 @@ export async function autoSyncLocalExpertPackages(
   }
   const listed = await remote.listLocalExpertPackages()
   if (!listed.ok) {
-    throw new Error(listed.error?.message ?? '无法读取本地专家安装包状态')
+    throw new Error(marketErrorMessage(listed.error, '无法读取本地专家安装包状态'))
   }
   const candidates = selectLocalExpertPackageUpdates(agents, listed.value.packages)
   const updated: LocalExpertPackageSyncUpdate[] = []
   const failed: LocalExpertPackageSyncFailure[] = []
   for (const candidate of candidates) {
     try {
-      const driveUri = candidate.agent.localPackage?.driveUri
-      if (driveUri === undefined) throw new Error('该专家尚未上传可下载的本地安装包')
-      const archiveUrl = await options.resolveArchiveUrl(driveUri)
+      const localPackage = candidate.agent.localPackage
+      if (localPackage === undefined || !hasDownloadableLocalPackage(localPackage)) {
+        throw new Error('该专家尚未上传可下载的本地安装包')
+      }
+      const driveUri = localPackageDriveUri(localPackage)
+      const archiveUrl = driveUri !== undefined
+        ? await options.resolveArchiveUrl(driveUri)
+        : directArchiveUrl(localPackage.archiveRef)
+      if (archiveUrl === undefined) throw new Error('该专家尚未上传可下载的本地安装包')
       const descriptor = buildLocalExpertPackageDescriptor(candidate.agent, archiveUrl)
       const result = await remote.installLocalExpertPackage(descriptor)
-      if (!result.ok) throw new Error(result.error?.message ?? '本地专家安装包更新失败')
+      if (!result.ok) throw new Error(marketErrorMessage(result.error, '本地专家安装包更新失败'))
       updated.push({
         agentId: candidate.agentId,
         slug: candidate.slug,
@@ -247,9 +257,7 @@ export async function autoSyncLocalExpertPackages(
         reason: candidate.reason,
       })
     } catch (error: unknown) {
-      const reason = error instanceof Error
-        ? error.message.trim() || error.message
-        : String(error ?? '')
+      const reason = marketErrorMessage(error)
       failed.push({
         agentId: candidate.agentId,
         slug: candidate.slug,

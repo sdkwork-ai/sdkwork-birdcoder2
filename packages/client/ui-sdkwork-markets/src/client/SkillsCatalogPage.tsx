@@ -56,6 +56,7 @@ import { supportsAutoPaging, useScrollSentinel } from './useScrollSentinel.ts'
 import {
   orderInstallableArtifacts, skillCatalogKey, type SkillCatalogArtifact,
 } from './skillArtifacts.ts'
+import { marketErrorMessage } from './marketErrors.ts'
 import {
   installedSkillDescription, installedSkillIdentity, type InstalledSkillIdentity, type SkillTryTarget,
 } from './skillPrompts.ts'
@@ -233,7 +234,7 @@ export interface SkillsCatalogPageProps {
   onCloseFavorites?: () => void
   onClearSearch?: () => void
   onAdded: (name: string) => void
-  onAddFailed: () => void
+  onAddFailed: (detail?: string) => void
   /**
    * The catalog was rejected for lack of a usable sign-in. The surface answers
    * by swapping this page for its sign-in face, so the reader never sees the
@@ -378,7 +379,7 @@ function iconTone(name: string): string {
 }
 
 function errorDetail(error: unknown): string {
-  return error instanceof Error && error.message.trim() !== '' ? error.message : ''
+  return marketErrorMessage(error)
 }
 
 /**
@@ -390,9 +391,14 @@ function nameOfInstalled(entry: SkillhubInstalledSkill): string {
   return entry.slug.trim() === '' ? entry.id : entry.slug
 }
 
+function isActiveInstallation(installation: SkillInstallationRecord): boolean {
+  return installation.installStatus !== 'removed'
+}
+
 function isInstalled(skill: SkillRecord, installations: readonly SkillInstallationRecord[]): boolean {
   return installations.some(installation =>
-    installation.skillId === skill.id || installation.packageId === skill.packageId,
+    isActiveInstallation(installation)
+    && (installation.skillId === skill.id || installation.packageId === skill.packageId),
   )
 }
 
@@ -928,9 +934,10 @@ export function SkillsCatalogPage({
     void loadAllPages((page, signal) => actions.listInstallations({ page, pageSize: 200 }, { signal }), controller.signal)
       .then((installationRows) => {
         if (!active) return
-        installationsRef.current = installationRows
+        const current = installationRows.filter(isActiveInstallation)
+        installationsRef.current = current
         installationsLandedRef.current = true
-        setInstallations(installationRows)
+        setInstallations(current)
         // Commit the header fact together with the data it is derived from.
         publishInstalledCount()
       })
@@ -1068,7 +1075,8 @@ export function SkillsCatalogPage({
   /** Cloud-library installation record for one catalog record, when it has one. */
   const installationOf = (skill: SkillRecord): SkillInstallationRecord | undefined =>
     installations.find(installation =>
-      installation.skillId === skill.id || installation.packageId === skill.packageId,
+      isActiveInstallation(installation)
+      && (installation.skillId === skill.id || installation.packageId === skill.packageId),
     )
 
   /** What the card states about this record, if anything. */
@@ -1212,13 +1220,30 @@ export function SkillsCatalogPage({
         if (installed === undefined) return
         await refreshInstalled()
         let nextInstallations = installations
-        if (installationOf(skill) === undefined) {
+        const existingInstallation = installationOf(skill)
+        if (existingInstallation === undefined) {
           const installation = await actions.createInstallation(
             skill.packageId,
             { artifactId: installed.artifact.id },
             { signal: controller.signal },
           )
           nextInstallations = [...installations, installation]
+          setInstallations(nextInstallations)
+        } else if (
+          existingInstallation.artifactId !== installed.artifact.id
+          && actions.updateInstallation !== undefined
+        ) {
+          const installation = await actions.updateInstallation(
+            existingInstallation.id,
+            {
+              expectedVersion: existingInstallation.version,
+              installStatus: 'installed',
+              artifactId: installed.artifact.id,
+            },
+            { signal: controller.signal },
+          )
+          nextInstallations = installations.map(entry =>
+            entry.id === installation.id ? installation : entry)
           setInstallations(nextInstallations)
         }
         reportInstalledCount.current(countInstalled(
@@ -1251,8 +1276,12 @@ export function SkillsCatalogPage({
         skills, [...installations, installation], installedRef.current, localArtifacts,
       ))
       onAdded(skill.name)
-    } catch {
-      if (!controller.signal.aborted) onAddFailed()
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const detail = marketErrorMessage(error)
+        if (detail === '') onAddFailed()
+        else onAddFailed(detail)
+      }
     } finally {
       actionControllers.current.delete(controller)
       pendingIdsRef.current.delete(skill.id)
@@ -1278,9 +1307,12 @@ export function SkillsCatalogPage({
 
   const installFailure = (error: unknown): void => {
     const failure = error instanceof SkillInstallerError ? error : undefined
-    setNotice(failure?.code === 'unsupported-coordinate'
-      ? t('skills.catalog.installUnsupported')
-      : t('skills.catalog.installFailed'))
+    if (failure?.code === 'unsupported-coordinate') {
+      setNotice(t('skills.catalog.installUnsupported'))
+      return
+    }
+    const detail = marketErrorMessage(error)
+    setNotice(detail === '' ? t('skills.catalog.installFailed') : t('install.failed', { detail }))
   }
 
   /** Install a SkillHub record into the Harness skill root through the Host. */
@@ -1435,7 +1467,7 @@ export function SkillsCatalogPage({
       favoriteIdsRef.current = new Set(next.map(entry => entry.id))
       setFavorites(next)
     } catch (error) {
-      const failure = error instanceof SkillInstallerError ? error.message : errorDetail(error)
+      const failure = marketErrorMessage(error)
       setNotice(failure === '' ? t('skills.catalog.addFailed') : failure)
     }
   }
@@ -1451,9 +1483,11 @@ export function SkillsCatalogPage({
     const local = localInstallOf(skill)
     const cloud = installationOf(skill)
     setNotice(null)
+    let localRemoved = false
     try {
       if (local !== undefined) {
         await uninstallInstalledSkill(local)
+        localRemoved = true
         if (cloud !== undefined) {
           const update = actions.updateInstallation
           if (update !== undefined) {
@@ -1461,7 +1495,6 @@ export function SkillsCatalogPage({
           }
         }
         setInstallNotice(null)
-        await refreshInstalled()
         if (cloud !== undefined) setReloadNonce(value => value + 1)
       } else if (cloud !== undefined) {
         const update = actions.updateInstallation
@@ -1475,6 +1508,8 @@ export function SkillsCatalogPage({
       }
     } catch (error) {
       installFailure(error)
+    } finally {
+      if (localRemoved) await refreshInstalled().catch(() => {})
     }
   }
 
@@ -1507,8 +1542,7 @@ export function SkillsCatalogPage({
       setOverview(file)
     }).catch((cause: unknown) => {
       if (sheetSubject.current !== subject) return
-      const failure = cause instanceof SkillInstallerError ? cause : undefined
-      setOverviewError(failure?.message ?? t('skills.catalog.detailUnavailable'))
+      setOverviewError(marketErrorMessage(cause, t('skills.catalog.detailUnavailable')))
     }).finally(() => {
       if (sheetSubject.current !== subject) return
       setOverviewLoading(false)
@@ -1536,8 +1570,7 @@ export function SkillsCatalogPage({
       setDetail(next)
     }).catch((cause: unknown) => {
       if (sheetSubject.current !== subject) return
-      const failure = cause instanceof SkillInstallerError ? cause : undefined
-      setDetailError(failure?.message ?? t('skills.catalog.detailUnavailable'))
+      setDetailError(marketErrorMessage(cause, t('skills.catalog.detailUnavailable')))
     }).finally(() => {
       if (sheetSubject.current !== subject) return
       detailPending.current = false
@@ -1563,7 +1596,7 @@ export function SkillsCatalogPage({
       setPreview({
         from: previewPath,
         path: previewPath,
-        text: cause instanceof SkillInstallerError ? cause.message : t('skills.catalog.detailUnavailable'),
+        text: marketErrorMessage(cause, t('skills.catalog.detailUnavailable')),
         truncated: false,
         loading: false,
       })
@@ -1721,7 +1754,8 @@ export function SkillsCatalogPage({
           }
         } catch (error) {
           installFailure(error)
-          setInstallNotice(t('skills.catalog.installFailed'))
+          const detail = marketErrorMessage(error)
+          setInstallNotice(detail === '' ? t('skills.catalog.installFailed') : t('install.failed', { detail }))
           return
         }
       }

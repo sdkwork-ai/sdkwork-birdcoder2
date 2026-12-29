@@ -1,3 +1,4 @@
+import { marketErrorMessage } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { EN_DIVISION } from '../names.js'
 import type { CatalogSnapshot, ExpertSummary } from '../expert-contract.js'
 import type { AgencyCatalogRemote } from './remote.js'
@@ -75,7 +76,7 @@ export function refreshCatalog(remote: AgencyCatalogRemote): Promise<CatalogStat
   const pending = remote.getCatalog().then((result) => {
     // 写入完成后的提交优先于此前发出的查询；新查询允许宿主重启后的 revision 回落。
     if (generation !== entry.generation) return entry.value
-    if (!result.ok) throw new Error(result.error.message)
+    if (!result.ok) throw new Error(marketErrorMessage(result.error, 'Remote call failed.'))
     return publishCatalog(remote, result.value)
   }).finally(() => { if (entry.pending === pending) entry.pending = undefined })
   entry.pending = pending

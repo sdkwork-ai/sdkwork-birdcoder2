@@ -1,7 +1,7 @@
 /**
  * The redeem leg against the real generated transport.
  *
- * `oauth.desktopSessions.create` retries every request four times; an
+ * `oauth.sessionExchanges.create` retries every request four times; an
  * authorization code is single-use, so a retried redeem can only report a
  * failure after the first attempt consumed the code. These cases drive the real
  * SDK client and assert the redeem is sent once and surfaced as one failure.
@@ -41,7 +41,7 @@ async function settle(): Promise<void> {
 
 function sessionBody(): string {
   // The V3 create envelope the current IAM app-api returns for
-  // `oauth.desktopSessions.create`: the session is nested under `data.item`.
+  // `oauth.sessionExchanges.create`: the session is nested under `data.item`.
   return JSON.stringify({
     code: 0,
     traceId: 'trace',
