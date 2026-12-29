@@ -253,7 +253,13 @@ export function buildOpenMausBotPayload(
     tools.run(['pnpm', 'install', '--frozen-lockfile', '--allow-build', 'core-js', '--allow-build', 'workerd'], checkout)
   }
   console.log(`build-openmausbot-payload: building ${checkout}`)
-  tools.run(['pnpm', 'run', 'build'], checkout)
+  // The pinned OpenMausBot main's `build` script starts with two `noEmit` tsc
+  // passes that typecheck its server test/evals tree; those fixtures hit a
+  // TypeScript 7 / @types/node `Buffer` vs `BodyInit` incompatibility in the
+  // submodule and emit no runtime files. Build the shipped UI with Vite and
+  // the production server with `build:server`, which uses its own checked
+  // `tsconfig.server.build.json` and produces the payload's `dist-server`.
+  tools.run(['pnpm', 'exec', 'vite', 'build'], checkout)
   tools.run(['pnpm', 'run', 'build:server'], checkout)
   const version = (JSON.parse(readFileSync(manifest, 'utf8')) as { version?: unknown }).version
   const destination = resolve((environment[OPENMAUSBOT_PAYLOAD_ENV] ?? '').trim()
