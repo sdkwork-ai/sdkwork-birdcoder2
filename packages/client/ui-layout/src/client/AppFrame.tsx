@@ -4,7 +4,7 @@
  * @see [Understand the implementation](../../README.md#understand-the-implementation)
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type {
   HostObservable, InjectFace, PropsLocale, PropsRenderSlots, PropsRuntime, PropsStore,
 } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -78,8 +78,15 @@ function ConversationMarker({ usePanelInfo, frameRef }: Pick<PropsRuntime<'root'
  * occupant's panel is positioned against the column's right edge, which never
  * moves, so it can hang over the centre when there is no track.
  */
-function RightbarColumn(props: { children?: ReactNode; inert: boolean }) {
-  return <div className={css.rightbarCol} data-rightbar-col inert={props.inert || undefined}>{props.children}</div>
+function RightbarColumn(props: { children?: ReactNode; inert: boolean; windowsSidebarWidth: number | undefined }) {
+  const style = props.windowsSidebarWidth === undefined ? undefined
+    : { '--dsh-windows-sidebar-width': `${props.windowsSidebarWidth}px` } as CSSProperties
+  return <div className={css.rightbarCol} data-rightbar-col style={style} inert={props.inert || undefined}>{props.children}</div>
+}
+
+/** The preload mounts its menu beside the app root, sometimes after the frame. */
+function markCollapsedCaption(column: HTMLDivElement | null): void {
+  document.documentElement.toggleAttribute('data-windows-sidebar-collapsed', column !== null)
 }
 
 /**
@@ -350,8 +357,6 @@ export function AppFrame({
       ref={frameRef}
       className={css.frame}
       style={{
-        ...(windowsTitlebar
-          ? { '--dsh-windows-sidebar-width': `${cols.sidebar}px` } : {}),
         gridTemplateColumns:
           `${MODE_RAIL_WIDTH}px ${sidebarVisible ? cols.sidebar : 0}px minmax(${cols.rightbar === 0 ? 0 : CENTER_MIN}px, 1fr) minmax(0px, ${rightbarMax}px)`,
       }}
@@ -397,6 +402,7 @@ export function AppFrame({
       {drawer && <div className={css.drawerMask} data-sidebar-mask aria-hidden="true"
         onClick={drawerOpen ? () => { actions.toggleSidebar() } : undefined} />}
       <div className={css.sidebarCol}
+        ref={windowsTitlebar && sidebarCollapsed ? markCollapsedCaption : undefined}
         style={drawer ? { width: sidebarWidth } : undefined}
         inert={drawer && sidebarCollapsed || undefined}>
         {sidebarVisible && sidebar}
@@ -410,7 +416,7 @@ export function AppFrame({
               {renderSlot('mode.page', {}, { entryKey: effectiveMode })}
             </div>
           </CenterColumn>}
-        <RightbarColumn inert={drawerOpen}>
+        <RightbarColumn inert={drawerOpen} windowsSidebarWidth={windowsTitlebar ? cols.sidebar : undefined}>
           {renderSlot('rightbar', { width: normal.rightbar, viewportWidth: rawWidth.current, canShow: normal.rightbar > 0 })}
         </RightbarColumn>
       </>

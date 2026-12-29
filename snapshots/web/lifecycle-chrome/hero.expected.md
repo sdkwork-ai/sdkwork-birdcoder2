@@ -19,7 +19,7 @@
   - button "Open right sidebar"
 - text: You are the AI expert Preview
 - button "Choose workspace": workspace
-- button "Standard mode"
+- button "Legacy mode"
 - textbox "Describe what you want to build, / commands, @ files or sessions":
   - paragraph
 - button "Add files or run commands"

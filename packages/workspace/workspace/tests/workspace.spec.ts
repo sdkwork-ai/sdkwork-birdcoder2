@@ -60,7 +60,7 @@ interface HarnessOptions {
 async function harness(options: HarnessOptions = {}) {
   const pool = options.pool ?? new MemoryMediaPool()
   const ctx = new Context()
-  await ctx.plugin(Storage)
+  await ctx.use(Storage)
   ctx.storage.backend.register('memory', options.backend ?? new MemoryStorageBackend(pool))
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
@@ -74,7 +74,7 @@ async function harness(options: HarnessOptions = {}) {
   ctx.provide('sessionPersistence', { list, open, stat } as never)
 
   if (options.sessionStore === true) {
-    await ctx.plugin(SessionStore)
+    await ctx.use(SessionStore)
   } else if (options.liveSessions !== undefined) {
     const live = new Map(options.liveSessions.map(meta => [meta.id, { header: meta }]))
     ctx.provide('sessions', {
@@ -85,7 +85,7 @@ async function harness(options: HarnessOptions = {}) {
 
   const changes: DomainChanged[] = []
   ctx.on('domain/changed', (change) => { changes.push(change) })
-  const fiber = await ctx.plugin(WorkspaceRegistry, options.config)
+  const fiber = await ctx.use(WorkspaceRegistry, options.config)
   const initChanges = [...changes]
   changes.length = 0
   return {
@@ -105,7 +105,7 @@ async function harness(options: HarnessOptions = {}) {
 /** Boot only the storage side, for dependency-pending and startup-failure cases. */
 async function storageContext(pool: MemoryMediaPool, backend: StorageBackend = new MemoryStorageBackend(pool)) {
   const ctx = new Context()
-  await ctx.plugin(Storage)
+  await ctx.use(Storage)
   ctx.storage.backend.register('memory', backend)
   const facility = new DomainFacility(ctx, { backend: 'memory', routes: {} })
   ctx.storage.mount('domain', facility)
@@ -224,7 +224,7 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
   it('stays pending without sessionPersistence and never opens or marks the domain', async () => {
     const pool = new MemoryMediaPool()
     const ctx = await storageContext(pool)
-    const fiber = await ctx.plugin(WorkspaceRegistry)
+    const fiber = await ctx.use(WorkspaceRegistry)
     expect(ctx.get('workspaceRegistry')).toBeUndefined()
     expect(pool.media.has('workspace')).toBe(false)
 
@@ -394,7 +394,7 @@ describe('WorkspaceRegistry lifecycle and bootstrap', () => {
     const result = await harness()
     const first = await result.registry.create(dir)
     await result.fiber.dispose()
-    const nextFiber = await result.ctx.plugin(WorkspaceRegistry)
+    const nextFiber = await result.ctx.use(WorkspaceRegistry)
     expect(result.ctx.workspaceRegistry.list().map(workspace => workspace.id)).toEqual([first.id])
     await nextFiber.dispose()
   })

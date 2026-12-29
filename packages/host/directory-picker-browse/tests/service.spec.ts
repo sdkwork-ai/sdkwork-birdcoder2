@@ -33,7 +33,7 @@ beforeAll(async () => {
   }
 
   const ctx = new Context()
-  const fiber = ctx.plugin(BrowseDirectoryPicker)
+  const fiber = ctx.use(BrowseDirectoryPicker)
   await fiber.await()
   const picked = ctx.get('directoryPicker')!.capability()
   if (picked.kind !== 'browse') throw new Error('browse backend must advertise the browse capability')
@@ -61,7 +61,7 @@ describe('BrowseDirectoryPicker', () => {
 
   it('cuts a level at maxEntries keeping the name-sorted head, and flags the cut', async () => {
     const ctx = new Context()
-    const fiber = ctx.plugin(BrowseDirectoryPicker, { maxEntries: 1, maxTextBytes: 1_048_576 })
+    const fiber = ctx.use(BrowseDirectoryPicker, { maxEntries: 1, maxTextBytes: 1_048_576 })
     await fiber.await()
     const bounded = ctx.get('directoryPicker')!.capability()
     if (bounded.kind !== 'browse') throw new Error('browse backend must advertise the browse capability')

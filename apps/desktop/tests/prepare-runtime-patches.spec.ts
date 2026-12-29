@@ -47,11 +47,13 @@ it('classifies the current workspace and shares only runtime patch bytes', () =>
   // workspace gained the `lexical` editor patch with the upstream sweep, plus
   // the upstream electron-updater and gfm-autolink literal patches.
   expect(plan.workspaceOnly).toHaveLength(11)
+  expect(plan.patches.map(entry => entry.spec)).toEqual(['@earendil-works/pi-ai@1.12.0', 'node-pty@1.2.0-beta.15'])
+  expect(plan.workspaceOnly).toHaveLength(10)
   expect(plan.workspaceOnly).toContain('@botiverse/oar')
   expect(plan.workspaceOnly).toContain('lexical')
   const settings = yaml.load(readFileSync(join(project, 'pnpm-workspace.yaml'), 'utf8')) as { overrides: Record<string, string> }
   expect(settings.overrides['@earendil-works/pi-ai']).toBeUndefined()
-  expect(settings.overrides['@earendil-works/pi-ai@^1.11.0']).toBe('1.11.0')
+  expect(settings.overrides['@earendil-works/pi-ai@^1.12.0']).toBe('1.12.0')
   expect(readFileSync(join(repository, 'pnpm-lock.yaml'))).toEqual(before)
   writeFileSync(join(project, 'pnpm-lock.yaml'), yaml.dump({
     patchedDependencies: Object.fromEntries(plan.patches.map(entry => [entry.spec, entry.hash])),

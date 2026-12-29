@@ -75,9 +75,8 @@
   },
   "surfaces": {
     "sdkwork-birdcoder2-web": {
-      "primaryDomain": "sdkwork-birdcoder2-web{envSuffix}.{suffix}",
-      "deployApplicationId": "390908434339336192",
-      "deployApplicationUuid": "b3e3e05a-bb21-4889-b6a1-d38486bec73f"
+      "deployApplicationId": "396337403343671296",
+      "deployApplicationUuid": "dfc5466e-2f13-4ecc-86e5-b2038df4bad5"
     },
     "sdkwork-birdcoder2-pc": {
       "deployApplicationId": "396338045286092800",

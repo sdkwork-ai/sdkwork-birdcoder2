@@ -206,7 +206,7 @@
 
     # The Schedule service owns the task store and delivers each due occurrence
     # as a follow-up to the task's target Session. The clock reading and the four
-    # reminder tools belong to the `standard`, `cordis`, and `ptc` presets,
+    # reminder tools belong to the `standard` and `ptc` presets,
     # which declare them in their own scope.
     - id: schedule
       name: '@deepseek-ai/dsh-schedule'
@@ -218,6 +218,10 @@
 
     - id: ui-account-notifications
       name: '@deepseek-ai/dsh-client-ui-account-notifications'
+
+    # The Host half of account notifications: it sends the list, content, and event requests with the account sign-in.
+    - id: deepseek-account-notifications
+      name: '@deepseek-ai/dsh-deepseek-account-notifications'
 
     - id: settings-controller
       name: '@deepseek-ai/dsh-api-settings-controller'
@@ -236,8 +240,12 @@
       name: '@deepseek-ai/dsh-mcp-account'
 
     # Workspace commands and reconnect-safe projection over Typert Remote.
+    # Desktop names the directory its Windows installer replaces on every
+    # update; the controller asks before a Workspace is created inside it.
     - id: workspace-controller
       name: '@deepseek-ai/dsh-api-workspace-controller'
+      config:
+        installationDirectory: !!js "ctx.get('profileContext')?.name === 'desktop' ? process.env.DSH_DESKTOP_INSTALLATION_DIRECTORY : undefined"
 
     # SDKWork app build capability and its Remote: package-manager build runs
     # with streamed output for the publish dialog's one-click build.
@@ -1374,4 +1382,4 @@
 - id: agent-preset-registry
   disabled: false
   config:
-    default: standard
+    default: ptc

@@ -63,16 +63,18 @@ export const remoteDefaultResponses: RemoteTable = {
     // mounts; with no session that is the composition-wide inventory. The
     // assembly mounts the settings sections at boot, so the read is boot-time.
     'skills/list': ok({ skills: [] }),
-    // ui-settings-account bonus notice read and acknowledgement at signing in.
-    'account/getNotifications': ok(null),
-    'account/getNotificationContent': ok(null),
-    'account/reportNotificationEvent': ok(true),
+    // ui-account-notifications notice read and acknowledgement at signing in.
+    'accountNotifications/getNotifications': ok(null),
+    'accountNotifications/getNotificationContent': ok(null),
+    'accountNotifications/reportNotificationEvent': ok(true),
     // ui-sdkwork-experts preloads the agency team roster at apply; a default
     // composition ships no team and enables none.
     'sdkworkExperts/getTeams': ok({ teams: [], enabledTeams: [], enabledExperts: [], revision: 0 }),
     // The same plugin reads the expert catalog alongside the team roster; the
     // default composition ships no expert either.
     'sdkworkExperts/getCatalog': ok({ experts: [], enabled: [], revision: 0 }),
+    // cua reads which native Computer Use providers the Host enabled, on every Host and connection.
+    'pluginInventory/list': ok({ entries: [] }),
   },
   // Stream endpoints the roster opens later than boot; declared so a spec that forgets the script gets a stream miss.
   streams: [

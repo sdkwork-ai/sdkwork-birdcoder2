@@ -150,7 +150,7 @@ export function apply(ctx: ClientContext): void {
     }),
   }, ModelPickerFactory), 'ui-model-selection: reusable picker factory')
 
-  ctx.plugin(ModelDirectoryResolver)
+  ctx.use(ModelDirectoryResolver)
 
   /**
    * Demand a session when the Host advertises the picked model as a sign-in
