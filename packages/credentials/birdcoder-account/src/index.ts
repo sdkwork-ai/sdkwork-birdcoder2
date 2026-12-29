@@ -281,6 +281,7 @@ export function apply(ctx: Context, config: Config): void {
       const registrar = new RemoteModelProviderRegistrar(child, {
         gatewayOrigin,
         credentialRef: String(ref),
+        credentials: ctx.credentials,
         log: (level, message, error) => {
           if (level === 'warn') child.logger.warn(message)
           else child.logger.info(message)

@@ -102,6 +102,10 @@ export interface RemoteModelProvider {
   readonly api: string
   /** Presentation order. */
   readonly sortOrder: number
+  /** Upstream supplier id encoded in the organization `ok-` key; `0` is the organization pool. */
+  readonly upstreamId: string
+  /** Organization-scoped `ok-` gateway API key for this provider route. */
+  readonly apiKey: string
   /** Models served by this provider. */
   readonly models: readonly RemoteModelProviderModel[]
 }
@@ -194,7 +198,7 @@ export interface RemoteModelProviderConfigLoaderOptions {
   /** Per-request timeout. */
   readonly timeoutMs: number
   /** Applies the provider list; an empty list withdraws remote providers. */
-  readonly applyProviders: (providers: readonly RemoteModelProvider[]) => void
+  readonly applyProviders: (providers: readonly RemoteModelProvider[]) => void | Promise<void>
   /** Diagnostic sink. */
   readonly log?: ModelCatalogLog
   /** Clock, for tests. */
@@ -425,6 +429,8 @@ export function parseRemoteModelProviderConfig(value: unknown): RemoteModelProvi
       })
     }
     const sortOrder = member(raw, 'sortOrder')
+    const apiKey = optionalText(member(raw, 'apiKey'), 'apiKey', 128)
+    const upstreamId = parseRemoteProviderUpstreamId(raw, provider, apiKey)
     providers.push({
       provider,
       providerCode: optionalText(member(raw, 'providerCode'), 'providerCode', 128) || provider,
@@ -433,11 +439,38 @@ export function parseRemoteModelProviderConfig(value: unknown): RemoteModelProvi
       protocol: optionalText(member(raw, 'protocol'), 'protocol', 64) || 'openai_chat_completions',
       api: optionalText(member(raw, 'api'), 'api', 64) || 'openai-completions',
       sortOrder: typeof sortOrder === 'number' && Number.isFinite(sortOrder) ? Math.trunc(sortOrder) : 0,
+      upstreamId,
+      apiKey,
       models,
     })
   }
   providers.sort((left, right) => left.sortOrder - right.sortOrder || left.provider.localeCompare(right.provider))
   return { schemaVersion, version, updatedAt, providers }
+}
+
+function parseRemoteProviderUpstreamId(
+  raw: object,
+  provider: string,
+  apiKey: string,
+): string {
+  const declared = optionalText(member(raw, 'upstreamId'), 'upstreamId', 32)
+  if (declared !== '' && !/^(0|[1-9][0-9]*)$/u.test(declared)) {
+    throw new ModelProviderConfigError(`model provider ${provider} has an invalid upstreamId`)
+  }
+  if (apiKey === '') {
+    return declared === '' ? '0' : declared
+  }
+  const match = /^ok-(0|[1-9][0-9]*)-[A-Za-z0-9_-]+$/u.exec(apiKey)
+  if (match === null) {
+    throw new ModelProviderConfigError(`model provider ${provider} has an invalid ok- apiKey`)
+  }
+  const encodedUpstreamId = match[1] as string
+  if (declared !== '' && declared !== encodedUpstreamId) {
+    throw new ModelProviderConfigError(
+      `model provider ${provider} apiKey upstream id does not match upstreamId`,
+    )
+  }
+  return encodedUpstreamId
 }
 
 function documentMember(value: unknown): unknown {
@@ -472,6 +505,7 @@ export class RemoteModelProviderConfigLoader {
   private generation = 0
   private disposed = false
   private hydrated = false
+  private hydrateTask: Promise<void> = Promise.resolve()
   private scope: ModelProviderScope | undefined
   private applied: RemoteModelProviderConfig | undefined
   private state: ModelProviderConfigLoadState = 'idle'
@@ -721,7 +755,9 @@ export class RemoteModelProviderConfigLoader {
     }
     const switching = this.scope !== undefined
     if (this.applied !== undefined && this.applied.providers.length > 0) {
-      this.applyProviders([])
+      void this.applyProviders([]).catch((error: unknown) => {
+        this.options.log?.('warn', 'birdcoder-account: could not withdraw remote providers', error)
+      })
     }
     this.applied = undefined
     this.hydrated = false
@@ -735,7 +771,9 @@ export class RemoteModelProviderConfigLoader {
   private invalidate(state: ModelProviderConfigLoadState): void {
     this.generation += 1
     if (this.applied !== undefined && this.applied.providers.length > 0) {
-      this.applyProviders([])
+      void this.applyProviders([]).catch((error: unknown) => {
+        this.options.log?.('warn', 'birdcoder-account: could not withdraw remote providers', error)
+      })
     }
     this.applied = undefined
     this.hydrated = false
@@ -766,7 +804,9 @@ export class RemoteModelProviderConfigLoader {
         return
       }
       const document = parseRemoteModelProviderConfig(documentMember(value))
-      this.applyDocument(document)
+      this.hydrateTask = this.applyDocument(document).catch((error: unknown) => {
+        this.options.log?.('warn', 'birdcoder-account: could not apply cached model providers', error)
+      })
     } catch (error) {
       this.options.log?.('warn', 'birdcoder-account: persisted model provider configuration is unusable', error)
       this.removeCacheFile()
@@ -786,6 +826,7 @@ export class RemoteModelProviderConfigLoader {
     }
     const scope = session.scope
     this.activateScope(scope)
+    await this.hydrateTask
 
     if (this.options.documentFile !== '') {
       const projected = this.readProjectedDocument()
@@ -797,7 +838,7 @@ export class RemoteModelProviderConfigLoader {
         )
       }
       if (projected.kind === 'document' && projected.scope !== undefined && sameScope(projected.scope, scope)) {
-        return this.acceptDocument(projected.document, scope)
+        return await this.acceptDocument(projected.document, scope)
       }
     }
 
@@ -842,20 +883,20 @@ export class RemoteModelProviderConfigLoader {
         error instanceof Error ? error : new Error(String(error)),
       )
     }
-    return this.acceptDocument(document, scope)
+    return await this.acceptDocument(document, scope)
   }
 
-  private acceptDocument(
+  private async acceptDocument(
     document: RemoteModelProviderConfig,
     scope: ModelProviderScope,
-  ): ModelProviderConfigLoadResult {
+  ): Promise<ModelProviderConfigLoadResult> {
     if (this.applied !== undefined && !isNewerDocument(document, this.applied)) {
       this.state = 'not-modified'
       this.lastErrorCode = undefined
       this.lastErrorMessage = undefined
       return { status: 'not-modified', version: this.applied.version }
     }
-    this.applyDocument(document)
+    await this.applyDocument(document)
     this.lastSyncedAt = this.now().toISOString()
     this.lastErrorCode = undefined
     this.lastErrorMessage = undefined
@@ -901,13 +942,13 @@ export class RemoteModelProviderConfigLoader {
     return sessionTokens
   }
 
-  private applyDocument(document: RemoteModelProviderConfig): void {
+  private async applyDocument(document: RemoteModelProviderConfig): Promise<void> {
     this.applied = document
-    this.applyProviders(document.providers)
+    await this.applyProviders(document.providers)
   }
 
-  private applyProviders(providers: readonly RemoteModelProvider[]): void {
-    this.options.applyProviders(providers)
+  private async applyProviders(providers: readonly RemoteModelProvider[]): Promise<void> {
+    await this.options.applyProviders(providers)
   }
 
   private fail(code: ModelProviderConfigErrorCode, error: unknown): ModelProviderConfigLoadResult {

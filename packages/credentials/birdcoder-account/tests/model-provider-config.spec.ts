@@ -8,7 +8,11 @@ import {
   RemoteModelProviderConfigLoader,
   type RemoteModelProviderConfigLoaderOptions,
 } from '../src/model-provider-config.ts'
-import { remoteProviderProfile } from '../src/model-provider-registration.ts'
+import {
+  RemoteModelProviderRegistrar,
+  remoteProviderCredentialRef,
+  remoteProviderProfile,
+} from '../src/model-provider-registration.ts'
 
 const cleanups: Array<() => Promise<void>> = []
 
@@ -181,6 +185,101 @@ describe('remote model provider configuration document', () => {
     expect(remoteProviderProfile(anthropic, 'https://api.birdcoder.com', 'BIRDCODER_API_KEY')?.baseURL)
       .toBe('https://api.birdcoder.com/anthropic')
     expect(remoteProviderProfile({ ...provider, models: [] }, 'https://api.birdcoder.com', 'K')).toBeUndefined()
+  })
+
+  it('parses each provider organization ok- key and upstream id binding', () => {
+    const apiKey = `ok-42-${'a'.repeat(64)}`
+    const parsed = parseRemoteModelProviderConfig(document({
+      providers: [{
+        provider: 'upstream-sdkwork',
+        providerCode: 'sdkwork',
+        displayName: 'SDKWork',
+        supplierType: 'relay',
+        protocol: 'openai_chat_completions',
+        api: 'openai-completions',
+        sortOrder: 10,
+        upstreamId: '42',
+        apiKey,
+        models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek Flash', vendorCode: 'deepseek', modelId: 'deepseek-flash' }],
+      }],
+    }))
+    expect(parsed.providers[0]?.apiKey).toBe(apiKey)
+    expect(parsed.providers[0]?.upstreamId).toBe('42')
+
+    expect(() => parseRemoteModelProviderConfig(document({
+      providers: [{
+        provider: 'upstream-sdkwork',
+        providerCode: 'sdkwork',
+        displayName: 'SDKWork',
+        supplierType: 'relay',
+        protocol: 'openai_chat_completions',
+        api: 'openai-completions',
+        sortOrder: 10,
+        upstreamId: '43',
+        apiKey,
+        models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek Flash', vendorCode: 'deepseek', modelId: 'deepseek-flash' }],
+      }],
+    }))).toThrow(/upstream id/u)
+    expect(() => parseRemoteModelProviderConfig(document({
+      providers: [{
+        provider: 'upstream-sdkwork',
+        providerCode: 'sdkwork',
+        displayName: 'SDKWork',
+        supplierType: 'relay',
+        protocol: 'openai_chat_completions',
+        api: 'openai-completions',
+        sortOrder: 10,
+        apiKey: 'sk-not-an-organization-key',
+        models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek Flash', vendorCode: 'deepseek', modelId: 'deepseek-flash' }],
+      }],
+    }))).toThrow(/apiKey/u)
+  })
+})
+
+describe('remote model provider ok- key registration', () => {
+  it('stores each provider key under its own credential reference and withdraws it', async () => {
+    const registered = new Map<string, unknown>()
+    const replace = vi.fn()
+    const unregister = vi.fn()
+    const set = vi.fn(async () => undefined)
+    const unset = vi.fn(async () => undefined)
+    const ctx = {
+      piAiProviders: {
+        register: vi.fn((provider: string, profile: unknown) => {
+          registered.set(provider, profile)
+          return Object.assign(unregister, { replace })
+        }),
+      },
+    }
+    const registrar = new RemoteModelProviderRegistrar(ctx as never, {
+      gatewayOrigin: 'https://api.birdcoder.com',
+      credentialRef: 'BIRDCODER_API_KEY',
+      credentials: { set, unset },
+    })
+    const apiKey = `ok-42-${'b'.repeat(64)}`
+    const provider = {
+      provider: 'sdkwork',
+      providerCode: 'sdkwork',
+      displayName: 'SDKWork',
+      supplierType: 'relay',
+      protocol: 'openai_chat_completions',
+      api: 'openai-completions',
+      sortOrder: 10,
+      upstreamId: '42',
+      apiKey,
+      models: [{ id: 'deepseek/deepseek-flash', name: 'DeepSeek Flash', vendorCode: 'deepseek', modelId: 'deepseek-flash' }],
+    }
+    await registrar.apply([provider])
+    const ref = remoteProviderCredentialRef('sdkwork')
+    expect(set).toHaveBeenCalledWith(ref, apiKey)
+    expect(registered.get('sdkwork')).toMatchObject({
+      apiKeyEnv: ref,
+      baseURL: 'https://api.birdcoder.com/v1',
+    })
+
+    await registrar.apply([])
+    expect(unregister).toHaveBeenCalledTimes(1)
+    expect(unset).toHaveBeenCalledWith(ref)
   })
 })
 
