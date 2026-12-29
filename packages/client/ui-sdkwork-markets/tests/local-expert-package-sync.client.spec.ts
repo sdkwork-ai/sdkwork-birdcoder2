@@ -8,10 +8,10 @@ import {
 import { toSummonableManagedAgent, type ManagedAgentRecord, type SummonableManagedAgent } from '../src/client/managedAgents.ts'
 
 function localAgent(slug: string, version: string, overrides: {
-    checksum?: string
-    driveUri?: string | null
-    archiveRef?: string
-  } = {}): SummonableManagedAgent {
+  checksum?: string
+  driveUri?: string | null
+  archiveRef?: string
+} = {}): SummonableManagedAgent {
   const record: ManagedAgentRecord = {
     agentId: `agent.expert.${slug}`,
     displayName: `本地专家 ${slug}`,
@@ -155,7 +155,7 @@ describe('autoSyncLocalExpertPackages', () => {
         packages: [installedState('local-reviewer', '1.0.0', { lastSyncedVersion: '1.0.0' })],
       },
     }))
-    const installLocalExpertPackage = vi.fn(async (descriptor) => ({
+    const installLocalExpertPackage = vi.fn(async descriptor => ({
       ok: true as const,
       value: {
         package: installedState('local-reviewer', descriptor.version, { lastSyncedVersion: descriptor.version }),
