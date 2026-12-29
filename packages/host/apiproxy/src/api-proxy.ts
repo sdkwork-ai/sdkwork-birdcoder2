@@ -3165,11 +3165,12 @@ export function createApiProxy(ctx: Context, defaults: ApiProxyDefaults): ApiPro
             })
           }
           try {
-            const preset = await presets.recompose(agent.ctx, agentPreset)
-            // Recorded only after the swap committed: the log states what the
-            // agent runs, and a rejected mount leaves the previous composition.
-            agent.session.append('agent-preset/selected', { agentPreset: preset.id })
-            return ok(request, { agentPreset: preset.id })
+            // Upstream's `select` owns the switch queue, the tools/change
+            // announcement, and the `agent-preset/selected` log record after
+            // the mount commits; a rejected mount leaves the previous
+            // composition intact.
+            const id = await presets.select(agent, agentPreset)
+            return ok(request, { agentPreset: id })
           } catch (error: unknown) {
             const refused = presetFailure(request, error)
             if (refused !== undefined) return refused

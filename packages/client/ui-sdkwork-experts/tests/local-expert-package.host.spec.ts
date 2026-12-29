@@ -321,7 +321,7 @@ describe('local expert package host service', () => {
         },
       }), { status: 404, headers: { 'content-type': 'application/problem+json' } })) as typeof fetch,
     })
-    await expect(service.install(descriptor('1.0.0', 'https://drive.example/missing.zip')))
+    await expect(service.install(descriptor('1.0.0', 'https://drive.example/missing.zip', '0'.repeat(64))))
       .rejects.toThrow(/HTTP 404: The published expert archive is unavailable\. \(archive: was removed\)/u)
   })
 

@@ -25,7 +25,6 @@ import { releaseFamily } from './families.ts'
 import { attempt, capture } from './command.ts'
 import { attemptEchoed, isEntry } from './process.ts'
 import { isTransientFailure } from './npm-errors.ts'
-import { attempt, attemptEchoed, capture, isEntry } from './process.ts'
 import { packedIdentity, readPublishOrder, type PackedIdentity } from './tarball.ts'
 
 /** How many times one tarball's publish is attempted before the run fails. */

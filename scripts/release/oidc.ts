@@ -26,7 +26,8 @@ import { parseArgs } from 'node:util'
 import { compareVersions } from './bump.ts'
 import { releaseFamily, type ReleaseMember } from './families.ts'
 import { isTransientFailure } from './npm-errors.ts'
-import { attemptEchoed, capture, isEntry, type CommandResult } from './process.ts'
+import { capture } from './command.ts'
+import { attemptEchoed, isEntry, type CommandResult } from './process.ts'
 
 const REGISTRY = 'https://registry.npmjs.org'
 

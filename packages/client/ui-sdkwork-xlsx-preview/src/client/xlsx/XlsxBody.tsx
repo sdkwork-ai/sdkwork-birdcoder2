@@ -79,13 +79,30 @@ function sheetName(index: number, t: XlsxBodyProps['t']): string {
  * @param props - package bytes and the framework-owned tab, store, and locale seats.
  * @returns the workbook window, or a progress or failure line.
  */
+function useBlobBytes(source: Blob | undefined): Uint8Array<ArrayBuffer> | undefined {
+  const [entry, setEntry] = useState<{ source: Blob; bytes: Uint8Array<ArrayBuffer> }>()
+  useEffect(() => {
+    if (source === undefined) {
+      setEntry(undefined)
+      return undefined
+    }
+    let cancelled = false
+    void source.arrayBuffer().then((buffer) => {
+      if (!cancelled) setEntry({ source, bytes: new Uint8Array(buffer) })
+    })
+    return () => { cancelled = true }
+  }, [source])
+  return source !== undefined && entry?.source === source ? entry.bytes : undefined
+}
+
 export function XlsxBody(props: XlsxBodyProps): ReactNode {
   const { tab } = props.useTabInfo()
   // The office store is copy-on-write, so a tab that has never been zoomed or
   // paged has no entry at all — the workbook's own view then decides, which is
   // how Excel opens a sheet at the zoom it was saved with.
   const view = props.useStore(state => (state.byTab as Record<string, PagedView | undefined>)[tab.id])
-  const data = props.content.kind === 'bytes' ? props.content.data : undefined
+  const source = props.content.kind === 'bytes' ? props.content.data : undefined
+  const data = useBlobBytes(source)
   const [load, setLoad] = useState<LoadState>()
   const [attempt, setAttempt] = useState(0)
   const { t } = props

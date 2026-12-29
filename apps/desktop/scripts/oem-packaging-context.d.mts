@@ -10,6 +10,7 @@ export interface DesktopOemPackagingSelection {
   readonly brandKey: string
   readonly brandManifest: string
   readonly oemProfilePath: string | undefined
+  readonly anchors: Record<string, string>
 }
 
 /** Whether this repository hosts OEM deployment bindings. */

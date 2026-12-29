@@ -85,7 +85,7 @@ function PageThumb({ document, pageNumber, label, active, onSelect }: {
   readonly pageNumber: number
   readonly label: string
   readonly active: boolean
-  readonly onSelect: () => void
+  readonly onSelect: (page: number) => void
 }): ReactNode {
   const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null)
   useEffect(() => {
@@ -120,6 +120,7 @@ function PageThumb({ document, pageNumber, label, active, onSelect }: {
       controller?.abort()
     }
   }, [canvas, document, pageNumber])
+  const handleSelect = useCallback((): void => { onSelect(pageNumber) }, [onSelect, pageNumber])
   return (
     <button
       type="button"
@@ -129,7 +130,7 @@ function PageThumb({ document, pageNumber, label, active, onSelect }: {
       aria-label={label}
       className={css.railItem}
       data-pdf-page-tab={pageNumber}
-      onClick={onSelect}
+      onClick={handleSelect}
     >
       <canvas ref={setCanvas} className={css.railCanvas} />
       <span className={css.railNumber}>{label}</span>
@@ -145,10 +146,27 @@ type PointSize = { readonly width: number; readonly height: number }
  * @param props - file bytes and the framework-owned tab, store, and locale seats.
  * @returns the page rail beside the continuous strip, or a progress or failure line.
  */
+function useBlobBytes(source: Blob | undefined): Uint8Array<ArrayBuffer> | undefined {
+  const [entry, setEntry] = useState<{ source: Blob; bytes: Uint8Array<ArrayBuffer> }>()
+  useEffect(() => {
+    if (source === undefined) {
+      setEntry(undefined)
+      return undefined
+    }
+    let cancelled = false
+    void source.arrayBuffer().then((buffer) => {
+      if (!cancelled) setEntry({ source, bytes: new Uint8Array(buffer) })
+    })
+    return () => { cancelled = true }
+  }, [source])
+  return source !== undefined && entry?.source === source ? entry.bytes : undefined
+}
+
 export function PdfBody(props: PdfBodyProps): ReactNode {
   const { tab } = props.useTabInfo()
   const view = props.useStore(state => state.byTab[tab.id] ?? DEFAULT_PAGED_VIEW)
-  const data = props.content.kind === 'bytes' ? props.content.data : undefined
+  const source = props.content.kind === 'bytes' ? props.content.data : undefined
+  const data = useBlobBytes(source)
   const [load, setLoad] = useState<LoadState>()
   const [attempt, setAttempt] = useState(0)
   const [unlock, setUnlock] = useState<string>()
@@ -278,12 +296,12 @@ export function PdfBody(props: PdfBodyProps): ReactNode {
     return () => { controller.abort() }
   }, [searchQuery, textIndex])
 
-  const setPage = (next: number): void => {
+  const setPage = useCallback((next: number): void => {
     scrollAnchor.current = undefined
     const page = Math.min(Math.max(1, next), Math.max(1, pageCount))
     setScrollTarget(page)
     actions.index(tab.id, page)
-  }
+  }, [actions, pageCount, tab.id])
 
   // A command-selected page scrolls to the strip's top once the strip exists;
   // scroll-derived page changes never set a target, and a target outliving a
@@ -491,7 +509,7 @@ export function PdfBody(props: PdfBodyProps): ReactNode {
             pageNumber={page}
             label={t('page', { index: page })}
             active={page === selected}
-            onSelect={() => { setPage(page) }}
+            onSelect={setPage}
           />
         ))}
       </div>

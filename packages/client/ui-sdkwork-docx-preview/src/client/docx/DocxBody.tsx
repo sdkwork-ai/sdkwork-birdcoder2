@@ -145,10 +145,27 @@ function numberPages(
  * @param props - package bytes and the framework-owned tab, store, and locale seats.
  * @returns the page rail with the selected page, or a progress or failure line.
  */
+function useBlobBytes(source: Blob | undefined): Uint8Array<ArrayBuffer> | undefined {
+  const [entry, setEntry] = useState<{ source: Blob; bytes: Uint8Array<ArrayBuffer> }>()
+  useEffect(() => {
+    if (source === undefined) {
+      setEntry(undefined)
+      return undefined
+    }
+    let cancelled = false
+    void source.arrayBuffer().then((buffer) => {
+      if (!cancelled) setEntry({ source, bytes: new Uint8Array(buffer) })
+    })
+    return () => { cancelled = true }
+  }, [source])
+  return source !== undefined && entry?.source === source ? entry.bytes : undefined
+}
+
 export function DocxBody(props: DocxBodyProps): ReactNode {
   const { tab } = props.useTabInfo()
   const view = props.useStore(state => state.byTab[tab.id] ?? DEFAULT_PAGED_VIEW)
-  const data = props.content.kind === 'bytes' ? props.content.data : undefined
+  const source = props.content.kind === 'bytes' ? props.content.data : undefined
+  const data = useBlobBytes(source)
   const [load, setLoad] = useState<LoadState>()
   const [attempt, setAttempt] = useState(0)
   const [stageSize, setStageSize] = useState({ width: 0, height: 0 })

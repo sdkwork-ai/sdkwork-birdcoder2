@@ -60,9 +60,11 @@ function roster(ids: readonly string[]): unknown {
       const perAgent = services.get(String(agent.id))
       return perAgent?.[name]
     },
-    recompose: (_ctx: Context, id: string) => {
+    // Upstream's `select(agent, id)` commits the swap and records the switch.
+    select: (agent: { session: { append: (event: string, payload: { agentPreset: string }) => void } }, id: string) => {
       if (!ids.includes(id)) return Promise.reject(missing(id))
-      return Promise.resolve(presetOf(id))
+      agent.session.append('agent-preset/selected', { agentPreset: id })
+      return Promise.resolve(id)
     },
     // The standing revision a cold transcript read holds for the duration of one
     // scoped read — the lease `acquireScope` mints, key and disposal both.

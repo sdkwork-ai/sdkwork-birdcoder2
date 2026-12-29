@@ -8,7 +8,8 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { ReleaseMember } from './families.ts'
 import { activate, check, nextStageNumber, stage, trust, verify } from './oidc.ts'
-import { attemptEchoed, capture, type CommandResult } from './process.ts'
+import { capture } from './command.ts'
+import { attemptEchoed, type CommandResult } from './process.ts'
 
 vi.mock('node:child_process', async importOriginal => ({
   ...await importOriginal<typeof import('node:child_process')>(),

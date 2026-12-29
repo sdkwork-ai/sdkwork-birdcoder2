@@ -131,10 +131,27 @@ function audioClause(count: number, t: VideoPlayerProps['t']): string | undefine
  * @param props - file bytes and the framework-owned tab, store, and locale seats.
  * @returns the player, or an explanation of why the file cannot be played.
  */
+function useBlobBytes(source: Blob | undefined): Uint8Array<ArrayBuffer> | undefined {
+  const [entry, setEntry] = useState<{ source: Blob; bytes: Uint8Array<ArrayBuffer> }>()
+  useEffect(() => {
+    if (source === undefined) {
+      setEntry(undefined)
+      return undefined
+    }
+    let cancelled = false
+    void source.arrayBuffer().then((buffer) => {
+      if (!cancelled) setEntry({ source, bytes: new Uint8Array(buffer) })
+    })
+    return () => { cancelled = true }
+  }, [source])
+  return source !== undefined && entry?.source === source ? entry.bytes : undefined
+}
+
 export function VideoPlayer(props: VideoPlayerProps): ReactNode {
   const { tab } = props.useTabInfo()
   const view = props.useStore(state => state.byTab[tab.id] ?? DEFAULT_VIDEO_VIEW)
-  const data = props.content.kind === 'bytes' ? props.content.data : undefined
+  const source = props.content.kind === 'bytes' ? props.content.data : undefined
+  const data = useBlobBytes(source)
   const { t, actions, resourceAddress, scrollportRef } = props
   const [load, setLoad] = useState<Load>()
   const [retryToken, setRetryToken] = useState(0)
