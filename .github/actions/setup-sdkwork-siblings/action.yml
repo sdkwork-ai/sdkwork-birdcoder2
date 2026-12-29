@@ -151,7 +151,7 @@ runs:
         # (OEM build context, binding checks). It is neither a pnpm workspace
         # member nor a Cargo path dependency, so the source manifest does not pin
         # it; materialize the commit the local layout resolves here as well.
-        specs_commit="e0a7869c7c4ace39ecd3806a50d215dc781d3250"
+        specs_commit="479f6f3c632c5326f8900d873c58683dfcffb816"
         specs_url="https://github.com/sdkwork-ai/sdkwork-specs.git"
         specs_dest="$target_dir/sdkwork-specs"
         if [[ -e "$specs_dest" ]]; then
