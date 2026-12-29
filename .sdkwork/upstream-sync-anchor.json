@@ -2,10 +2,10 @@
   "$comment": "Upstream sync anchor. Written by scripts/sync-upstream.sh anchor; commit it with the merge so the next incremental sync starts here. The two lists below are curated decisions, not generated output: read them before adjudicating any conflict (a path entry ending in / covers its whole subtree).",
   "upstream": "https://github.com/deepseek-ai/deepseek-harness.git",
   "branch": "master",
-  "lastSyncedSha": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
-  "lastSyncedTag": "dsh-v0.4.0-rc.1",
-  "lastMergeCommit": "9d731e77ccd9d9c0b122a8e2ca5256864eae789c",
-  "recordedAt": "2026-12-27T08:00:54Z",
+  "lastSyncedSha": "c66d0951286d8351e85186dc50d660ae2703ba4c",
+  "lastSyncedTag": "dsh-v0.4.1-alpha.1",
+  "lastMergeCommit": "593bc7b6082b51af9396cfccb2762c3c19a33b23",
+  "recordedAt": "2026-12-29T19:04:18Z",
   "keptByFork": [
     {
       "path": "packages/host/apiproxy/",
