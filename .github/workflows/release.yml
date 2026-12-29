@@ -9,6 +9,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      oem_domain:
+        description: Explicit OEM domain for this pack run (falls back to repository variable SDKWORK_OEM_DOMAIN; the catalog default is never used)
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -103,6 +108,8 @@ jobs:
 
   pack:
     name: Pack npm tarballs
+    env:
+      SDKWORK_OEM_DOMAIN: ${{ inputs.oem_domain || vars.SDKWORK_OEM_DOMAIN }}
     # Persistent runners accept only trusted, credential-free rehearsals.
     # Outside pull requests the build also runs the Host aggregate check, which
     # needs more memory than a standard runner has.
@@ -175,16 +182,24 @@ jobs:
       # OEM_DEPLOYMENT_SPEC.md section 9: a release pipeline runs the OEM gate
       # once per release-enabled binding and requires a materialized resolved
       # profile, so a shippable white-label build cannot be silently skipped.
-      - name: Verify OEM release bindings
-        run: pnpm run check:oem-binding
+      - name: Preflight OEM binding, build context and access tokens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SDKWORK_OEM_DOMAIN" || {
+            echo "SDKWORK_OEM_DOMAIN repository variable is required for an OEM-hosting release lane; the catalog default is never used" >&2
+            exit 1
+          }
+          node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN" --require-anchor
+          anchor="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const catalog = JSON.parse(readFileSync('etc/oem/oem.catalog.json', 'utf8')); const matches = Object.entries(catalog.oems).map(([key, entry]) => ({ key, b: JSON.parse(readFileSync('etc/oem/' + entry.binding, 'utf8')) })).filter(({ b }) => String(b.brand?.primaryDomain ?? '').trim() === process.env.SDKWORK_OEM_DOMAIN && b.release?.enabled !== false); if (matches.length !== 1) { console.error('OEM domain must resolve to exactly one release-enabled binding'); process.exit(1); } process.stdout.write(String(matches[0].b.repository?.deployApplicationId ?? ''));")"
+          test -n "$anchor" || { echo "OEM binding has no repository deploy application anchor" >&2; exit 1; }
+          echo "SDKWORK_DEPLOY_APPLICATION_ID=$anchor" >> "$GITHUB_ENV"
 
       # Both lanes stage the @deepseek-ai/dsh documentation tree the tarball publishes;
       # release:pack refuses to run without it.
       - name: Build
-        env:
-          # The committed root profiles carry the placeholder anchor; the build
-          # re-anchors the public token from this deploy application id.
-          SDKWORK_DEPLOY_APPLICATION_ID: ${{ vars.SDKWORK_DEPLOY_APPLICATION_ID || '382418217538162688' }}
         run: ${{ github.event_name == 'pull_request' && 'pnpm run build:artifacts --profile official --stage-dsh-docs' || 'pnpm run build:official' }}
 
       # Concurrency bounds pnpm's scheduler; the recorded publish order, not the

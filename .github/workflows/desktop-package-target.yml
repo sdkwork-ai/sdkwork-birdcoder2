@@ -92,10 +92,8 @@ env:
   # build default; stating it keeps a future default change from silently
   # switching the release to another deployment.
   DSH_WEB_DEPLOYMENT_PROFILE: cloud
-  # The committed profiles carry the repository anchor; this lane re-anchors the
-  # public token to the Electron Desktop deploy application, so the installed
-  # Desktop artifact does not share the Web app's identity.
-  SDKWORK_DEPLOY_APPLICATION_ID: ${{ vars.SDKWORK_DEPLOY_APPLICATION_ID_SDKWORK_BIRDCODER2_DESKTOP || '382429273660592128' }}
+  # The selected OEM binding owns the Desktop deploy-application anchor; the
+  # packaging entrypoint projects that anchor into the build environment.
   # This lane builds the Web frontend with Vite's `production` mode, so
   # `apps/web/vite.config.ts` reads the committed `.env.cloud.production` and
   # bakes the BirdCoder cloud edge (`https://api.birdcoder.com`) and
@@ -167,6 +165,18 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Preflight OEM binding, build context and access tokens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SDKWORK_OEM_DOMAIN" || {
+            echo "SDKWORK_OEM_DOMAIN is required for an OEM-hosting packaging lane" >&2
+            exit 1
+          }
+          node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN" --require-anchor
 
       # `scripts/package-target.ts` statically imports the notarization proxy,
       # which loads `@deepseek-ai/node-addon-system/flock` — a lib artifact of

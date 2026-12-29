@@ -152,9 +152,12 @@ describe('Desktop release lanes', () => {
   it('repackages a subset through one validated selection', () => {
     const resolveJob = job(release, 'resolve')
     expect(resolveJob.needs).toBeUndefined()
-    const selection = resolveJob.steps?.find(step => step.id === 'selection')?.run ?? ''
+    const selectionStep = resolveJob.steps?.find(step => step.id === 'selection')
+    const selection = selectionStep?.run ?? ''
     expect(selection).toContain('node apps/desktop/scripts/resolve-desktop-release-selection.mjs')
-    expect(selection).toContain('oem_domain input is required for an OEM-hosting packaging lane')
+    expect(selection).toContain('oem_domain input (or repository variable SDKWORK_OEM_DOMAIN) is required for an OEM-hosting packaging lane')
+    expect(selectionStep?.env?.OEM_DOMAIN).toBe('${{ inputs.oem_domain || vars.SDKWORK_OEM_DOMAIN }}')
+    expect(selection).not.toContain('oem.catalog.json')
     expect(workflowCall(release, 'inputs')).toMatchObject({
       version: { required: true, type: 'string' },
       targets: { required: false, type: 'string', default: 'all' },

@@ -3,6 +3,7 @@
 import { createHash } from 'node:crypto'
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { basename, join, relative, resolve } from 'node:path'
+import process from 'node:process'
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
@@ -82,16 +83,102 @@ function filesUnder(root: string): string[] {
   return output.sort()
 }
 
+interface OemSelection {
+  key: string
+  domain: string
+  bindingPath: string
+  bindingSha256: string
+  releaseEnvironment: {
+    schemaVersion: number
+    kind: string
+    oem: { key: string; domain: string; bindingPath: string; bindingSha256: string }
+    profiles: Record<string, Record<string, string>>
+  }
+}
+
+interface OemBinding {
+  key?: unknown
+  brand?: { primaryDomain?: unknown }
+  release?: { enabled?: unknown }
+}
+
+function resolveOem(root: string, requested: string): OemSelection | undefined {
+  const catalogPath = join(root, 'etc', 'oem', 'oem.catalog.json')
+  const hosting = existsSync(catalogPath)
+  const domain = requested.trim().toLowerCase()
+  if (!hosting) {
+    if (domain !== '') throw new Error(`pack container: --oem-domain requires ${catalogPath}`)
+    return undefined
+  }
+  if (domain === '') {
+    throw new Error('pack container: this OEM-hosting repository requires --oem-domain <domain> or SDKWORK_OEM_DOMAIN; the catalog default is never a packaging input')
+  }
+  const catalog = JSON.parse(readFileSync(catalogPath, 'utf8')) as { oems?: Record<string, { binding?: string }> }
+  const matches: Array<{ key: string; bindingPath: string; binding: OemBinding }> = []
+  for (const [key, entry] of Object.entries(catalog.oems ?? {})) {
+    if (typeof entry?.binding !== 'string' || entry.binding === '') throw new Error(`pack container: OEM catalog entry ${key} has no binding path`)
+    const bindingPath = resolve(root, 'etc', 'oem', entry.binding)
+    const binding = JSON.parse(readFileSync(bindingPath, 'utf8')) as OemBinding
+    if (binding.key !== key) throw new Error(`pack container: OEM binding ${bindingPath} declares key ${String(binding.key)} but is catalogued as ${key}`)
+    if (String(binding.brand?.primaryDomain ?? '').trim().toLowerCase() === domain) matches.push({ key, bindingPath, binding })
+  }
+  if (matches.length !== 1) throw new Error(`pack container: OEM domain ${JSON.stringify(domain)} must match exactly one binding in ${catalogPath}`)
+  const match = matches[0]!
+  if (match.binding.release?.enabled === false) {
+    throw new Error(`pack container: OEM binding ${match.key} is staged and cannot be packaged`)
+  }
+  const tool = resolve(root, '..', 'sdkwork-specs', 'tools', 'oem-release-env.mjs')
+  if (!existsSync(tool)) throw new Error(`pack container: missing OEM release-env tool ${tool}`)
+  const rendered = spawnSync(process.execPath, [tool, '--root', root, '--oem-domain', domain], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+  if (rendered.error !== undefined || rendered.status !== 0) {
+    throw new Error(`pack container: OEM release-env render failed for ${domain}: ${rendered.error?.message ?? rendered.stderr ?? ''}`)
+  }
+  const releaseEnvironment = JSON.parse(rendered.stdout) as OemSelection['releaseEnvironment']
+  return {
+    key: match.key,
+    domain,
+    bindingPath: match.bindingPath,
+    bindingSha256: releaseEnvironment.oem.bindingSha256,
+    releaseEnvironment,
+  }
+}
+
+function overlayOemReleaseEnvironment(staging: string, oem: OemSelection): void {
+  for (const [profileId, values] of Object.entries(oem.releaseEnvironment.profiles)) {
+    const target = join(staging, 'etc', 'topology', `${profileId}.env`)
+    const existing = existsSync(target) ? readFileSync(target, 'utf8').split(/\r?\n/) : []
+    const remaining = new Set(Object.keys(values))
+    const lines: string[] = []
+    for (const line of existing) {
+      if (line.startsWith('#   etc/oem/') && line.endsWith('/oem.json')) {
+        lines.push(`#   etc/oem/${oem.key}/oem.json (OEM release env rendered for ${oem.domain})`)
+        continue
+      }
+      const match = /^([A-Z0-9_]+)=/.exec(line)
+      if (match !== null && remaining.has(match[1]!)) continue
+      lines.push(line)
+    }
+    while (lines.length > 0 && lines.at(-1) === '') lines.pop()
+    for (const key of Object.keys(values).sort()) lines.push(`${key}=${values[key]}`)
+    writeFileSync(target, `${lines.join('\n')}\n`)
+  }
+}
+
 function main(): void {
   const releaseVersion = version()
   const { values } = parseArgs({
     options: {
       out: { type: 'string', default: 'dist/container' },
       'image-repository': { type: 'string' },
+      'oem-domain': { type: 'string' },
     },
     allowPositionals: false,
   })
   const out = resolve(ROOT, values.out)
+  const oem = resolveOem(ROOT, values['oem-domain'] ?? process.env.SDKWORK_OEM_DOMAIN ?? '')
   const staging = join(out, `birdcoder-container-${releaseVersion}`)
   rmSync(staging, { recursive: true, force: true })
   mkdirSync(staging, { recursive: true })
@@ -103,6 +190,29 @@ function main(): void {
     if (asset.includes('/')) mkdirSync(resolve(target, '..'), { recursive: true })
     cpSync(source, target, { recursive: true })
   }
+  if (oem !== undefined) {
+    overlayOemReleaseEnvironment(staging, oem)
+    const oemDir = join(staging, 'oem')
+    mkdirSync(oemDir, { recursive: true })
+    const runtimeEnvPath = join(oemDir, 'runtime-env.json')
+    writeFileSync(runtimeEnvPath, `${JSON.stringify(oem.releaseEnvironment, null, 2)}\n`)
+    const runtimeEnvSha256 = createHash('sha256').update(readFileSync(runtimeEnvPath)).digest('hex')
+    const metadata = {
+      schemaVersion: 1,
+      kind: 'sdkwork.oem.artifact-metadata',
+      oem: {
+        key: oem.key,
+        domain: oem.domain,
+        bindingSha256: oem.bindingSha256,
+        bindingPath: relative(ROOT, oem.bindingPath).replaceAll('\\', '/'),
+      },
+      releaseEnvironment: {
+        file: 'oem/runtime-env.json',
+        sha256: runtimeEnvSha256,
+      },
+    }
+    writeFileSync(join(oemDir, 'oem-artifact.json'), `${JSON.stringify(metadata, null, 2)}\n`)
+  }
 
   const releaseImage = prepareReleaseAssets(staging, releaseVersion, values['image-repository'])
   const releaseFiles = filesUnder(staging)
@@ -112,7 +222,16 @@ function main(): void {
     const digest = createHash('sha256').update(readFileSync(join(staging, path))).digest('hex')
     return { path, sha256: digest }
   })
-  writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify({ version: releaseVersion, image: releaseImage, files: hashes }, null, 2)}\n`)
+  const oemMetadata = oem === undefined ? undefined : {
+    key: oem.key,
+    domain: oem.domain,
+    bindingSha256: oem.bindingSha256,
+    metadataFile: 'oem/oem-artifact.json',
+    metadataSha256: createHash('sha256').update(readFileSync(join(staging, 'oem', 'oem-artifact.json'))).digest('hex'),
+    releaseEnvironmentFile: 'oem/runtime-env.json',
+    releaseEnvironmentSha256: createHash('sha256').update(readFileSync(join(staging, 'oem', 'runtime-env.json'))).digest('hex'),
+  }
+  writeFileSync(join(staging, 'manifest.json'), `${JSON.stringify({ version: releaseVersion, image: releaseImage, files: hashes, ...(oemMetadata === undefined ? {} : { oem: oemMetadata }) }, null, 2)}\n`)
 
   const archive = join(out, `birdcoder-container-${releaseVersion}.tar.gz`)
   rmSync(archive, { force: true })

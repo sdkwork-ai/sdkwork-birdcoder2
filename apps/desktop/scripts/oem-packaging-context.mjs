@@ -54,7 +54,7 @@ export function oemHostingEnabled(root) {
 /**
  * Resolve the release brand one packaging run ships from its explicit OEM domain.
  * @param {{ root: string, env?: NodeJS.ProcessEnv, domain: string }} options - Repository root, environment and requested domain.
- * @returns {{ domain: string, key: string, bindingPath: string, brandKey: string, brandManifest: string, oemProfilePath: string | undefined }} Resolved selection.
+ * @returns {{ domain: string, key: string, bindingPath: string, brandKey: string, brandManifest: string, oemProfilePath: string | undefined, anchors: Record<string, string> }} Resolved selection.
  * @throws {Error} when the domain is missing, matches no (or several) release-enabled binding, conflicts with `DSH_BRAND`, or selects a brand without a valid manifest/profile.
  */
 export function resolveOemPackagingSelection({ root, env = process.env, domain }) {
@@ -121,6 +121,16 @@ export function resolveOemPackagingSelection({ root, env = process.env, domain }
     )
   }
   const oemProfilePath = validateBrandOemProfile(brand, manifestPath)
+  const anchors = {}
+  for (const [surfaceId, surface] of Object.entries(binding.surfaces ?? {})) {
+    const appId = surface?.deployApplicationId
+    if (typeof appId === 'string' && appId !== '') {
+      anchors[`SDKWORK_DEPLOY_APPLICATION_ID_${surfaceId.toUpperCase().replace(/[^A-Z0-9]/gu, '_')}`] = appId
+    }
+  }
+  if (typeof binding.repository?.deployApplicationId === 'string' && binding.repository.deployApplicationId !== '') {
+    anchors.SDKWORK_DEPLOY_APPLICATION_ID = binding.repository.deployApplicationId
+  }
   return {
     domain: requested,
     key,
@@ -128,6 +138,7 @@ export function resolveOemPackagingSelection({ root, env = process.env, domain }
     brandKey: brand.key,
     brandManifest: manifestPath,
     oemProfilePath,
+    anchors,
   }
 }
 

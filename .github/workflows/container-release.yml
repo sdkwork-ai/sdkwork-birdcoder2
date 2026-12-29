@@ -100,7 +100,7 @@ jobs:
         shell: bash
         env:
           DISPATCH_VERSION: ${{ inputs.version }}
-          OEM_DOMAIN: ${{ inputs.oem_domain }}
+          OEM_DOMAIN: ${{ inputs.oem_domain || vars.SDKWORK_OEM_DOMAIN }}
           REPAIR_BASE_RUN: ${{ inputs.repair-base-run }}
           REPAIR_MAC_X64_RUN: ${{ inputs.repair-mac-x64-run }}
           REPAIR_DESKTOP_RUN: ${{ inputs.repair-desktop-run }}
@@ -110,14 +110,11 @@ jobs:
           ONLY_CONTAINER_IMAGE: ${{ inputs.only-container-image }}
         run: |
           set -euo pipefail
-          # A tag push carries no dispatch inputs, so the repository's own
-          # catalog default binding names the release domain; an explicit
-          # dispatch input must still be present for every other event.
-          if [[ -z "$OEM_DOMAIN" && "$GITHUB_EVENT_NAME" == push ]]; then
-            OEM_DOMAIN="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const catalog = JSON.parse(readFileSync('etc/oem/oem.catalog.json', 'utf8')); const binding = JSON.parse(readFileSync('etc/oem/' + catalog.oems[catalog.default].binding, 'utf8')); process.stdout.write(String(binding.brand?.primaryDomain ?? ''))")"
-          fi
+          # A tag push carries no dispatch inputs. The repository variable is
+          # the explicit CI carrier for that trigger; the catalog default is
+          # never a release input.
           if [[ -z "$OEM_DOMAIN" ]]; then
-            echo "oem_domain input is required for an OEM-hosting release lane; pass the selected OEM domain explicitly" >&2
+            echo "oem_domain input or repository variable SDKWORK_OEM_DOMAIN is required for an OEM-hosting release lane; pass the selected OEM domain explicitly (the catalog default is never used)" >&2
             exit 1
           fi
           echo "oem-domain=$OEM_DOMAIN" >> "$GITHUB_OUTPUT"
@@ -299,6 +296,8 @@ jobs:
     if: needs.resolve.outputs.repair != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      SDKWORK_OEM_DOMAIN: ${{ needs.resolve.outputs.oem-domain }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -322,8 +321,19 @@ jobs:
       - name: Verify deployment and release definitions
         run: pnpm run verify:container
 
+      - name: Preflight OEM binding and release access tokens
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SDKWORK_OEM_DOMAIN" || {
+            echo "SDKWORK_OEM_DOMAIN is required for an OEM-hosting packaging lane" >&2
+            exit 1
+          }
+          node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --release-context --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN" --require-anchor
+
       - name: Package deployment assets
-        run: pnpm run release:pack-container --out dist/container --image-repository localhost/deepseek-harness
+        run: pnpm run release:pack-container --out dist/container --image-repository localhost/deepseek-harness --oem-domain "$SDKWORK_OEM_DOMAIN"
 
       - name: Verify packaged deployment archive
         shell: bash
@@ -342,7 +352,8 @@ jobs:
           pnpm run release:verify-container-bundle \
             --root "dist/container/verified/birdcoder-container-${RELEASE_VERSION}" \
             --version "$RELEASE_VERSION" \
-            --image "localhost/deepseek-harness:${RELEASE_VERSION}"
+            --image "localhost/deepseek-harness:${RELEASE_VERSION}" \
+            --oem-domain "$SDKWORK_OEM_DOMAIN"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -402,6 +413,8 @@ jobs:
     name: Package container ${{ matrix.platform }}
     needs: [resolve, container-bundle, container-native]
     if: needs.resolve.outputs.repair != 'true'
+    env:
+      SDKWORK_OEM_DOMAIN: ${{ needs.resolve.outputs.oem-domain }}
     strategy:
       fail-fast: false
       matrix:
@@ -457,6 +470,22 @@ jobs:
         working-directory: repo
         run: pnpm install --frozen-lockfile
 
+      - name: Preflight OEM binding, build context and access tokens
+        working-directory: repo
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$SDKWORK_OEM_DOMAIN" || {
+            echo "SDKWORK_OEM_DOMAIN is required for an OEM-hosting packaging lane" >&2
+            exit 1
+          }
+          node ../sdkwork-specs/tools/oem-build-context.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-oem-binding-standard.mjs --root . --all --require-materialized --oem-domain "$SDKWORK_OEM_DOMAIN"
+          node ../sdkwork-specs/tools/check-release-access-token-env.mjs --root . --oem-domain "$SDKWORK_OEM_DOMAIN" --require-anchor
+          anchor="$(node --input-type=module -e "import { readFileSync } from 'node:fs'; const catalog = JSON.parse(readFileSync('etc/oem/oem.catalog.json', 'utf8')); const matches = Object.entries(catalog.oems).map(([key, entry]) => { const b = JSON.parse(readFileSync('etc/oem/' + entry.binding, 'utf8')); return { key, b }; }).filter(({ b }) => String(b.brand?.primaryDomain ?? '').trim() === process.env.SDKWORK_OEM_DOMAIN && b.release?.enabled !== false); if (matches.length !== 1) { console.error('OEM domain must resolve to exactly one release-enabled binding'); process.exit(1); } process.stdout.write(String(matches[0].b.repository?.deployApplicationId ?? ''));")"
+          test -n "$anchor" || { echo "OEM binding has no repository deploy application anchor" >&2; exit 1; }
+          echo "SDKWORK_DEPLOY_APPLICATION_ID=$anchor" >> "$GITHUB_ENV"
+
       - name: Build workspace
         working-directory: repo
         # `release:pack` verifies the client build record against the official
@@ -464,10 +493,6 @@ jobs:
         # select that profile. `pnpm run build` resolves to the fork's product
         # build, which records whatever public values it inherited — on a
         # runner, none — so the record carried no profile and no title.
-        env:
-          # The committed root profiles carry the placeholder anchor; the build
-          # re-anchors the public token from this deploy application id.
-          SDKWORK_DEPLOY_APPLICATION_ID: ${{ vars.SDKWORK_DEPLOY_APPLICATION_ID || '382418217538162688' }}
         run: pnpm run build:official
 
       - name: Prepare prebuilt context
