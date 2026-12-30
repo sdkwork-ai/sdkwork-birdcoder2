@@ -73,13 +73,19 @@
     "@deepseek-ai/dsh-client-ui-workspace": "workspace:*",
     "@sdkwork/collections-app-sdk": "workspace:*",
     "@sdkwork/sdk-common": "workspace:*",
+    "@tiptap/core": "catalog:",
+    "@tiptap/extension-placeholder": "catalog:",
+    "@tiptap/react": "catalog:",
+    "@tiptap/starter-kit": "catalog:",
     "clsx": "^2.0.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "tiptap-markdown": "^0.9.0"
   },
   "files": [
     "lib/index.js",
     "lib/client.js",
+    "lib/client.*.js",
     "lib/types/**/*.d.ts",
     "lib/types/**/*.d.ts.map",
     "lib/**/*.js.map",

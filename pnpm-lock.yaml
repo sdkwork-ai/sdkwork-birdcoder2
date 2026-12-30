@@ -13138,6 +13138,18 @@ importers:
       '@sdkwork/sdk-common':
         specifier: workspace:*
         version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@tiptap/core':
+        specifier: 'catalog:'
+        version: 3.35.3(@tiptap/pm@3.35.3)
+      '@tiptap/extension-placeholder':
+        specifier: 'catalog:'
+        version: 3.35.3(@tiptap/extensions@3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3))
+      '@tiptap/react':
+        specifier: 'catalog:'
+        version: 3.35.3(@floating-ui/dom@1.8.1)(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))(@tiptap/pm@3.35.3)(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tiptap/starter-kit':
+        specifier: 'catalog:'
+        version: 3.35.3
       clsx:
         specifier: ^2.0.0
         version: 2.1.1
@@ -13147,6 +13159,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      tiptap-markdown:
+        specifier: ^0.9.0
+        version: 0.9.0(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
 
   packages/client/ui-sdkwork-common-app-header:
     devDependencies:

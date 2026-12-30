@@ -10,12 +10,15 @@
  * Edit control, swaps in a form that saves through `actions.updateItem`. The
  * same header copies the open item's content and duplicates it as a new item.
  */
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { clsx } from 'clsx'
 import {
+  IconChevronDownOutlineRegular,
+  MarkdownText,
   Menu,
   Tooltip,
   useClipboardCopy,
+  type MarkdownLabels,
   type MenuEntry,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { RenderFactorySlot, SnapshotSelectorHook } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -23,7 +26,7 @@ import type { SessionListState } from '@deepseek-ai/dsh-api-session-controller/c
 import type { WorkspaceSnapshot } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { SessionId } from '@deepseek-ai/dsh-client-runtime/client'
 
-import type { CollectionItemView, CollectionTagCountView } from './collectionsPort.ts'
+import type { CollectionItemView, CollectionTagCountView, PromptVersionSummary } from './collectionsPort.ts'
 import type {
   CollectionFacet,
   CollectionsActions,
@@ -33,6 +36,7 @@ import type {
 } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { NewItemDialog } from './NewItemDialog.tsx'
+import { MarkdownEditor } from './LazyMarkdownEditor.tsx'
 import { SendToSessionDialog } from './SendToSessionDialog.tsx'
 import { TagEditor } from './TagEditor.tsx'
 import {
@@ -289,6 +293,77 @@ function TagFilterPopover({
 }
 
 /**
+ * Version selector for the open prompt item.
+ * @param props - version history, busy state, selection callback and copy.
+ * @returns the version trigger menu.
+ */
+function PromptVersionPicker({
+  versions,
+  activeVersionNumber,
+  busy,
+  onSelect,
+  t,
+}: {
+  versions: readonly PromptVersionSummary[]
+  activeVersionNumber: number | undefined
+  busy: boolean
+  onSelect: (versionNumber: number) => void
+  t: (key: CollectionsKey) => string
+}): ReactNode {
+  const [open, setOpen] = useState(false)
+  const ordered = [...versions].sort((left, right) => right.versionNumber - left.versionNumber)
+  const active = ordered.find(version => version.versionNumber === activeVersionNumber) ?? ordered.at(0)
+  if (active === undefined) return null
+  const items: MenuEntry[] = ordered.map(version => ({
+    id: String(version.versionNumber),
+    label: (
+      <span className={css.versionOption}>
+        <span className={css.versionOptionLabel}>{`${t('version')} ${version.versionNumber}`}</span>
+        <span className={css.versionOptionTime}>{formatCapturedAt(version.createdAt)}</span>
+      </span>
+    ),
+  }))
+  const toggle = (): void => { setOpen(current => !current) }
+  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the picker owns its menu callbacks.
+  const close = (): void => { setOpen(false) }
+  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the picker owns its menu callbacks.
+  const select = (versionId: string): void => {
+    close()
+    const versionNumber = Number(versionId)
+    if (Number.isInteger(versionNumber) && versionNumber > 0) onSelect(versionNumber)
+  }
+  return (
+    <Menu
+      open={open}
+      className={css.versionWrap}
+      anchor={(
+        <button
+          type="button"
+          className={css.versionTrigger}
+          aria-label={t('versionSwitcher')}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-busy={busy || undefined}
+          title={t('versionSwitcher')}
+          disabled={busy}
+          onClick={toggle}
+        >
+          <span>{`${t('versionShortPrefix')}${active.versionNumber}`}</span>
+          <IconChevronDownOutlineRegular size={12} />
+        </button>
+      )}
+      items={items}
+      selectedIds={[String(active.versionNumber)]}
+      onSelect={select}
+      onClose={close}
+      align="start"
+      portal
+      listClassName={css.versionPanel}
+    />
+  )
+}
+
+/**
  * Render the detail pane for the open item.
  * @param props - open item and localized copy.
  * @returns the detail element.
@@ -303,6 +378,12 @@ function CollectionDetail({
   onDuplicate,
   onNewTask,
   onSendToSession,
+  promptVersions,
+  promptVersionsLoading,
+  promptVersionsError,
+  onReloadVersions,
+  onSwitchVersion,
+  onNewVersion,
 }: {
   item: CollectionItemView
   availableTags: readonly CollectionTagCountView[]
@@ -313,6 +394,12 @@ function CollectionDetail({
   onDuplicate: () => Promise<void>
   onNewTask: () => void
   onSendToSession: () => void
+  promptVersions: readonly PromptVersionSummary[] | undefined
+  promptVersionsLoading: boolean
+  promptVersionsError: string | undefined
+  onReloadVersions: () => void
+  onSwitchVersion: (versionNumber: number) => Promise<void>
+  onNewVersion: () => void
 }): ReactNode {
   const kindCopy = KIND_LABEL[item.kind] ?? UNKNOWN_KIND_KEY
   const editable = isTextItem(item)
@@ -321,6 +408,18 @@ function CollectionDetail({
   // A link's address is what the user wants on the clipboard; text kinds copy
   // their body. Binary kinds carry neither, so they offer no copy control.
   const copyText = item.url ?? item.textContent ?? ''
+  const markdownLabels = useMemo((): MarkdownLabels => ({
+    code: {
+      copyLabel: t('markdownCodeCopy'),
+      copiedLabel: t('copied'),
+      toolbarLabels: {
+        codeLabel: t('markdownCodeBlockTitle'),
+        wrapLabel: t('markdownCodeWrap'),
+        unwrapLabel: t('markdownCodeUnwrap'),
+      },
+    },
+    footnotes: t('markdownFootnotes'),
+  }), [t])
   const { copied, onCopy } = useClipboardCopy(copyText)
   const [tagsOpen, setTagsOpen] = useState(false)
   const [draftTags, setDraftTags] = useState<string[]>(item.tags)
@@ -328,6 +427,9 @@ function CollectionDetail({
   const [tagsError, setTagsError] = useState<string | undefined>(undefined)
   const [duplicateBusy, setDuplicateBusy] = useState(false)
   const [duplicateError, setDuplicateError] = useState<string | undefined>(undefined)
+  const [versionBusy, setVersionBusy] = useState(false)
+  const [versionError, setVersionError] = useState<string | undefined>(undefined)
+  const activeVersions = item.kind === 'prompt' ? promptVersions : undefined
 
   /** Open the tag panel seeded from the item's stored tags. */
   const openTags = (): void => {
@@ -369,6 +471,20 @@ function CollectionDetail({
       setDuplicateBusy(false)
     }
   }
+  /** Switch the active prompt version; a failure keeps the current body. */
+  const switchVersion = async (versionNumber: number): Promise<void> => {
+    if (versionBusy) return
+    setVersionBusy(true)
+    setVersionError(undefined)
+    try {
+      await onSwitchVersion(versionNumber)
+    } catch (cause) {
+      setVersionError(cause instanceof Error && cause.message !== '' ? cause.message : t('versionSwitchFailed'))
+    } finally {
+      setVersionBusy(false)
+    }
+  }
+
   return (
     <div className={css.detail}>
       <div className={css.detailHead}>
@@ -407,6 +523,11 @@ function CollectionDetail({
               {t('edit')}
             </button>
           )}
+          {item.kind === 'prompt' && (
+            <button type="button" className={css.detailAction} onClick={onNewVersion}>
+              {t('newVersion')}
+            </button>
+          )}
           <button type="button" className={css.detailAction} onClick={onRemove}>
             {t('delete')}
           </button>
@@ -429,6 +550,35 @@ function CollectionDetail({
           {item.tags.length === 0 ? t('setTags') : t('editTags')}
         </button>
       </div>
+      {item.kind === 'prompt' && (
+        <div className={css.detailVersions}>
+          <span className={css.detailTagsLabel}>{t('version')}</span>
+          {promptVersionsLoading
+            ? <span className={css.versionStatus}>{t('versionLoading')}</span>
+            : promptVersionsError !== undefined
+              ? (
+                <>
+                  <span className={css.versionStatus} title={promptVersionsError}>
+                    {t('versionLoadFailed')}
+                  </span>
+                  <button type="button" className={css.detailAction} onClick={onReloadVersions}>
+                    {t('retry')}
+                  </button>
+                </>
+              )
+              : activeVersions !== undefined && activeVersions.length > 0 && (
+                <PromptVersionPicker
+                  versions={activeVersions}
+                  activeVersionNumber={item.activePromptVersionNumber}
+                  busy={versionBusy}
+                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the detail pane owns version switching.
+                  onSelect={(versionNumber) => { void switchVersion(versionNumber) }}
+                  t={t}
+                />
+              )}
+        </div>
+      )}
+      {versionError !== undefined && <div className={css.editError} role="alert">{versionError}</div>}
       {tagsOpen && (
         <div className={css.tagEditPanel}>
           <TagEditor
@@ -462,12 +612,12 @@ function CollectionDetail({
       )}
       {editable && <div className={css.editHint}>{t('editHint')}</div>}
       {item.textContent !== undefined && (
-        <pre
+        <div
           className={clsx(css.detailText, editable && css.detailEditable)}
           onDoubleClick={editable ? onEdit : undefined}
         >
-          {item.textContent}
-        </pre>
+          <MarkdownText text={item.textContent} labels={markdownLabels} />
+        </div>
       )}
       {item.url !== undefined && (
         <a className={css.detailLink} href={item.url} target="_blank" rel="noreferrer noopener">
@@ -498,12 +648,14 @@ function CollectionEditor({
   t,
   save,
   onCancel,
+  creatingVersion = false,
 }: {
   item: CollectionItemView
   availableTags: readonly CollectionTagCountView[]
   t: (key: CollectionsKey) => string
   save: (patch: UpdateItemPatch) => Promise<void>
   onCancel: () => void
+  creatingVersion?: boolean
 }): ReactNode {
   const [title, setTitle] = useState(item.title)
   const [body, setBody] = useState(item.textContent ?? '')
@@ -519,20 +671,23 @@ function CollectionEditor({
     try {
       await save({ title: title.trim(), textContent: body, tags })
     } catch (cause) {
-      setError(cause instanceof Error && cause.message !== '' ? cause.message : t('editFailed'))
+      setError(cause instanceof Error && cause.message !== ''
+        ? cause.message
+        : t(creatingVersion ? 'versionCreateFailed' : 'editFailed'))
     } finally {
       setBusy(false)
     }
   }
 
   /** Leave the editor; a pending write keeps the draft on screen. */
+  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the inline editor passes cancel to its Markdown editor.
   const cancel = (): void => {
     if (busy) return
     onCancel()
   }
 
   /**
-   * Handle the keys both fields share.
+   * Handle the title field's Escape key.
    * @param event - the key event.
    */
   const handleEscape = (event: KeyboardEvent<HTMLElement>): void => {
@@ -574,13 +729,14 @@ function CollectionEditor({
           t={t}
         />
       </div>
-      <textarea
-        className={css.editText}
-        aria-label={t('fieldText')}
+      <MarkdownEditor
         value={body}
-        rows={12}
-        onChange={(event) => { setBody(event.currentTarget.value) }}
-        onKeyDown={handleEscape}
+        onChange={setBody}
+        ariaLabel={t('fieldText')}
+        placeholder={t('fieldTextPlaceholder')}
+        t={t}
+        onEscape={cancel}
+        tall
       />
       {error !== undefined && <div className={css.editError} role="alert">{error}</div>}
       <div className={css.editActions}>
@@ -593,7 +749,7 @@ function CollectionEditor({
           disabled={busy}
           onClick={() => { void submit() }}
         >
-          {busy ? t('editSaving') : t('editSave')}
+          {busy ? t('editSaving') : creatingVersion ? t('saveNewVersion') : t('editSave')}
         </button>
       </div>
     </div>
@@ -627,6 +783,8 @@ export function CollectionsPage({
    * item.
    */
   const [editingId, setEditingId] = useState<string | undefined>(undefined)
+  /** Whether the open editor saves its result as a new prompt version. */
+  const [editingNewVersion, setEditingNewVersion] = useState(false)
   const listRef = useRef<HTMLDivElement>(null)
   const sentinelRef = useRef<HTMLDivElement>(null)
   // A new facet, query or tag selection reads a fresh list from its first
@@ -751,12 +909,16 @@ export function CollectionsPage({
                 className={css.rowButton}
                 onClick={() => {
                   actions.open(item.id)
-                  if (editingId !== undefined && editingId !== item.id) setEditingId(undefined)
+                  if (editingId !== undefined && editingId !== item.id) {
+                    setEditingId(undefined)
+                    setEditingNewVersion(false)
+                  }
                 }}
                 onDoubleClick={isTextItem(item)
                   ? () => {
                     actions.open(item.id)
                     setEditingId(item.id)
+                    setEditingNewVersion(false)
                   }
                   : undefined}
               >
@@ -805,17 +967,23 @@ export function CollectionsPage({
           : editingId === openItem.id
             ? (
               <CollectionEditor
-                key={openItem.id}
+                key={`${openItem.id}:${editingNewVersion ? 'new-version' : 'edit'}`}
                 item={openItem}
                 availableTags={snapshot.availableTags}
                 t={t}
+                creatingVersion={editingNewVersion}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the save target is the open item.
                 save={async (patch) => {
-                  await actions.updateItem(openItem.id, patch)
+                  if (editingNewVersion) await actions.createPromptVersion(openItem.id, patch)
+                  else await actions.updateItem(openItem.id, patch)
                   setEditingId(undefined)
+                  setEditingNewVersion(false)
                 }}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- editor exit belongs to this pane.
-                onCancel={() => { setEditingId(undefined) }}
+                onCancel={() => {
+                  setEditingId(undefined)
+                  setEditingNewVersion(false)
+                }}
               />
             )
             : (
@@ -829,7 +997,24 @@ export function CollectionsPage({
                 }}
                 t={t}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the edit target is the open item.
-                onEdit={() => { setEditingId(openItem.id) }}
+                onEdit={() => {
+                  setEditingId(openItem.id)
+                  setEditingNewVersion(false)
+                }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the new-version target is the open item.
+                onNewVersion={() => {
+                  setEditingId(openItem.id)
+                  setEditingNewVersion(true)
+                }}
+                promptVersions={snapshot.promptVersions}
+                promptVersionsLoading={snapshot.promptVersionsLoading === true}
+                promptVersionsError={snapshot.promptVersionsError}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the retry target is the open item.
+                onReloadVersions={() => { void actions.reloadPromptVersions() }}
+                // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the switch target is the open item.
+                onSwitchVersion={async (versionNumber) => {
+                  await actions.switchPromptVersion(openItem.id, versionNumber)
+                }}
                 // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- removal needs the dialog copy.
                 onRemove={() => {
                   if (!globalThis.confirm(t('deleteConfirm'))) return

@@ -7,7 +7,13 @@
  * never builds an HTTP request or an auth header itself
  * (`APP_SDK_INTEGRATION_SPEC.md` §9).
  */
-import { createClient, type SdkworkAppClient } from '@sdkwork/collections-app-sdk'
+import {
+  createClient,
+  type CollectionItem as SdkCollectionItem,
+  type PromptVersionMutationData,
+  type PromptVersionSummary as SdkPromptVersionSummary,
+  type SdkworkAppClient,
+} from '@sdkwork/collections-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
 /** One collection kind as the service defines it. */
@@ -23,6 +29,8 @@ export interface CollectionItemView {
   title: string
   /** Captured text payload, for prompt and document items. */
   textContent?: string
+  /** Active prompt version number, present for prompt items. */
+  activePromptVersionNumber?: number
   /** Target URL, for link items. */
   url?: string
   /** Drive node reference, for binary kinds. */
@@ -111,6 +119,60 @@ export interface ListCollectionItemsQuery {
   pageSize?: number
 }
 
+/** One saved prompt version summary without its body. */
+export interface PromptVersionSummary {
+  /** Monotonic version number within the prompt item. */
+  versionNumber: number
+  /** Creation instant in epoch milliseconds. */
+  createdAt: number
+  /** Last content mutation instant in epoch milliseconds. */
+  updatedAt: number
+}
+
+/** One complete saved prompt version snapshot. */
+export interface PromptVersion {
+  /** Monotonic version number within the prompt item. */
+  versionNumber: number
+  /** Markdown body captured by this version. */
+  textContent: string
+  /** Creation instant in epoch milliseconds. */
+  createdAt: number
+  /** Last content mutation instant in epoch milliseconds. */
+  updatedAt: number
+}
+
+/** Page of prompt version summaries. */
+export interface PromptVersionPage {
+  /** Version summaries on this page, newest first. */
+  items: PromptVersionSummary[]
+  /** One-based page number served. */
+  page: number
+  /** Page size served. */
+  pageSize: number
+  /** Whether a further page exists. */
+  hasMore: boolean
+}
+
+/** Result of creating or activating a prompt version. */
+export interface PromptVersionMutationView {
+  /** Updated parent collection item. */
+  item: CollectionItemView
+  /** Newly created or activated version summary. */
+  version: PromptVersionSummary
+}
+
+/** Request payload for creating a new prompt version. */
+export interface CreatePromptVersionInput {
+  /** New Markdown body snapshot. */
+  textContent: string
+  /** Optional replacement item title saved with the version. */
+  title?: string
+  /** Optional replacement tag set saved with the version. */
+  tags?: string[]
+  /** Caller's observed item version for optimistic concurrency. */
+  expectedVersion?: number
+}
+
 /** Remote collection capability consumed by the surface. */
 export interface CollectionsPort {
   /** List the caller's items. */
@@ -131,6 +193,31 @@ export interface CollectionsPort {
     },
     signal?: AbortSignal,
   ): Promise<CollectionItemView>
+  /** List one prompt item's saved versions, newest first. */
+  listPromptVersions(
+    collectionId: string,
+    query: { page?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<PromptVersionPage>
+  /** Read one complete prompt version snapshot. */
+  retrievePromptVersion(
+    collectionId: string,
+    versionNumber: number,
+    signal?: AbortSignal,
+  ): Promise<PromptVersion>
+  /** Create the next prompt version and activate it. */
+  createPromptVersion(
+    collectionId: string,
+    input: CreatePromptVersionInput,
+    signal?: AbortSignal,
+  ): Promise<PromptVersionMutationView>
+  /** Activate an existing prompt version. */
+  activatePromptVersion(
+    collectionId: string,
+    versionNumber: number,
+    input: { expectedVersion?: number },
+    signal?: AbortSignal,
+  ): Promise<PromptVersionMutationView>
   /** List the caller's tags with usage counts, most used first. */
   listTags(signal?: AbortSignal): Promise<CollectionTagCountView[]>
   /** Remove one item; repeating the call succeeds. */
@@ -188,38 +275,50 @@ function readInt64(value: unknown): number | undefined {
  * @param record - item as the generated SDK returns it.
  * @returns the normalized view.
  */
-function toItemView(record: Record<string, unknown>): CollectionItemView {
-  /** Read a field as a string, tolerating an absent or non-string value. */
-  const readString = (key: string, fallback: string): string => {
-    const value = record[key]
-    return typeof value === 'string' ? value : fallback
-  }
-  /** Read a string-array field, tolerating an older service without it. */
-  const readStringArray = (key: string): string[] => {
-    const value = record[key]
-    return Array.isArray(value)
-      ? value.filter((entry): entry is string => typeof entry === 'string')
-      : []
-  }
+function toItemView(record: SdkCollectionItem): CollectionItemView {
   return {
-    id: readString('id', ''),
-    kind: readString('kind', 'prompt') as CollectionKind,
-    title: readString('title', ''),
-    textContent: typeof record.textContent === 'string' ? record.textContent : undefined,
-    url: typeof record.url === 'string' ? record.url : undefined,
-    driveNodeId: typeof record.driveNodeId === 'string' ? record.driveNodeId : undefined,
-    driveSpaceId: typeof record.driveSpaceId === 'string' ? record.driveSpaceId : undefined,
-    mimeType: typeof record.mimeType === 'string' ? record.mimeType : undefined,
+    id: record.id,
+    kind: record.kind,
+    title: record.title,
+    textContent: record.textContent,
+    activePromptVersionNumber: readInt64(record.activePromptVersionNumber),
+    url: record.url,
+    driveNodeId: record.driveNodeId,
+    driveSpaceId: record.driveSpaceId,
+    mimeType: record.mimeType,
     sizeBytes: readInt64(record.sizeBytes),
-    source: readString('source', 'manual'),
-    sourceConversationId:
-      typeof record.sourceConversationId === 'string' ? record.sourceConversationId : undefined,
-    sourceMessageId:
-      typeof record.sourceMessageId === 'string' ? record.sourceMessageId : undefined,
-    tags: readStringArray('tags'),
+    source: record.source,
+    sourceConversationId: record.sourceConversationId,
+    sourceMessageId: record.sourceMessageId,
+    tags: record.tags ?? [],
     version: readInt64(record.version) ?? 1,
     createdAt: readInt64(record.createdAt) ?? 0,
     updatedAt: readInt64(record.updatedAt) ?? 0,
+  }
+}
+
+/**
+ * Normalize one generated prompt version summary.
+ * @param record - summary returned by the service.
+ * @returns the UI summary.
+ */
+function toPromptVersionSummary(record: SdkPromptVersionSummary): PromptVersionSummary {
+  return {
+    versionNumber: readInt64(record.versionNumber) ?? 0,
+    createdAt: readInt64(record.createdAt) ?? 0,
+    updatedAt: readInt64(record.updatedAt) ?? 0,
+  }
+}
+
+/**
+ * Normalize one generated prompt version mutation payload.
+ * @param payload - item and version summary returned by the service.
+ * @returns the UI mutation view.
+ */
+function toPromptVersionMutation(payload: PromptVersionMutationData): PromptVersionMutationView {
+  return {
+    item: toItemView(payload.item),
+    version: toPromptVersionSummary(payload.version),
   }
 }
 
@@ -271,15 +370,11 @@ export class RemoteCollectionsPort implements CollectionsPort {
       },
       signal === undefined ? undefined : { signal },
     )
-    const data = response as unknown as {
-      items?: Record<string, unknown>[]
-      pageInfo?: { page?: number; pageSize?: number; hasMore?: boolean }
-    }
     return {
-      items: (data.items ?? []).map(toItemView),
-      page: data.pageInfo?.page ?? query.page ?? 1,
-      pageSize: data.pageInfo?.pageSize ?? query.pageSize ?? 20,
-      hasMore: data.pageInfo?.hasMore === true,
+      items: response.items.map(toItemView),
+      page: response.pageInfo.page ?? query.page ?? 1,
+      pageSize: response.pageInfo.pageSize ?? query.pageSize ?? 20,
+      hasMore: response.pageInfo.hasMore === true,
     }
   }
 
@@ -309,7 +404,7 @@ export class RemoteCollectionsPort implements CollectionsPort {
       },
       signal === undefined ? undefined : { signal },
     )
-    return toItemView(record as unknown as Record<string, unknown>)
+    return toItemView(record)
   }
 
   async retrieve(collectionId: string, signal?: AbortSignal): Promise<CollectionItemView> {
@@ -318,7 +413,7 @@ export class RemoteCollectionsPort implements CollectionsPort {
       collectionId,
       signal === undefined ? undefined : { signal },
     )
-    return toItemView(record as unknown as Record<string, unknown>)
+    return toItemView(record)
   }
 
   async update(
@@ -346,7 +441,89 @@ export class RemoteCollectionsPort implements CollectionsPort {
       },
       signal === undefined ? undefined : { signal },
     )
-    return toItemView(record as unknown as Record<string, unknown>)
+    return toItemView(record)
+  }
+
+  async listPromptVersions(
+    collectionId: string,
+    query: { page?: number; pageSize?: number },
+    signal?: AbortSignal,
+  ): Promise<PromptVersionPage> {
+    const client = this.readClient()
+    const data = await client.collection.versions.list(
+      collectionId,
+      {
+        ...(query.page === undefined ? {} : { page: query.page }),
+        ...(query.pageSize === undefined ? {} : { pageSize: query.pageSize }),
+      },
+      signal === undefined ? undefined : { signal },
+    )
+    return {
+      items: data.items.map(toPromptVersionSummary),
+      page: data.pageInfo.page ?? query.page ?? 1,
+      pageSize: data.pageInfo.pageSize ?? query.pageSize ?? 20,
+      hasMore: data.pageInfo.hasMore === true,
+    }
+  }
+
+  async retrievePromptVersion(
+    collectionId: string,
+    versionNumber: number,
+    signal?: AbortSignal,
+  ): Promise<PromptVersion> {
+    const client = this.readClient()
+    const data = await client.collection.versions.retrieve(
+      collectionId,
+      String(versionNumber),
+      signal === undefined ? undefined : { signal },
+    )
+    return {
+      versionNumber: readInt64(data.version.versionNumber) ?? versionNumber,
+      textContent: data.version.textContent,
+      createdAt: readInt64(data.version.createdAt) ?? 0,
+      updatedAt: readInt64(data.version.updatedAt) ?? 0,
+    }
+  }
+
+  async createPromptVersion(
+    collectionId: string,
+    input: CreatePromptVersionInput,
+    signal?: AbortSignal,
+  ): Promise<PromptVersionMutationView> {
+    const client = this.readClient()
+    const data = await client.collection.versions.create(
+      collectionId,
+      {
+        textContent: input.textContent,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        ...(input.tags === undefined ? {} : { tags: [...input.tags] }),
+        ...(input.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: String(input.expectedVersion) }),
+      },
+      signal === undefined ? undefined : { signal },
+    )
+    return toPromptVersionMutation(data)
+  }
+
+  async activatePromptVersion(
+    collectionId: string,
+    versionNumber: number,
+    input: { expectedVersion?: number },
+    signal?: AbortSignal,
+  ): Promise<PromptVersionMutationView> {
+    const client = this.readClient()
+    const data = await client.collection.versions.activate(
+      collectionId,
+      String(versionNumber),
+      {
+        ...(input.expectedVersion === undefined
+          ? {}
+          : { expectedVersion: String(input.expectedVersion) }),
+      },
+      signal === undefined ? undefined : { signal },
+    )
+    return toPromptVersionMutation(data)
   }
 
   async listTags(signal?: AbortSignal): Promise<CollectionTagCountView[]> {
@@ -354,11 +531,11 @@ export class RemoteCollectionsPort implements CollectionsPort {
     const data = await client.collection.tags.list(
       signal === undefined ? undefined : { signal },
     )
-    const tags =
-      (data as unknown as { tags?: Record<string, unknown>[] }).tags ?? []
-    return tags.flatMap((record) => {
-      const tag = typeof record.tag === 'string' ? record.tag : ''
-      return tag === '' ? [] : [{ tag, count: readInt64(record.count) ?? 0 }]
+    return data.tags.flatMap((record) => {
+      const tag = record.tag
+      return tag === ''
+        ? []
+        : [{ tag, count: readInt64(record.count) ?? 0 }]
     })
   }
 
@@ -377,7 +554,6 @@ export class RemoteCollectionsPort implements CollectionsPort {
       { collectionIds: [...collectionIds] },
       signal === undefined ? undefined : { signal },
     )
-    const collected = (data as unknown as { collectedIds?: string[] }).collectedIds ?? []
-    return new Set(collected)
+    return new Set(data.collectedIds)
   }
 }

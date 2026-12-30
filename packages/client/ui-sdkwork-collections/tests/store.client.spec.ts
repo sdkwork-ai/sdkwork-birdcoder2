@@ -4,7 +4,7 @@
  * composer-entry default. The remote port is a fake so the spec asserts the
  * store's own behavior rather than the generated client's transport.
  */
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import {
   createCollectionsStore,
@@ -18,6 +18,8 @@ import type {
   CollectionsPort,
   CreateCollectionItemInput,
   ListCollectionItemsQuery,
+  PromptVersion,
+  PromptVersionSummary as PromptVersionSummaryView,
 } from '../src/client/collectionsPort.ts'
 
 /**
@@ -26,11 +28,13 @@ import type {
  * @returns the item view.
  */
 function item(overrides: Partial<CollectionItemView> = {}): CollectionItemView {
+  const kind = overrides.kind ?? 'prompt'
   return {
     id: 'clc_1',
-    kind: 'prompt',
+    kind,
     title: 'Summarize the diff',
     textContent: 'Summarize the diff',
+    ...(kind === 'prompt' ? { activePromptVersionNumber: 1 } : {}),
     tags: [],
     source: 'manual',
     version: 1,
@@ -55,6 +59,11 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
     }[]
     removed: string[]
     listTags: number
+    versionsCreated: {
+      collectionId: string
+      input: { textContent: string; title?: string; tags?: string[]; expectedVersion?: number }
+    }[]
+    versionsActivated: { collectionId: string; versionNumber: number; expectedVersion?: number }[]
   }
 } {
   const calls = {
@@ -66,8 +75,35 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
     }[],
     removed: [] as string[],
     listTags: 0,
+    versionsCreated: [] as {
+      collectionId: string
+      input: { textContent: string; title?: string; tags?: string[]; expectedVersion?: number }
+    }[],
+    versionsActivated: [] as { collectionId: string; versionNumber: number; expectedVersion?: number }[],
   }
   let items = [...seed]
+  const versions = new Map<string, (PromptVersion & { versionNumber: number })[]>()
+  const ensureVersions = (entry: CollectionItemView): (PromptVersion & { versionNumber: number })[] => {
+    let list = versions.get(entry.id)
+    if (list === undefined) {
+      list = [{
+        versionNumber: entry.activePromptVersionNumber ?? 1,
+        textContent: entry.textContent ?? '',
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      }]
+      versions.set(entry.id, list)
+    }
+    return list
+  }
+  const versionSummaries = (entry: CollectionItemView): PromptVersionSummaryView[] =>
+    ensureVersions(entry)
+      .map(version => ({
+        versionNumber: version.versionNumber,
+        createdAt: version.createdAt,
+        updatedAt: version.updatedAt,
+      }))
+      .sort((left, right) => right.versionNumber - left.versionNumber)
 
   const page = (query: ListCollectionItemsQuery): CollectionItemPage => {
     const needle = query.q?.trim().toLowerCase() ?? ''
@@ -126,8 +162,82 @@ function fakePort(seed: readonly CollectionItemView[] = []): CollectionsPort & {
         version: current.version + 1,
         updatedAt: current.updatedAt + 1_000,
       }
+      if (updated.kind === 'prompt' && patch.textContent !== undefined) {
+        versions.set(collectionId, ensureVersions(current).map(version =>
+          version.versionNumber === updated.activePromptVersionNumber
+            ? { ...version, textContent: patch.textContent ?? '', updatedAt: updated.updatedAt }
+            : version))
+      }
       items = items.map(entry => (entry.id === collectionId ? updated : entry))
       return updated
+    }),
+    listPromptVersions: vi.fn(async (collectionId: string) => {
+      const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
+      return { items: versionSummaries(current), page: 1, pageSize: 200, hasMore: false }
+    }),
+    retrievePromptVersion: vi.fn(async (collectionId: string, versionNumber: number): Promise<PromptVersion> => {
+      const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
+      const version = ensureVersions(current).find(entry => entry.versionNumber === versionNumber)
+      if (version === undefined) throw new Error('prompt version not found')
+      return { ...version }
+    }),
+    createPromptVersion: vi.fn(async (
+      collectionId: string,
+      input: { textContent: string; title?: string; tags?: string[]; expectedVersion?: number },
+    ) => {
+      calls.versionsCreated.push({ collectionId, input })
+      const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
+      if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new Error('version conflict')
+      }
+      const list = ensureVersions(current)
+      const nextNumber = Math.max(...list.map(version => version.versionNumber)) + 1
+      const updated = {
+        ...current,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        textContent: input.textContent,
+        ...(input.tags === undefined ? {} : { tags: input.tags }),
+        activePromptVersionNumber: nextNumber,
+        version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
+      }
+      const summary = { versionNumber: nextNumber, createdAt: updated.updatedAt, updatedAt: updated.updatedAt }
+      versions.set(collectionId, [...list, { ...summary, textContent: input.textContent }])
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return { item: updated, version: summary }
+    }),
+    activatePromptVersion: vi.fn(async (
+      collectionId: string,
+      versionNumber: number,
+      input: { expectedVersion?: number },
+    ) => {
+      calls.versionsActivated.push({
+        collectionId,
+        versionNumber,
+        ...(input.expectedVersion === undefined ? {} : { expectedVersion: input.expectedVersion }),
+      })
+      const current = items.find(entry => entry.id === collectionId) ?? item({ id: collectionId })
+      if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new Error('version conflict')
+      }
+      const target = ensureVersions(current).find(version => version.versionNumber === versionNumber)
+      if (target === undefined) throw new Error('prompt version not found')
+      const updated = {
+        ...current,
+        textContent: target.textContent,
+        activePromptVersionNumber: versionNumber,
+        version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
+      }
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return {
+        item: updated,
+        version: {
+          versionNumber: target.versionNumber,
+          createdAt: target.createdAt,
+          updatedAt: target.updatedAt,
+        },
+      }
     }),
     listTags: vi.fn(async (): Promise<CollectionTagCountView[]> => {
       calls.listTags += 1
@@ -158,6 +268,8 @@ function actionsOf(store: CollectionsStore): CollectionsActions {
 }
 
 describe('collections store', () => {
+  beforeEach(() => { globalThis.localStorage.clear() })
+
   it('starts with the composer entry hidden', () => {
     const store = createCollectionsStore({ port: fakePort() })
     expect(store.getSnapshot().showInComposer).toBe(false)
@@ -316,6 +428,206 @@ describe('collections store', () => {
 
     expect(port.calls.updated[0]?.patch).toEqual({ title: 'Only the title', expectedVersion: 1 })
     expect(store.getSnapshot().items[0]?.textContent).toBe('Body')
+  })
+
+  it('loads prompt versions on open, creates a version and switches snapshots through the port', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+    expect(store.getSnapshot().promptVersions?.[0]).toMatchObject({
+      versionNumber: 1,
+      createdAt: 1_700_000_000_000,
+    })
+
+    const second = await store.actions.createPromptVersion('clc_1', {
+      title: 'Prompt v2',
+      textContent: 'Second body',
+      tags: ['v2'],
+    })
+    expect(port.calls.versionsCreated).toEqual([{
+      collectionId: 'clc_1',
+      input: {
+        title: 'Prompt v2',
+        textContent: 'Second body',
+        tags: ['v2'],
+        expectedVersion: 1,
+      },
+    }])
+    expect(second).toMatchObject({
+      title: 'Prompt v2',
+      textContent: 'Second body',
+      activePromptVersionNumber: 2,
+      version: 2,
+    })
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([2, 1])
+
+    const restored = await store.actions.switchPromptVersion('clc_1', 1)
+    expect(port.calls.versionsActivated).toEqual([{
+      collectionId: 'clc_1',
+      versionNumber: 1,
+      expectedVersion: second.version,
+    }])
+    expect(restored).toMatchObject({
+      textContent: 'First body',
+      activePromptVersionNumber: 1,
+      version: 3,
+    })
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([2, 1])
+
+    // Selecting the already-active version does not issue another activation.
+    const unchanged = await store.actions.switchPromptVersion('clc_1', 1)
+    expect(unchanged).toBe(restored)
+    expect(port.calls.versionsActivated).toHaveLength(1)
+  })
+
+  it('keeps the active prompt version summary updated after an inline edit', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+
+    await store.actions.createPromptVersion('clc_1', { title: 'Prompt', textContent: 'Second body' })
+    const edited = await store.actions.updateItem('clc_1', {
+      title: 'Prompt',
+      textContent: 'Second body edited',
+    })
+
+    expect(edited.textContent).toBe('Second body edited')
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([2, 1])
+    expect(store.getSnapshot().promptVersions?.[0]?.updatedAt).toBe(edited.updatedAt)
+  })
+
+  it('keeps the previous prompt version state when creating a version fails remotely', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+    port.createPromptVersion = vi.fn(async () => { throw new Error('conflict') })
+
+    await expect(store.actions.createPromptVersion('clc_1', {
+      title: 'Prompt',
+      textContent: 'Second body',
+    })).rejects.toThrow('conflict')
+    expect(store.getSnapshot().items[0]?.activePromptVersionNumber).toBe(1)
+    expect(store.getSnapshot().items[0]?.textContent).toBe('First body')
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([1])
+  })
+
+  it('offers versions only for prompts and requires a loaded item', async () => {
+    const port = fakePort([item({ id: 'clc_link', kind: 'link', url: 'https://example.com' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_link')
+
+    expect(store.getSnapshot().promptVersions).toBeUndefined()
+    await expect(store.actions.createPromptVersion('clc_link', { title: 'Link', textContent: 'x' }))
+      .rejects.toThrow('only prompts keep versions')
+    await expect(store.actions.createPromptVersion('clc_missing', { title: 'Missing' }))
+      .rejects.toThrow('no longer loaded')
+    await expect(store.actions.switchPromptVersion('clc_link', 1))
+      .rejects.toThrow('only prompts keep versions')
+    await expect(store.actions.switchPromptVersion('clc_missing', 1))
+      .rejects.toThrow('no longer loaded')
+  })
+
+  it('rejects switching to a version that is not available', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+
+    await expect(store.actions.switchPromptVersion('clc_1', 9))
+      .rejects.toThrow('prompt version not found')
+    expect(store.getSnapshot().items[0]?.activePromptVersionNumber).toBe(1)
+  })
+
+  it('clears open prompt versions when the item is removed', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+
+    await store.actions.remove('clc_1')
+
+    expect(port.calls.removed).toEqual(['clc_1'])
+    expect(store.getSnapshot().promptVersions).toBeUndefined()
+  })
+
+  it('loads the fresh version list for a duplicated prompt copy', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'Body' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+
+    await store.actions.duplicateItem('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+
+    expect(store.getSnapshot().promptVersions?.[0]?.versionNumber).toBe(1)
+  })
+
+  it('reports a version-list failure and retries the open prompt history', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const listVersions = port.listPromptVersions
+    let failOnce = true
+    port.listPromptVersions = vi.fn(async (collectionId, query) => {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('network down')
+      }
+      return listVersions(collectionId, query)
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => {
+      expect(store.getSnapshot().promptVersionsLoading).toBe(false)
+      expect(store.getSnapshot().promptVersionsError).toBe('network down')
+    })
+    expect(store.getSnapshot().promptVersions).toBeUndefined()
+
+    await store.actions.reloadPromptVersions()
+
+    expect(store.getSnapshot().promptVersionsError).toBeUndefined()
+    expect(store.getSnapshot().promptVersions).toHaveLength(1)
+  })
+
+  it('loads every page of prompt version summaries', async () => {
+    const port = fakePort([item({ id: 'clc_1', textContent: 'First body' })])
+    const listVersions = vi.fn(async (_collectionId: string, query: { page?: number; pageSize?: number }) => {
+      if ((query.page ?? 1) === 1) {
+        return {
+          items: [
+            { versionNumber: 3, createdAt: 3, updatedAt: 3 },
+            { versionNumber: 2, createdAt: 2, updatedAt: 2 },
+          ],
+          page: 1,
+          pageSize: query.pageSize ?? 200,
+          hasMore: true,
+        }
+      }
+      return {
+        items: [{ versionNumber: 1, createdAt: 1, updatedAt: 1 }],
+        page: 2,
+        pageSize: query.pageSize ?? 200,
+        hasMore: false,
+      }
+    })
+    port.listPromptVersions = listVersions
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(3) })
+
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([3, 2, 1])
+    expect(listVersions.mock.calls.map(([, query]) => query)).toEqual([
+      { page: 1, pageSize: 200 },
+      { page: 2, pageSize: 200 },
+    ])
   })
 
   it('refuses an edit to an item that is no longer loaded', async () => {

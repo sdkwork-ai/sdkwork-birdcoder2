@@ -515,6 +515,80 @@
   line-height: 18px;
 }
 
+.detailVersions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.versionWrap {
+  display: inline-flex;
+}
+
+.versionStatus {
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+.versionTrigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: var(--dsw-radius-sm);
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.versionTrigger:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-active);
+}
+
+.versionTrigger:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 1px;
+}
+
+.versionTrigger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.versionPanel {
+  min-width: min(240px, calc(100vw - 24px));
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.versionOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+}
+
+.versionOptionLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.versionOptionTime {
+  flex: none;
+  font-size: 11px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 /* A tag-only edit opens in place above the captured content, so a link or
    binary item can join groups without entering the text editor. */
 .tagEditPanel {
@@ -532,9 +606,9 @@
   gap: 6px;
 }
 
-/* The captured body sits on a tinted pane rather than a bordered box. */
+/* The rendered Markdown body sits on a tinted pane rather than a bordered box. */
 .detailText {
-  margin: 0;
+  min-width: 0;
   padding: 12px;
   border: none;
   border-radius: var(--dsw-radius-md);
@@ -543,7 +617,6 @@
   font-family: inherit;
   font-size: 13px;
   line-height: 1.6;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -584,28 +657,11 @@
   line-height: 22px;
 }
 
-.editText {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 240px;
-  margin: 0;
-  padding: 12px;
-  border: none;
-  border-radius: var(--dsw-radius-md);
-  background: var(--dsw-alias-interactive-bg-hover);
-  color: var(--dsw-alias-label-primary);
-  font-family: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  resize: vertical;
-}
-
 .editTitle::placeholder {
   color: var(--dsw-alias-label-tertiary);
 }
 
-.editTitle:focus-visible,
-.editText:focus-visible {
+.editTitle:focus-visible {
   outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
   outline-offset: -2px;
 }

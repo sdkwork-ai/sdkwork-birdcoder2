@@ -126,6 +126,10 @@ function makePort(
     },
     create: reject,
     retrieve: reject,
+    listPromptVersions: async () => ({ items: [], page: 1, pageSize: 200, hasMore: false }),
+    retrievePromptVersion: reject,
+    createPromptVersion: reject,
+    activatePromptVersion: reject,
     update: async (collectionId, patch) => {
       const current = items.find(entry => entry.id === collectionId)
       if (current === undefined) throw new Error('missing')

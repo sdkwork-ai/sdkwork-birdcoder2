@@ -1,0 +1,7 @@
+/* Quiet block shown while the lazy Markdown editor chunk arrives. */
+
+.loading {
+  min-height: 130px;
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-interactive-bg-hover);
+}

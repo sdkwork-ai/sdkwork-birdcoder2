@@ -14,6 +14,7 @@ import type {
   CollectionItemView,
   CollectionTagCountView,
   CollectionsPort,
+  PromptVersionSummary,
 } from './collectionsPort.ts'
 import { normalizeTagToken, normalizeTagTokens } from './tagModel.ts'
 
@@ -59,6 +60,12 @@ export interface CollectionsSnapshot {
    * control's own tooltip.
    */
   notice: CollectionsNotice | undefined
+  /** Version summaries for the currently open prompt item, newest first. */
+  promptVersions?: readonly PromptVersionSummary[] | undefined
+  /** Whether the open prompt version summaries are loading. */
+  promptVersionsLoading?: boolean
+  /** Version list load failure text, when the last read failed. */
+  promptVersionsError?: string | undefined
 }
 
 /** A transient surface notice; seq restarts the banner on every show. */
@@ -99,6 +106,28 @@ export interface CollectionsActions {
    * @returns the stored item after the update.
    */
   updateItem(itemId: string, patch: UpdateItemPatch): Promise<CollectionItemView>
+  /**
+   * Save a new prompt version snapshot with edited title/body/tags and switch
+   * the item to that version.
+   *
+   * The new version gets the next monotonic number; earlier snapshots stay
+   * unchanged. The remote update must succeed before the local snapshot is
+   * committed.
+   * @param itemId - prompt item being versioned.
+   * @param patch - title, body and optional tags for the new version.
+   * @returns the stored item after the update.
+   */
+  createPromptVersion(itemId: string, patch: UpdateItemPatch): Promise<CollectionItemView>
+  /**
+   * Switch a prompt item to another saved version, updating the remote body
+   * and the active version pointer together.
+   * @param itemId - prompt item whose version changes.
+   * @param versionNumber - version number to activate.
+   * @returns the stored item after the switch.
+   */
+  switchPromptVersion(itemId: string, versionNumber: number): Promise<CollectionItemView>
+  /** Retry loading the open prompt item's version list. */
+  reloadPromptVersions(): Promise<void>
   /**
    * Duplicate one loaded item as a new capture and open the copy.
    *
@@ -189,6 +218,10 @@ export interface CollectionsStore {
 
 /** Page size the list requests. */
 const PAGE_SIZE = 20
+/** Version summaries read per request; the maximum the service accepts. */
+const VERSION_PAGE_SIZE = 200
+/** Bound on sequentially prefetched version pages so a corrupt cursor cannot loop forever. */
+const MAX_VERSION_PAGES = 50
 
 /** Preference key for the composer entry, persisted across restarts. */
 const COMPOSER_PREF_KEY = 'dsh.ui-sdkwork-collections.composer-entry'
@@ -245,6 +278,9 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     savedIds: new Set(),
     showInComposer: readComposerPreference(),
     notice: undefined,
+    promptVersions: undefined,
+    promptVersionsLoading: false,
+    promptVersionsError: undefined,
   }
   const listeners = new Set<() => void>()
   /** Monotonic identity so a repeated notice restarts its banner. */
@@ -253,6 +289,8 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
   let listGeneration = 0
   /** Last-issued tag-count generation; older counts are discarded. */
   let tagsGeneration = 0
+  /** Last-issued prompt-version list generation; older lists are discarded. */
+  let versionsGeneration = 0
 
   /**
    * Publish a partial snapshot change.
@@ -292,6 +330,116 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     if (needle === '') return true
     return item.title.toLowerCase().includes(needle)
       || (item.textContent?.toLowerCase().includes(needle) ?? false)
+  }
+
+  /**
+   * Load all prompt version summary pages for one prompt item.
+   *
+   * Summaries carry metadata only, so pagination stays small. A failed read
+   * reports through `promptVersionsError` while the item body stays usable and
+   * the detail pane offers retry.
+   * @param item - open item, or undefined when the detail pane is closed.
+   */
+  const loadPromptVersions = async (item: CollectionItemView | undefined): Promise<void> => {
+    const generation = ++versionsGeneration
+    if (item === undefined || item.kind !== 'prompt') {
+      publish({
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
+      return
+    }
+    publish({
+      promptVersions: undefined,
+      promptVersionsLoading: true,
+      promptVersionsError: undefined,
+    })
+    try {
+      const collected: PromptVersionSummary[] = []
+      let pageNumber = 1
+      let hasMore = true
+      while (hasMore && pageNumber <= MAX_VERSION_PAGES) {
+        const page = await port.listPromptVersions(item.id, {
+          page: pageNumber,
+          pageSize: VERSION_PAGE_SIZE,
+        })
+        if (generation !== versionsGeneration || snapshot.openId !== item.id) return
+        collected.push(...page.items)
+        hasMore = page.hasMore
+        pageNumber += 1
+      }
+      if (generation !== versionsGeneration || snapshot.openId !== item.id) return
+      const byNumber = new Map(collected.map(version => [version.versionNumber, version]))
+      publish({
+        promptVersions: [...byNumber.values()].sort((left, right) => right.versionNumber - left.versionNumber),
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
+    } catch (error) {
+      if (generation !== versionsGeneration || snapshot.openId !== item.id) return
+      publish({
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: errorText(error),
+      })
+    }
+  }
+
+  /**
+   * Start a background version-list load for the given open item.
+   * @param item - open item, or undefined when the detail pane is closed.
+   */
+  const startPromptVersions = (item: CollectionItemView | undefined): void => {
+    void loadPromptVersions(item)
+  }
+
+  /**
+   * Merge one version summary into the open item's list, newest first.
+   * @param list - current summaries, if loaded.
+   * @param summary - summary returned by the service.
+   * @returns the merged list.
+   */
+  const mergePromptVersions = (
+    list: readonly PromptVersionSummary[] | undefined,
+    summary: PromptVersionSummary,
+  ): readonly PromptVersionSummary[] => {
+    const byNumber = new Map((list ?? []).map(version => [version.versionNumber, version]))
+    byNumber.set(summary.versionNumber, summary)
+    return [...byNumber.values()].sort((left, right) => right.versionNumber - left.versionNumber)
+  }
+
+  /**
+   * Publish an item updated through the remote port, keeping the list row,
+   * detail selection and active prompt version summaries in step.
+   * @param itemId - updated item id.
+   * @param updated - item returned by the service.
+   * @param versions - prompt version summaries after the mutation, when loaded.
+   */
+  const applyUpdatedItem = (
+    itemId: string,
+    updated: CollectionItemView,
+    versions: readonly PromptVersionSummary[] | undefined,
+  ): void => {
+    const visible = matchesFilter(updated)
+    const open = snapshot.openId === itemId
+    publish({
+      items: visible
+        ? snapshot.items.map(item => (item.id === itemId ? updated : item))
+        : snapshot.items.filter(item => item.id !== itemId),
+      ...(open
+        ? visible
+          ? updated.kind === 'prompt'
+            ? { promptVersions: versions }
+            : { promptVersions: undefined, promptVersionsLoading: false, promptVersionsError: undefined }
+          : {
+            openId: undefined,
+            promptVersions: undefined,
+            promptVersionsLoading: false,
+            promptVersionsError: undefined,
+          }
+        : {}),
+    })
   }
 
   /**
@@ -337,6 +485,7 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         signal,
       )
       if (generation !== listGeneration) return
+      const openItem = page.items.find(item => item.id === snapshot.openId)
       publish({
         items: page.items,
         page: 1,
@@ -345,6 +494,7 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         error: undefined,
         loadMoreError: undefined,
       })
+      startPromptVersions(openItem)
     } catch (error) {
       if (generation !== listGeneration) return
       publish({ loading: false, error: errorText(error) })
@@ -354,7 +504,14 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
   const actions: CollectionsActions = {
     async setFacet(facet) {
       if (snapshot.facet === facet) return
-      publish({ facet, openId: undefined })
+      versionsGeneration += 1
+      publish({
+        facet,
+        openId: undefined,
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
       await loadFirstPage()
     },
 
@@ -370,7 +527,14 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         next.length === snapshot.selectedTags.length
         && next.every(tag => snapshot.selectedTags.includes(tag))
       if (unchanged) return
-      publish({ selectedTags: next, openId: undefined })
+      versionsGeneration += 1
+      publish({
+        selectedTags: next,
+        openId: undefined,
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
       await loadFirstPage()
     },
 
@@ -380,13 +544,27 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
       const selectedTags = snapshot.selectedTags.includes(token)
         ? snapshot.selectedTags.filter(selected => selected !== token)
         : [...snapshot.selectedTags, token]
-      publish({ selectedTags, openId: undefined })
+      versionsGeneration += 1
+      publish({
+        selectedTags,
+        openId: undefined,
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
       await loadFirstPage()
     },
 
     async clearTags() {
       if (snapshot.selectedTags.length === 0) return
-      publish({ selectedTags: [], openId: undefined })
+      versionsGeneration += 1
+      publish({
+        selectedTags: [],
+        openId: undefined,
+        promptVersions: undefined,
+        promptVersionsLoading: false,
+        promptVersionsError: undefined,
+      })
       await loadFirstPage()
     },
 
@@ -427,7 +605,9 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
     },
 
     open(itemId) {
+      const item = itemId === undefined ? undefined : snapshot.items.find(entry => entry.id === itemId)
       publish({ openId: itemId })
+      startPromptVersions(item)
     },
 
     async updateItem(itemId, patch) {
@@ -441,15 +621,66 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         ...(patch.tags === undefined ? {} : { tags: normalizeTagTokens(patch.tags) }),
         expectedVersion: current.version,
       })
-      const visible = matchesFilter(updated)
-      publish({
-        items: visible
-          ? snapshot.items.map(item => (item.id === itemId ? updated : item))
-          : snapshot.items.filter(item => item.id !== itemId),
-        ...(visible || snapshot.openId !== itemId ? {} : { openId: undefined }),
-      })
+      const versions = updated.kind !== 'prompt'
+        ? undefined
+        : patch.textContent === undefined || snapshot.promptVersions === undefined
+          ? snapshot.promptVersions
+          : snapshot.promptVersions.map(version =>
+            version.versionNumber === updated.activePromptVersionNumber
+              ? { ...version, updatedAt: updated.updatedAt }
+              : version)
+      applyUpdatedItem(itemId, updated, versions)
       await refreshTags()
       return updated
+    },
+
+    async createPromptVersion(itemId, patch) {
+      const current = snapshot.items.find(item => item.id === itemId)
+      if (current === undefined) {
+        throw new Error('collections: the item is no longer loaded')
+      }
+      if (current.kind !== 'prompt') {
+        throw new Error('collections: only prompts keep versions')
+      }
+      const result = await port.createPromptVersion(itemId, {
+        textContent: patch.textContent ?? current.textContent ?? '',
+        title: patch.title,
+        ...(patch.tags === undefined ? {} : { tags: normalizeTagTokens(patch.tags) }),
+        expectedVersion: current.version,
+      })
+      const mergeList = snapshot.promptVersions === undefined
+        ? undefined
+        : mergePromptVersions(snapshot.promptVersions, result.version)
+      applyUpdatedItem(itemId, result.item, mergeList)
+      if (snapshot.openId === itemId && mergeList === undefined) {
+        startPromptVersions(result.item)
+      }
+      await refreshTags()
+      return result.item
+    },
+
+    async switchPromptVersion(itemId, versionNumber) {
+      const current = snapshot.items.find(item => item.id === itemId)
+      if (current === undefined) {
+        throw new Error('collections: the item is no longer loaded')
+      }
+      if (current.kind !== 'prompt') {
+        throw new Error('collections: only prompts keep versions')
+      }
+      if (current.activePromptVersionNumber === versionNumber) return current
+      const result = await port.activatePromptVersion(itemId, versionNumber, {
+        expectedVersion: current.version,
+      })
+      const versions = snapshot.promptVersions === undefined
+        ? undefined
+        : mergePromptVersions(snapshot.promptVersions, result.version)
+      applyUpdatedItem(itemId, result.item, versions)
+      return result.item
+    },
+
+    async reloadPromptVersions() {
+      const item = snapshot.items.find(entry => entry.id === snapshot.openId)
+      await loadPromptVersions(item)
     },
 
     async duplicateItem(itemId) {
@@ -476,7 +707,18 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         : known
           ? snapshot.items.map(existing => (existing.id === copy.id ? copy : existing))
           : [copy, ...snapshot.items]
-      publish({ items, ...(visible ? { openId: copy.id } : {}) })
+      publish({
+        items,
+        ...(visible
+          ? {
+            openId: copy.id,
+            promptVersions: undefined,
+            promptVersionsLoading: false,
+            promptVersionsError: undefined,
+          }
+          : {}),
+      })
+      if (visible) startPromptVersions(copy)
       await refreshTags()
       return copy
     },
@@ -486,10 +728,19 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
       const items = snapshot.items.filter(item => item.id !== itemId)
       const savedIds = new Set(snapshot.savedIds)
       savedIds.delete(itemId)
+      const removingOpen = snapshot.openId === itemId
+      if (removingOpen) versionsGeneration += 1
       publish({
         items,
         savedIds,
-        openId: snapshot.openId === itemId ? undefined : snapshot.openId,
+        ...(removingOpen
+          ? {
+            openId: undefined,
+            promptVersions: undefined,
+            promptVersionsLoading: false,
+            promptVersionsError: undefined,
+          }
+          : {}),
       })
       await refreshTags()
     },
@@ -540,7 +791,18 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
         : known
           ? snapshot.items.map(existing => (existing.id === item.id ? item : existing))
           : [item, ...snapshot.items]
-      publish({ items, ...(visible ? { openId: item.id } : {}) })
+      publish({
+        items,
+        ...(visible
+          ? {
+            openId: item.id,
+            promptVersions: undefined,
+            promptVersionsLoading: false,
+            promptVersionsError: undefined,
+          }
+          : {}),
+      })
+      if (visible) startPromptVersions(item)
       await refreshTags()
       return item
     },

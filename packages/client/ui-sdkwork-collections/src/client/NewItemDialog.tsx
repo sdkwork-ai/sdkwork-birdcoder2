@@ -12,6 +12,7 @@ import type { CollectionKind, CollectionTagCountView } from './collectionsPort.t
 import type { CreateItemInput } from './store.ts'
 import type { CollectionsKey } from './locales.ts'
 import { TagEditor } from './TagEditor.tsx'
+import { MarkdownEditor } from './LazyMarkdownEditor.tsx'
 import css from './NewItemDialog.module.css'
 import { clsx } from 'clsx'
 
@@ -131,15 +132,16 @@ export function NewItemDialog({
         )}
 
         {(kind === 'prompt' || kind === 'document') && (
-          <label className={css.field}>
+          <div className={css.field}>
             <span className={css.label}>{t('fieldText')}</span>
-            <textarea
-              className={css.textarea}
+            <MarkdownEditor
               value={text}
-              rows={8}
-              onChange={(event) => { setText(event.currentTarget.value) }}
+              onChange={setText}
+              ariaLabel={t('fieldText')}
+              placeholder={t('fieldTextPlaceholder')}
+              t={t}
             />
-          </label>
+          </div>
         )}
 
         {needsDriveReference(kind) && (

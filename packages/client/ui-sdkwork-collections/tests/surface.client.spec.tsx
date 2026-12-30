@@ -3,12 +3,13 @@
  * Collections surface rendering: the page draws its three columns and the
  * composer entry stays absent until the user enables it.
  */
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { useSyncExternalStore } from 'react'
 
 // Testing Library auto-cleanup needs a global afterEach, which this suite does
 // not enable; render every case into a fresh container instead.
+beforeEach(() => { globalThis.localStorage.clear() })
 afterEach(() => { cleanup() })
 
 import { ComposerEntry } from '../src/client/ComposerEntry.tsx'
@@ -142,6 +143,9 @@ function snapshot(overrides: Partial<CollectionsSnapshot> = {}): CollectionsSnap
     savedIds: new Set<string>(),
     showInComposer: false,
     notice: undefined,
+    promptVersions: undefined,
+    promptVersionsLoading: false,
+    promptVersionsError: undefined,
     ...overrides,
   }
 }
@@ -206,6 +210,18 @@ describe('collections page', () => {
     expect(view.getByText(en.sourceConversation)).toBeTruthy()
   })
 
+  it('renders the captured Markdown in the detail pane', async () => {
+    const { view } = await mountOpenItem([item({
+      textContent: '# Heading\n\n- first\n- second\n\n**strong** and `code`',
+    })])
+
+    const detail = view.getByRole('heading', { name: 'Heading' })
+    expect(detail.tagName).toBe('H1')
+    expect(view.getAllByRole('listitem').map(entry => entry.textContent)).toEqual(['first', 'second'])
+    expect(view.getByText('strong', { selector: 'strong' })).toBeTruthy()
+    expect(view.getByText('code', { selector: 'code' })).toBeTruthy()
+  })
+
   it('shows the retry action when a load failed', () => {
     const actions = createCollectionsStore({ port: fakePort() }).actions
     const view = render(
@@ -220,14 +236,16 @@ describe('inline editing', () => {
   it('enters edit mode on a double click and cancels with Escape', async () => {
     const { view } = await mountOpenItem([item()])
 
-    fireEvent.doubleClick(view.getByText('the captured body', { selector: 'pre' }))
-    const body = view.getByRole('textbox', { name: en.fieldText })
-    expect((body as HTMLTextAreaElement).value).toBe('the captured body')
+    fireEvent.doubleClick(view.getByText('the captured body', { selector: 'p' }))
+    const body = await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
+    expect(body.textContent).toBe('the captured body')
 
     fireEvent.keyDown(body, { key: 'Escape' })
 
-    expect(view.queryByRole('textbox', { name: en.fieldText })).toBeNull()
-    expect(view.getByText('the captured body', { selector: 'pre' })).toBeTruthy()
+    await waitFor(() => {
+      expect(view.queryByRole('textbox', { name: en.fieldText })).toBeNull()
+    })
+    expect(view.getByText('the captured body', { selector: 'p' })).toBeTruthy()
   })
 
   it('saves the edited title and body from the Edit control', async () => {
@@ -235,13 +253,17 @@ describe('inline editing', () => {
 
     fireEvent.click(view.getByRole('button', { name: en.edit }))
     const title = view.getByRole('textbox', { name: en.fieldTitle })
-    const body = view.getByRole('textbox', { name: en.fieldText })
+    const body = await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
     // Ordinary keys inside the fields change nothing; only the named gestures
     // save or cancel.
     fireEvent.keyDown(title, { key: 'a' })
     fireEvent.keyDown(body, { key: 'a' })
     fireEvent.change(title, { target: { value: 'Retitled' } })
-    fireEvent.change(body, { target: { value: 'Edited body' } })
+    const paragraph = body.querySelector('p')
+    expect(paragraph).toBeTruthy()
+    paragraph!.textContent = 'Edited body'
+    fireEvent.input(body)
+    await settleEditor()
     fireEvent.click(view.getByRole('button', { name: en.editSave }))
 
     await waitFor(() => {
@@ -252,7 +274,7 @@ describe('inline editing', () => {
       textContent: 'Edited body',
       version: 2,
     })
-    expect(view.getByText('Edited body', { selector: 'pre' })).toBeTruthy()
+    expect(view.getByText('Edited body', { selector: 'p' })).toBeTruthy()
   })
 
   it('keeps the draft and reports a failed save', async () => {
@@ -261,15 +283,17 @@ describe('inline editing', () => {
     })
 
     fireEvent.click(view.getByRole('button', { name: en.edit }))
-    fireEvent.change(view.getByRole('textbox', { name: en.fieldText }), {
-      target: { value: 'Still here' },
-    })
+    const body = await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
+    const paragraph = body.querySelector('p')
+    expect(paragraph).toBeTruthy()
+    paragraph!.textContent = 'Still here'
+    fireEvent.input(body)
+    await settleEditor()
     fireEvent.click(view.getByRole('button', { name: en.editSave }))
 
     const alert = await waitFor(() => view.getByRole('alert'))
     expect(alert.textContent).toBe('version conflict')
-    expect((view.getByRole('textbox', { name: en.fieldText }) as HTMLTextAreaElement).value)
-      .toBe('Still here')
+    expect(view.getByRole('textbox', { name: en.fieldText }).textContent).toBe('Still here')
   })
 
   it('falls back to the localized failure when the cause carries no message', async () => {
@@ -278,10 +302,109 @@ describe('inline editing', () => {
     })
 
     fireEvent.click(view.getByRole('button', { name: en.edit }))
+    await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
     fireEvent.click(view.getByRole('button', { name: en.editSave }))
 
     const alert = await waitFor(() => view.getByRole('alert'))
     expect(alert.textContent).toBe(en.editFailed)
+  })
+
+  it('creates a new prompt version and switches between saved versions', async () => {
+    const { view, store } = await mountOpenItem([item({ textContent: 'First prompt' })])
+    const switcher = await view.findByRole('button', { name: en.versionSwitcher })
+    expect(switcher.textContent).toContain('v1')
+
+    fireEvent.click(view.getByRole('button', { name: en.newVersion }))
+    const title = view.getByRole('textbox', { name: en.fieldTitle })
+    expect((title as HTMLInputElement).value).toBe('Kept prompt')
+    const body = await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
+    const paragraph = body.querySelector('p')
+    expect(paragraph).toBeTruthy()
+    paragraph!.textContent = 'Second prompt'
+    fireEvent.input(body)
+    await settleEditor()
+    fireEvent.click(view.getByRole('button', { name: en.saveNewVersion }))
+
+    await waitFor(() => {
+      expect(view.getByRole('button', { name: en.versionSwitcher }).textContent).toContain('v2')
+    })
+    expect(store.getSnapshot().promptVersions?.map(version => version.versionNumber)).toEqual([2, 1])
+    expect(store.getSnapshot().items[0]?.textContent).toBe('Second prompt')
+    expect(store.getSnapshot().items[0]?.activePromptVersionNumber).toBe(2)
+    expect(view.getByText('Second prompt', { selector: 'p' })).toBeTruthy()
+
+    fireEvent.click(view.getByRole('button', { name: en.versionSwitcher }))
+    const items = view.getAllByRole('menuitem')
+    const firstVersion = items.find(entry => entry.textContent?.includes(`${en.version} 1`))
+    expect(firstVersion).toBeTruthy()
+    fireEvent.click(firstVersion!)
+
+    await waitFor(() => {
+      expect(view.getByRole('button', { name: en.versionSwitcher }).textContent).toContain('v1')
+    })
+    expect(store.getSnapshot().items[0]?.activePromptVersionNumber).toBe(1)
+    expect(store.getSnapshot().items[0]?.textContent).toBe('First prompt')
+    expect(view.getByText('First prompt', { selector: 'p' })).toBeTruthy()
+  })
+
+  it('reports a failed version switch without changing the shown body', async () => {
+    const port = itemPort([item({ textContent: 'First prompt' })])
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    await vi.waitFor(() => { expect(store.getSnapshot().promptVersions).toHaveLength(1) })
+    await store.actions.createPromptVersion('clc_1', { title: 'Kept prompt', textContent: 'Second prompt' })
+    port.activatePromptVersion = async () => { throw new Error('switch failed') }
+    const view = render(<LivePage store={store} t={t} />)
+
+    fireEvent.click(await view.findByRole('button', { name: en.versionSwitcher }))
+    const firstVersion = view.getAllByRole('menuitem')
+      .find(entry => entry.textContent?.includes(`${en.version} 1`))
+    expect(firstVersion).toBeTruthy()
+    fireEvent.click(firstVersion!)
+
+    const alert = await waitFor(() => view.getByRole('alert'))
+    expect(alert.textContent).toBe('switch failed')
+    expect(view.getByText('Second prompt', { selector: 'p' })).toBeTruthy()
+    expect(store.getSnapshot().items[0]?.activePromptVersionNumber).toBe(2)
+  })
+
+  it('offers no version controls for non-prompt items', async () => {
+    const link = item({
+      id: 'clc_link',
+      kind: 'link',
+      title: 'Example',
+      textContent: undefined,
+      url: 'https://example.com',
+    })
+    const { view } = await mountOpenItem([link])
+
+    expect(view.queryByRole('button', { name: en.newVersion })).toBeNull()
+    expect(view.queryByRole('button', { name: en.versionSwitcher })).toBeNull()
+  })
+
+  it('reports a failed version list and retries it on demand', async () => {
+    const port = itemPort([item({ textContent: 'First prompt' })])
+    const listVersions = port.listPromptVersions
+    let failOnce = true
+    port.listPromptVersions = vi.fn(async (collectionId, query) => {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('network down')
+      }
+      return listVersions(collectionId, query)
+    })
+    const store = createCollectionsStore({ port })
+    await store.actions.reload()
+    store.actions.open('clc_1')
+    const view = render(<LivePage store={store} t={t} />)
+
+    expect(await view.findByText(en.versionLoadFailed)).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: en.retry }))
+
+    const switcher = await view.findByRole('button', { name: en.versionSwitcher })
+    expect(switcher.textContent).toContain('v1')
+    expect(store.getSnapshot().promptVersionsError).toBeUndefined()
   })
 
   it('reports a non-error rejection with the localized failure', async () => {
@@ -290,6 +413,7 @@ describe('inline editing', () => {
     })
 
     fireEvent.click(view.getByRole('button', { name: en.edit }))
+    await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
     fireEvent.click(view.getByRole('button', { name: en.editSave }))
 
     const alert = await waitFor(() => view.getByRole('alert'))
@@ -346,7 +470,7 @@ describe('inline editing', () => {
 
     fireEvent.click(view.getAllByRole('option')[1]!)
     expect(view.queryByRole('textbox', { name: en.fieldTitle })).toBeNull()
-    expect(view.getByText('second body', { selector: 'pre' })).toBeTruthy()
+    expect(view.getByText('second body', { selector: 'p' })).toBeTruthy()
   })
 
   it('offers no editor for a link item', async () => {
@@ -361,7 +485,7 @@ describe('inline editing', () => {
 
     expect(view.queryByRole('button', { name: en.edit })).toBeNull()
     fireEvent.click(view.getByRole('option'))
-    fireEvent.doubleClick(view.getByText('link body', { selector: 'pre' }))
+    fireEvent.doubleClick(view.getByText('link body', { selector: 'p' }))
     fireEvent.doubleClick(view.getByRole('option'))
 
     expect(view.queryByRole('textbox', { name: en.fieldTitle })).toBeNull()
@@ -380,11 +504,13 @@ describe('inline editing', () => {
     expect(view.queryByRole('button', { name: en.copy })).toBeNull()
 
     fireEvent.click(view.getByRole('button', { name: en.edit }))
-    const body = view.getByRole('textbox', { name: en.fieldText })
-    expect((body as HTMLTextAreaElement).value).toBe('')
+    const body = await view.findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
+    expect(body.textContent).toBe('')
 
     fireEvent.click(view.getByRole('button', { name: en.cancel }))
-    expect(view.queryByRole('textbox', { name: en.fieldText })).toBeNull()
+    await waitFor(() => {
+      expect(view.queryByRole('textbox', { name: en.fieldText })).toBeNull()
+    })
   })
 })
 
@@ -808,6 +934,35 @@ describe('new collection dialog', () => {
       url: 'https://example.com/doc',
     })])
   })
+
+  it('edits a prompt through the Markdown editor and submits its Markdown', async () => {
+    const calls: unknown[] = []
+    const createItem = async (input: unknown): Promise<void> => { calls.push(input) }
+    const actions = createCollectionsStore({ port: fakePort() }).actions
+    const view = render(
+      <CollectionsPage snapshot={snapshot()} actions={actions} create={createItem} {...basePageProps} t={t} />,
+    )
+
+    fireEvent.click(view.getByRole('button', { name: en.addEntry }))
+    const dialog = view.getByRole('dialog')
+    fireEvent.click(within(dialog).getByRole('button', { name: en.kindPrompt }))
+
+    const body = await within(dialog).findByRole('textbox', { name: en.fieldText }, { timeout: 5000 })
+    const toolbar = within(dialog).getByRole('toolbar', { name: en.markdownToolbar })
+    expect(within(toolbar).getByRole('button', { name: en.markdownBold })).toBeTruthy()
+    const paragraph = body.querySelector('p')
+    expect(paragraph).toBeTruthy()
+    paragraph!.textContent = 'Prompt body'
+    fireEvent.input(body)
+    await settleEditor()
+    fireEvent.click(within(dialog).getByRole('button', { name: en.create }))
+
+    await waitFor(() => { expect(calls).toHaveLength(1) })
+    expect(calls[0]).toMatchObject({
+      kind: 'prompt',
+      textContent: 'Prompt body',
+    })
+  })
 })
 
 describe('composer entry', () => {
@@ -995,6 +1150,10 @@ function fakePort() {
     create: reject,
     retrieve: reject,
     update: reject,
+    listPromptVersions: reject,
+    retrievePromptVersion: reject,
+    createPromptVersion: reject,
+    activatePromptVersion: reject,
     listTags: reject,
     remove: reject,
     check: reject,
@@ -1029,11 +1188,13 @@ function restoreClipboard(): void {
  * @returns the item view.
  */
 function item(overrides: Partial<CollectionItemView> = {}): CollectionItemView {
+  const kind = overrides.kind ?? 'prompt'
   return {
     id: 'clc_1',
-    kind: 'prompt',
+    kind,
     title: 'Kept prompt',
     textContent: 'the captured body',
+    ...(kind === 'prompt' ? { activePromptVersionNumber: 1 } : {}),
     tags: [],
     source: 'conversation',
     version: 1,
@@ -1055,21 +1216,106 @@ function itemPort(
 ): CollectionsPort {
   /** Fail a call this fixture does not implement. */
   const reject = async (): Promise<never> => { throw new Error('unused') }
+  let items = [...seed]
+  const versions = new Map<string, { versionNumber: number; textContent: string; createdAt: number; updatedAt: number }[]>()
+  const ensureVersions = (entry: CollectionItemView) => {
+    let list = versions.get(entry.id)
+    if (list === undefined) {
+      list = [{
+        versionNumber: entry.activePromptVersionNumber ?? 1,
+        textContent: entry.textContent ?? '',
+        createdAt: entry.createdAt,
+        updatedAt: entry.updatedAt,
+      }]
+      versions.set(entry.id, list)
+    }
+    return list
+  }
   return {
-    list: async () => ({ items: [...seed], page: 1, pageSize: 20, hasMore: false }),
+    list: async () => ({ items: [...items], page: 1, pageSize: 20, hasMore: false }),
     create: reject,
     retrieve: reject,
-    listTags: async () => [],
-    update: async (collectionId, patch) => {
-      const current = seed.find(entry => entry.id === collectionId)
+    listPromptVersions: async (collectionId) => {
+      const current = items.find(entry => entry.id === collectionId)
       if (current === undefined) throw new Error('missing')
       return {
+        items: ensureVersions(current)
+          .map(version => ({
+            versionNumber: version.versionNumber,
+            createdAt: version.createdAt,
+            updatedAt: version.updatedAt,
+          }))
+          .sort((left, right) => right.versionNumber - left.versionNumber),
+        page: 1,
+        pageSize: 200,
+        hasMore: false,
+      }
+    },
+    retrievePromptVersion: async (collectionId, versionNumber) => {
+      const current = items.find(entry => entry.id === collectionId)
+      if (current === undefined) throw new Error('missing')
+      const version = ensureVersions(current).find(entry => entry.versionNumber === versionNumber)
+      if (version === undefined) throw new Error('prompt version not found')
+      return { ...version }
+    },
+    createPromptVersion: async (collectionId, input) => {
+      const current = items.find(entry => entry.id === collectionId)
+      if (current === undefined) throw new Error('missing')
+      const list = ensureVersions(current)
+      const nextNumber = Math.max(...list.map(version => version.versionNumber)) + 1
+      const updated: CollectionItemView = {
+        ...current,
+        ...(input.title === undefined ? {} : { title: input.title }),
+        textContent: input.textContent,
+        ...(input.tags === undefined ? {} : { tags: input.tags }),
+        activePromptVersionNumber: nextNumber,
+        version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
+      }
+      const summary = { versionNumber: nextNumber, createdAt: updated.updatedAt, updatedAt: updated.updatedAt }
+      versions.set(collectionId, [...list, { ...summary, textContent: input.textContent }])
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return { item: updated, version: summary }
+    },
+    activatePromptVersion: async (collectionId, versionNumber, input) => {
+      const current = items.find(entry => entry.id === collectionId)
+      if (current === undefined) throw new Error('missing')
+      if (input.expectedVersion !== undefined && input.expectedVersion !== current.version) {
+        throw new Error('version conflict')
+      }
+      const target = ensureVersions(current).find(entry => entry.versionNumber === versionNumber)
+      if (target === undefined) throw new Error('prompt version not found')
+      const updated: CollectionItemView = {
+        ...current,
+        textContent: target.textContent,
+        activePromptVersionNumber: versionNumber,
+        version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
+      }
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return {
+        item: updated,
+        version: {
+          versionNumber: target.versionNumber,
+          createdAt: target.createdAt,
+          updatedAt: target.updatedAt,
+        },
+      }
+    },
+    listTags: async () => [],
+    update: async (collectionId, patch) => {
+      const current = items.find(entry => entry.id === collectionId)
+      if (current === undefined) throw new Error('missing')
+      const updated: CollectionItemView = {
         ...current,
         ...(patch.title === undefined ? {} : { title: patch.title }),
         ...(patch.textContent === undefined ? {} : { textContent: patch.textContent }),
         ...(patch.tags === undefined ? {} : { tags: patch.tags }),
         version: current.version + 1,
+        updatedAt: current.updatedAt + 1_000,
       }
+      items = items.map(entry => (entry.id === collectionId ? updated : entry))
+      return updated
     },
     remove: reject,
     check: async () => new Set<string>(),
@@ -1099,6 +1345,13 @@ function pagedPort(pages: readonly (readonly CollectionItemView[])[]): {
     }
   })
   return { port, calls }
+}
+
+/** Let ProseMirror's DOM observer flush a simulated edit into React state. */
+async function settleEditor(): Promise<void> {
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0))
+  })
 }
 
 /**
