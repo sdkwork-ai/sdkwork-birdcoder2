@@ -630,6 +630,12 @@ export interface Config {
   modelProviderConfigIdentityPollIntervalMs?: number
   /** Per-request timeout for the provider document. */
   modelProviderConfigTimeoutMs?: number
+  /**
+   * Modality surface whose models the provider document should expose:
+   * `text` (default, LLM chat models), `image`, `video`, `audio`, or `music`;
+   * `all` or an empty value requests every modality.
+   */
+  modelProviderConfigModality?: string
   /** Explicit app-api auth token; still requires a readable `ORGANIZATION` session for scope. */
   modelProviderConfigAuthToken?: string
   /** Explicit app-api access token; still requires a readable `ORGANIZATION` session for scope. */

@@ -130,6 +130,12 @@ export interface Config {
   modelProviderConfigIdentityPollIntervalMs?: number
   /** Per-request timeout for the provider document. */
   modelProviderConfigTimeoutMs?: number
+  /**
+   * Modality surface whose models the provider document should expose:
+   * `text` (default, LLM chat models), `image`, `video`, `audio`, or `music`;
+   * `all` or an empty value requests every modality.
+   */
+  modelProviderConfigModality?: string
   /** Explicit app-api auth token; still requires a readable `ORGANIZATION` session for scope. */
   modelProviderConfigAuthToken?: string
   /** Explicit app-api access token; still requires a readable `ORGANIZATION` session for scope. */
@@ -159,6 +165,7 @@ export const Config = z.object({
   modelProviderConfigPollIntervalMs: z.natural().default(300_000),
   modelProviderConfigIdentityPollIntervalMs: z.natural().default(2_000),
   modelProviderConfigTimeoutMs: z.natural().default(10_000),
+  modelProviderConfigModality: z.string().default('text'),
   modelProviderConfigAuthToken: z.string().default(''),
   modelProviderConfigAccessToken: z.string().default(''),
 })
@@ -302,6 +309,7 @@ export function apply(ctx: Context, config: Config): void {
         pollIntervalMs: config.modelProviderConfigPollIntervalMs ?? 300_000,
         identityPollIntervalMs: config.modelProviderConfigIdentityPollIntervalMs ?? 2_000,
         timeoutMs: config.modelProviderConfigTimeoutMs ?? 10_000,
+        modality: config.modelProviderConfigModality ?? 'text',
         ...config.modelProviderConfigAuthToken === undefined || config.modelProviderConfigAuthToken === ''
           ? {}
           : { authToken: config.modelProviderConfigAuthToken },

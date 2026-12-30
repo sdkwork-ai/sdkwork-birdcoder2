@@ -33,6 +33,18 @@ export const SUPPORTED_MODEL_PROVIDER_SCHEMA_MAJOR = 1
 /** Default app-api path of the model-provider configuration. */
 export const MODEL_PROVIDER_CONFIG_PATH = '/app/v3/api/ai/model_provider_config'
 
+/** Modality surface a provider document exposes; `text` is the LLM chat surface. */
+export type ModelProviderModality = 'text' | 'image' | 'video' | 'audio' | 'music'
+
+/** Default modality requested from the provider document. */
+export const DEFAULT_MODEL_PROVIDER_MODALITY: ModelProviderModality = 'text'
+
+/** One request passed to a model-provider document retriever. */
+export interface ModelProviderConfigRequest {
+  /** Modality query parameter; omitted requests every modality. */
+  readonly modality?: ModelProviderModality
+}
+
 /** Options for the generated Cloud Router app SDK retriever. */
 export interface ModelProviderConfigSdkOptions {
   /** Gateway origin (`https://api.birdcoder.com`). */
@@ -44,10 +56,11 @@ export interface ModelProviderConfigSdkOptions {
 /** Result of one SDK read of the model-provider document. */
 export type ModelProviderConfigRetriever = (
   tokens: ModelCatalogSessionTokens,
+  request?: ModelProviderConfigRequest,
 ) => Promise<unknown>
 
 interface SdkModelProviderConfigApi {
-  retrieve(): Promise<unknown>
+  retrieve(params?: { readonly modality?: ModelProviderModality }): Promise<unknown>
 }
 
 interface SdkAppClient {
@@ -197,6 +210,12 @@ export interface RemoteModelProviderConfigLoaderOptions {
   readonly identityPollIntervalMs?: number
   /** Per-request timeout. */
   readonly timeoutMs: number
+  /**
+   * Modality surface whose models the provider document should expose.
+   * Defaults to `text` (LLM chat models); `all` or an empty value requests
+   * every modality.
+   */
+  readonly modality?: string
   /** Applies the provider list; an empty list withdraws remote providers. */
   readonly applyProviders: (providers: readonly RemoteModelProvider[]) => void | Promise<void>
   /** Diagnostic sink. */
@@ -222,6 +241,8 @@ interface CacheFile {
   readonly version: 1
   /** Login identity this cached document belongs to. */
   readonly scope: ModelProviderScope
+  /** Modality surface this cached document was requested for. */
+  readonly modality: string
   readonly savedAt: string
   readonly document: RemoteModelProviderConfig
 }
@@ -346,6 +367,26 @@ export function modelProviderConfigEndpoint(origin: string): string {
 }
 
 /**
+ * Normalize a configured modality selector. `llm` aliases `text`; `all` and
+ * an empty value request every modality.
+ * @param value - configured modality.
+ * @returns the normalized selector.
+ * @throws ModelProviderConfigError when the modality is not supported.
+ */
+export function normalizeModelProviderModality(
+  value: string | undefined,
+): ModelProviderModality | 'all' {
+  const normalized = (value ?? DEFAULT_MODEL_PROVIDER_MODALITY).trim().toLowerCase()
+  if (normalized === '' || normalized === 'all') return 'all'
+  if (normalized === 'llm') return 'text'
+  if (normalized === 'text' || normalized === 'image' || normalized === 'video'
+    || normalized === 'audio' || normalized === 'music') {
+    return normalized
+  }
+  throw new ModelProviderConfigError(`unsupported model provider modality: ${value}`)
+}
+
+/**
  * Build the default SDK retriever for one gateway origin.
  * @param options - gateway origin and per-request timeout.
  * @returns a retriever that calls `ai.modelProviderConfig.retrieve`.
@@ -355,7 +396,7 @@ export function createModelProviderConfigRetriever(
 ): ModelProviderConfigRetriever {
   const origin = options.origin.replace(/\/+$/u, '')
   if (origin === '') throw new Error('model provider configuration needs a gateway origin')
-  return async (tokens) => {
+  return async (tokens, request) => {
     const module = await import(CLOUD_ROUTER_APP_SDK) as CloudRouterAppSdkModule
     if (typeof module.createClient !== 'function') {
       throw new Error('the Cloud Router app SDK does not expose createClient')
@@ -366,7 +407,9 @@ export function createModelProviderConfigRetriever(
       accessToken: tokens.accessToken,
       timeout: options.timeoutMs,
     })
-    return client.ai.modelProviderConfig.retrieve()
+    return request?.modality === undefined
+      ? client.ai.modelProviderConfig.retrieve()
+      : client.ai.modelProviderConfig.retrieve({ modality: request.modality })
   }
 }
 
@@ -496,6 +539,7 @@ export class RemoteModelProviderConfigLoader {
   private readonly now: () => Date
   private readonly readFile: (path: string) => string
   private readonly relaySessionFile: string
+  private readonly modality: ModelProviderModality | 'all'
   private readonly retrieve: ModelProviderConfigRetriever | undefined
   private timer: ReturnType<typeof setInterval> | undefined
   private identityTimer: ReturnType<typeof setInterval> | undefined
@@ -520,6 +564,7 @@ export class RemoteModelProviderConfigLoader {
     this.readFile = options.readFile ?? (path => readFileSync(path, 'utf8'))
     this.relaySessionFile = options.relaySessionFile
       ?? join(dirname(options.sessionFile), 'relay-session.json')
+    this.modality = normalizeModelProviderModality(options.modality)
     const endpoint = options.endpoint.trim()
     if (options.retrieve !== undefined) {
       this.retrieve = options.retrieve
@@ -803,6 +848,10 @@ export class RemoteModelProviderConfigLoader {
         this.removeCacheFile()
         return
       }
+      if (member(value, 'modality') !== this.modality) {
+        this.removeCacheFile()
+        return
+      }
       const document = parseRemoteModelProviderConfig(documentMember(value))
       this.hydrateTask = this.applyDocument(document).catch((error: unknown) => {
         this.options.log?.('warn', 'birdcoder-account: could not apply cached model providers', error)
@@ -857,7 +906,10 @@ export class RemoteModelProviderConfigLoader {
     this.state = 'applying'
     let raw: unknown
     try {
-      raw = await retriever(tokens)
+      raw = await retriever(
+        tokens,
+        this.modality === 'all' ? undefined : { modality: this.modality },
+      )
     } catch (error) {
       const latest = this.observeSession()
       if (generation !== this.generation || latest.kind !== 'organization' || !sameScope(latest.scope, scope)) {
@@ -924,6 +976,13 @@ export class RemoteModelProviderConfigLoader {
         throw new Error('projected model provider configuration has an unsupported version')
       }
       const scope = scopeFromScopeObject(member(parsed, 'scope'))
+      const rawModality = member(parsed, 'modality')
+      const projectedModality = rawModality === undefined
+        ? 'all'
+        : normalizeModelProviderModality(
+          typeof rawModality === 'string' ? rawModality : String(rawModality),
+        )
+      if (projectedModality !== this.modality) return { kind: 'missing' }
       return {
         kind: 'document',
         scope,
@@ -986,6 +1045,7 @@ export class RemoteModelProviderConfigLoader {
     const payload: CacheFile = {
       version: 1,
       scope,
+      modality: this.modality,
       savedAt: this.now().toISOString(),
       document,
     }

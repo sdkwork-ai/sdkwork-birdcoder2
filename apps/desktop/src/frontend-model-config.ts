@@ -42,6 +42,9 @@ export const DEFAULT_FRONTEND_MODEL_CONFIG_URL = 'https://api.birdcoder.com/app/
 /** Default app-api path of the model-provider configuration. */
 export const DEFAULT_MODEL_PROVIDER_CONFIG_URL = 'https://api.birdcoder.com/app/v3/api/ai/model_provider_config'
 
+/** Modality surface the Host projects for the local model-provider routes. */
+export const MODEL_PROVIDER_CONFIG_MODALITY = 'text'
+
 /** Size bound for the projected document. */
 const MAX_DOCUMENT_BYTES = 4 * 1024 * 1024
 
@@ -124,6 +127,16 @@ function sameProjectedScope(left: unknown, right: Readonly<Record<string, string
 }
 
 /** Unwrap the app-api success envelope while accepting a bare document. */
+function endpointWithModality(endpoint: string, modality: string): string {
+  try {
+    const url = new URL(endpoint)
+    url.searchParams.set('modality', modality)
+    return url.toString()
+  } catch {
+    return endpoint
+  }
+}
+
 function appApiDocument(value: unknown): unknown {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value
   const record = value as Record<string, unknown>
@@ -209,10 +222,13 @@ export async function writeModelProviderConfigProjection(
   return writeModelConfigProjection(
     sessionPath,
     session,
-    options,
+    {
+      ...options,
+      endpoint: endpointWithModality(options.endpoint, MODEL_PROVIDER_CONFIG_MODALITY),
+    },
     isModelProviderConfigDocument,
     iamModelProviderConfigPath,
-    { scope },
+    { scope, modality: MODEL_PROVIDER_CONFIG_MODALITY },
   )
 }
 

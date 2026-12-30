@@ -138,16 +138,20 @@ describe('front-end model configuration projection', () => {
       now: () => new Date('2026-12-28T01:00:00Z'),
     })
     expect(written).toBe(true)
+    const requestedUrl = new URL(String(fetchMock.mock.calls[0]?.[0]))
+    expect(requestedUrl.searchParams.get('modality')).toBe('text')
     const headers = new Headers(fetchMock.mock.calls[0]?.[1]?.headers)
     expect(headers.get('authorization')).toBe('Bearer auth-token')
     expect(headers.get('access-token')).toBe('access-token')
     const raw = JSON.parse(await readFile(iamModelProviderConfigPath(sessionPath), 'utf8')) as {
       version: number
       scope: Record<string, string>
+      modality: string
       savedAt: string
       document: { version: string; providers: unknown[] }
     }
     expect(raw.version).toBe(1)
+    expect(raw.modality).toBe('text')
     expect(raw.scope).toEqual({
       loginScope: 'ORGANIZATION',
       tenantId: '100001',
