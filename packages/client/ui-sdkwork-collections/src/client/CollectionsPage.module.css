@@ -471,18 +471,43 @@
   outline-offset: 1px;
 }
 
-.detailMeta {
+/* Metadata, tags, version and the edit hint share one row above the body so
+   the pane does not spend several block rows on short labels. */
+.detailInfo {
   display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 10px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.detailInfo::-webkit-scrollbar {
+  display: none;
+}
+
+.detailInfoDivider {
+  flex: none;
+  width: 1px;
+  height: 12px;
+  background: var(--dsw-alias-border-l2);
+}
+
+.detailMeta {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
 }
 
 .detailTags {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
 }
@@ -516,8 +541,8 @@
 }
 
 .detailVersions {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
 }
@@ -636,6 +661,10 @@
 /* ── Inline editor ───────────────────────────────────────────────────── */
 
 .editHint {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: 11px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);

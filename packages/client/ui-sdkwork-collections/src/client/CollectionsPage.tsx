@@ -534,50 +534,62 @@ function CollectionDetail({
         </div>
       </div>
       {duplicateError !== undefined && <div className={css.editError} role="alert">{duplicateError}</div>}
-      <div className={css.detailMeta}>
-        <span>{t(kindCopy)}</span>
-        <span>{formatCapturedAt(item.createdAt)}</span>
-        <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
-      </div>
-      <div className={css.detailTags}>
-        <span className={css.detailTagsLabel}>{t('tags')}</span>
-        {item.tags.map(tag => (
-          <span key={tag} className={css.detailTagChip} title={tag}>
-            {tag}
-          </span>
-        ))}
-        <button type="button" className={css.detailAction} onClick={openTags}>
-          {item.tags.length === 0 ? t('setTags') : t('editTags')}
-        </button>
-      </div>
-      {item.kind === 'prompt' && (
-        <div className={css.detailVersions}>
-          <span className={css.detailTagsLabel}>{t('version')}</span>
-          {promptVersionsLoading
-            ? <span className={css.versionStatus}>{t('versionLoading')}</span>
-            : promptVersionsError !== undefined
-              ? (
-                <>
-                  <span className={css.versionStatus} title={promptVersionsError}>
-                    {t('versionLoadFailed')}
-                  </span>
-                  <button type="button" className={css.detailAction} onClick={onReloadVersions}>
-                    {t('retry')}
-                  </button>
-                </>
-              )
-              : activeVersions !== undefined && activeVersions.length > 0 && (
-                <PromptVersionPicker
-                  versions={activeVersions}
-                  activeVersionNumber={item.activePromptVersionNumber}
-                  busy={versionBusy}
-                  // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the detail pane owns version switching.
-                  onSelect={(versionNumber) => { void switchVersion(versionNumber) }}
-                  t={t}
-                />
-              )}
+      <div className={css.detailInfo} data-collections-detail-info="">
+        <div className={css.detailMeta}>
+          <span>{t(kindCopy)}</span>
+          <span>{formatCapturedAt(item.createdAt)}</span>
+          <span>{item.source === 'conversation' ? t('sourceConversation') : t('sourceManual')}</span>
         </div>
-      )}
+        <span className={css.detailInfoDivider} aria-hidden="true" />
+        <div className={css.detailTags}>
+          <span className={css.detailTagsLabel}>{t('tags')}</span>
+          {item.tags.map(tag => (
+            <span key={tag} className={css.detailTagChip} title={tag}>
+              {tag}
+            </span>
+          ))}
+          <button type="button" className={css.detailAction} onClick={openTags}>
+            {item.tags.length === 0 ? t('setTags') : t('editTags')}
+          </button>
+        </div>
+        {item.kind === 'prompt' && (
+          <>
+            <span className={css.detailInfoDivider} aria-hidden="true" />
+            <div className={css.detailVersions}>
+              <span className={css.detailTagsLabel}>{t('version')}</span>
+              {promptVersionsLoading
+                ? <span className={css.versionStatus}>{t('versionLoading')}</span>
+                : promptVersionsError !== undefined
+                  ? (
+                    <>
+                      <span className={css.versionStatus} title={promptVersionsError}>
+                        {t('versionLoadFailed')}
+                      </span>
+                      <button type="button" className={css.detailAction} onClick={onReloadVersions}>
+                        {t('retry')}
+                      </button>
+                    </>
+                  )
+                  : activeVersions !== undefined && activeVersions.length > 0 && (
+                    <PromptVersionPicker
+                      versions={activeVersions}
+                      activeVersionNumber={item.activePromptVersionNumber}
+                      busy={versionBusy}
+                      // oxlint-disable-next-line react-perf/jsx-no-new-function-as-prop -- the detail pane owns version switching.
+                      onSelect={(versionNumber) => { void switchVersion(versionNumber) }}
+                      t={t}
+                    />
+                  )}
+            </div>
+          </>
+        )}
+        {editable && (
+          <>
+            <span className={css.detailInfoDivider} aria-hidden="true" />
+            <div className={css.editHint} title={t('editHint')}>{t('editHint')}</div>
+          </>
+        )}
+      </div>
       {versionError !== undefined && <div className={css.editError} role="alert">{versionError}</div>}
       {tagsOpen && (
         <div className={css.tagEditPanel}>
@@ -610,7 +622,6 @@ function CollectionDetail({
           </div>
         </div>
       )}
-      {editable && <div className={css.editHint}>{t('editHint')}</div>}
       {item.textContent !== undefined && (
         <div
           className={clsx(css.detailText, editable && css.detailEditable)}

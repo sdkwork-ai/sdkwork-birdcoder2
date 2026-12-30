@@ -210,6 +210,17 @@ describe('collections page', () => {
     expect(view.getByText(en.sourceConversation)).toBeTruthy()
   })
 
+  it('keeps metadata, tags, version and the edit hint on one row above the content', async () => {
+    const { view } = await mountOpenItem([item({ tags: ['react'] })])
+
+    const info = view.container.querySelector('[data-collections-detail-info]')
+    expect(info).toBeTruthy()
+    for (const text of [en.kindPrompt, en.tags, en.version, en.editHint]) {
+      expect(info?.textContent).toContain(text)
+    }
+    expect(info?.contains(view.getByText('the captured body', { selector: 'p' }))).toBe(false)
+  })
+
   it('renders the captured Markdown in the detail pane', async () => {
     const { view } = await mountOpenItem([item({
       textContent: '# Heading\n\n- first\n- second\n\n**strong** and `code`',

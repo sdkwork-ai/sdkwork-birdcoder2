@@ -346,7 +346,7 @@ describe('TokenPlanPage host chrome', () => {
     // The team plan row keeps the personal grid's pinned track on both sides of
     // the md breakpoint, because several plugin sheets own that breakpoint.
     expect(css).toContain(':where(.grid:has([data-team-plan-card]))')
-    expect(css).toContain('repeat(3, minmax(0, 1fr)) !important')
+    expect(css).toContain('repeat(var(--sdkwork-team-plan-columns, 4), minmax(0, 1fr)) !important')
     for (const source of [
       'sdkwork-membership-pc-subscription/src',
       'sdkwork-order-pc-checkout/src',
