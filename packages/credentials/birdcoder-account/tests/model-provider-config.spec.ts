@@ -75,10 +75,15 @@ function tenantSession(overrides: { userId?: string; sessionId?: string } = {}):
   }
 }
 
-function cachePayload(scope: Record<string, unknown> = ORG_SCOPE, doc: Record<string, unknown> = document()): Record<string, unknown> {
+function cachePayload(
+  scope: Record<string, unknown> = ORG_SCOPE,
+  doc: Record<string, unknown> = document(),
+  modality = 'text',
+): Record<string, unknown> {
   return {
     version: 1,
     scope,
+    modality,
     savedAt: '2026-12-28T00:00:00.000Z',
     document: doc,
   }
@@ -487,6 +492,7 @@ describe('remote model provider configuration loader', () => {
     await writeFile(documentFile, JSON.stringify({
       version: 1,
       scope: ORG_SCOPE,
+      modality: 'text',
       savedAt: '2026-12-28T00:00:00.000Z',
       source: 'desktop',
       document: document({ version: 'projected' }),
@@ -543,6 +549,7 @@ describe('remote model provider configuration loader', () => {
     await writeFile(documentFile, JSON.stringify({
       version: 1,
       scope: ORG_SCOPE,
+      modality: 'text',
       savedAt: '2026-12-28T00:00:00.000Z',
       source: 'desktop',
       document: document({ version: 'stale-projection' }),
@@ -631,6 +638,54 @@ describe('remote model provider configuration loader', () => {
     } finally {
       loader.dispose()
     }
+  })
+
+  it('requests the LLM chat modality by default and allows another modality', async () => {
+    const dir = await tempDir()
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    const retrieve = vi.fn(async (_tokens: unknown, _request?: { readonly modality?: string }) => document())
+    const options = loaderOptions(dir, { retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    await loader.refresh()
+    expect(retrieve.mock.calls[0]?.[1]).toEqual({ modality: 'text' })
+
+    const imageOptions = loaderOptions(dir, { retrieve, modality: 'image' })
+    const imageLoader = new RemoteModelProviderConfigLoader(imageOptions)
+    await imageLoader.refresh()
+    expect(retrieve.mock.calls[1]?.[1]).toEqual({ modality: 'image' })
+
+    const allOptions = loaderOptions(dir, { retrieve, modality: 'all' })
+    const allLoader = new RemoteModelProviderConfigLoader(allOptions)
+    await allLoader.refresh()
+    expect(retrieve.mock.calls[2]?.[1]).toBeUndefined()
+  })
+
+  it('ignores a projected document for another modality and a cache from another modality', async () => {
+    const dir = await tempDir()
+    const documentFile = join(dir, 'model-provider-config.json')
+    await writeFile(join(dir, 'session.json'), JSON.stringify(orgSession()), 'utf8')
+    await writeFile(documentFile, JSON.stringify({
+      version: 1,
+      scope: ORG_SCOPE,
+      modality: 'image',
+      savedAt: '2026-12-28T00:00:00.000Z',
+      source: 'desktop',
+      document: document({ version: 'image-projection' }),
+    }), 'utf8')
+    await writeFile(join(dir, 'cache.json'), JSON.stringify(cachePayload(ORG_SCOPE, document({ version: 'image-cache' }), 'image')), 'utf8')
+    const retrieve = vi.fn(async () => document({ version: 'fresh-text' }))
+    const options = loaderOptions(dir, { documentFile, retrieve })
+    const loader = new RemoteModelProviderConfigLoader(options)
+    expect(await loader.refresh()).toMatchObject({ status: 'applied', version: 'fresh-text' })
+    expect(retrieve).toHaveBeenCalledTimes(1)
+    const cached = JSON.parse(await readFile(options.cacheFile, 'utf8')) as { modality: string }
+    expect(cached.modality).toBe('text')
+  })
+
+  it('rejects an unsupported configured modality', () => {
+    expect(() => new RemoteModelProviderConfigLoader(
+      loaderOptions('', { modality: 'hologram' }),
+    )).toThrow(/unsupported model provider modality/u)
   })
 
   it('keeps the last known providers when the remote read fails', async () => {
