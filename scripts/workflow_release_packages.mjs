@@ -477,9 +477,9 @@ function listWorkflowRuns(repo, workflow) {
 function getRun(repo, runId) {
   const run = ghJson([
     'run', 'view', String(runId), '--repo', repo,
-    '--json', 'databaseId,status,conclusion,jobs,url,headSha,headBranch,event,displayTitle,workflowName,attempt',
+    '--json', 'databaseId,status,conclusion,jobs,url,headSha,headBranch,event,displayTitle,workflowName,attempt,createdAt',
   ])
-  return { ...run, id: run.databaseId ?? run.id ?? runId }
+  return { ...run, id: run.databaseId ?? run.id ?? runId, created_at: run.createdAt ?? run.created_at }
 }
 
 function getRelease(repo, tag) {
@@ -603,13 +603,27 @@ function pruneOldReleases(repo, keep) {
   log(`release retention: deleted ${String(toDelete.length)} old release(s), keeping the latest ${String(keep)}`)
 }
 
-function releaseIsComplete(repo, tag, expectedSection) {
+function releaseIsComplete(repo, tag, expectedSection, minAssetTime) {
   const release = getRelease(repo, tag)
   if (release === undefined) return { ok: false, reason: 'no GitHub Release exists for the tag' }
   if (release.draft === true) return { ok: false, reason: 'the GitHub Release is still a draft' }
   const assets = Array.isArray(release.assets) ? release.assets : []
   if (assets.length !== EXPECTED_RELEASE_ASSET_COUNT) {
     return { ok: false, reason: `the GitHub Release has ${assets.length} assets, expected ${EXPECTED_RELEASE_ASSET_COUNT}` }
+  }
+  // A previous release of the same version can already carry 31 assets and
+  // current release notes even when the newest packaging run never published
+  // fresh artifacts. Require the assets to be at least as new as the packaging
+  // run that is supposed to have produced them.
+  const threshold = typeof minAssetTime === 'string' ? Date.parse(minAssetTime) : minAssetTime
+  if (typeof threshold === 'number' && Number.isFinite(threshold)) {
+    const stale = assets.filter(asset => (Date.parse(String(asset.created_at ?? '')) || 0) < threshold)
+    if (stale.length > 0) {
+      return {
+        ok: false,
+        reason: `${stale.length} release asset(s) predate packaging run ${new Date(threshold).toISOString()} (stale release)`,
+      }
+    }
   }
   const latestTag = getLatestReleaseTag(repo)
   if (latestTag !== tag) {
@@ -622,8 +636,8 @@ function releaseIsComplete(repo, tag, expectedSection) {
   return { ok: true, release }
 }
 
-function assertPublishedRelease(repo, tag, version, keep, expectedSection) {
-  const state = releaseIsComplete(repo, tag, expectedSection)
+function assertPublishedRelease(repo, tag, version, keep, expectedSection, minAssetTime) {
+  const state = releaseIsComplete(repo, tag, expectedSection, minAssetTime)
   if (!state.ok) fail(`release ${tag} is not complete: ${state.reason}`)
   const release = state.release
   if (typeof release.body === 'string' && version !== undefined) {
@@ -875,7 +889,10 @@ async function main() {
     await verifyLocalBuildAndWeb(timeoutMinutes)
   }
 
-  const beforeState = releaseIsComplete(repo, tag, expectedSection)
+  const latestTagPush = listWorkflowRuns(repo, RELEASE_WORKFLOW)
+    .filter(run => run.head_branch === tag && run.event === 'push')
+    .sort((left, right) => right.id - left.id)[0]
+  const beforeState = releaseIsComplete(repo, tag, expectedSection, latestTagPush?.created_at)
   if (beforeState.ok && refreshTag !== true && keepTag !== true && values.status !== true) {
     log(`release ${tag} is already published with ${beforeState.release.assets.length} assets and is GitHub Latest: ${beforeState.release.html_url}`)
     if (values['dry-run'] !== true) pruneOldReleases(repo, keepReleases)
@@ -957,10 +974,10 @@ async function main() {
   }
 
   if (baseRun.conclusion === 'success') {
-    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
     return
   }
-  const publishedAfterBase = releaseIsComplete(repo, tag, expectedSection)
+  const publishedAfterBase = releaseIsComplete(repo, tag, expectedSection, baseRun?.created_at)
   if (publishedAfterBase.ok) {
     const baseSummary = classifyReleaseJobs(Array.isArray(baseRun.jobs) ? baseRun.jobs : [])
     const mirrorFailed = baseSummary.mirror !== null && FAILED_CONCLUSIONS.has(baseSummary.mirror.conclusion ?? baseSummary.mirror.status)
@@ -971,7 +988,7 @@ async function main() {
     } else if (mirrorFailed) {
       log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
     }
-    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
     return
   }
 
@@ -984,7 +1001,7 @@ async function main() {
     // the existing run. Every green lane is preserved as-is.
     let active = baseRun
     for (let attempt = 1;
-      attempt <= 2 && active !== undefined && active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection).ok;
+      attempt <= 2 && active !== undefined && active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection, baseRun?.created_at).ok;
       attempt += 1) {
       const failed = failedJobNames(active)
       log(`rerunning ONLY failed jobs on run ${active.id} (attempt ${attempt}/2): ${failed.join(', ') || '(none)'}`)
@@ -992,10 +1009,10 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       active = await watchRun(repo, active.id, pollSeconds, timeoutMinutes, 'failed-job retry')
     }
-    if (active === undefined || (active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection).ok)) {
+    if (active === undefined || (active.conclusion !== 'success' && !releaseIsComplete(repo, tag, expectedSection, baseRun?.created_at).ok)) {
       fail(`failed-job retry on run ${baseRun.id} did not finish green; inspect ${failedJobNames(active).join(', ')} and fix the cause before rerunning this script`)
     }
-    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+    assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
     return
   }
 
@@ -1007,7 +1024,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'release retry')
       if (rerunDetail.conclusion !== 'success') fail(`release retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}`)
-      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
       return
     }
     if (values['rerun-non-desktop'] === true && summary.containerFailures.length > 0) {
@@ -1016,7 +1033,7 @@ async function main() {
       if (rerun.status !== 0) fail(`gh run rerun failed: ${rerun.stderr.trim() || `exit ${String(rerun.status)}`}`)
       const rerunDetail = await watchRun(repo, baseRun.id, pollSeconds, timeoutMinutes, 'non-desktop retry')
       if (rerunDetail.conclusion === 'success') {
-        assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+        assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
         return
       }
       fail(`non-desktop retry run ${baseRun.id} concluded ${String(rerunDetail.conclusion)}; failed jobs: ${failedJobNames(rerunDetail).join(', ')}`)
@@ -1061,14 +1078,14 @@ async function main() {
       const containerRepairRun = await waitForNewRun(repo, RELEASE_WORKFLOW, isOurRun, beforeContainerRepairIds, 'container repair release')
       const completedContainerRepair = await watchRun(repo, containerRepairRun.id, pollSeconds, timeoutMinutes, 'container repair release')
       if (completedContainerRepair.conclusion !== 'success') {
-        const publishedAfterContainerRepair = releaseIsComplete(repo, tag, expectedSection)
+        const publishedAfterContainerRepair = releaseIsComplete(repo, tag, expectedSection, baseRun?.created_at)
         if (publishedAfterContainerRepair.ok) {
-          assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+          assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
           return
         }
         fail(`container repair release run ${containerRepairRun.id} concluded ${String(completedContainerRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
       }
-      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
       return
     }
     fail(`run ${baseRun.id} failed without a desktop target failure (non-desktop: ${summary.containerFailures.join(', ') || 'release job'}). Fix the cause on main, run pnpm build and pnpm dsh web, commit and push, then rerun this script`)
@@ -1120,7 +1137,7 @@ async function main() {
   )
   const completedRepair = await watchRun(repo, repairRun.id, pollSeconds, timeoutMinutes, 'repair release')
   if (completedRepair.conclusion !== 'success') {
-    const publishedAfterRepair = releaseIsComplete(repo, tag, expectedSection)
+    const publishedAfterRepair = releaseIsComplete(repo, tag, expectedSection, baseRun?.created_at)
     if (publishedAfterRepair.ok) {
       const mirror = Array.isArray(completedRepair.jobs)
         ? completedRepair.jobs.find(job => job.name === MIRROR_JOB_NAME)
@@ -1132,12 +1149,12 @@ async function main() {
       } else if (mirror !== undefined && FAILED_CONCLUSIONS.has(mirror.conclusion)) {
         log('ModelScope mirror job failed; skipping it (ModelScope sync is opt-in via --sync-modelscope)')
       }
-      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+      assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
       return
     }
     fail(`repair release run ${repairRun.id} concluded ${String(completedRepair.conclusion)}; inspect the failed job and rerun this script after fixing it`)
   }
-  assertPublishedRelease(repo, tag, version, keepReleases, expectedSection)
+  assertPublishedRelease(repo, tag, version, keepReleases, expectedSection, baseRun?.created_at)
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
