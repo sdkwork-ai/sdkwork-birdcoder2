@@ -153,6 +153,7 @@
   font-size: 13px;
   line-height: 18px;
   color: var(--dsw-alias-label-tertiary);
+}
 
 /* A connector's own page follows a bundle's page: the icon with the action at its end, the title with its state, the
    description, then the preview at its drawn size or the page's width, whichever is smaller, with the corners a
@@ -200,5 +201,4 @@
   height: auto;
   margin-top: 32px;
   border-radius: var(--dsw-radius-md);
-
 }

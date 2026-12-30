@@ -558,6 +558,7 @@ export type Config = LocalConfig
 - `source`: [`packages/credentials/birdcoder-account/src/index.ts`](../packages/credentials/birdcoder-account/src/index.ts)
 
 ```ts config-catalog
+/** Configuration for the BirdCoder account relay plugin. */
 export interface Config {
   /** Absolute mirrored-session path; defaults to `<DSH_HOME>/iam/session.json`. */
   sessionFile?: string
@@ -602,6 +603,34 @@ export interface Config {
   modelCatalogAuthToken?: string
   /** Explicit app-api access token, for a deployment that provisions it. */
   modelCatalogAccessToken?: string
+  /**
+   * Whether to load the organization's remote model-provider configuration and
+   * register each enabled upstream as a local provider route. Defaults to
+   * `true`; only an `ORGANIZATION` login requests or caches it, and failures
+   * keep that organization's cached providers.
+   */
+  modelProviderConfigEnabled?: boolean
+  /** Absolute app-api URL of the model-provider document; empty disables the remote SDK path. */
+  modelProviderConfigEndpoint?: string
+  /**
+   * Absolute path of a shell-projected model-provider document; an empty value
+   * defaults to `model-provider-config.json` beside the IAM session.
+   */
+  modelProviderConfigDocumentFile?: string
+  /** Refresh interval for the provider document; `0` leaves only the start-up load. */
+  modelProviderConfigPollIntervalMs?: number
+  /**
+   * How often the Host watches the login identity and projected document for
+   * changes so a switch to TENANT, another organization, or another user
+   * invalidates or refreshes immediately; `0` disables the watcher.
+   */
+  modelProviderConfigIdentityPollIntervalMs?: number
+  /** Per-request timeout for the provider document. */
+  modelProviderConfigTimeoutMs?: number
+  /** Explicit app-api auth token; still requires a readable `ORGANIZATION` session for scope. */
+  modelProviderConfigAuthToken?: string
+  /** Explicit app-api access token; still requires a readable `ORGANIZATION` session for scope. */
+  modelProviderConfigAccessToken?: string
 }
 ```
 <!-- END GENERATED config-catalog:@deepseek-ai/dsh-birdcoder-account -->
@@ -7670,6 +7699,7 @@ export interface Config {
 | `@deepseek-ai/dsh-sdkwork-api-gateway` | — | [`packages/host/sdkwork-api-gateway/src/index.ts`](../packages/host/sdkwork-api-gateway/src/index.ts) |
 | `@deepseek-ai/dsh-sdkwork-app-build` | — | [`packages/host/sdkwork-app-build/src/index.ts`](../packages/host/sdkwork-app-build/src/index.ts) |
 | `@deepseek-ai/dsh-sdkwork-builtin-skills` | `skills` | [`packages/skill/sdkwork-builtin-skills/src/index.ts`](../packages/skill/sdkwork-builtin-skills/src/index.ts) |
+| `@deepseek-ai/dsh-sdkwork-capability-bridge` | — | [`packages/host/sdkwork-capability-bridge/src/index.ts`](../packages/host/sdkwork-capability-bridge/src/index.ts) |
 | `@deepseek-ai/dsh-sdkwork-desktop-app` | — | [`packages/bundle/sdkwork-desktop-app/src/index.ts`](../packages/bundle/sdkwork-desktop-app/src/index.ts) |
 | `@deepseek-ai/dsh-sdkwork-directory-picker-auto` | `webServer` · `connection` · `loader` | [`packages/host/sdkwork-directory-picker-auto/src/index.ts`](../packages/host/sdkwork-directory-picker-auto/src/index.ts) |
 | `@deepseek-ai/dsh-sdkwork-directory-picker-composed` | — | [`packages/host/sdkwork-directory-picker-composed/src/index.ts`](../packages/host/sdkwork-directory-picker-composed/src/index.ts) |
@@ -7819,4 +7849,5 @@ export interface Config {
 | `@deepseek-ai/dsh-util-values` | — | [`packages/util/values/src/index.ts`](../packages/util/values/src/index.ts) |
 | `@deepseek-ai/dsh-util-workspace-path` | — | [`packages/util/workspace-path/src/index.ts`](../packages/util/workspace-path/src/index.ts) |
 | `@deepseek-ai/dsh-win32-process` | — | [`packages/subprocess/win32-process/src/index.ts`](../packages/subprocess/win32-process/src/index.ts) |
+| `@sdkwork/capability-cli` | — | [`packages/skill/sdkwork-capability-cli/src/index.ts`](../packages/skill/sdkwork-capability-cli/src/index.ts) |
 <!-- END GENERATED config-catalog:library -->

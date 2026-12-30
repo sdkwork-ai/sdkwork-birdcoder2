@@ -385,7 +385,7 @@ export function createViewState(): ViewState {
 
 /** Read an array element whose index the surrounding bounds already prove. */
 function at(lines: readonly string[], index: number): string {
-  return lines[index]
+  return lines[index] as string
 }
 
 /** Split a text block into lines; an empty string has no lines. */
@@ -1791,7 +1791,7 @@ function stepRows(options: StepRowsOptions): ReactNode[] {
     const cells = metricsCells(step, t)
     const gap = gaps.get(step.step)
     const visibleGap = gap !== undefined && gap >= STEP_GAP_MIN_MS ? gap : undefined
-    const expanded =  open[step.step]
+    const expanded = open[step.step] === true
     const hasAnswer = step.answerBody !== null
     const hasDetail = step.calls.length > 0 || hasAnswer
     const rowClass: (string | undefined)[] = [css.stepRow]

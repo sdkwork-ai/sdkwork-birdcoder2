@@ -3,6 +3,7 @@
  * cross-file symbols and types instead of isolated syntax trees.
  */
 
+import { existsSync } from 'node:fs'
 import { relative, resolve } from 'node:path'
 import ts from 'typescript'
 
@@ -50,13 +51,18 @@ export interface FaceConfigs {
  * files, while tsconfig.client.tests.json carries the same references plus the
  * root files (client tests, css declarations, tsdown preset sources) the gates
  * query. An aggregate with no `src/` beside it is skipped by consumers that
- * discover browser faces, so seeding it costs nothing there.
+ * discover browser faces, so seeding it costs nothing there. Fixture repositories
+ * that only seed `tsconfig.client.json` fall back to it, so the upstream inventory
+ * gates keep working against fork's client-test aggregate.
  * @param projectRoot - repository root holding the face configs.
  * @param face - which aggregate to parse.
  * @returns the aggregate's root config and every config it compiles.
  */
 export function faceConfigs(projectRoot: string, face: CompilerFace): FaceConfigs {
-  const rootPath = resolve(projectRoot, face === 'client' ? 'tsconfig.client.tests.json' : `tsconfig.${face}.json`)
+  const clientTests = resolve(projectRoot, 'tsconfig.client.tests.json')
+  const rootPath = face === 'client' && existsSync(clientTests)
+    ? clientTests
+    : resolve(projectRoot, `tsconfig.${face}.json`)
   const root = parseConfig(rootPath)
   const byPath = new Map<string, ts.ParsedCommandLine>([[rootPath, root]])
   const collect = (parsed: ts.ParsedCommandLine): void => {

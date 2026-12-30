@@ -1297,7 +1297,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: '@Remote async startSignIn(client: AccountClientMetadata, callbackOrigin: string, loginSource: \'web\' | \'desktop\'): Promise<AccountView>',
         description: 'Join an active attempt or start browser authorization.',
-        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin, including any SSH local port.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
+        parameters: [{ name: 'client', description: 'identity of the requesting UI; a new attempt captures it, and joining retains the original attempt\'s identity.' }, { name: 'callbackOrigin', description: 'browser-accessible loopback HTTP origin (including any SSH local port), or a configured public application origin for a hosted deployment behind a TLS-terminating proxy.' }, { name: 'loginSource', description: 'initiating UI, used to return from a failed exchange.' }],
         returns: 'the initial snapshot without waiting for browser approval.',
       },
       {
@@ -5211,64 +5211,6 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Snapshot all references for one accepted direct message and return one aggregated durable context. Automatic budgets use the context capacity of `route`. Missing model capacity or adapter uses 64 KiB; other metadata lookup failures and cancellation reject preparation. Truncated previews include omission facts and a full-snapshot spill locator, or an explicit unavailable notice. Cancellation prevents context publication, including when storage completes after cancellation.',
         parameters: [{ name: 'agent', description: 'target agent; references to it are rejected.' }, { name: 'content', description: 'already host-normalized readable message content.' }, { name: 'references', description: 'structured source sessions in mention order.' }, { name: 'route', description: 'provider and model whose context capacity sizes the previews.' }, { name: 'signal', description: 'optional cancellation boundary for the active turn.' }],
         returns: 'detached content and optional referenced-session context.',
-      },
-    ],
-  },
-  {
-    key: 'sessions',
-    summary: 'The session store service (`ctx.sessions`): constructs Sessions from Session data, enters, announces, flushes, and looks up live sessions, and holds the registered message projections.',
-    description: 'The session store service (`ctx.sessions`): constructs Sessions from Session data, enters, announces, flushes, and looks up live sessions, and holds the registered message projections. The Session Store plugin provides the implementing service.',
-    methods: [
-      {
-        signature: 'readonly messageProjections: readonly SessionMessageProjection[]',
-        description: 'Borrowed definitions for detached replay; contributions live until their registering fibers unload.',
-        parameters: [],
-      },
-      {
-        signature: 'registerMessageProjection(projection: SessionMessageProjection): () => Promise<void>',
-        description: 'Register one event interpreter for live creation, restore, and fork. Disposing the contribution makes sessions that used it refuse further derivation.',
-        parameters: [{ name: 'projection', description: 'pure definition owned by the event\'s plugin.' }],
-        returns: 'the fiber-owned disposer.',
-        throws: ['when another definition already owns this event type.'],
-      },
-      {
-        signature: 'enter(session: Session): () => void',
-        description: 'Enter a session into the store: install the module-private append publication hooks and add it to the store. Writes remain disabled until announce completes successfully. Returns the DETACH disposer (hooks + store removal). Does NOT emit `session/created` — the caller yields this disposer inside its effect and THEN calls announce, so a throwing `session/created` listener rolls the attach back instead of leaking it.\n\nRe-checks the id for a duplicate: preparing a session and entering it are separate public steps, and a caller may interleave arbitrary work between them, so a stale prepared session must NOT overwrite a live store entry of the same id — its detach disposer would later delete the REAL session.',
-        parameters: [{ name: 'session', description: 'an unentered session; independent instances become store-owned.' }],
-        returns: 'the detach disposer (publication hooks + store removal). When called from a synchronous `session/created` listener, removal and disposal wait until that creation dispatch unwinds.',
-        throws: ['if a session with this id is already in the store.'],
-      },
-      {
-        signature: 'announce(session: Session): void',
-        description: 'Emit `session/created` exactly once for an entered session (with the carrier enter captured). Separate from enter so the caller can yield the detach disposer first (rollback safety — see enter). The Session remains read-only throughout synchronous dispatch; successful completion enables appends. A failed announcement leaves it read-only and cannot be retried.',
-        parameters: [{ name: 'session', description: 'the entered session to announce to listeners.' }],
-        throws: ['if the session is not live or its announcement already began, including a reentrant call from a creation listener.'],
-      },
-      {
-        signature: 'flush(session: Session): Promise<boolean>',
-        description: 'Dispatch the awaited `session/flush` durability checkpoint for `session`, with the carrier captured at enter. THE flush entry point: the store owns the carrier, so callers (the checkpoint policy\'s per-request barrier, goal-round-driver\'s idle checkpoint, teardown drains, and consumers that flush themselves before reading storage) must come through here rather than dispatch a raw `ctx.parallel(\'session/flush\', …)` — one owner and one spelling.',
-        parameters: [{ name: 'session', description: 'the session whose buffered events must reach durable storage.' }],
-        returns: 'whether at least one durability listener participated, after every listener has settled successfully.',
-        throws: ['the first registered listener failure after every listener settles.'],
-      },
-      {
-        signature: 'get(id: SessionId): Session | undefined',
-        description: 'Look up a live session.',
-        parameters: [{ name: 'id', description: 'the session id to look up.' }],
-        returns: 'the session, or undefined when no live session has that id.',
-      },
-      {
-        signature: 'list(): Session[]',
-        description: 'All live sessions, in creation order.',
-        parameters: [],
-        returns: 'a fresh array; mutating it does not affect the store.',
-      },
-      {
-        signature: 'prepare(data: SessionData, options: SessionConstructionOptions): Session',
-        description: 'Construct a store-owned, unentered Session from data that no other Session was constructed from, with the store\'s message interpreters. Does not flush; the caller retains ownership and pairs this with data flush, `enter`, and `announce`.',
-        parameters: [{ name: 'data', description: 'writable data; the caller still owns it when this throws.' }, { name: 'options', description: '.mode - `create` for new data, `restore` for opened stored data.' }],
-        returns: 'the store-owned session, not yet entered and read-only until announced.',
-        throws: ['if a session with the data\'s id already exists or surface replay fails.'],
       },
     ],
   },
@@ -11717,10 +11659,6 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'NpmFileSource',
     declaration: 'export type NpmFileSource = \'jsdelivr\' | \'unpkg\' | \'npmmirror\';',
-  },
-  {
-    name: 'ObservableSnapshot',
-    declaration: 'export interface ObservableSnapshot<T> {\n    getSnapshot(): T;\n    subscribe(fn: () => void): () => void;\n}',
   },
   {
     name: 'OfficeConversionFormat',

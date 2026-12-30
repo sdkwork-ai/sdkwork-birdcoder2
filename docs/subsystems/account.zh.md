@@ -105,7 +105,8 @@ parseApiResponse(response: Response, signal?: AbortSignal): Promise<AccountApiRe
 /**
  * Join an active attempt or start browser authorization.
  * @param client - identity of the requesting UI; a new attempt captures it, and joining retains the original attempt's identity.
- * @param callbackOrigin - browser-accessible loopback HTTP origin, including any SSH local port.
+ * @param callbackOrigin - browser-accessible loopback HTTP origin (including any SSH local port), or a
+ *   configured public application origin for a hosted deployment behind a TLS-terminating proxy.
  * @param loginSource - initiating UI, used to return from a failed exchange.
  * @returns the initial snapshot without waiting for browser approval.
  */

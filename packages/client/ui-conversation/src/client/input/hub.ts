@@ -263,7 +263,7 @@ export class InputHub implements SessionInputResolver {
    * @returns disposer releasing the hold.
    */
   private holdDraft(binding: SessionBinding, shell: SessionInputShell): () => void {
-    const sessions = this.sessions()
+    const sessions = this.sessionsOrUndefined()
     let reference: SessionReference | undefined
     const release = (): void => {
       const held = reference
@@ -271,6 +271,7 @@ export class InputHub implements SessionInputResolver {
       held?.release()
     }
     const sync = (): void => {
+      if (sessions === undefined) return
       const needed = draftNeedsHold(shell.snapshot, binding.session.getSnapshot())
       if (needed === (reference !== undefined)) return
       if (!needed) {

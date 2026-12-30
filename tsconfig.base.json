@@ -1097,6 +1097,7 @@
       "@deepseek-ai/dsh-sdkwork-api-gateway": ["./packages/host/sdkwork-api-gateway/src"],
       "@deepseek-ai/dsh-sdkwork-app-build": ["./packages/host/sdkwork-app-build/src"],
       "@deepseek-ai/dsh-sdkwork-builtin-skills": ["./packages/skill/sdkwork-builtin-skills/src"],
+      "@deepseek-ai/dsh-sdkwork-capability-bridge": ["./packages/host/sdkwork-capability-bridge/src"],
       "@deepseek-ai/dsh-sdkwork-git": ["./packages/host/sdkwork-git/src"],
       "@deepseek-ai/dsh-sdkwork-oem": ["./packages/host/sdkwork-oem/src"],
       "@deepseek-ai/dsh-sdkwork-scaffold-install": ["./packages/host/sdkwork-scaffold-install/src"],

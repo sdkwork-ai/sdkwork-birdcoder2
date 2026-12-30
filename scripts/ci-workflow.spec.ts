@@ -708,10 +708,12 @@ describe('CI workflow', () => {
     expect(coverageRunner('', 'author')).toBe('dsh-windows-2025-16core')
     expect(coverageRunner('selfhosted', 'author')).toEqual(['self-hosted', 'dsh-win-ci', 'windows'])
     expect(coverageRunner('selfhosted', 'dependabot[bot]')).toBe('dsh-windows-2025-16core')
-    expect(coverageRunner('blacksmith', 'dependabot[bot]')).toBe('blacksmith-8vcpu-windows-2025')
+    // The fork keeps Windows coverage inside ci.yml on 16 vCPU runners.
+    expect(coverageRunner('blacksmith', 'dependabot[bot]')).toBe('blacksmith-16vcpu-windows-2025')
 
     // windows-build runs the blocking build/site pair.
-    expect(evaluateRunsOn(windowsBuild.name, { github: { event_name: 'push' } })).toBe('windows node 24 / build & observational')
+    // Fork keeps the job name as a literal string; upstream's name is a draft-aware expression.
+    expect(windowsBuild.name).toBe('windows node 24 / build & observational')
     const buildSteps = windowsBuild.steps as unknown[]
     const buildCommands = buildSteps.filter((step): step is Record<string, unknown> & { run: string } => (
       isRecord(step) && typeof step.run === 'string'
@@ -794,7 +796,8 @@ describe('CI workflow', () => {
         DSH_PUBLINT_CONCURRENCY: "${{ vars.DSH_CI_FAILOVER_WINDOWS == 'selfhosted' && github.event.pull_request.user.login != 'dependabot[bot]' && '8' || '' }}",
       },
     })
-    expect(observational?.if).toBe(windowsCoverage.if)
+    // Fork's windows-build is PR-only at job level; upstream gates this step explicitly.
+    expect(observational?.if).toBeUndefined()
     expect(buildCommands.findIndex(step => step.id === 'observational'))
       .toBeGreaterThan(buildCommands.findIndex(step => step.run === 'pnpm run check:ci:windows-blocking'))
     const report = buildCommands.find(step => step.name === 'Report Windows observational failures')
@@ -938,9 +941,10 @@ describe('CI workflow', () => {
     expect(observational?.env).toMatchObject({ DSH_GATE_FAIL_FAST: '' })
   })
 
-  it('runs Sandbox on master, on workflow changes in PRs and on demand', () => {
+  it('runs Sandbox on main, on workflow changes in PRs and on demand', () => {
     expect(loadWorkflow('.github/workflows/sandbox.yml').on).toEqual({
-      push: { branches: ['master'] },
+      // The fork's default branch is main, not upstream's master.
+      push: { branches: ['main'] },
       pull_request: { paths: ['.github/workflows/sandbox.yml'] },
       workflow_dispatch: null,
     })
@@ -1241,7 +1245,8 @@ describe('CI workflow', () => {
       })
       .map(([name]) => name)
       .sort()
-    expect(pushReachable).toEqual(['linux', 'native-windows', 'python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
+    // The fork does not ship upstream's ci-windows.yml, so it has no separate native-windows caller.
+    expect(pushReachable).toEqual(['linux', 'python-runtime', 'serial-linux-selfhosted', 'serial-windows', 'windows'])
 
     // Manual benchmarks retain their bounded fan-out.
     for (const name of ['larger-runner-benchmark', 'consolidated-runner-benchmark']) {
@@ -2425,7 +2430,8 @@ describe('Weighted approval machine workflow', () => {
     const pythonJob = workflowJob(loadWorkflow('.github/workflows/ci.yml'), 'python-sdk')
     expect(pythonJob.steps).toContainEqual({
       name: 'Test production blame scoring',
-      run: 'uv run --python 3.10 --group test --project python/sdk --with-requirements .github/review-ownership/requirements.txt python scripts/ci-results/run-pytest.py .github/review-ownership',
+      // The fork runs the unittest suite in place of upstream's pytest wrapper.
+      run: 'uv run --python 3.10 --with-requirements .github/review-ownership/requirements.txt python -m unittest discover -s .github/review-ownership -p \'test_*.py\'',
     })
     expect(steps.find(step => step.name === 'Install production lexer')).toMatchObject({
       run: 'python3 -m pip install -r .github/review-ownership/requirements.txt',

@@ -133,11 +133,12 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-sdkwork-app-modes` | no | App-mode surface: the WeChat-desktop-style mode rail (Code/Work/Document/Video/Image/AppStore), placeholder pages for the non-code base modes, the new-session hero's scene switcher, and the sidebar-visibility preference row |
 | `@deepseek-ai/dsh-client-ui-sdkwork-appstore` | no | App Store app mode backed by the SDKWork App Store PC surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-assets` | no | Assets app mode: its mode-rail entry and placeholder page as an independent module |
-| `@deepseek-ai/dsh-client-ui-sdkwork-bot` | no | SDKWork bot: the rail cell below Home that opens the linked persona-bot surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-audio-preview` | no | Audio previews in the right Sidebar: container, codec, tag and cover-art reading from the bytes, a decoded waveform as the seek surface, and an actionable explanation when the platform cannot decode a file |
 | `@deepseek-ai/dsh-client-ui-sdkwork-automation` | no | SDKWork Scheduled tasks mode: the quick entry, the Host task catalog with search, status filter and deletion, the run-history view, the template catalog, and the add-task dialog that creates the task in a fresh conversation |
+| `@deepseek-ai/dsh-client-ui-sdkwork-bot` | no | SDKWork bot: the rail cell below Home that opens the linked persona-bot surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-capabilities` | no | Composer capability rows: pick a skill, an MCP server, or a knowledge base for the message being composed |
 | `@deepseek-ai/dsh-client-ui-sdkwork-certificate` | no | SDKWork certificate management plugin: the settings-menu row below 域名管理 and its wide dialog over the deployments app API — certificate ledger, issuance from verified hostnames, manual renewal, and deletion, with host-constructed clients bound to the shared environment and IAM session |
+| `@deepseek-ai/dsh-client-ui-sdkwork-collections` | no | SDKWork collections plugin: a WeChat-style favorites surface for prompts, links, files, images, videos and documents, backed by the sdkwork-collections App API, with a left-column page entry, a save action beside the message copy control, and a composer add-menu entry that stays hidden until enabled |
 | `@deepseek-ai/dsh-client-ui-sdkwork-common-app-header` | no | Names the active non-code mode in the chrome the host already draws: projects the module title onto the page title the desktop title bar and the browser tab read, and renders no elements of its own |
 | `@deepseek-ai/dsh-client-ui-sdkwork-conversation-header` | no | SDKWork conversation header plugin: replaces the conversation Session header body with a single-row layout (breadcrumbs + actions left, icon+label segmented View control centered, utilities right) claimed through the conversation.session.header.surface seat; the upstream body stays mounted as the fallback |
 | `@deepseek-ai/dsh-client-ui-sdkwork-course` | no | Course app mode backed by the SDKWork Course PC surface |
@@ -147,7 +148,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-client-ui-sdkwork-docx-preview` | no | Word document previews in the right Sidebar: an offline WordprocessingML renderer with a page rail and an Office-aligned page canvas for .docx/.docm/.dotx/.dotm |
 | `@deepseek-ai/dsh-client-ui-sdkwork-drive` | no | Drive app mode backed by the SDKWork Drive PC surface |
 | `@deepseek-ai/dsh-client-ui-sdkwork-env` | no | SDKWork deployment environment: the ui-sdkwork-env settings scope (active environment + one profile per environment: API gateway base URL, app id, app key, access token) exposed as the shared ctx.env service every sdkwork integration plugin consumes |
-| `@deepseek-ai/dsh-client-ui-sdkwork-experts` | yes | SDKWork expert market: the built-in roster of 331 summonable experts and five expert teams (Host half: persona library, summon/creation tools, the sdkwork-experts settings namespace and the team engine) with the Experts browser face (the expert gallery, the settings management page, the composer @ picker and the recommend bar) |
+| `@deepseek-ai/dsh-client-ui-sdkwork-experts` | yes | SDKWork expert market: the built-in roster of 410 summonable experts and five expert teams (Host half: persona library, summon/creation tools, the sdkwork-experts settings namespace and the team engine) with the Experts browser face (the expert gallery, the settings management page, the composer @ picker and the recommend bar) |
 | `@deepseek-ai/dsh-client-ui-sdkwork-feedback` | no | SDKWork feedback integration: the settings-menu feedback dialog submitting user feedback to the appstore feedback collector (api.birdcoder.com) through the appstore app SDK, mounted as a frame overlay host |
 | `@deepseek-ai/dsh-client-ui-sdkwork-generations-assets` | no | SDKWork Agents assets mode: keyed rail entry and embedded assets (璧勪骇) page |
 | `@deepseek-ai/dsh-client-ui-sdkwork-generations-image` | no | SDKWork Agents image generation mode: keyed rail entry and embedded creative (鐢熸垚) page |
@@ -261,8 +262,7 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 |---|---|---|
 | `@deepseek-ai/dsh-agent-instructions` | yes | Workspace context loader for AGENTS.md/CLAUDE.md instruction files |
 | `@deepseek-ai/dsh-file-reference-local` | yes | ctx.fileReferences provider with bounded fuzzy indexes over the local filesystem or the selected execution host |
-
-| `@deepseek-ai/dsh-harness-dev-context` | no | Model context naming the DeepSeek Harness checkout and Web GUI URL without letting either change the system prompt |
+| `@deepseek-ai/dsh-harness-dev-context` | yes | Model context naming the DeepSeek Harness checkout and Web GUI URL without letting either change the system prompt |
 | `@deepseek-ai/dsh-latest-reminder` | yes | Durable per-turn user metadata in the DeepSeek chat application's reminder format |
 | `@deepseek-ai/dsh-progress-updates` | no | Prompt the agent to report progress at natural checkpoints. |
 | `@deepseek-ai/dsh-session-reference` | yes | Cross-session snapshot references and durable untrusted model context (ctx.sessionReferenceResolver) |
@@ -422,9 +422,8 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 
 | Package | Config | Description |
 |---|---|---|
-
-| `@deepseek-ai/dsh-host-apiproxy` | yes | API gateway: the ApiProxy contract (api/), the fetch carrier pair (fetch/), and the host-side gateway plugin providing ctx.apiProxy |
 | `@deepseek-ai/dsh-device-hub` | yes | Host device identities, authenticated presence, and the device directory |
+| `@deepseek-ai/dsh-host-apiproxy` | yes | API gateway: the ApiProxy contract (api/), the fetch carrier pair (fetch/), and the host-side gateway plugin providing ctx.apiProxy |
 | `@deepseek-ai/dsh-host-authentication-desktop` | yes | Desktop private-channel authentication provider |
 | `@deepseek-ai/dsh-host-authentication-token` | yes | Default token authentication provider and HTTP cookie exchange |
 | `@deepseek-ai/dsh-host-directory-picker-auto` | no | Adaptive directory picker: resolves the host situation at boot, mounts the native or browse backend, and advertises that choice to its browser half, which fills ui-workspace's directory flows with the matching surface Factory |
@@ -437,8 +436,9 @@ Every package below exports a Cordis plugin that a bundle patch can name in a Lo
 | `@deepseek-ai/dsh-host-webserver` | yes | Web route-registration plugin: HTTP and upgrade routes, per-Peer index transform taps, and static dist fallback |
 | `@deepseek-ai/dsh-sdkwork-api-gateway` | no | Sdkwork /api carrier extras: the privileged /api dispatch fallback over the mounted apiProxy and the two server-to-browser WebSocket event downlinks, provided as slot services so the connection host face keeps no compile-time dependency on the apiProxy package |
 | `@deepseek-ai/dsh-sdkwork-app-build` | no | SDKWork app build capability: package-manager build runs with streamed output and tree-kill cancellation |
+| `@deepseek-ai/dsh-sdkwork-capability-bridge` | no | Local host bridge for SDKWork Skill capability calls: execution-scoped loopback transport and client SDK session reuse. |
 | `@deepseek-ai/dsh-sdkwork-desktop-carrier` | yes | The Electron desktop carrier: a webServer-service-shaped route/fallback/index-tap registry driven by the app:// protocol handler instead of node:http, so the web composition (client-modules, frontend-static, ui-theme) mounts unchanged over the desktop shell |
-| `@deepseek-ai/dsh-sdkwork-directory-picker-auto` | no | SDKWork adaptive chooser of the directory-picker seam: resolves the host situation at boot and mounts the SDKWork composed backend (native pick + browse primitives) on attended hosts, or the browse backend for remote clients |
+| `@deepseek-ai/dsh-sdkwork-directory-picker-auto` | no | SDKWork adaptive chooser of the directory-picker seam: resolves the host situation at boot and mounts the SDKWork composed backend (native pick + browse primitives) on attended hosts, or the browse backend for remote clients, then advertises that choice to its browser half, which fills ui-workspace's directory flows with the matching surface Factory |
 | `@deepseek-ai/dsh-sdkwork-directory-picker-composed` | no | SDKWork composed backend of the directory-picker seam: serves the native OS chooser AND the browse primitives (list/create/read/write) from one capability, so desktop boots keep the OS dialog while in-app file browsing works |
 | `@deepseek-ai/dsh-sdkwork-git` | no | SDKWork git capability: local repository reads (status, branches, graph log) and branch checkout over the git CLI through simple-git |
 | `@deepseek-ai/dsh-sdkwork-oem` | yes | OEM profile plugin: one deployment-owned JSON file naming the DeepSeek login and inference origins plus the display brand, resolved for the Host and published to the browser |

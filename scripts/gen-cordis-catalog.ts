@@ -232,6 +232,7 @@ export const SERVICE_WALK_EXEMPTIONS: Record<string, string> = {
   membershipPurchase: 'client-side membership-purchase contribution for the token plan — packages/client/ui-sdkwork-token-plan/README.md owns the API',
   settingsMenu: 'client-side settings-menu contribution contract; packages/client/ui-sdkwork-settings-menu/README.md owns the API',
   sdkworkSidebar: 'client-side sidebar contribution contract; packages/client/ui-sdkwork-sidebar/README.md owns the API',
+  driveFiles: 'client-side interface-typed drive-file catalog; packages/client/ui-sdkwork-drive/README.md owns the API',
   sdkworkTokenManager: 'client-side browser-global AuthTokenManager shared by every SDKWork-backed client plugin; packages/client/ui-sdkwork-iam/README.md owns the API',
   cuaPreviewPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and the plugins it stops',
   cuaAnimationPreference: 'profile setting for native Computer Use — packages/computer-use/cua/README.md owns its storage and the animation plugin it configures',

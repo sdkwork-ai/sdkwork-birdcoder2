@@ -123,6 +123,8 @@
 .titleRow > [data-slot='conversation.session.header.surface'] > * {
   flex: 1;
   min-width: 0;
+}
+
 /* Only the title row uses the frame inset. Its controls and the tab strip
    follow their containing boxes, not the width of the window controls. */
 .headerLeading,

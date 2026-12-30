@@ -3009,10 +3009,10 @@ describe('ChatView', () => {
     expect(statuses.map(status => status.textContent)).toEqual([
       '本轮运行失败API 密钥无效或没有权限，请在「设置 → 模型」中检查密钥和 API 地址',
       '本轮运行失败DeepSeek Harness 内部出错，请重新发送；多次出现时，请反馈并附上详情详情plugin exploded',
-      '本轮运行失败API 余额或额度已用完，请到模型服务商处充值，或改选其他模型',
-      '本轮运行失败DeepSeek 账号没有可用余额，请充值后重新发送，或改选其他模型',
+      '本轮运行失败API 余额或额度已用完',
+      '本轮运行失败API 余额或额度已用完',
       '任务已停止DSH 进程在本轮完成前退出（例如被强制结束、崩溃或关闭超时），重新启动后本轮已中止。未完成的工具调用结果未知。',
-      '本轮运行失败缺少模型凭据：请先登录账号（登录后可使用官方配置的模型），或在 设置 → 模型 中填写该提供方的 API 密钥。MISSING_CREDENTIAL',
+      '本轮运行失败缺少模型凭据：请先登录账号（登录后可使用官方配置的模型），或在 设置 → 模型 中填写该提供方的 API 密钥。',
     ])
     // The transient notice is the frame-wide host's job. The row itself offers
     // no repair here because no feature fills its top-up seat.
@@ -3040,9 +3040,11 @@ describe('ChatView', () => {
     expect(actions).toHaveLength(2)
     for (const action of actions) {
       // The action rides in the failure row, not in a separate strip.
-      expect(action.closest('[role="status"]')?.textContent).toContain('当前请求的额度已用尽')
+      expect(action.closest('[role="status"]')?.textContent).toContain('API 余额或额度已用完')
     }
-    expect(view.getByText('AUTH').closest('[role="status"]')?.textContent).toBe('本轮运行失败API 密钥无效AUTH')
+    expect(view.getByText(/API 密钥无效或没有权限/u).closest('[role="status"]')?.textContent)
+      .toBe('本轮运行失败API 密钥无效或没有权限，请在「设置 → 模型」中检查密钥和 API 地址')
+    expect(view.queryByRole('button', { name: '详情' })).toBeNull()
   })
 
   it('embeds the registered repairs inside the missing-credential sentence', () => {
@@ -3062,8 +3064,11 @@ describe('ChatView', () => {
     expect(view.getByRole('button', { name: '设置 → 模型' })).not.toBeNull()
     expect(signIn.closest('[role="status"]')?.textContent)
       .toContain('缺少模型凭据：请先登录账号（登录后可使用官方配置的模型），或在 设置 → 模型 中填写该提供方的 API 密钥。')
-    // The stable code stays visible beside the copy.
-    expect(view.getByText('MISSING_CREDENTIAL')).not.toBeNull()
+    // The stable code is folded into Details rather than shown beside the copy;
+    // this rule hides the diagnostic, so no Details control appears.
+    expect(view.queryByRole('button', { name: '详情' })).toBeNull()
+  })
+
   it('folds the failure code and recorded diagnostic until the user opens the details', () => {
     const h = makeHarness({ nodes: [user(1, 'try'), turnError(3, 'SERVER')] })
     const view = render(<h.ChatView {...h.props} />)

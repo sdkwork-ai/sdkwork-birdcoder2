@@ -161,7 +161,7 @@ export class InputTriggerController {
    * @param hit - synthetic hit carrying position and pick-time draft CAS.
    * @param includeTriggerRoster - open every source registered for the hit trigger.
    */
-  toggleSource(source: string, hit: TriggerHit, includeTriggerRoster = false): void {
+  toggleSource(source: string, hit: TriggerHit, includeTriggerRoster: boolean = false): void {
     if (this.disposed) return
     const roster = this.deps.roster.sources(hit.trigger)
     const requested = roster.find(item => item.name === source)

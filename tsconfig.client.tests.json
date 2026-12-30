@@ -186,11 +186,16 @@
     { "path": "./packages/experimental/client-ui-voice-input" },
     { "path": "./packages/experimental/client-ui-read-aloud" },
     { "path": "./packages/experimental/client-ui-claude-code-mods" },
+
     { "path": "./packages/client/ui-sidebar-terminal" },
     { "path": "./packages/api/terminal-controller/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-account/tsconfig.client.json" },
     { "path": "./packages/client/ui-account-notifications" },
+    // Shared leaf: Client boot code type-imports ./types; the HTTP service and
+    // webserver/* events stay in the Host leaf.
     { "path": "./packages/host/webserver/tsconfig.client.json" },
+    // Compaction type vocabulary: Client packages type-import ./types; the
+    // Host service and checkpoint runtime stay in the Host leaf.
     { "path": "./packages/compaction/compaction/tsconfig.client.json" },
     { "path": "./packages/client/store" },
     { "path": "./packages/client/ui-react" },
@@ -269,13 +274,14 @@
     { "path": "./packages/client/ui-message-feedback" },
     { "path": "./packages/client/ui-connector-account/tsconfig.client.json" },
     { "path": "./packages/client/ui-model-selection" },
-    { "path": "./packages/client/ui-agent-preset" },
+    { "path": "./packages/client/ui-agent-preset/tsconfig.client.json" },
     { "path": "./packages/client/ui-permission-presets" },
     { "path": "./packages/client/ui-plan" },
     { "path": "./packages/client/ui-settings-shell" },
     { "path": "./packages/client/ui-settings-agent-loop" },
     { "path": "./packages/computer-use/cua/tsconfig.client.json" },
     { "path": "./packages/experimental/timeline/tsconfig.client.json" },
+    { "path": "./packages/experimental/auto-review/tsconfig.client.json" },
     { "path": "./packages/client/ui-settings-session-log" },
     { "path": "./packages/client/ui-settings-subagent" },
     { "path": "./packages/client/ui-settings-web-search" },
@@ -298,6 +304,7 @@
     { "path": "./packages/client/resources" },
     { "path": "./packages/api/workspace-files/tsconfig.client.json" },
     { "path": "./packages/client/web/tsconfig.client.json" },
+    // Shared grammar/types only; the Host file-reference service stays in its Host leaf.
     { "path": "./packages/context/file-reference/tsconfig.client.json" },
     { "path": "./apps/web" },
     { "path": "./tsconfig.desktop-keyboard-tests.json" },
@@ -367,6 +374,6 @@
     { "path": "./packages/client/ui-sdkwork-env/tsconfig.client.json" },
     { "path": "./packages/client/ui-sdkwork-oem" },
     { "path": "./packages/client/ui-sdkwork-persona" },
-    { "path": "./packages/client/ui-sdkwork-feedback" }
+    { "path": "./packages/client/ui-sdkwork-feedback" },
   ]
 }

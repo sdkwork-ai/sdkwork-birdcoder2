@@ -474,8 +474,9 @@ describe('Hero chrome', () => {
       'conversation.hero.modeSwitch',
     ])
     expect(renderSlot.mock.calls[0]?.[0]).toBe('conversation.hero.brand.mark')
-    // The occupant receives only the requested edge; it styles its own mark.
-    expect(renderSlot.mock.calls[0]?.[1]).toEqual({ size: 34 })
+    // The occupant receives the requested edge plus the fork's BirdLogo
+    // styling class; it renders its own mark.
+    expect(renderSlot.mock.calls[0]?.[1]).toEqual({ size: 34, className: expect.any(String) })
     expect(renderSlot.mock.calls[0]?.[2]?.fallback).toBeTruthy()
   })
 
@@ -770,13 +771,13 @@ describe('ConversationRoot resident composer', () => {
   it('passes the main home headline text to headline layers and keeps the preview badge beside them', () => {
     const b = mount(sessionSnapshotOf({ blank: true }))
     const headline = b.view.getByTestId('hero-headline')
-    expect(headline.textContent).toBe('探索未至之境')
+    expect(headline.textContent).toBe('你就是人工智能专家')
     expect(b.view.getByText('预览版').parentElement).toBe(headline.parentElement)
   })
 
   it('keeps an embedded home headline out of the headline slot', () => {
     const b = mount(sessionSnapshotOf({ blank: true }), undefined, undefined, { embedded: true })
-    expect(b.view.getByText('探索未至之境')).toBeTruthy()
+    expect(b.view.getByText('你就是人工智能专家')).toBeTruthy()
     expect(b.view.queryByTestId('hero-headline')).toBeNull()
     expect(b.slotCalls).not.toContain('conversation.hero.headline')
   })
