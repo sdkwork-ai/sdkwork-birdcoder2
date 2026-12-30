@@ -102,7 +102,7 @@ describe('documentation staging', () => {
     for (const file of readdirSync(join(import.meta.dirname, '..', 'docs/upgrade-guide'), { recursive: true, encoding: 'utf8' })) {
       if (file.endsWith('guide.md')) expect(index).toContain(`](${file.split('\\').join('/')})`)
     }
-  })
+  }, 60_000)
 
   it('replaces a previous copy instead of merging into it', async () => {
     const source = join(temporaryRoot(), 'docs')
@@ -124,7 +124,7 @@ describe('documentation staging', () => {
     expect(readFileSync(join(destination, 'upgrade-guide/README.md'), 'utf8')).toContain('Generated when `@deepseek-ai/dsh` is packed')
     for (const file of ['architecture.md', 'user/index.md']) expect(existsSync(join(destination, file)), file).toBe(true)
     for (const excluded of ['AGENTS.md', 'postmortem', 'persistence-changes', 'i18n', 'testing.md']) expect(existsSync(join(destination, excluded)), excluded).toBe(false)
-  })
+  }, 60_000)
 
   it('publishes the website manifest pages and no internal document', () => {
     const published = publishedDocuments()

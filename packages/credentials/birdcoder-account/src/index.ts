@@ -80,9 +80,12 @@ export interface Config {
   pollIntervalMs?: number
   /**
    * Whether to load the operator-authored front-end model configuration that
-   * decides which catalog models the relay exposes. Defaults to `true`; the
-   * loader falls back to the build-time seed whenever the document is not
-   * reachable.
+   * decides which catalog models the relay exposes. Defaults to `false`: the
+   * local `birdcoder` route keeps its complete build-time seed unless a
+   * deployment explicitly opts in, because the web app's default `llm`
+   * surface exposes only three initialization models and must not shrink the
+   * harness relay catalog. When enabled, the loader falls back to the seed
+   * whenever the document is not reachable.
    */
   modelCatalogEnabled?: boolean
   /** Absolute app-api URL; defaults to the BirdCoder gateway's front-end configuration path. */
@@ -142,7 +145,7 @@ export const Config = z.object({
   sessionCredentialRef: z.string().pattern(/^[A-Za-z_][A-Za-z0-9_]*$/u).default(BIRDCODER_SESSION_CREDENTIAL_REF),
   settingsNs: z.string().default('llm-pi-ai'),
   pollIntervalMs: z.natural().default(2000),
-  modelCatalogEnabled: z.boolean().default(true),
+  modelCatalogEnabled: z.boolean().default(false),
   modelCatalogEndpoint: z.string().default(frontendModelConfigEndpoint(DEFAULT_RELAY_ORIGIN)),
   modelCatalogDocumentFile: z.string().default(''),
   modelCatalogChannelCode: z.string().default(DEFAULT_CHANNEL_CODE),
@@ -231,7 +234,7 @@ export function apply(ctx: Context, config: Config): void {
   // by the build-time seed. This loader keeps the two in step while the session
   // can reach the app API or a shell-projected document exists; a failure keeps
   // the last known exposure and finally the seed.
-  const catalogLoader = config.modelCatalogEnabled === false
+  const catalogLoader = config.modelCatalogEnabled !== true
     ? undefined
     : new FrontendModelCatalogLoader({
       provider: BIRDCODER_PROVIDER,

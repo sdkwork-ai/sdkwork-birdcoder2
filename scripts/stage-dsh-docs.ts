@@ -7,7 +7,7 @@
  * ([decision](../.agents/notes/archived/process/2026-10-08-published-source-and-docs.md)).
  */
 
-import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { JSON_SCHEMA, load as loadYaml } from 'js-yaml'
@@ -69,13 +69,24 @@ export async function stageDshDocs(
   destination: string = STAGED_DOCS_DIRECTORY,
   published: ReadonlySet<string> = publishedDocuments(),
 ): Promise<void> {
-  await rm(destination, { recursive: true, force: true })
+  // Windows can transiently report ENOTEMPTY/EPERM while a concurrent pack or
+  // file watcher observes the directory being removed; retry the recursive
+  // removal before writing the replacement tree.
+  await rm(destination, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   const files = await stagedFiles(source, published)
-  for (const file of files) {
-    const target = join(destination, file)
-    await mkdir(dirname(target), { recursive: true })
-    await cp(join(source, file), target)
+  const directories = [...new Set(files.map(file => dirname(join(destination, file))))]
+  let cursor = 0
+  const worker = async (): Promise<void> => {
+    for (;;) {
+      const index = cursor
+      cursor += 1
+      const file = files[index]
+      if (file === undefined) return
+      await copyFile(join(source, file), join(destination, file))
+    }
   }
+  for (const directory of directories) await mkdir(directory, { recursive: true })
+  await Promise.all(Array.from({ length: Math.min(8, Math.max(1, files.length)) }, () => worker()))
   await mkdir(join(destination, ALWAYS_PUBLISHED_DIRECTORY), { recursive: true })
   await writeFile(join(destination, UPGRADE_GUIDE_INDEX), await upgradeGuideIndex(source, files))
 }

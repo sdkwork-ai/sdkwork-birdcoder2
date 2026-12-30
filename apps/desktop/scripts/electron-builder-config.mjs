@@ -428,6 +428,10 @@ export function createElectronBuilderConfig(
       buildResources: 'build',
     },
     asar: true,
+    // Native runtime modules are prepared for the target before electron-builder runs.
+    // The default rebuild walk follows workspace junctions and can fail on unreadable
+    // entries in sibling checkouts, so it must not rescan the source workspace here.
+    npmRebuild: false,
     electronDist: buildPaths.electron,
     electronFuses: { runAsNode: true },
     beforeBuild: async () => {

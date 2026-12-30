@@ -54,9 +54,6 @@ const RETRY_BASE_MS = 250
 /** Attempts per refresh, including the first. */
 const REFRESH_ATTEMPTS = 2
 
-/** Consecutive token-less refreshes before a previously applied policy is withdrawn. */
-const SESSION_GONE_POLLS = 3
-
 /** One exposed model row, narrowed to what the relay needs. */
 export interface FrontendModelConfigModel {
   /** Stable catalog key, `<vendorCode>/<modelId>`. */
@@ -362,8 +359,6 @@ export class FrontendModelCatalogLoader {
   private lastSyncedAt: string | undefined
   private lastErrorCode: ModelCatalogErrorCode | undefined
   private lastErrorMessage: string | undefined
-  private missingSessionPolls = 0
-  private applied = false
   private hydrated = false
   private lastProjectedSignature: string | undefined
   private lastPublished: {
@@ -448,8 +443,36 @@ export class FrontendModelCatalogLoader {
     return this.inflight
   }
 
+  /** Whether the configured login sources describe a live session. */
+  private hasSession(): boolean {
+    if (this.options.authToken !== undefined && this.options.accessToken !== undefined
+      && this.options.authToken !== '' && this.options.accessToken !== '') {
+      return true
+    }
+    let text: string
+    try {
+      text = this.readFile(this.options.sessionFile)
+    } catch {
+      return false
+    }
+    if (text.length > MAX_DOCUMENT_BYTES) return false
+    let value: unknown
+    try {
+      value = JSON.parse(text)
+    } catch {
+      return false
+    }
+    if (!isObject(value)) return false
+    if (member(value, 'encrypted') === true) return true
+    const authToken = member(value, 'authToken')
+    const accessToken = member(value, 'accessToken')
+    return typeof authToken === 'string' && authToken.trim() !== ''
+      && typeof accessToken === 'string' && accessToken.trim() !== ''
+  }
+
   /** Read and apply the persisted snapshot written by the last accepted refresh. */
   private hydrate(): void {
+    if (!this.hasSession()) return
     let text: string
     try {
       text = this.readFile(this.options.cacheFile)
@@ -470,6 +493,19 @@ export class FrontendModelCatalogLoader {
     }
   }
 
+  /** Withdraw a published exposure immediately when no login exists. */
+  private signedOut(): ModelCatalogLoadResult {
+    if (this.lastPublished !== undefined) this.applyPolicy(undefined, 'signed-out')
+    this.etag = undefined
+    this.revision = undefined
+    this.lastProjectedSignature = undefined
+    this.lastErrorCode = undefined
+    this.lastErrorMessage = undefined
+    this.state = 'signed-out'
+    this.removeCacheFile()
+    return { status: 'skipped', reason: 'no-token' }
+  }
+
   /** One refresh attempt. */
   private async run(): Promise<ModelCatalogLoadResult> {
     if (!this.hydrated) {
@@ -477,6 +513,9 @@ export class FrontendModelCatalogLoader {
       this.hydrate()
     }
     this.lastCheckedAt = this.now().toISOString()
+    // A signed-out launch must show the build-time seed, never a cached
+    // operator exposure or a projection left behind by an earlier session.
+    if (!this.hasSession()) return this.signedOut()
     // A deployment-projected document needs no credential: the writer already
     // authenticated. Read it first so a desktop launch with an encrypted
     // session still reflects the operator's surface.
@@ -486,16 +525,8 @@ export class FrontendModelCatalogLoader {
     }
     const tokens = this.resolveTokens()
     if (tokens === undefined) {
-      this.missingSessionPolls += 1
-      if (this.applied && this.missingSessionPolls >= SESSION_GONE_POLLS) {
-        this.applyPolicy(undefined, 'signed-out')
-        this.state = 'signed-out'
-      } else {
-        this.state = this.applied ? this.state : 'signed-out'
-      }
       return { status: 'skipped', reason: 'no-token' }
     }
-    this.missingSessionPolls = 0
     this.state = 'applying'
     const exchange = await this.exchange(tokens)
     if (exchange.kind === 'not-modified') {
@@ -593,7 +624,6 @@ export class FrontendModelCatalogLoader {
     source: string,
     revision = this.revision ?? 0,
   ): void {
-    this.applied = true
     this.revision = revision
     const metadata = {
       revision,
@@ -607,6 +637,11 @@ export class FrontendModelCatalogLoader {
       this.lastPublished = { keys: Object.freeze([...keys]), ...metadata }
     }
     this.options.applyPolicy(keys, metadata)
+  }
+
+  /** Remove the persisted document so a later launch cannot reuse stale exposure. */
+  private removeCacheFile(): void {
+    try { rmSync(this.options.cacheFile, { force: true }) } catch { /* best-effort cleanup */ }
   }
 
   /** Persist the accepted document and validator. */

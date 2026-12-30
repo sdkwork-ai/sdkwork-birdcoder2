@@ -166,9 +166,46 @@ describe('front-end model catalog loader', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('applies a projected document without any credential', async () => {
+  it('ignores and removes a cached exposure while signed out', async () => {
+    const dir = await tempDir()
+    const cacheFile = join(dir, 'cache.json')
+    await writeFile(cacheFile, JSON.stringify({ version: 1, savedAt: '2026-12-28T00:00:00.000Z', document: document() }), 'utf8')
+    const options = loaderOptions(dir, { cacheFile })
+    const loader = new FrontendModelCatalogLoader(options)
+    loader.start()
+    try {
+      const result = await loader.refresh()
+      expect(result).toEqual({ status: 'skipped', reason: 'no-token' })
+      expect(options.applied).toEqual([])
+      expect(loader.status().state).toBe('signed-out')
+      await expect(readFile(cacheFile, 'utf8')).rejects.toThrow()
+    } finally {
+      loader.dispose()
+    }
+  })
+
+  it('withdraws a published exposure on the first refresh after the session disappears', async () => {
+    const dir = await tempDir()
+    const sessionFile = join(dir, 'session.json')
+    await writeFile(sessionFile, JSON.stringify({ authToken: 'auth', accessToken: 'access' }), 'utf8')
+    const options = loaderOptions(dir, {
+      fetch: vi.fn(async () => new Response(JSON.stringify(document()), { status: 200 })),
+    })
+    const loader = new FrontendModelCatalogLoader(options)
+    expect(await loader.refresh()).toMatchObject({ status: 'applied' })
+    expect(options.applied.at(-1)).toEqual({ keys: ['vendor/a', 'vendor/b'], revision: 12 })
+
+    await rm(sessionFile, { force: true })
+    expect(await loader.refresh()).toEqual({ status: 'skipped', reason: 'no-token' })
+    expect(options.applied.at(-1)).toEqual({ keys: undefined, revision: 12 })
+    expect(loader.status().state).toBe('signed-out')
+    await expect(readFile(options.cacheFile, 'utf8')).rejects.toThrow()
+  })
+
+  it('applies a projected document when an encrypted session exists', async () => {
     const dir = await tempDir()
     const documentFile = join(dir, 'frontend-model-config.json')
+    await writeFile(join(dir, 'session.json'), JSON.stringify({ encrypted: true, payload: 'cipher' }), 'utf8')
     await writeFile(documentFile, JSON.stringify(document({ revision: 21 })), 'utf8')
     const fetchMock = vi.fn()
     const options = loaderOptions(dir, {
@@ -218,6 +255,7 @@ describe('front-end model catalog replay', () => {
   it('re-publishes the last exposure for a late-mounting consumer', async () => {
     const dir = await tempDir()
     const documentFile = join(dir, 'frontend-model-config.json')
+    await writeFile(join(dir, 'session.json'), JSON.stringify({ encrypted: true, payload: 'cipher' }), 'utf8')
     await writeFile(documentFile, JSON.stringify(document({ revision: 33 })), 'utf8')
     const options = loaderOptions(dir, { documentFile })
     const loader = new FrontendModelCatalogLoader(options)
@@ -250,6 +288,7 @@ describe('desktop shell projection contract', () => {
   it('reads the shell envelope that wraps the document', async () => {
     const dir = await tempDir()
     const documentFile = join(dir, 'frontend-model-config.json')
+    await writeFile(join(dir, 'session.json'), JSON.stringify({ encrypted: true, payload: 'cipher' }), 'utf8')
     await writeFile(documentFile, JSON.stringify({
       version: 1,
       savedAt: '2026-11-23T02:00:00Z',

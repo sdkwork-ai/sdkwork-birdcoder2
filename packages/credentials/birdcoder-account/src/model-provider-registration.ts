@@ -1,9 +1,13 @@
 /**
  * Registers remote upstream providers as local pi-ai provider routes.
  *
- * Each provider is registered through `ctx.piAiProviders`, the same route
- * registry a provider row uses, so the remote declaration overrides a local
- * profile for the same route and is withdrawn when the document removes it.
+ * Each provider is registered through `ctx.piAiProviders` under a route key
+ * namespaced to the organization document, so an organization provider never
+ * replaces the app's own `birdcoder` route or another local profile even when
+ * the server reuses a provider code. Organization routes are withdrawn when
+ * the document removes them or the login scope changes; local routes stay
+ * registered independently.
+ *
  * Each provider's organization `ok-` key is written to its own local
  * credential reference before the route is registered; providers without a key
  * fall back to the shared relay credential reference. Providers that fail
@@ -47,6 +51,9 @@ const SUPPORTED_APIS = new Set([
 
 const PROVIDER_CREDENTIAL_PREFIX = 'BIRDCODER_PROVIDER_'
 
+/** Route-key prefix isolating organization providers from app-owned local routes. */
+const ORGANIZATION_ROUTE_PREFIX = 'sdkwork-org-'
+
 function mapApi(provider: RemoteModelProvider): string {
   const api = provider.api.trim()
   if (SUPPORTED_APIS.has(api)) return api
@@ -67,6 +74,17 @@ function shortHash(value: string): string {
     hash = Math.imul(hash, 16777619) >>> 0
   }
   return hash.toString(16).padStart(8, '0').toUpperCase()
+}
+
+/**
+ * Build the local pi-ai route key for one organization provider. The namespace
+ * keeps organization routes independent from the app's own `birdcoder` route
+ * and other local profiles even when the server reuses a provider code.
+ * @param provider - remote provider key from the organization document.
+ * @returns the namespaced local route key.
+ */
+export function remoteProviderRouteKey(provider: string): string {
+  return `${ORGANIZATION_ROUTE_PREFIX}${provider}`
 }
 
 /**
@@ -134,9 +152,15 @@ export class RemoteModelProviderRegistrar {
   async apply(providers: readonly RemoteModelProvider[]): Promise<void> {
     const wanted = new Map<string, { readonly profile: PiAiProviderProfile; readonly ref: CredentialRef }>()
     for (const provider of providers) {
+      const routeKey = remoteProviderRouteKey(provider.provider)
       const baseRef = credentialRef(this.options.credentialRef)
       const apiKey = provider.apiKey.trim()
       const providerRef = apiKey === '' ? baseRef : remoteProviderCredentialRef(provider.provider)
+      const profile = remoteProviderProfile(provider, this.options.gatewayOrigin, String(providerRef))
+      if (profile === undefined) {
+        this.options.log?.('warn', `birdcoder-account: skipped remote provider without models: ${provider.provider}`)
+        continue
+      }
       if (apiKey !== '' && this.options.credentials !== undefined) {
         try {
           await this.options.credentials.set(providerRef, apiKey)
@@ -149,12 +173,7 @@ export class RemoteModelProviderRegistrar {
           continue
         }
       }
-      const profile = remoteProviderProfile(provider, this.options.gatewayOrigin, String(providerRef))
-      if (profile === undefined) {
-        this.options.log?.('warn', `birdcoder-account: skipped remote provider without models: ${provider.provider}`)
-        continue
-      }
-      wanted.set(provider.provider, { profile, ref: providerRef })
+      wanted.set(routeKey, { profile, ref: providerRef })
     }
     for (const [provider, handle] of [...this.handles]) {
       if (wanted.has(provider)) continue

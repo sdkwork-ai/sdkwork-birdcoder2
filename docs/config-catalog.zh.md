@@ -580,9 +580,12 @@ export interface Config {
   pollIntervalMs?: number
   /**
    * Whether to load the operator-authored front-end model configuration that
-   * decides which catalog models the relay exposes. Defaults to `true`; the
-   * loader falls back to the build-time seed whenever the document is not
-   * reachable.
+   * decides which catalog models the relay exposes. Defaults to `false`: the
+   * local `birdcoder` route keeps its complete build-time seed unless a
+   * deployment explicitly opts in, because the web app's default `llm`
+   * surface exposes only three initialization models and must not shrink the
+   * harness relay catalog. When enabled, the loader falls back to the seed
+   * whenever the document is not reachable.
    */
   modelCatalogEnabled?: boolean
   /** Absolute app-api URL; defaults to the BirdCoder gateway's front-end configuration path. */

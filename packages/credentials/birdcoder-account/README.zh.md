@@ -37,8 +37,8 @@ Web/桌面 bundle 也随包提供同一份 `birdcoder` 配置档，并把 `agent
     sessionCredentialRef: BIRDCODER_AUTH_TOKEN
     settingsNs: llm-pi-ai
     pollIntervalMs: 2000
-    # Operator-authored front-end model surface projected onto the relay catalog.
-    modelCatalogEnabled: true
+    # Opt-in operator-authored front-end model surface projected onto the relay catalog.
+    modelCatalogEnabled: false
     modelCatalogEndpoint: https://api.birdcoder.com/app/v3/api/ai/frontend_config
     # Empty means frontend-model-config.json beside the session (shell projection).
     modelCatalogDocumentFile: ""
@@ -49,7 +49,7 @@ Web/桌面 bundle 也随包提供同一份 `birdcoder` 配置档，并把 `agent
     modelCatalogAccessToken: ""
 ```
 
-`sessionFile` 默认 `<DSH_HOME>/iam/session.json`，`relaySessionFile` 默认与其同目录的 `relay-session.json`，`stateFile` 默认同目录的 `birdcoder-account.json`，`credentialRef` 默认 `BIRDCODER_API_KEY`，`sessionCredentialRef` 默认 `BIRDCODER_AUTH_TOKEN`，`settingsNs` 默认随包挂载的 `llm-pi-ai` 条目。`pollIntervalMs: 0` 关闭轮询，只保留挂载时与凭据事件触发的同步。
+`sessionFile` 默认 `<DSH_HOME>/iam/session.json`，`relaySessionFile` 默认与其同目录的 `relay-session.json`，`stateFile` 默认同目录的 `birdcoder-account.json`，`credentialRef` 默认 `BIRDCODER_API_KEY`，`sessionCredentialRef` 默认 `BIRDCODER_AUTH_TOKEN`，`settingsNs` 默认随包挂载的 `llm-pi-ai` 条目。`pollIntervalMs: 0` 关闭轮询，只保留挂载时与凭据事件触发的同步。`modelCatalog*` 字段控制下文所述的远程界面；它默认关闭，使本地 `birdcoder` 路由始终保留完整的构建期种子，部署需要以 `modelCatalogEnabled: true` 显式开启。
 
 ### 已登录时的行为
 
@@ -87,15 +87,15 @@ Web/桌面 bundle 也随包提供同一份 `birdcoder` 配置档，并把 `agent
 
 ### 远程前端模型界面
 
-中转目录不只来自构建期种子。运营端在模型后端的「模型前端配置」（`/admin/model/frontend`）中决定每个产品界面暴露哪些模型，本插件把该文档投影到中转目录：`llm` 界面的可见模型成为有序白名单，供应商下线的模型从选择器中消失，构建之后才发布的模型以最小中转条目出现，无需等待新版本。
+默认情况下中转目录只使用由 sdkwork-models 目录投影生成的构建期种子。部署需要以 `modelCatalogEnabled: true` 显式开启后，运营端才可在模型后端的「模型前端配置」（`/admin/model/frontend`）中决定每个产品界面暴露哪些模型，本插件把该文档投影到中转目录：`llm` 界面的可见模型成为有序白名单，供应商下线的模型从选择器中消失，构建之后才发布的模型以最小中转条目出现，无需等待新版本。Web 应用默认的 `llm` 界面只包含三个初始化模型，默认应用它会把本地 BirdCoder 选择器缩小到这三个模型，因此除非部署明确维护 harness 界面，否则保持默认关闭。
 
-文档按以下优先级读取：
+启用远程界面后，文档按以下优先级读取：
 
 1. `<DSH_HOME>/iam/frontend-model-config.json`——桌面外壳用 IAM 双重令牌请求 app-api 并投影到此处，令牌不会进入 Host 子进程；
 2. app-api `GET /app/v3/api/ai/frontend_config`——本进程能读取完整（明文）会话，或部署提供了 `modelCatalogAuthToken` / `modelCatalogAccessToken` 时；
 3. 构建期种子——以上都不可达时。
 
-刷新永远不会清空最近一次可用界面：端点不可达、凭据被拒绝或文档非法时保留上一次暴露，种子是最终离线兜底。加载器把最近一次接受的文档持久化在账户标记旁，限制文档大小、校验形状、支持 `ETag`/304、超时、瞬时失败重试，并在 `llm/adapters-updated` 时重新发布，因此加载顺序不会丢失策略。暴露变化会发出 `llm/models-updated`，模型页与已打开的选择器无需重启即可刷新。`llm` 界面被停用或没有可见模型时表示显式空暴露，而不是回退到种子。
+只要会话存在，刷新就不会清空最近一次可用界面：端点不可达、凭据被拒绝或文档非法时保留上一次暴露，种子是最终离线兜底。未登录时，加载器忽略并删除缓存的暴露或外壳投影，在第一次刷新时撤回此前发布的策略，并列出由 sdkwork-models 目录投影生成的构建期种子中的全部模型。加载器把最近一次接受的文档持久化在账户标记旁，限制文档大小、校验形状、支持 `ETag`/304、超时、瞬时失败重试，并在 `llm/adapters-updated` 时重新发布，因此加载顺序不会丢失策略。暴露变化会发出 `llm/models-updated`，模型页与已打开的选择器无需重启即可刷新。`llm` 界面被停用或没有可见模型时表示显式空暴露，而不是回退到种子。
 
 ## 已知限制与后续工作
 
@@ -115,6 +115,6 @@ Web/桌面 bundle 也随包提供同一份 `birdcoder` 配置档，并把 `agent
 
 ### 远程组织模型提供方
 
-插件还会从 Cloud Router app-api 加载按组织隔离的模型提供方文档（GET /app/v3/api/ai/model_provider_config，通过生成的 @sdkwork/cloudrouter-app-sdk 客户端调用），并把每个已启用的上游提供方注册为本地 ctx.piAiProviders 路由。每个提供方保留自己的显示名、协议面和从上游 /v1/models 目录加载的模型列表，因此对话模型选择器会为每个已启用的上游展示独立的提供方分组。远端声明会覆盖同一提供方键的本地路由；当文档移除该提供方或会话退出登录时，插件会撤回对应注册。
+插件还会从 Cloud Router app-api 加载按组织隔离的模型提供方文档（GET /app/v3/api/ai/model_provider_config，通过生成的 @sdkwork/cloudrouter-app-sdk 客户端调用），并把每个已启用的上游提供方注册为本地 ctx.piAiProviders 路由。每个提供方保留自己的显示名、协议面和从上游 /v1/models 目录加载的模型列表，因此对话模型选择器会为每个已启用的上游展示独立的提供方分组。组织提供方注册在独立的 `sdkwork-org-` 路由命名空间下，因此会与应用自身的 `birdcoder` 提供方并列展示，即使提供方代码同名也不会替换它或任何本地配置档；当文档移除该提供方或会话退出登录时，插件只撤回组织路由及其存储的 Key，本地路由保持注册。所有组织路由都通过配置的网关 origin（默认 `https://api.birdcoder.com`）的 `/v1` 或 `/anthropic` 面调用，由 Cloud Router 使用各提供方的 `ok-` Key 路由已配置的上游账号。
 
 只有 ORGANIZATION 登录会请求、加载并缓存该文档：TENANT 登录不会发起 app-api 请求，也不会读取缓存，并会撤回已注册的远端提供方；Cloud Router 接口同样以 40304 拒绝 TENANT 登录。组织管理员可选择将文档发布为一个组织模型池提供方（提供方 id 为组织 id，通过默认账号池路由且不绑定上游），或为每个启用的上游分别发布提供方；每个提供方都携带自己的组织级 `ok-<upstream_id>-<secret>` API Key，Host 在注册路由前将其写入提供方专属凭据引用（组织池为 `ok-0-`，按上游为 `ok-<supplier_id>-`），因此一个上游的凭据不会用于另一个上游。文档优先读取桌面外壳投影的 $DSH_HOME/iam/model-provider-config.json，其次使用会话双令牌直接请求 app-api。投影、relay 凭据文件和缓存都携带完整登录范围（loginScope、租户、组织、用户和会话 id）：切换到 TENANT、其他组织、其他用户或其他会话会立即使已应用的提供方和缓存失效，并丢弃过期的在途响应，同时撤回提供方凭据。身份与投影监视器（modelProviderConfigIdentityPollIntervalMs，默认 2 秒）无需等待刷新轮询即可发现这些切换和投影重写。同一登录范围内，只有内容 version 发生变化且 updatedAt 没有倒退时才会应用刷新，因此陈旧的服务端响应或离线启动只会保留该范围最近一次已知提供方。可通过 modelProviderConfigEnabled、modelProviderConfigEndpoint、modelProviderConfigDocumentFile、modelProviderConfigPollIntervalMs、modelProviderConfigIdentityPollIntervalMs、modelProviderConfigTimeoutMs、modelProviderConfigAuthToken 和 modelProviderConfigAccessToken 覆盖默认值。

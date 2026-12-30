@@ -268,4 +268,30 @@ describe('createIamSessionBridge', () => {
     expect(existsSync(iamModelProviderConfigPath(path))).toBe(false)
     bridge.dispose()
   })
+
+  it('removes both model-config projections when a later refresh finds no session', async () => {
+    const home = tempHome()
+    const path = iamSessionPath(home)
+    const ipcMain = fakeIpc()
+    mkdirSync(join(home, 'iam'), { recursive: true })
+    writeIamSessionFile(path, normalizeIamSession(SESSION)!)
+    writeFileSync(iamFrontendModelConfigPath(path), '{"version":1,"document":{"revision":1,"channels":[]}}', 'utf8')
+    writeFileSync(iamModelProviderConfigPath(path), '{"version":1,"document":{"schemaVersion":"1.0.0","version":"v1","updatedAt":"2026-12-28T00:00:00.000Z","providers":[]}}', 'utf8')
+    const bridge = createIamSessionBridge({
+      home,
+      ipcMain,
+      assertSender: vi.fn(),
+      modelConfigEndpoint: '',
+      modelProviderConfigEndpoint: '',
+      modelConfigRefreshMs: 10,
+    })
+    try {
+      rmSync(path, { force: true })
+      rmSync(iamRelaySessionPath(path), { force: true })
+      await vi.waitFor(() => { expect(existsSync(iamFrontendModelConfigPath(path))).toBe(false) })
+      expect(existsSync(iamModelProviderConfigPath(path))).toBe(false)
+    } finally {
+      bridge.dispose()
+    }
+  })
 })

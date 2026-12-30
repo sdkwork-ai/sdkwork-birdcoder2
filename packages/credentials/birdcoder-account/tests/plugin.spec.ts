@@ -71,6 +71,61 @@ describe('birdcoder-account plugin', () => {
     await fiber.dispose()
   })
 
+  it('keeps the full build-time relay seed by default instead of applying the three-model web surface', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'dsh-birdcoder-plugin-'))
+    onTestFinished(() => rm(dir, { recursive: true, force: true }))
+    await mkdir(join(dir, 'iam'), { recursive: true })
+    const sessionFile = join(dir, 'iam', 'session.json')
+    await writeFile(sessionFile, JSON.stringify({ authToken: 'auth-token', accessToken: 'access-token' }), 'utf8')
+    await writeFile(join(dir, 'iam', 'frontend-model-config.json'), JSON.stringify({
+      version: 1,
+      savedAt: '2026-12-30T00:00:00.000Z',
+      source: 'https://api.birdcoder.com/app/v3/api/ai/frontend_config',
+      document: {
+        revision: 1,
+        channels: [{
+          channelCode: 'llm',
+          enabled: true,
+          sortOrder: 10,
+          capabilityCodes: ['chat'],
+          models: [
+            { catalogKey: 'deepseek/deepseek-flash', visible: true, sortOrder: 10 },
+            { catalogKey: 'deepseek/deepseek-v4-pro', visible: true, sortOrder: 20 },
+            { catalogKey: 'anthropic/claude-opus-5', visible: true, sortOrder: 30 },
+          ],
+        }],
+      },
+    }), 'utf8')
+
+    const policies: Array<{ provider: string; policy: unknown }> = []
+    const ctx = new Context()
+    ctx.on('llm/model-exposure-policy', (provider, policy) => { policies.push({ provider, policy }) })
+    ctx.provide('credentials', {
+      describe: async () => ({ configured: false, writable: true }),
+      resolve: async () => undefined,
+      set: async () => {},
+      unset: async () => {},
+    } as never)
+    ctx.provide('settings', {
+      describe: () => [],
+      update: async () => {},
+      mutate: async () => {},
+    } as never)
+    const fiber = ctx.plugin(plugin, {
+      sessionFile,
+      stateFile: join(dir, 'iam', 'marker.json'),
+      credentialRef: 'BIRDCODER_API_KEY',
+      sessionCredentialRef: 'BIRDCODER_AUTH_TOKEN',
+      settingsNs: 'llm-pi-ai',
+      pollIntervalMs: 0,
+    })
+    await fiber
+    await new Promise(resolve => setTimeout(resolve, 25))
+    expect(policies).toEqual([])
+    expect(plugin.Config({}).modelCatalogEnabled).toBe(false)
+    await fiber.dispose()
+  })
+
   it('provisions a browser sign-in the moment its credential reference is written', async () => {
     // A launch with no desktop shell has no session file; the client writes the
     // signed-in token through the credential plane and that committed write is

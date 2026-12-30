@@ -328,6 +328,7 @@ export function createIamSessionBridge(options: IamSessionBridgeOptions): IamSes
   const refreshModelConfig = (record: IamSessionRecord | undefined): void => {
     const generation = ++modelConfigGeneration
     if (record === undefined) {
+      rmSync(iamFrontendModelConfigPath(path), { force: true })
       rmSync(iamModelProviderConfigPath(path), { force: true })
       return
     }
