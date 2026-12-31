@@ -18,9 +18,17 @@ const request = vi.fn(async () => ({ accessToken: 'access', authToken: 'auth' })
 
 vi.mock('@sdkwork/iam-app-sdk', () => ({
   appApiPath: (path: string) => `/app/v3/api${path}`,
-  createClient: vi.fn(() => ({ http: { request } })),
+  createClient: vi.fn(() => ({
+    http: { request },
+    oauth: { sessionExchanges: { create: vi.fn() } },
+  })),
 }))
 vi.mock('@sdkwork/iam-desktop-auth', () => ({
+  createBrowserSdkworkDesktopAuthFlowStore: vi.fn(() => ({
+    clear: vi.fn(),
+    load: vi.fn(() => null),
+    save: vi.fn(),
+  })),
   createSdkworkIamDesktopAuthRuntime: vi.fn(() => runtime),
 }))
 
@@ -215,7 +223,7 @@ describe('createIamDesktopLogin', () => {
       // the hand-written at-most-once caller must request the same shape.
       sdkworkUnwrapKind: 'item',
       retry: { maxRetries: 0 },
-      body: command,
+      body: { ...command, surface: 'desktop' },
     })
     expect(first).toBe(second)
 
@@ -388,6 +396,47 @@ describe('createIamDesktopLogin', () => {
     expect(onSession).toHaveBeenCalledWith({ accessToken: 'a', authToken: 't' })
     // Settling releases the shell listener.
     await vi.waitFor(() => { expect(cancel).toHaveBeenCalled() })
+    login.dispose()
+  })
+
+  it('skips a stale retained callback and redeems the earlier valid one', async () => {
+    const loopbackRedirect = 'http://127.0.0.1:4321/auth/callback'
+    const forged = `${loopbackRedirect}?code=forged&state=foreign`
+    const real = `${loopbackRedirect}?code=real&state=expected`
+    const takeCallback = vi.fn()
+      .mockResolvedValueOnce(forged)
+      .mockResolvedValueOnce(real)
+      .mockResolvedValue(null)
+    const onSession = vi.fn()
+    runtime.controller.handleOpenUrl.mockClear()
+    runtime.controller.handleOpenUrl
+      .mockRejectedValueOnce({ code: 'state-mismatch' })
+      .mockResolvedValueOnce({ accessToken: 'a', authToken: 't' })
+    const login = createIamDesktopLogin({
+      clientId: 'birdcoder',
+      redirectUri: 'birdcoder://auth/callback',
+      authorizeBaseUrl: 'https://platform.birdcoder.com',
+      baseUrl: 'https://api.birdcoder.com',
+      tokenManager,
+      bridge: {
+        deepLinks: { getInitialUrl: async () => null, onOpenUrl: () => () => {} },
+        shellOpen: { open: async () => {} },
+        loopbackLogin: {
+          start: async () => ({ redirectUri: loopbackRedirect }),
+          pending: async () => ({ redirectUri: loopbackRedirect }),
+          takeCallback,
+          cancel: async () => {},
+          onCallback: () => () => {},
+        },
+      },
+      onSession,
+    })
+
+    expect(await login.resumePendingLoopback()).toBe(true)
+    expect(runtime.controller.handleOpenUrl).toHaveBeenNthCalledWith(1, forged)
+    expect(runtime.controller.handleOpenUrl).toHaveBeenNthCalledWith(2, real)
+    expect(takeCallback).toHaveBeenCalledTimes(2)
+    expect(onSession).toHaveBeenCalledWith({ accessToken: 'a', authToken: 't' })
     login.dispose()
   })
 

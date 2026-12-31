@@ -1345,6 +1345,11 @@ async function main(): Promise<void> {
   // `enterWorkspace` exists below; a relaunch callback is handled by
   // `openInitialWindow` instead.
   let requestIamWorkspaceEntry: () => void = () => {}
+  // A callback can arrive after this bridge is installed but before the
+  // backend becomes ready and the initial window is chosen. Remember that
+  // startup hand-off so openInitialWindow enters the workspace and lets the
+  // renderer redeem it instead of opening the welcome screen.
+  let pendingIamStartupCallback = false
   const launchIamCallback = findIamDeepLink(launchDeepLinks, iamRedirectUri)
   const iamAuthorizeOrigin = (() => {
     try {
@@ -1372,6 +1377,7 @@ async function main(): Promise<void> {
     allowInsecureHttp: desktopAllowInsecureHttp(),
     initialUrl: launchIamCallback,
     onIamCallback: () => {
+      if (!enteredWorkspace) pendingIamStartupCallback = true
       requestIamWorkspaceEntry()
       focusPrimaryWindow()
     },
@@ -1411,7 +1417,13 @@ async function main(): Promise<void> {
   const iamLoopback = createIamLoopbackRedirect({
     brandName: desktopBrandName(),
     onCallback: (url) => {
-      mainWindow?.webContents.send(IAM_LOOPBACK_BRIDGE.callback, url)
+      try {
+        mainWindow?.webContents.send(IAM_LOOPBACK_BRIDGE.callback, url)
+      } catch (error) {
+        // The renderer may be reloading or closing. The listener retains the
+        // callback, so the reloaded page can still take it through IPC.
+        console.warn(`[sdkwork-iam] loopback callback delivery failed: ${error instanceof Error ? error.message : String(error)}`)
+      }
       requestIamWorkspaceEntry()
       focusPrimaryWindow()
     },
@@ -2176,7 +2188,12 @@ async function main(): Promise<void> {
   // the renderer that owns the pending PKCE flow can redeem the code. Startup
   // arrivals go through `openInitialWindow` instead, after the backend is ready.
   requestIamWorkspaceEntry = () => {
-    if (enteredWorkspace || quitting || backend.state.phase !== 'ready') return
+    if (enteredWorkspace) {
+      pendingIamStartupCallback = false
+      return
+    }
+    if (quitting || backend.state.phase !== 'ready') return
+    pendingIamStartupCallback = false
     void enterWorkspace().catch((error: unknown) => { reportFatal(error, 'main') })
   }
   let openingWelcome: Promise<void> | undefined
@@ -2336,7 +2353,8 @@ async function main(): Promise<void> {
     // flow is durable now (the renderer persists it), so the workspace can
     // redeem the code on boot; sending the user through the welcome screen
     // would make them start the browser login again.
-    if (launchedFromIamCallback) {
+    if (launchedFromIamCallback || pendingIamStartupCallback) {
+      pendingIamStartupCallback = false
       raiseAfterUpdate = false
       await enterWorkspace()
       return

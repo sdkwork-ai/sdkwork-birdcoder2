@@ -158,6 +158,24 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
   const storage = options.storage ?? defaultStorage()
   const host = options.host
 
+  /** Read the browser copy without making denied storage fatal to desktop recovery. */
+  const readLocal = (): IamStoredSession => {
+    try {
+      return parseStoredSession(storage.getItem(options.storageKey))
+    } catch (_error) {
+      return {}
+    }
+  }
+
+  /** Drop a stale browser copy when the durable host copy owns the session. */
+  const removeLocalBestEffort = (): void => {
+    try {
+      storage.removeItem(options.storageKey)
+    } catch (_error) {
+      // The host copy remains authoritative and the next read retries cleanup.
+    }
+  }
+
   async function readHostSession(): Promise<IamStoredSession | undefined> {
     if (host === undefined) return undefined
     let value: unknown
@@ -175,7 +193,7 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
   async function readPrevious(): Promise<IamStoredSession | undefined> {
     const restored = await readHostSession()
     if (restored !== undefined) return restored
-    const local = parseStoredSession(storage.getItem(options.storageKey))
+    const local = readLocal()
     return hasIamSessionTokens(local) ? local : undefined
   }
 
@@ -188,11 +206,11 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
       if (host !== undefined) {
         const restored = await readHostSession()
         if (restored !== undefined) {
-          storage.removeItem(options.storageKey)
+          removeLocalBestEffort()
           options.onTokens?.(restored)
           return restored
         }
-        const legacy = parseStoredSession(storage.getItem(options.storageKey))
+        const legacy = readLocal()
         if (hasIamSessionTokens(legacy)) {
           try {
             await host.save(legacy)
@@ -201,18 +219,14 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
             options.onTokens?.(legacy)
             return legacy
           }
-          try {
-            storage.removeItem(options.storageKey)
-          } catch (_error) {
-            // The host copy is durable; a refused local removal leaves only a stale legacy copy.
-          }
+          removeLocalBestEffort()
           options.onTokens?.(legacy)
           return legacy
         }
         options.onTokens?.(legacy)
         return legacy
       }
-      const local = parseStoredSession(storage.getItem(options.storageKey))
+      const local = readLocal()
       if (hasIamSessionTokens(local)) {
         options.onTokens?.(local)
         return local
@@ -245,15 +259,19 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
       // localStorage at all.
       if (host !== undefined) {
         await host.save(merged)
-        storage.removeItem(options.storageKey)
+        removeLocalBestEffort()
       } else {
         storage.setItem(options.storageKey, JSON.stringify(merged))
       }
       options.onTokens?.(merged)
     },
     async clear(): Promise<void> {
-      storage.removeItem(options.storageKey)
-      if (host !== undefined) await host.clear()
+      if (host === undefined) {
+        storage.removeItem(options.storageKey)
+      } else {
+        removeLocalBestEffort()
+        await host.clear()
+      }
       // Announce the sign-out through the same hook every read and write uses,
       // so a holder of the last observed session drops it instead of publishing
       // cleared credentials to the shared transport.

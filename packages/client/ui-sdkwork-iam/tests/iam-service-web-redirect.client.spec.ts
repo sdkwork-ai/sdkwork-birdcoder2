@@ -44,6 +44,7 @@ vi.mock('../src/client/iam-runtime.ts', () => ({
   createIamAuthRuntime: (options: { tokenStore: unknown }) => ({
     client: {
       http: { request: httpRequest },
+      oauth: { sessionExchanges: { create: vi.fn() } },
       iam: { users: { current: { retrieve: profileRetrieve } } },
     },
     contextStore: { clear: async () => {} },

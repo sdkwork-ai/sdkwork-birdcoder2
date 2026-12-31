@@ -4,6 +4,7 @@ import {
   clearIamWebOAuthCallbackUrl,
   createBrowserIamWebOAuthFlowStore,
   createIamWebOAuthAuthorizeRequest,
+  createIamWebSessionExchange,
   handleIamWebOAuthCallback,
   isIamWebOAuthCallback,
   stripIamWebOAuthCallbackParams,
@@ -120,6 +121,34 @@ describe('Web OAuth redirect flow', () => {
       redirectUri: REDIRECT,
     })).rejects.toMatchObject({ code: 'exchange-failed', detail: 'server rejected' })
     expect(store.load()).toBeNull()
+  })
+
+  it('refuses a generated client without the unified operation and clears the callback flow', async () => {
+    const store = createBrowserIamWebOAuthFlowStore()
+    const { pending } = await createIamWebOAuthAuthorizeRequest({
+      authorizeBaseUrl: 'https://platform.example.test',
+      clientId: 'birdcoder',
+      flowStore: store,
+      redirectUri: REDIRECT,
+    })
+    const request = vi.fn()
+    const exchange = createIamWebSessionExchange({
+      http: { request },
+      oauth: {},
+    } as never)
+
+    await expect(handleIamWebOAuthCallback({
+      clientId: 'birdcoder',
+      exchange,
+      flowStore: store,
+      href: `${REDIRECT}?code=code&state=${pending.state}`,
+      redirectUri: REDIRECT,
+    })).rejects.toMatchObject({
+      code: 'exchange-failed',
+      detail: 'The generated app SDK client does not expose oauth.sessionExchanges.create; regenerate the SDK from the app-api authority.',
+    })
+    expect(store.load()).toBeNull()
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('strips OAuth callback parameters while keeping unrelated query and fragment', () => {

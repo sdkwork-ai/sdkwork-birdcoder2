@@ -10,6 +10,7 @@ vi.mock('@sdkwork/iam-app-sdk', () => ({
 
 import { createIamDesktopLogin } from '../src/client/iam-desktop.ts'
 import type { SdkworkDesktopBridgeShape } from '@sdkwork/iam-desktop-auth'
+import { createClient } from '@sdkwork/iam-app-sdk'
 
 function bridge(): { shape: SdkworkDesktopBridgeShape; opened: string[] } {
   const opened: string[] = []
@@ -76,6 +77,25 @@ describe('createIamDesktopLogin browser open', () => {
     expect(url.pathname).toBe('/iam/oauth/authorize')
 
     await login.cancel()
+    login.dispose()
+  })
+
+  it('constructs safely without the unified SDK operation, then refuses begin before opening a browser', async () => {
+    const { shape, opened } = bridge()
+    vi.mocked(createClient).mockReturnValueOnce({ oauth: {} } as never)
+    const login = createIamDesktopLogin({
+      clientId: 'birdcoder',
+      redirectUri: 'birdcoder://auth/callback',
+      authorizeBaseUrl: 'https://platform.birdcoder.com',
+      baseUrl: 'https://api.birdcoder.com',
+      tokenManager: {} as never,
+      bridge: shape,
+      onSession: vi.fn(),
+    })
+
+    await expect(login.begin())
+      .rejects.toThrow('The generated app SDK client does not expose oauth.sessionExchanges.create; regenerate the SDK from the app-api authority.')
+    expect(opened).toHaveLength(0)
     login.dispose()
   })
 })

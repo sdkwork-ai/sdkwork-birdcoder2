@@ -15,13 +15,20 @@
  * reports a failed exchange for a code that was valid.
  */
 
-import { createSdkworkIamDesktopAuthRuntime, DEFAULT_DESKTOP_LOGIN_SCOPES, type SdkworkDesktopAuthHostPort, type SdkworkDesktopAuthSession, type SdkworkDesktopBridgeShape } from '@sdkwork/iam-desktop-auth'
+import {
+  createBrowserSdkworkDesktopAuthFlowStore,
+  createSdkworkIamDesktopAuthRuntime,
+  DEFAULT_DESKTOP_LOGIN_SCOPES,
+  type SdkworkDesktopAuthFlowStore,
+  type SdkworkDesktopAuthHostPort,
+  type SdkworkDesktopAuthSession,
+  type SdkworkDesktopBridgeShape,
+  type SdkworkDesktopPendingFlow,
+} from '@sdkwork/iam-desktop-auth'
 import { appApiPath, createClient, type SdkworkAppClient } from '@sdkwork/iam-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
+import { assertIamSessionExchangeOperation, createIamSessionExchange } from './iam-session-exchange.ts'
 import { readServerFailureResponse, type IamServerFailureResponse } from './iam-server-failure.ts'
-
-/** Path of the unified browser/native session exchange operation. */
-const SESSION_EXCHANGE_PATH = appApiPath('/oauth/session_exchanges')
 
 /** Path of the anonymous authorization bootstrap the hosted page calls first. */
 const AUTHORIZATION_BOOTSTRAP_PATH = appApiPath('/oauth/authorizations')
@@ -47,59 +54,50 @@ function isHostedAuthorizationStartFailure(error: unknown): boolean {
 }
 
 /**
- * Bind the redeem leg to the generated transport with at-most-once delivery.
+ * Keep the in-flight PKCE flow in memory when browser storage is denied.
  *
- * The generated transport retries a request up to three times on transport
- * failures and 5xx responses. Both are exactly the cases where the server may
- * already have consumed the code, so the retry can only return "code invalid or
- * expired" while the first attempt succeeded 鈥?and a browser hand-off that
- * auto-fires and a user clicking its link can submit the same code twice.
- * One request per code makes both harmless: the second delivery observes the
- * first one's outcome instead of redeeming again. Recovery from a genuinely
- * failed redeem is the card's retry, which starts a fresh browser login.
- * @param client - generated app client carrying the shared token manager.
- * @param onServerFailure - receives the server's own report when the redeem is
- * rejected; the runtime only keeps the message, so the details view would
- * otherwise lose the status, code, trace id, and problem document.
- * @returns the client slice the desktop runtime redeems through.
+ * The generated auth store writes localStorage best-effort so a reload can
+ * resume the flow. If the write is refused, the same document must still be
+ * able to redeem the callback while it stays open; retaining the flow in
+ * memory gives that path the same pending record without weakening the
+ * cross-restart copy when storage works.
  */
+function createResilientDesktopFlowStore(): SdkworkDesktopAuthFlowStore {
+  const stored = createBrowserSdkworkDesktopAuthFlowStore()
+  let memory: SdkworkDesktopPendingFlow | undefined
+  const clear = (): void => {
+    memory = undefined
+    stored.clear()
+  }
+  return {
+    clear,
+    load: () => {
+      if (memory === undefined) return stored.load()
+      if (memory.expiresAt <= Date.now()) {
+        clear()
+        return null
+      }
+      return memory
+    },
+    save: (flow) => {
+      memory = flow
+      stored.save(flow)
+    },
+  }
+}
+
+/** Bind the Desktop surface to the shared unified session-exchange path. */
 function createAtMostOnceRedeemClient(
   client: SdkworkAppClient,
   onServerFailure: (response: IamServerFailureResponse) => void,
 ): RedeemSdkClient {
-  let attempted: { code: unknown; result: Promise<unknown> } | undefined
+  const create = createIamSessionExchange(client, {
+    surface: 'desktop',
+    onServerFailure,
+  })
   return {
     oauth: {
-      sessionExchanges: {
-        create: (command?: unknown) => {
-          const body = command as Record<string, unknown>
-          const code = body.authorizationCode
-          if (attempted !== undefined && attempted.code === code) return attempted.result
-          const requested = client.http.request<unknown>(SESSION_EXCHANGE_PATH, {
-            method: 'POST',
-            contentType: 'application/json',
-            skipAuth: true,
-            // The V3 create envelope nests the session under `data.item`
-            // (`{"code":0,"data":{"item":{...}}}`), exactly like the generated
-            // `oauth.sessionExchanges.create` this call replaces. Asking for
-            // `data` would hand `{ item: session }` to the session validator,
-            // which then rejects a successful redeem as an incomplete session.
-            sdkworkUnwrapKind: 'item',
-            retry: { maxRetries: 0 },
-            body,
-          })
-          const result = requested.catch((error: unknown) => {
-            // A rejected redeem is a server-answered step whenever the request
-            // reached the API; keep that answer before the runtime reduces it
-            // to a message.
-            const response = readServerFailureResponse(error)
-            if (response !== undefined) onServerFailure(response)
-            throw error
-          })
-          attempted = { code, result }
-          return result
-        },
-      },
+      sessionExchanges: { create },
     },
   }
 }
@@ -119,6 +117,9 @@ function createAtMostOnceRedeemClient(
  * returns null after the first delivery.
  */
 const PENDING_CALLBACK_POLL_MS = 2_000
+
+/** Bound on retained local callbacks consumed while adopting a reloaded page. */
+const MAX_RETAINED_LOOPBACK_CALLBACKS = 8
 
 /** The preload global the desktop shell exposes. */
 interface SdkworkDesktopGlobal {
@@ -414,9 +415,12 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
   })
   type Runtime = ReturnType<typeof createSdkworkIamDesktopAuthRuntime>
   const listeners = new Set<() => void>()
+  const flowStore = createResilientDesktopFlowStore()
   const notify = (): void => {
     for (const listener of [...listeners]) listener()
   }
+  /** One commit per redeemed session; duplicate callback paths share it. */
+  let sessionDelivery: Promise<void> | undefined
   /** The authorize URL last handed to the system browser, for the waiting card. */
   let authorizeUrl: string | undefined
   /**
@@ -581,14 +585,20 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
     if (!disposed && isHostedAuthorizationStartFailure(error)) void probeHostedAuthorizationFailure()
   }
   /** Hand one redeemed session to the commit, dropping the login's carriers. */
-  const deliverSession = async (session: SdkworkDesktopAuthSession): Promise<void> => {
+  const deliverSession = (session: SdkworkDesktopAuthSession): Promise<void> => {
     // The login is settled: the ephemeral port has done its job and must not
     // keep accepting local requests for the rest of its timeout, and no take
     // may still be pending against the shell.
     stopLoopback()
     stopPendingPoll()
     authorizeUrl = undefined
-    await options.onSession(session)
+    if (sessionDelivery !== undefined) return sessionDelivery
+    const delivery = Promise.resolve().then(() => options.onSession(session))
+    sessionDelivery = delivery
+    void delivery.catch(() => {
+      if (sessionDelivery === delivery) sessionDelivery = undefined
+    })
+    return delivery
   }
   /**
    * Ask the shell for a callback this runtime did not receive as an event.
@@ -629,6 +639,7 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       // the rest of the generated SDK surface.
       appSdkClient: createAtMostOnceRedeemClient(client, response => options.onServerFailure?.(response)),
       host,
+      flowStore,
       onSession: session => deliverSession(session),
       onError: (error) =>{  releaseSettledAttempt(error) },
       ...(options.deviceId === undefined ? {} : { deviceId: options.deviceId }),
@@ -649,10 +660,16 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
   return {
     async begin() {
       if (disposed) throw new Error('the desktop login has been disposed')
+      sessionDelivery = undefined
+      stopLoopback()
       stopPendingPoll()
       authorizeUrl = undefined
       // A new attempt must not inherit the previous attempt's callback report.
       lastCallbackDiagnostics = undefined
+      // Validate the generated surface before opening a browser. Construction
+      // stays side-effect free because bootstrap builds this adapter even when
+      // the user has not started a login and may have no pending callback.
+      assertIamSessionExchangeOperation(client)
       const loopback = options.bridge.loopbackLogin
       if (loopback !== undefined) {
         // A shell that has not enabled loopback redirects resolves `null`; an
@@ -700,18 +717,24 @@ export function createIamDesktopLogin(options: CreateIamDesktopLoginOptions): Ia
       // A callback accepted while the page was gone has no listener to hear its
       // event; the shell kept the URL for this page. Taking it is destructive,
       // so a code is never replayed by a later page.
-      const retained = loopback.takeCallback === undefined
-        ? null
-        : await loopback.takeCallback().catch(() => null)
-      if (retained === null) return true
-      try {
-        recordCallback(retained)
-        const session = await runtime.controller.handleOpenUrl(retained)
-        await deliverSession(session)
-      } catch (error) {
-        // A stale retained URL belongs to a spent attempt; the live flow (if
-        // any) still waits and a later callback can complete it.
-        if (!isStaleCallback(error)) releaseSettledAttempt(error)
+      if (loopback.takeCallback === undefined) return true
+      for (let index = 0; index < MAX_RETAINED_LOOPBACK_CALLBACKS; index += 1) {
+        const retained = await loopback.takeCallback().catch(() => null)
+        if (retained === null) return true
+        try {
+          recordCallback(retained)
+          const session = await runtime.controller.handleOpenUrl(retained)
+          await deliverSession(session)
+          return true
+        } catch (error) {
+          // A forged newest callback must not hide an earlier valid callback
+          // retained by the shell during the reload. Continue only for stale
+          // callbacks; a real exchange failure settles the attempt.
+          if (!isStaleCallback(error)) {
+            releaseSettledAttempt(error)
+            return true
+          }
+        }
       }
       return true
     },

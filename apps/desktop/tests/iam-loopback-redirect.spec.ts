@@ -157,6 +157,21 @@ describe('createIamLoopbackRedirect', () => {
     expect(redirect.pending()).toBeNull()
   })
 
+  it('retains earlier callbacks behind a forged callback delivered last', async () => {
+    const { redirect, redirectUri } = await started()
+    const real = `${redirectUri}?code=real&state=expected`
+    const forged = `${redirectUri}?code=forged&state=foreign`
+
+    expect((await navigate(real)).status).toBe(200)
+    expect((await navigate(forged)).status).toBe(200)
+    // The reloaded renderer takes newest first and validates state before the
+    // exchange; the real callback remains available behind the forged one.
+    expect(redirect.takeCallback()).toBe(forged)
+    expect(redirect.takeCallback()).toBe(real)
+    expect(redirect.takeCallback()).toBeNull()
+    await redirect.cancel()
+  })
+
   it('never retains a callback no browser navigation could have produced', async () => {
     const { redirect, redirectUri } = await started()
     const port = new URL(redirectUri).port

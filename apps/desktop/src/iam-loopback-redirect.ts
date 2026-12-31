@@ -12,9 +12,9 @@
  * Only one login can wait per process; starting a second attempt closes the
  * first listener. The listener binds loopback, accepts only `GET` on the exact
  * callback path, checks the `Host` header against DNS rebinding, answers with a
- * self-contained page, and closes after the first accepted callback (an
- * authorization code is single-use). The callback is handed to the shell as
- * soon as it is accepted.
+ * self-contained page, and hands each callback to the shell. The listener
+ * stays open until the renderer validates state/PKCE and cancels it, or its
+ * timeout expires, so a forged local callback cannot close the real attempt.
  *
  * @module iam-loopback-redirect
  */
@@ -27,6 +27,9 @@ export const IAM_LOOPBACK_CALLBACK_PATH = '/auth/callback'
 
 /** Default time a listener waits for the browser; mirrors the login window. */
 export const IAM_LOOPBACK_TIMEOUT_MS = 5 * 60_000
+
+/** Bound on accepted callbacks retained while a renderer cannot hear events. */
+const MAX_RETAINED_CALLBACKS = 8
 
 /** Minimal success page; no scripts, no external references, no secrets. */
 const DEFAULT_BRAND_NAME = 'BirdCoder'
@@ -138,7 +141,7 @@ export function createIamLoopbackRedirect(options: IamLoopbackRedirectOptions): 
   let server: Server | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let redirectUri: string | undefined
-  let lastCallback: string | undefined
+  let lastCallbacks: string[] = []
 
   /** Close the listener and timer; safe to call repeatedly. */
   const close = async (): Promise<void> => {
@@ -146,7 +149,7 @@ export function createIamLoopbackRedirect(options: IamLoopbackRedirectOptions): 
       clearTimeout(timer)
       timer = undefined
     }
-    lastCallback = undefined
+    lastCallbacks = []
     const current = server
     server = undefined
     if (current !== undefined) {
@@ -185,7 +188,8 @@ export function createIamLoopbackRedirect(options: IamLoopbackRedirectOptions): 
         // real attempt. The renderer validates state/PKCE and stops the listener
         // when the login settles; the timeout is the backstop. The URL is kept
         // for a page that reloads before it can hear the event.
-        lastCallback = callback
+        lastCallbacks.push(callback)
+        if (lastCallbacks.length > MAX_RETAINED_CALLBACKS) lastCallbacks.shift()
         options.onCallback(callback)
       })
       server = listener
@@ -219,9 +223,7 @@ export function createIamLoopbackRedirect(options: IamLoopbackRedirectOptions): 
       return redirectUri === undefined || server === undefined ? null : { redirectUri }
     },
     takeCallback() {
-      const value = lastCallback
-      lastCallback = undefined
-      return value ?? null
+      return lastCallbacks.pop() ?? null
     },
   }
 }

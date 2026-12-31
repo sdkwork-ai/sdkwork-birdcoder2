@@ -1938,6 +1938,26 @@ describe('desktop main startup', () => {
     expect(harness.windows.some(candidate => candidate.urls.includes('/lib/welcome'))).toBe(false)
   })
 
+  it('opens the workspace when a live IAM callback arrives during startup preparation', async () => {
+    vi.stubGlobal('process', { ...process, platform: 'win32', argv: ['desktop'] })
+    await import('../src/main.ts')
+    await harness.preparing.promise
+    const event = { preventDefault: vi.fn() }
+    harness.app.emit('open-url', event, 'birdcoder://auth/callback?code=live-startup&state=s')
+    expect(event.preventDefault).toHaveBeenCalled()
+
+    harness.prepared.resolve()
+    await harness.hostStarted.promise
+    harness.hosts[0]!.fetch.mockResolvedValue(Response.json({ hasApiKey: false, loggedIn: false }))
+    harness.hosts[0]!.ready.resolve()
+    await harness.navigated.promise
+    const window = harness.windows[0]!
+    await window.shown.promise
+
+    expect(window.show).toHaveBeenCalledOnce()
+    expect(harness.windows.some(candidate => candidate.urls.includes('/lib/welcome'))).toBe(false)
+  })
+
   it.each([
     ['win32', ['--updated'], true],
     ['win32', [], false],

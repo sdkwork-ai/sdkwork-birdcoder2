@@ -109,6 +109,24 @@ describe('createIamTokenStore', () => {
     expect(backing.data.has('k')).toBe(false)
   })
 
+  it('keeps durable commits, restores, and sign-out working when browser storage refuses access', async () => {
+    const backing = storage()
+    backing.getItem = () => { throw new Error('storage denied') }
+    backing.removeItem = () => { throw new Error('storage denied') }
+    const durable = host()
+    const onTokens = vi.fn()
+    const store = createIamTokenStore({ storageKey: 'k', storage: backing, host: durable, onTokens })
+    const session = { accessToken: 'at', authToken: 'auth', refreshToken: 'rt' }
+
+    await expect(store.set(session)).resolves.toBeUndefined()
+    expect(durable.value).toEqual(session)
+    await expect(store.get()).resolves.toEqual(session)
+    await expect(store.clear()).resolves.toBeUndefined()
+
+    expect(durable.value).toBeNull()
+    expect(onTokens).toHaveBeenLastCalledWith({})
+  })
+
   it('restores a session from the durable copy when the browser has none', async () => {
     const backing = storage()
     const durable = host({ version: 1, savedAt: 'now', accessToken: 'at', authToken: 'auth', refreshToken: 'rt' })
