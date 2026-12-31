@@ -206,6 +206,19 @@ describe('open and options load', () => {
     })
   })
 
+  it('keeps only the business message when the cause is a coded SDK diagnostic', async () => {
+    const { popup } = await readyPopup({
+      options: () => Promise.reject(new Error('SDKWork 知识库服务暂不可用，请稍后重试', {
+        cause: Object.assign(new Error('api.unavailable'), { code: 'api.unavailable' }),
+      })),
+    })
+    await Promise.resolve()
+    expect(popup.state.getSnapshot()).toMatchObject({
+      status: 'failed',
+      error: 'SDKWork 知识库服务暂不可用，请稍后重试',
+    })
+  })
+
   it('retry is a no-op unless the options load failed', async () => {
     const { popup } = await readyPopup()
     popup.retry()
@@ -429,6 +442,55 @@ describe('select', () => {
     await Promise.resolve()
     expect(deps.consume).not.toHaveBeenCalled()
     expect(popup.state.getSnapshot()).toMatchObject({ open: true, command: 'other' })
+  })
+
+  it('keepOpen refreshes options and marks after each pick, consuming the token once', async () => {
+    const selected = new Set<string>()
+    const onSelect = vi.fn((option: SelectOption) => {
+      if (selected.has(option.id)) selected.delete(option.id)
+      else selected.add(option.id)
+    })
+    const options = vi.fn(async () => OPTIONS.map(option => ({
+      ...option, active: selected.has(option.id),
+    })))
+    const deps = makeDeps()
+    const { popup } = await readyPopup({ keepOpen: true, options, onSelect }, deps)
+
+    await popup.select(0)
+    expect(deps.consume).toHaveBeenCalledTimes(1)
+    expect(deps.focusComposer).not.toHaveBeenCalled()
+    expect(popup.state.getSnapshot()).toMatchObject({ open: true, status: 'ready', submitting: false })
+    expect(popup.state.getSnapshot().options.map(option => option.active)).toEqual([true, false, false])
+    expect(popup.state.getSnapshot().active).toBe(0)
+
+    await popup.select(1)
+    expect(deps.consume).toHaveBeenCalledTimes(1)
+    expect(options).toHaveBeenCalledTimes(3)
+    expect(popup.state.getSnapshot().options.map(option => option.active)).toEqual([true, true, false])
+    expect(popup.state.getSnapshot().active).toBe(1)
+
+    popup.dismiss({ focusComposer: true })
+    expect(popup.state.getSnapshot().open).toBe(false)
+    expect(deps.focusComposer).toHaveBeenCalledTimes(1)
+  })
+
+  it('keepOpen surfaces an options reload failure and lets retry recover', async () => {
+    let calls = 0
+    const { popup } = await readyPopup({
+      keepOpen: true,
+      options: () => {
+        calls += 1
+        return calls === 2 ? Promise.reject(new Error('reload failed')) : Promise.resolve(OPTIONS)
+      },
+    })
+    expect(calls).toBe(1)
+    await popup.select(0)
+    expect(popup.state.getSnapshot()).toMatchObject({
+      open: true, status: 'failed', options: [], submitting: false, error: 'reload failed',
+    })
+    popup.retry()
+    await Promise.resolve()
+    expect(popup.state.getSnapshot()).toMatchObject({ open: true, status: 'ready', options: OPTIONS, error: null })
   })
 
   it('supports external spec.confirm gates across sync, cancel, confirm, failure, and dismiss', async () => {

@@ -306,7 +306,7 @@ async function listSpaces(ports: KnowledgeConversationPorts): Promise<SdkworkKno
       id,
       name,
       kind: entry.type,
-      ...(typeof entry.count === 'number' && entry.count >= 0 ? { documentCount: entry.count } : {}),
+      ...(typeof entry.count === 'number' && entry.count > 0 ? { documentCount: entry.count } : {}),
     })
   }
   return spaces

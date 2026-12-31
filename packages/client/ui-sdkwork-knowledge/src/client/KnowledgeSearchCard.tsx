@@ -47,6 +47,20 @@ function RunningCard({ label }: { label: string }): ReactNode {
   )
 }
 
+/** A completed search that found no usable passage. */
+function EmptyCard({ query, title, label }: { query: string; title: string; label: string }): ReactNode {
+  return (
+    <section className={css.card} data-tool="sdkwork_knowledge_search" data-state="empty" aria-label={title}>
+      <header className={css.header}>
+        <StateDot state="done" size={14} />
+        <span className={css.title}>{title}</span>
+        <span className={css.count}>{label}</span>
+      </header>
+      {query !== '' && <div className={css.query}>{query}</div>}
+    </section>
+  )
+}
+
 /** A reported retrieval failure. */
 function FailureCard({ title, message }: { title: string; message: string }): ReactNode {
   return (
@@ -84,7 +98,13 @@ export function KnowledgeSearchCard(props: KnowledgeSearchCardProps): ReactNode 
     return <FailureCard title={t('search.card.failed')} message={meta.error.message ?? meta.error.code ?? ''} />
   }
   if (meta.sources.length === 0) {
-    return <RunningCard label={t('search.card.empty')} />
+    return (
+      <EmptyCard
+        query={meta.query === '' ? '' : t('search.card.query', { query: meta.query })}
+        title={t('search.card.title')}
+        label={t('search.card.empty')}
+      />
+    )
   }
   return (
     <section className={css.card} data-tool="sdkwork_knowledge_search" data-state="done" aria-label={t('search.card.title')}>

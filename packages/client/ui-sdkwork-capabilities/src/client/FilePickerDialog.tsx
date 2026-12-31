@@ -3,7 +3,7 @@
  * personal/team space, search, multi-select rows, and add the selected files
  * to the current conversation draft in one confirm.
  */
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import clsx from 'clsx'
 import {
   Button, Checkbox, IconDatabaseOutlineRegular, IconFolderOpenOutlineRegular, IconSearchOutlineRegular,
@@ -17,6 +17,7 @@ import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { createFilePickerUiStore } from './filePickerStore.ts'
 import type { FileSourceDeps, RemoteFileEntry, RemoteFileSource } from './fileSources.ts'
 import { loadRemoteFileEntries, readRemoteFiles, RemoteFilePickerError } from './fileSources.ts'
+import type { ComposerCapabilitiesKey } from './locales.ts'
 import css from './FilePickerDialog.module.css'
 
 /** Categories shared by the Knowledge Base and Drive pickers. */
@@ -47,6 +48,29 @@ const FILE_DATE_FORMAT = new Intl.DateTimeFormat(undefined, {
 function formatUpdatedAt(value: string): string {
   const parsed = Date.parse(value)
   return Number.isFinite(parsed) ? FILE_DATE_FORMAT.format(new Date(parsed)) : value
+}
+
+/**
+ * Choose the localized copy for one picker failure.
+ * @param error - rejection from the source adapter or document reader.
+ * @param fallback - copy for an unclassified failure.
+ * @param mode - whether the failure happened while loading rows or adding files.
+ * @returns the dictionary key to render.
+ */
+function pickerFailureKey(
+  error: unknown,
+  fallback: ComposerCapabilitiesKey,
+  mode: 'load' | 'submit',
+): ComposerCapabilitiesKey {
+  if (!(error instanceof RemoteFilePickerError)) return fallback
+  switch (error.reason) {
+    case 'unavailable': return 'notice.fileSourceUnavailable'
+    case 'empty': return mode === 'submit' ? 'notice.fileEmpty' : fallback
+    case 'signedOut': return 'knowledge.error.signedOut'
+    case 'unauthorized': return 'knowledge.error.unauthorized'
+    case 'offline': return 'knowledge.error.networkOffline'
+    case 'serviceUnavailable': return 'knowledge.error.serviceUnavailable'
+  }
 }
 
 /**
@@ -101,9 +125,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
         console.error(`[composer-capabilities] ${request.source} file picker load failed:`, error)
         setEntries([])
         setLoading(false)
-        setLoadError(error instanceof RemoteFilePickerError && error.reason === 'unavailable'
-          ? t('notice.fileSourceUnavailable')
-          : t('filePicker.loadFailed'))
+        setLoadError(t(pickerFailureKey(error, 'filePicker.loadFailed', 'load')))
       },
     )
     return () => { controller.abort() }
@@ -148,7 +170,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
   const someVisibleSelected = selectedVisibleCount > 0 && !allVisibleSelected
   const busy = loading || submitting
 
-  const toggle = (id: string, checked: boolean): void => {
+  const toggle = useCallback((id: string, checked: boolean): void => {
     setSubmitError(null)
     setSelected((current) => {
       const next = new Set(current)
@@ -156,8 +178,8 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
       else next.delete(id)
       return next
     })
-  }
-  const toggleVisible = (checked: boolean): void => {
+  }, [])
+  const toggleVisible = useCallback((checked: boolean): void => {
     setSubmitError(null)
     setSelected((current) => {
       const next = new Set(current)
@@ -167,11 +189,11 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
       }
       return next
     })
-  }
-  const close = (): void => {
+  }, [visibleIds])
+  const close = useCallback((): void => {
     if (!submitting) onClose()
-  }
-  const confirm = async (): Promise<void> => {
+  }, [submitting, onClose])
+  const confirm = useCallback(async (): Promise<void> => {
     if (request === null || submitting || selectedEntries.length === 0) return
     setSubmitting(true)
     setSubmitError(null)
@@ -187,12 +209,16 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
       onClose()
     } catch (error) {
       console.error(`[composer-capabilities] ${request.source} file picker add failed:`, error)
-      setSubmitError(error instanceof RemoteFilePickerError
-        ? error.reason === 'unavailable' ? t('notice.fileSourceUnavailable') : t('notice.fileEmpty')
-        : t('notice.fileAddFailed'))
+      setSubmitError(t(pickerFailureKey(error, 'notice.fileAddFailed', 'submit')))
       setSubmitting(false)
     }
-  }
+  }, [request, submitting, selectedEntries, deps, onClose, t])
+  const confirmClick = useCallback((): void => { void confirm() }, [confirm])
+  const changeTab = useCallback((next: PickerTab): void => { setSubmitError(null); setTab(next) }, [])
+  const retry = useCallback((): void => { setReloadKey(key => key + 1) }, [])
+  const toggleHandlers = useMemo(() => new Map(
+    visible.map(entry => [entry.id, (next: boolean): void => { toggle(entry.id, next) }] as const),
+  ), [visible, toggle])
 
   const displayLocation = (entry: RemoteFileEntry): string =>
     entry.location.trim() === '' ? t('filePicker.unknownLocation') : entry.location
@@ -226,7 +252,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
             <Button variant="outline" onClick={close} disabled={submitting}>{t('filePicker.cancel')}</Button>
             <Button
               variant="primary"
-              onClick={() => { void confirm() }}
+              onClick={confirmClick}
               disabled={busy || loadError !== null || selectedEntries.length === 0}
             >
               {submitting ? t('filePicker.adding') : t('filePicker.confirm')}
@@ -242,7 +268,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
               className={css.tabs}
               label={t('filePicker.tabs.aria')}
               value={tab}
-              onChange={(next) => { setSubmitError(null); setTab(next) }}
+              onChange={changeTab}
               items={tabs}
             />
             <label className={css.searchBox}>
@@ -271,7 +297,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
                 ? (
                   <div className={css.state} role="alert">
                     <span>{loadError}</span>
-                    <Button variant="outline" size="sm" onClick={() => { setReloadKey(key => key + 1) }}>
+                    <Button variant="outline" size="sm" onClick={retry}>
                       {t('filePicker.retry')}
                     </Button>
                   </div>
@@ -327,7 +353,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
                                     checked={checked}
                                     disabled={submitting}
                                     label={t('filePicker.selectFile', { name: entry.name })}
-                                    onChange={(next) => { toggle(entry.id, next) }}
+                                    onChange={toggleHandlers.get(entry.id)}
                                   />
                                 </td>
                                 <td className={css.nameCell}>

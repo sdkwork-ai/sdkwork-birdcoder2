@@ -164,8 +164,10 @@ export function createKnowledgeRagSelectionStore(options: {
   function assign(sessionId: string, selection: KnowledgeRagSelection | undefined): void {
     if (sessionId === '') return
     const bySession: Record<string, KnowledgeRagSelection> = { ...snapshot.bySession }
-    if (selection === undefined) Reflect.deleteProperty(bySession, sessionId)
-    else bySession[sessionId] = selection
+    // Re-insert the touched Session so insertion order is least-recently-used
+    // order and pruning keeps what the user actually worked on most recently.
+    Reflect.deleteProperty(bySession, sessionId)
+    if (selection !== undefined) bySession[sessionId] = selection
     commit(bySession)
   }
 

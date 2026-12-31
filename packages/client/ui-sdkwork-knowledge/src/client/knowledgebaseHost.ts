@@ -11,7 +11,9 @@ import { SdkworkHostThemeSurface, type HostThemeBridge } from './sdkworkHostThem
 import '../../../../../../sdkwork-knowledgebase/apps/sdkwork-knowledgebase-pc/src/index.css'
 import {
   configureKnowledgebasePcRuntime,
+  createHostManagedKnowledgebaseRuntime,
   KnowledgebaseHostSurface,
+  syncHostSessionIntoKnowledgebaseStore,
 } from '@sdkwork/knowledgebase-pc-knowledge'
 import { createKnowledgebaseAppClient, type SdkworkKnowledgebaseAppClient } from '@sdkwork/knowledgebase-app-sdk'
 import { createClient as createDriveClient, type SdkworkDriveAppClient } from '@sdkwork/drive-app-sdk'
@@ -194,6 +196,13 @@ export function toKnowledgebaseSession(
 /** Lifecycle handle returned after configuring the SDKWork host. */
 export interface KnowledgebaseHostAdapter {
   /**
+   * Initialize or refresh the host-managed SDKWork application runtime for the
+   * active environment and signed-in identity. The application's selection
+   * projection and shared API registries are configured by this runtime, so
+   * composer surfaces work even when the Knowledge page was never opened.
+   */
+  ensureRuntime(): void
+  /**
    * Resolve the generated Knowledge Base app client for the active environment
    * and credentials.
    * @returns the client the embedded application and host surfaces share.
@@ -237,6 +246,9 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
   private driveClient: SdkworkDriveAppClient | undefined
   private clientBaseUrl: string | undefined
   private environmentRevision = 0
+  private appRuntime: ReturnType<typeof createHostManagedKnowledgebaseRuntime> | undefined
+  private appRuntimeBaseUrl: string | undefined
+  private appRuntimeIdentityKey: string | undefined
   private offEnvironment: (() => void) | undefined
   private offIam: (() => void) | undefined
   private disposed = false
@@ -251,10 +263,17 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
       this.knowledgebaseClientInstance = undefined
       this.driveClient = undefined
       this.clientBaseUrl = undefined
+      this.dropAppRuntime()
       this.environmentRevision += 1
       this.publish()
     })
     this.offIam = this.options.iam.controller.subscribe(() => {
+      if (this.appRuntime !== undefined
+        && this.appRuntimeIdentityKey !== this.getIdentityKey()) {
+        this.dropAppRuntime()
+      } else {
+        this.syncAppRuntimeSession()
+      }
       this.publish()
     })
     return () => { this.dispose() }
@@ -288,10 +307,42 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
   }
 
   /**
+   * Initialize or refresh the app runtime for the current environment and
+   * identity, keeping the application's selection projection and API registry
+   * usable from any browser surface, not only from a mounted Knowledge page.
+   */
+  ensureRuntime(): void {
+    if (this.disposed) return
+    const baseUrl = this.readBaseUrl()
+    const identityKey = this.getIdentityKey()
+    if (this.appRuntime !== undefined
+      && this.appRuntimeBaseUrl === baseUrl
+      && this.appRuntimeIdentityKey === identityKey) return
+    const runtime = createHostManagedKnowledgebaseRuntime()
+    this.appRuntime = runtime
+    this.appRuntimeBaseUrl = baseUrl
+    this.appRuntimeIdentityKey = identityKey
+  }
+
+  /**
    * @returns the generated Knowledge Base app client for the active environment.
    */
   knowledgebaseClient(): SdkworkKnowledgebaseAppClient {
+    this.ensureRuntime()
     return this.readKnowledgebaseClient()
+  }
+
+  /** Drop the cached app runtime so the next call rebuilds it for the new context. */
+  private dropAppRuntime(): void {
+    this.appRuntime = undefined
+    this.appRuntimeBaseUrl = undefined
+    this.appRuntimeIdentityKey = undefined
+  }
+
+  /** Mirror the current host session into the initialized app runtime's store. */
+  private syncAppRuntimeSession(): void {
+    if (this.appRuntime === undefined) return
+    syncHostSessionIntoKnowledgebaseStore(this.appRuntime.session)
   }
 
   /** @returns the active SDKWork locale tag. */
@@ -322,6 +373,7 @@ class KnowledgebaseHostRuntimeImpl implements KnowledgebaseHostRuntime {
     this.offIam?.()
     this.offEnvironment = undefined
     this.offIam = undefined
+    this.dropAppRuntime()
     this.listeners.clear()
     if (activeAdapter === this) activeAdapter = undefined
   }

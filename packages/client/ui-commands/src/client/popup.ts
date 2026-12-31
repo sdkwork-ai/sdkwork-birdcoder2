@@ -27,7 +27,7 @@ export type TokenSegment =
  * session wiring passes its session projection; the controller only carries
  * it from open() to the callbacks).
  */
-export interface PopupSpec<TCtx> extends Pick<PopupSelectSpec, 'searchLabels'> {
+export interface PopupSpec<TCtx> extends Pick<PopupSelectSpec, 'searchLabels' | 'keepOpen'> {
   /** Load the option rows once per open (retry after failure reuses the same signal). */
   options(context: TCtx, signal: AbortSignal): Promise<readonly SelectOption[]>
   /** Optional external confirmation gate run before `onSelect`. */
@@ -118,6 +118,18 @@ interface OpenBinding<TCtx> {
   readonly context: TCtx
   readonly segment: TokenSegment
   readonly abort: AbortController
+  /** Whether the open-time token segment was already consumed by a keep-open pick. */
+  consumed: boolean
+}
+
+/**
+ * Whether a wrapped cause carries SDK diagnostics (a code or HTTP status)
+ * instead of user-facing detail. Such a cause names a machine condition, not
+ * actionable copy, so the strip keeps only the business message.
+ */
+function isCodedCause(cause: unknown): boolean {
+  if (typeof cause !== 'object' || cause === null) return false
+  return 'code' in cause || 'httpStatus' in cause || 'status' in cause
 }
 
 /**
@@ -129,7 +141,8 @@ function errorText(error: unknown): string {
   if (!(error instanceof Error)) return String(error)
   const cause: unknown = error.cause
   const detail = cause instanceof Error ? cause.message.trim() : typeof cause === 'string' ? cause.trim() : ''
-  return detail === '' || detail === error.message ? error.message : `${error.message}: ${detail}`
+  if (isCodedCause(cause) || detail === '' || detail === error.message) return error.message
+  return `${error.message}: ${detail}`
 }
 
 /**
@@ -160,7 +173,7 @@ export class PopupSelectController<TCtx = unknown> {
   open(command: string, spec: PopupSpec<TCtx>, context: TCtx, segment: TokenSegment): void {
     const searchLabels = spec.searchLabels?.() ?? null
     this.binding?.abort.abort()
-    const binding: OpenBinding<TCtx> = { command, spec, context, segment, abort: new AbortController() }
+    const binding: OpenBinding<TCtx> = { command, spec, context, segment, abort: new AbortController(), consumed: false }
     this.binding = binding
     this.state.set({ ...CLOSED, open: true, command, searchLabels })
     this.load(binding)
@@ -271,7 +284,7 @@ export class PopupSelectController<TCtx = unknown> {
         return
       }
     }
-    await this.settle(binding, option)
+    await this.settle(binding, option, index)
   }
 
   /**
@@ -300,7 +313,7 @@ export class PopupSelectController<TCtx = unknown> {
   }
 
   /** Run the business settlement for an already admitted option. */
-  private async settle(binding: OpenBinding<TCtx>, option: SelectOption): Promise<void> {
+  private async settle(binding: OpenBinding<TCtx>, option: SelectOption, highlightIndex?: number): Promise<void> {
     const s = this.state.getSnapshot()
     if (this.binding !== binding || !s.open || s.submitting) return
     this.state.set({ ...s, submitting: true, confirming: null, acknowledged: false, error: null })
@@ -313,10 +326,38 @@ export class PopupSelectController<TCtx = unknown> {
       return
     }
     if (this.binding !== binding) return // late success: no state write, no consumption
-    this.deps.consume(binding.segment)
+    this.consumeOnce(binding)
+    if (binding.spec.keepOpen === true) {
+      let options: readonly SelectOption[]
+      try {
+        options = await binding.spec.options(binding.context, binding.abort.signal)
+      } catch (error) {
+        console.error(`[ui-commands] popupSelect options failed for /${binding.command}:`, error)
+        if (this.binding !== binding) return
+        this.state.set({
+          ...this.state.getSnapshot(), status: 'failed', options: [], active: 0, submitting: false, error: errorText(error),
+        })
+        return
+      }
+      if (this.binding !== binding) return
+      const current = this.state.getSnapshot()
+      const visible = filterOptions(options, current.search)
+      const active = highlightIndex !== undefined && highlightIndex < visible.length
+        ? highlightIndex
+        : currentIndex(options, current.search)
+      this.state.set({ ...current, status: 'ready', options, active, submitting: false, error: null })
+      return
+    }
     this.binding = null
     this.state.set(CLOSED)
     this.deps.focusComposer()
+  }
+
+  /** Consume the open-time token segment once; a reopen snapshot restarts it. */
+  private consumeOnce(binding: OpenBinding<TCtx>): void {
+    if (binding.consumed) return
+    binding.consumed = true
+    this.deps.consume(binding.segment)
   }
 
   /**

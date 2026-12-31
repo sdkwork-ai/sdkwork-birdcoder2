@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTokenManager } from '@sdkwork/sdk-common'
-import { getKnowledgebasePcSdkPorts } from '@sdkwork/knowledgebase-pc-knowledge'
+import { getKnowledgebasePcSdkPorts, knowledgeSelectionService } from '@sdkwork/knowledgebase-pc-knowledge'
 import {
   configureKnowledgebaseHost,
   createKnowledgebaseHostRuntime,
@@ -116,6 +117,7 @@ describe('toKnowledgebaseSession', () => {
 
 describe('Knowledgebase host runtime', () => {
   afterEach(() => {
+    localStorage.clear()
   })
 
   it('tracks host subscriptions and remounts on environment changes', () => {
@@ -148,6 +150,66 @@ describe('Knowledgebase host runtime', () => {
       expect(getKnowledgebasePcSdkPorts().getTokenManager?.()).toBe(h.tokenManager)
     } finally {
       adapter.dispose()
+    }
+  })
+
+  it('initializes the app runtime so the catalog lists bases before the Knowledge page mounts', async () => {
+    const h = harness({
+      session: { accessToken: 'opaque-access', context: { tenantId: 'tenant-1', userId: 'user-1' } },
+    })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      code: 0,
+      data: { item: { id: '501', name: '我的知识库', category: null, icon: null } },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as never)
+    const adapter = configureKnowledgebaseHost({
+      env: h.env,
+      iam: h.iam,
+      locale: h.locale,
+      theme: h.theme,
+      tokenManager: h.tokenManager,
+    })
+    try {
+      adapter.ensureRuntime()
+      await expect(knowledgeSelectionService.getBases()).resolves.toEqual([
+        expect.objectContaining({ id: '501', name: '我的知识库', type: 'personal' }),
+      ])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      adapter.dispose()
+      fetchSpy.mockRestore()
+    }
+  })
+
+  it('rebinds the app runtime when the signed-in identity changes', async () => {
+    const h = harness({})
+    let session: Parameters<typeof toKnowledgebaseSession>[0] = null
+    h.iam.controller.getState = () => ({ session })
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      code: 0,
+      data: { item: { id: '501', name: '我的知识库', category: null, icon: null } },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock as never)
+    const adapter = configureKnowledgebaseHost({
+      env: h.env,
+      iam: h.iam,
+      locale: h.locale,
+      theme: h.theme,
+      tokenManager: h.tokenManager,
+    })
+    try {
+      adapter.ensureRuntime()
+      await expect(knowledgeSelectionService.getBases()).rejects.toMatchObject({ code: 'runtime.tenantMissing' })
+      session = { accessToken: 'opaque-access', context: { tenantId: 'tenant-2', userId: 'user-2' } }
+      h.fireIam()
+      adapter.ensureRuntime()
+      await expect(knowledgeSelectionService.getBases()).resolves.toEqual([
+        expect.objectContaining({ id: '501', name: '我的知识库', type: 'personal' }),
+      ])
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    } finally {
+      adapter.dispose()
+      fetchSpy.mockRestore()
     }
   })
 

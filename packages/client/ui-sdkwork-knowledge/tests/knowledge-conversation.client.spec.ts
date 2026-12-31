@@ -200,7 +200,7 @@ describe('knowledge conversation: spaces and articles', () => {
       bases: [
         { id: '7', name: 'Product', type: 'team', count: 4 },
         { id: '0', name: 'Unresolved', type: 'team' },
-        { id: '8', name: 'Private', type: 'personal' },
+        { id: '8', name: 'Private', type: 'personal', count: 0 },
         { id: '9', name: 'Unknown group', type: 'shared' },
         { id: '10', name: '  ', type: 'team' },
       ],

@@ -20,6 +20,7 @@ import {
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { knowledgeDocumentCatalog, type FileSourceDeps, type RemoteFileSource } from './fileSources.ts'
+import { classifyKnowledgeFailure, type KnowledgeFailureKind } from './knowledgeFailure.ts'
 import { mcpInsertion, skillInsertion } from './insertion.ts'
 import { ALL_KNOWLEDGE_ID, knowledgeOptions, mcpOptions, skillOptions } from './options.ts'
 
@@ -69,13 +70,20 @@ export interface CapabilityRowDeps extends FileSourceDeps {
  * @param topic - localized row label used inside the placeholder.
  * @param empty - copy for an empty catalog.
  * @param t - namespace translator.
+ * @param hint - optional instruction shown under the search field.
  * @returns the popup shell's search labels.
  */
-function searchLabels(topic: string, empty: string, t: TranslateNS<'composerCapabilities'>): PopupSearchLabels {
+function searchLabels(
+  topic: string,
+  empty: string,
+  t: TranslateNS<'composerCapabilities'>,
+  hint?: string,
+): PopupSearchLabels {
   return {
     placeholder: t('search.placeholder', { topic }),
     empty,
     noResults: t('search.noResults'),
+    ...(hint === undefined ? {} : { hint }),
   }
 }
 
@@ -109,47 +117,13 @@ async function loadRows<Value>(
   }
 }
 
-/** One error's classification fields, read structurally from the SDKWork error shapes. */
-interface CatalogFailureSignal {
-  readonly code?: string
-  readonly status?: number
-}
-
-/**
- * Find the knowledge-base failure code or HTTP status inside an error and its
- * wrappers. KnowledgebaseAppError exposes `code` and `httpStatus` directly;
- * generated-SDK problem details can sit under `problem`, `body`, `data`,
- * `error`, or `response.data` with a numeric `status`.
- * @param error - the value a catalog read rejected with.
- * @returns the first code/status pair found, or an empty object.
- */
-function catalogFailureSignal(error: unknown): CatalogFailureSignal {
-  const pending: unknown[] = [error]
-  const seen = new Set<unknown>()
-  while (pending.length > 0 && seen.size < 8) {
-    const value = pending.shift()
-    if (typeof value !== 'object' || value === null || seen.has(value)) continue
-    seen.add(value)
-    const record = value as Record<string, unknown>
-    const rawCode = record.code
-    const code = typeof rawCode === 'string' ? rawCode : typeof rawCode === 'number' ? String(rawCode) : undefined
-    const rawStatus = record.httpStatus ?? record.status
-    const status = typeof rawStatus === 'number'
-      ? rawStatus
-      : typeof rawStatus === 'string' && /^\d{3}$/u.test(rawStatus) ? Number(rawStatus) : undefined
-    if (code !== undefined || status !== undefined) {
-      return {
-        ...(code === undefined ? {} : { code }),
-        ...(status === undefined ? {} : { status }),
-      }
-    }
-    for (const key of ['cause', 'problem', 'body', 'data', 'error', 'response']) {
-      const nested = record[key]
-      if (typeof nested === 'object' && nested !== null) pending.push(nested)
-    }
-  }
-  return {}
-}
+/** Translation key for one classified knowledge failure. */
+const KNOWLEDGE_FAILURE_COPY = {
+  signedOut: 'knowledge.error.signedOut',
+  unauthorized: 'knowledge.error.unauthorized',
+  offline: 'knowledge.error.networkOffline',
+  serviceUnavailable: 'knowledge.error.serviceUnavailable',
+} as const satisfies Record<KnowledgeFailureKind, string>
 
 /**
  * Localized message for a failed knowledge-base catalog load, classified from
@@ -159,14 +133,8 @@ function catalogFailureSignal(error: unknown): CatalogFailureSignal {
  * @returns a specific message, or undefined for the generic retry copy.
  */
 function knowledgeFailureMessage(error: unknown, t: TranslateNS<'composerCapabilities'>): string | undefined {
-  const { code, status } = catalogFailureSignal(error)
-  if (code === 'runtime.tenantMissing') return t('knowledge.error.signedOut')
-  if (code === 'http.unauthorized' || status === 401) return t('knowledge.error.unauthorized')
-  if (code === 'network.offline') return t('knowledge.error.networkOffline')
-  if (code?.startsWith('api.unavailable') === true || (status !== undefined && status >= 500)) {
-    return t('knowledge.error.serviceUnavailable')
-  }
-  return undefined
+  const kind = classifyKnowledgeFailure(error)
+  return kind === undefined ? undefined : t(KNOWLEDGE_FAILURE_COPY[kind])
 }
 
 /**
@@ -260,7 +228,13 @@ function knowledgeRow(deps: CapabilityRowDeps): CommandContribution {
     available: session => deps.available(session) && deps.knowledgeBases() !== undefined,
     ui: {
       kind: 'popupSelect',
-      searchLabels: () => searchLabels(t('label.knowledge'), t('search.empty.knowledge'), t),
+      searchLabels: () => searchLabels(
+        t('label.knowledge'),
+        t('search.empty.knowledge'),
+        t,
+        t('search.hint.knowledge'),
+      ),
+      keepOpen: true,
       options: (session, signal) => {
         const catalog = deps.knowledgeBases()
         if (catalog === undefined) return Promise.reject(new Error(t('notice.knowledgeUnavailable')))

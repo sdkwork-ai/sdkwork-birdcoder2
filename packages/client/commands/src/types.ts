@@ -45,6 +45,8 @@ export interface PopupSearchLabels {
   readonly empty: string
   /** Nonempty catalog with no matching rows. */
   readonly noResults: string
+  /** Optional one-line instruction shown under the search field. */
+  readonly hint?: string
 }
 
 /**
@@ -57,9 +59,16 @@ export interface PopupSelectSpec {
   readonly kind: 'popupSelect'
   /**
    * Supply localized search copy for this opening; omitted uses the shell's generic copy.
-   * @returns search placeholder and empty-state labels.
+   * @returns search placeholder, empty-state labels, and optional hint.
    */
   searchLabels?(): PopupSearchLabels
+  /**
+   * Keep the picker open after a successful `onSelect` and reload its options
+   * so the caller's updated marks (for example multi-select check marks) show
+   * in place. The trigger token is consumed once on the first successful pick;
+   * Escape or an outside click closes the picker.
+   */
+  readonly keepOpen?: boolean
   options(session: ClientSessionContext, signal: AbortSignal): Promise<readonly SelectOption[]>
   /**
    * Optional external confirmation gate run before `onSelect`. Return `true`

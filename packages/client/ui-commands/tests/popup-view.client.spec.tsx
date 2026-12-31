@@ -129,6 +129,18 @@ describe('PopupSelectView', () => {
     expect(popup.state.getSnapshot().searchLabels).toBeNull()
   })
 
+  it('renders the command-owned hint under the search field', async () => {
+    await mountOpen({
+      searchLabels: () => ({
+        placeholder: '搜索知识库…',
+        empty: '没有可用的知识库',
+        noResults: '没有匹配项',
+        hint: '可多选；点击行切换，按 Esc 或点击外部完成',
+      }),
+    })
+    expect(screen.getByText('可多选；点击行切换，按 Esc 或点击外部完成')).toBeTruthy()
+  })
+
   it('renders null while closed, opens with focus in the search input', async () => {
     const popup = new PopupSelectController<string>({ consume: () => true, focusComposer: () => {} })
     const view = render(<PopupSelectView popup={popup} t={t} />)

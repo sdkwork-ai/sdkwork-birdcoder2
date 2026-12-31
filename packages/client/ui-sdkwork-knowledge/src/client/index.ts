@@ -125,6 +125,15 @@ export function apply(ctx: ClientContext): void {
   // needs the signed-in SDKWork credentials held here.
   const rag = createKnowledgeRagSelectionStore()
 
+  // The application's selection projection reads the SDKWork host runtime's
+  // global API registry; initialize it before every projection read so the
+  // composer picker, file picker, and tools work before the Knowledge page has
+  // ever been mounted.
+  const listBases = (): Promise<Awaited<ReturnType<typeof knowledgeSelectionService.getBases>>> => {
+    adapter.ensureRuntime()
+    return knowledgeSelectionService.getBases()
+  }
+
   // The Host tools `sdkwork_knowledge_write` and `sdkwork_content_publish` forward
   // each article or media operation over the `sdkwork-knowledge/request`
   // waterfall. It runs here because the generated Knowledge Base app client is
@@ -135,7 +144,7 @@ export function apply(ctx: ClientContext): void {
       const session = iam.controller.getState().session
       return session !== null || env.accessToken().trim() !== ''
     },
-    listBases: () => knowledgeSelectionService.getBases(),
+    listBases,
     client: () => adapter.knowledgebaseClient(),
     selection: sessionId => rag.get(sessionId),
   }, request)), 'ui-sdkwork-knowledge: conversation bridge')
@@ -143,7 +152,7 @@ export function apply(ctx: ClientContext): void {
   // Composer capability surfaces read this service to offer the user's knowledge
   // bases and to retrieve passages for the message being composed.
   ctx.provide('knowledgeBases', createKnowledgeBaseCatalog({
-    listBases: () => knowledgeSelectionService.getBases(),
+    listBases,
     client: () => adapter.knowledgebaseClient(),
     rag,
   }))

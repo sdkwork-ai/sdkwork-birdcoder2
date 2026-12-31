@@ -207,7 +207,9 @@ function toSummary(record: KnowledgeBaseRecord): KnowledgeBaseSummary | undefine
   // The application reports `personal` for private spaces and `team` for both
   // team and public ones; anything else is a newer group this UI cannot label.
   if (record.type !== 'team' && record.type !== 'personal') return undefined
-  const count = typeof record.count === 'number' && record.count >= 0 ? record.count : undefined
+  // The selection projection reports `0` as a placeholder when it has not
+  // counted documents; only a positive count is worth showing as a fact.
+  const count = typeof record.count === 'number' && record.count > 0 ? record.count : undefined
   return {
     id,
     name,

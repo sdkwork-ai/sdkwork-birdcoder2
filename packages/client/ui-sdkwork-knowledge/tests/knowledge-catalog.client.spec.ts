@@ -22,6 +22,7 @@ const records: readonly KnowledgeBaseRecord[] = [
   { id: '44', name: 'Unknown group', type: 'circle' },
   { id: '55', name: 'Negative count', type: 'personal', count: -1 },
   { id: '66', name: 'Non numeric count', type: 'team', count: Number.NaN },
+  { id: '77', name: 'Placeholder count', type: 'team', count: 0 },
 ]
 
 describe('knowledge base catalog listing', () => {
@@ -35,6 +36,7 @@ describe('knowledge base catalog listing', () => {
       { id: '22', name: 'Personal Notes', kind: 'personal' },
       { id: '55', name: 'Negative count', kind: 'personal' },
       { id: '66', name: 'Non numeric count', kind: 'team' },
+      { id: '77', name: 'Placeholder count', kind: 'team' },
     ])
   })
 

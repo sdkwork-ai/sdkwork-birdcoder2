@@ -31,7 +31,7 @@ kind: "package-reference"
 
 - **技能** 通过 `skills/list` 列出本会话可被用户调用的技能，选中后落成 `/名称 ` 手势。宿主的 tool-skill 前置步骤会识别该手势并注入技能正文，因此效果与手动输入技能指令一致；草稿中已经调用某技能时，该行会被标记为当前值。
 - **MCP** 列出 `ctx.remote.mcpManager` 报告的每台服务器，带实时状态（已连接工具数、连接中、重连中、等待凭据、已停用、不可用）与 `mcp__服务器__` 工具前缀。选中项插入一句点名该服务器与前缀的提示句，引导本轮使用这些工具；它不会改动服务器配置。
-- **知识库** 通过 SDKWork 知识库目录（`ctx.knowledgeBases`，由 `ui-sdkwork-knowledge` 提供）列出「全部知识」与当前登录用户的知识库，按团队与个人分组，并标记已在会话范围中的行。选中「全部知识」或某个知识库会切换该会话的范围；连续选择多个知识库组成多库范围，从「全部知识」再选一个具体知识库则收窄为该库。输入框胶囊展示并可清除它，Agent 的 `sdkwork_knowledge_search` 工具检索它。未挂载知识库能力的部署不显示该条目。
+- **知识库** 通过 SDKWork 知识库目录（`ctx.knowledgeBases`，由 `ui-sdkwork-knowledge` 提供）列出「全部知识」与当前登录用户的知识库，按团队与个人分组，并标记已在会话范围中的行。选择器在每次选择后保持打开并重新加载勾选状态，同时提示用户按 Esc 或点击外部完成。选中「全部知识」或某个知识库会切换该会话的范围；连续选择多个知识库组成多库范围，从「全部知识」再选一个具体知识库则收窄为该库。输入框胶囊展示并可清除它，Agent 的 `sdkwork_knowledge_search` 工具检索它。未挂载知识库能力的部署不显示该条目。
 
 技能与 MCP 的插入内容都是普通草稿文本：用户可以修改或删除，且在用户发送消息之前不会进入 Agent。知识库选择不写草稿文本，只更新由 `ui-sdkwork-knowledge` 拥有的会话范围。
 
@@ -39,7 +39,7 @@ kind: "package-reference"
 
 每次打开面板只加载一次选项，搜索只在本地过滤。技能使用标签模糊排序，MCP 与知识库使用标签和详情的子串匹配。目录加载失败时显示可重试的失败文案；被取代的打开（面板关闭或重新打开）返回空列表，而不是暴露中止错误。
 
-知识库选择器的 `options` 从 `catalog.rag.get(sessionId)` 读取实时范围，因此重新打开时会显示当前选择。`onSelect` 对「全部知识」调用 `catalog.rag.toggleAll(sessionId)`，对具体知识库调用 `catalog.rag.toggleSpace(sessionId, { id, name })`。知识库条目在每次可用性检查与打开时惰性解析目录，因此在 `ui-sdkwork-knowledge` 装载前保持隐藏、装载后立即可用。
+知识库选择器的 `options` 从 `catalog.rag.get(sessionId)` 读取实时范围，因此每次原地刷新和重新打开都会显示当前选择。`onSelect` 对「全部知识」调用 `catalog.rag.toggleAll(sessionId)`，对具体知识库调用 `catalog.rag.toggleSpace(sessionId, { id, name })`；该条目设置 `keepOpen: true`，一次打开即可连续点击组成多库范围。知识库条目在每次可用性检查与打开时惰性解析目录，因此在 `ui-sdkwork-knowledge` 装载前保持隐藏、装载后立即可用。知识库文件选择器会对未登录、登录失效、离线与服务不可用给出与知识库行一致的本地化提示，而不是通用加载失败文案。
 
 -----
 

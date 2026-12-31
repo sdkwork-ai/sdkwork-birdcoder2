@@ -9,6 +9,7 @@
 import type { DriveFileCatalog } from '@deepseek-ai/dsh-client-ui-sdkwork-drive/client'
 import type { KnowledgeBaseCatalog } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
+import { classifyKnowledgeFailure } from './knowledgeFailure.ts'
 
 /** Remote file sources offered by the composer's File submenu. */
 export type RemoteFileSource = 'drive' | 'knowledge'
@@ -43,7 +44,13 @@ export interface RemoteFileEntry {
 }
 
 /** User-visible failure reason owned by the source adapter. */
-export type RemoteFilePickerErrorReason = 'unavailable' | 'empty'
+export type RemoteFilePickerErrorReason =
+  | 'unavailable'
+  | 'empty'
+  | 'signedOut'
+  | 'unauthorized'
+  | 'offline'
+  | 'serviceUnavailable'
 
 /** Typed failure the dialog can translate without exposing SDK diagnostics. */
 export class RemoteFilePickerError extends Error {
@@ -55,6 +62,20 @@ export class RemoteFilePickerError extends Error {
     super(reason, options)
     this.name = 'RemoteFilePickerError'
   }
+}
+
+/**
+ * Wrap a rejected Knowledge Base operation in the picker's typed failure when
+ * its SDKWork code identifies a localized reason; an unclassified failure stays
+ * untouched for the dialog's generic failure copy.
+ * @param error - the rejection from a knowledge catalog call.
+ * @returns a classified picker error, or the original rejection.
+ */
+function knowledgePickerError(error: unknown): unknown {
+  if (error instanceof RemoteFilePickerError) return error
+  const kind = classifyKnowledgeFailure(error)
+  if (kind === undefined) return error
+  return new RemoteFilePickerError(kind, { cause: error })
 }
 
 /**
@@ -118,7 +139,12 @@ export async function loadRemoteFileEntries(
   }
   const catalog = knowledgeDocumentCatalog(deps)
   if (catalog === undefined) throw new RemoteFilePickerError('unavailable')
-  const documents = await catalog.listDocuments(signal)
+  let documents: Awaited<ReturnType<KnowledgeBaseCatalog['listDocuments']>>
+  try {
+    documents = await catalog.listDocuments(signal)
+  } catch (error) {
+    throw knowledgePickerError(error)
+  }
   signal.throwIfAborted()
   return documents.map(document => ({
     id: document.id,
@@ -156,7 +182,12 @@ export async function readRemoteFiles(
   if (catalog === undefined) throw new RemoteFilePickerError('unavailable')
   const files: File[] = []
   for (const id of ids) {
-    const document = await catalog.readDocument(id, new AbortController().signal)
+    let document: Awaited<ReturnType<KnowledgeBaseCatalog['readDocument']>>
+    try {
+      document = await catalog.readDocument(id, new AbortController().signal)
+    } catch (error) {
+      throw knowledgePickerError(error)
+    }
     if (document.markdown.trim() === '') throw new RemoteFilePickerError('empty')
     files.push(new File([document.markdown], knowledgeDocumentFileName(document.title), {
       type: 'text/markdown;charset=utf-8',

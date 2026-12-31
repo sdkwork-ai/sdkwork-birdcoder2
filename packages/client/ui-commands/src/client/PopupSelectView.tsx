@@ -167,6 +167,9 @@ export function PopupSelectView({ popup, t }: PopupSelectViewProps) {
             readOnly={state.submitting}
             onChange={(ev) => { popup.setSearch(ev.currentTarget.value) }}
           />
+          {state.searchLabels?.hint !== undefined && (
+            <div className={css.hint}>{state.searchLabels.hint}</div>
+          )}
           {state.error !== null && (
             <div className={css.error} role="alert">
               <span className={css.errorText}>{state.error}</span>

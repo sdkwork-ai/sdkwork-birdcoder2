@@ -25,21 +25,21 @@ kind: "package-reference"
 <a id="runtime-requirements"></a>
 ## 运行要求
 
-插件依赖 `ctx.env`、`ctx.iam` 与 `ctx.locale`。它在注册页面前配置自身的 SDKWork 宿主适配器。当前环境提供 API 基础 URL 与可选静态访问令牌；已配置的静态令牌优先于 IAM 会话凭据。环境变化会重建生成的 Knowledgebase 与 Drive 客户端并重新挂载 SDKWork 视图，IAM 与语言变化则通过 SDKWork 订阅传播，无需重新挂载。
+插件依赖 `ctx.env`、`ctx.iam` 与 `ctx.locale`。它在注册页面前配置自身的 SDKWork 宿主适配器。当前环境提供 API 基础 URL 与可选静态访问令牌；已配置的静态令牌优先于 IAM 会话凭据。适配器会在首次知识操作（目录列举、文档访问或转发的工具调用）之前初始化宿主托管的 SDKWork 应用运行时，因此即使知识库页面从未打开，应用的选择投影与共享 API 注册表也已可用；身份或环境变化会重建该运行时及其会话绑定。环境变化还会重建生成的 Knowledgebase 与 Drive 客户端并重新挂载 SDKWork 视图，IAM 与语言变化则通过 SDKWork 订阅传播，无需重新挂载。
 
 SDKWork 导航运行在隔离的内存路由中，因此知识库内部导航不会修改 BirdCoder 的浏览器 URL。
 
 <a id="knowledge-base-catalog"></a>
 ## 知识库目录
 
-应用本插件后会提供 `ctx.knowledgeBases`，浏览器界面复用这份能力，而不是直接与 SDKWork 通信。`list` 解析应用自己的选择投影（`knowledgeSelectionService.getBases`），返回当前登录用户可关联的知识库，保持应用给出的顺序并以团队或个人分组标注。`retrieve(query, spaceIds, signal)` 调用生成应用客户端的 `knowledge.retrievals.create`，返回最靠前的若干片段，丢弃空标题与空内容，并在五段处停止。
+应用本插件后会提供 `ctx.knowledgeBases`，浏览器界面复用这份能力，而不是直接与 SDKWork 通信。`list` 会在需要时初始化宿主托管的应用运行时，再解析应用自己的选择投影（`knowledgeSelectionService.getBases`），返回当前登录用户可关联的知识库，保持应用给出的顺序并以团队或个人分组标注；投影中的占位零计数会被省略，不会当成事实展示。`retrieve(query, spaceIds, signal)` 调用生成应用客户端的 `knowledge.retrievals.create`，返回最靠前的若干片段，丢弃空标题与空内容，并在五段处停止。
 
 该服务在每次调用时读取当前环境与 IAM 状态，因此重新登录或切换环境后下一次请求即可生效，无需重新挂载。列举与检索都遵守调用方的中止信号。
 
 <a id="conversation-knowledge-scope"></a>
 ## 会话知识范围
 
-`ctx.knowledgeBases.rag` 为每个会话保存一个知识范围：要么是全部知识范围，要么是一组有序的 `{id, name}` 空间。输入框的「知识库」选择器可切换某个空间或「全部知识」行；`conversation.input.left` 胶囊展示实时范围並可一键清除。该 store 以带版本的 `dsh.knowledgeRagSelection.v1` 浏览器本地键持久化，保留最近 100 个会话，并在使用前校验恢复的条目。
+`ctx.knowledgeBases.rag` 为每个会话保存一个知识范围：要么是全部知识范围，要么是一组有序的 `{id, name}` 空间。输入框的「知识库」选择器可切换某个空间或「全部知识」行，并在持续点击时保持打开；`conversation.input.left` 胶囊展示实时范围并可一键清除。该 store 以带版本的 `dsh.knowledgeRagSelection.v1` 浏览器本地键持久化，保留最近触碰的 100 个会话（每次触碰会把该会话移到最新位置），并在使用前校验恢复的条目。
 
 Host 的 `sdkwork_knowledge_search` 工具与每回合自动 RAG 预步骤都会携带调用会话 id 转发 `retrieval.search`。浏览器按优先级解析目标空间：显式 `spaceIds`，其次 `all: true`，最后是会话已关联范围（全部可访问空间或已选空间）。既无关联范围也无显式目标时报告 `NO_KNOWLEDGE_SCOPE`，不会检索无关知识库。全部知识检索每次请求至多 16 个 bindings，合并各批后按分数排序、按 chunk id 去重，并最多返回 `topK` 个片段。每个保留下来的片段都带有引用（`title`、`documentId`、`sourceUri`、`locator`、`score`），因此每个回合都会说明依据了哪些文件。自动路径在每个用户请求前以 `topK: 5` 调用转发链路，Host 追加一条带上限的 `knowledge-rag` 上下文消息；范围缺失或检索失败/超时不会改变该回合。
 

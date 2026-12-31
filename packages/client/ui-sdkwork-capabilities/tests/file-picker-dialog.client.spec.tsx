@@ -196,6 +196,29 @@ describe('FilePickerDialog — knowledge', () => {
     expect(screen.getByRole('dialog')).toBeTruthy()
   })
 
+  it('classifies knowledge list and read failures with the localized knowledge copy', async () => {
+    const { deps, listDocuments, readDocument, addFiles } = knowledgeDeps({
+      documents: [document('doc-1', 'Handbook', 'Team Handbook', 'team')],
+      contents: { 'doc-1': { id: 'doc-1', title: 'Handbook', markdown: '# Handbook' } },
+    })
+    listDocuments.mockRejectedValueOnce(Object.assign(new Error('runtime.tenantMissing'), { code: 'runtime.tenantMissing' }))
+    mount({ source: 'knowledge', sessionId }, deps)
+    const dialog = await screen.findByRole('dialog')
+    await vi.waitFor(() => {
+      expect(within(dialog).getByRole('alert').textContent).toContain('请先登录 SDKWork 后再选择知识库')
+    })
+    fireEvent.click(within(dialog).getByRole('button', { name: '重试' }))
+    await vi.waitFor(() => { expect(within(dialog).getByText('Handbook')).toBeTruthy() })
+
+    readDocument.mockRejectedValueOnce(Object.assign(new Error('expired'), { code: 'http.unauthorized', httpStatus: 401 }))
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '选择 Handbook' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: '确定' }))
+    await vi.waitFor(() => {
+      expect(within(dialog).getByRole('alert').textContent).toContain('登录已失效，请重新登录 SDKWork 后重试')
+    })
+    expect(addFiles).not.toHaveBeenCalled()
+  })
+
   it('reports an empty knowledge document without calling the composer intake', async () => {
     const { deps, addFiles } = knowledgeDeps({
       documents: [document('doc-1', 'Empty', 'Team Handbook', 'team')],

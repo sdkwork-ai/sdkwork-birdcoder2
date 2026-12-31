@@ -103,4 +103,26 @@ describe('knowledge RAG selection store', () => {
     store.toggleSpace('s-1', { id: '7', name: '  ' })
     expect(store.get('s-1')).toEqual({ mode: 'spaces', spaces: [{ id: '7', name: '7' }] })
   })
+
+  it('keeps the most recently touched conversations when pruning storage', () => {
+    const storage = memoryStorage()
+    const store = createKnowledgeRagSelectionStore({ storage })
+    for (let index = 0; index < 100; index += 1) {
+      store.toggleSpace(`s-${String(index)}`, { id: String(index + 1), name: `Base ${String(index)}` })
+    }
+    // Touching the oldest Session moves it to the newest position.
+    store.toggleSpace('s-0', { id: '101', name: 'New base' })
+    store.toggleSpace('s-100', { id: '102', name: 'Fresh base' })
+
+    const restored = createKnowledgeRagSelectionStore({ storage })
+    expect(restored.get('s-0')).toEqual({
+      mode: 'spaces',
+      spaces: [{ id: '1', name: 'Base 0' }, { id: '101', name: 'New base' }],
+    })
+    expect(restored.get('s-1')).toBeUndefined()
+    expect(restored.get('s-100')).toEqual({
+      mode: 'spaces',
+      spaces: [{ id: '102', name: 'Fresh base' }],
+    })
+  })
 })

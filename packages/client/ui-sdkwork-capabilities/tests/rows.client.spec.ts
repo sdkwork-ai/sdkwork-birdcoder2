@@ -319,6 +319,13 @@ describe('knowledge row', () => {
       },
     ])
     expect(catalog.list).toHaveBeenCalledWith(controller.signal)
+    expect(popup.keepOpen).toBe(true)
+    expect(popup.searchLabels?.()).toEqual({
+      placeholder: '搜索知识库…',
+      empty: '没有可用的知识库',
+      noResults: '没有匹配项',
+      hint: '可多选；点击行切换，按 Esc 或点击外部完成',
+    })
   })
 
   it('fails the popup and the pick when the catalog disappeared after the menu opened', async () => {

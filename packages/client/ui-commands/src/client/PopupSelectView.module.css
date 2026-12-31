@@ -117,6 +117,12 @@
   outline: none;
 }
 
+.hint {
+  padding: 0 7px 5px;
+  font-size: 11px;
+  color: var(--dsw-alias-label-tertiary);
+}
+
 .error {
   display: flex;
   align-items: center;
