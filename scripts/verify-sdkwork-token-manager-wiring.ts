@@ -40,15 +40,12 @@ export interface WiringViolation {
  * Packages that own a token manager by design.
  *
  * The IAM package publishes the shared manager; credential entry creates
- * pre-login bootstrap managers. The rest are known debt tracked by this gate:
- * each should migrate to `ctx.sdkworkTokenManager` and then leave this map.
+ * pre-login bootstrap managers. Every other SDKWork-backed package must read
+ * `ctx.sdkworkTokenManager` and leave this map untouched.
  */
 const EXEMPT_PACKAGES = new Map<string, string>([
   ['@deepseek-ai/dsh-client-ui-sdkwork-iam', 'publishes the shared token manager'],
   ['@deepseek-ai/dsh-client-ui-sdkwork-access-token', 'credential entry owns pre-login bootstrap managers'],
-  ['@deepseek-ai/dsh-client-ui-sdkwork-about', 'known debt: installation read owns an environment-fed manager'],
-  ['@deepseek-ai/dsh-client-ui-sdkwork-deploy', 'known debt: DeployHost owns an environment-fed manager'],
-  ['@deepseek-ai/dsh-client-ui-sdkwork-message-center', 'known debt: notification transport owns an environment-fed manager'],
 ])
 
 /** Files that can participate in a client package's runtime graph. */

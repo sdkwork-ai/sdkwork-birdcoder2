@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 /** Apply: the About service, the settings section, the dialog seat, and the desktop command bridge. */
 import { Context } from '@deepseek-ai/cordis'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resolveSlotLabel } from '@deepseek-ai/dsh-client-ui-slots/client'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
@@ -88,6 +89,7 @@ async function bench(options: BenchOptions = {}) {
   ctx.provide('iam', (credentials === null
     ? sessionStub({})
     : sessionStub(credentials)) as never)
+  ctx.provide('sdkworkTokenManager', createTokenManager(credentials === null ? {} : credentials))
   const slots = ctx.get('slots')
   if (slots === undefined) throw new Error('the slot registry was not mounted')
   slots.register({
@@ -103,7 +105,7 @@ async function bench(options: BenchOptions = {}) {
 
 describe('ui-sdkwork-about apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
   })
 
   it('registers the About section after every feature page', async () => {

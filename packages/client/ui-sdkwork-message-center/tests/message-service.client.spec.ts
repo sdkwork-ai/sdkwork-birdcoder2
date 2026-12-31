@@ -1,4 +1,5 @@
 /** Message-center service: page state, unread badge, acknowledge, polling, credentials. */
+import { createTokenManager, type AuthTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   MessageCenterService,
@@ -6,10 +7,7 @@ import {
   type MessageCenterIamLike,
   type MessageCenterSnapshot,
 } from '../src/client/message-service.ts'
-import type {
-  MessageCenterCredentials,
-  MessageCenterTransport,
-} from '../src/client/message-transport.ts'
+import type { MessageCenterTransport } from '../src/client/message-transport.ts'
 
 const BASE_URL = 'https://api.example'
 
@@ -92,18 +90,18 @@ function fakeIam(tokens: { accessToken?: string; authToken?: string } = { access
   return iam
 }
 
-/** A transport factory that records its calls and reads the credential closure. */
+/** A transport factory that records its calls and reads the shared token manager. */
 function scriptedTransport() {
   const list = vi.fn((_cursor: string | null, _pageSize: number): Promise<unknown> => Promise.resolve(page([], false)))
   const acknowledge = vi.fn((_id: string): Promise<void> => Promise.resolve())
   const transport: MessageCenterTransport = { list, acknowledge }
-  let credentials: (() => MessageCenterCredentials) | undefined
-  const factory = vi.fn((baseUrl: string, read: () => MessageCenterCredentials) => {
+  let manager: AuthTokenManager | undefined
+  const factory = vi.fn((baseUrl: string, tokenManager: AuthTokenManager) => {
     void baseUrl
-    credentials = read
+    manager = tokenManager
     return transport
   })
-  return { list, acknowledge, factory, readCredentials: () => credentials?.() }
+  return { list, acknowledge, factory, readCredentials: () => manager?.getTokens() }
 }
 
 /** Build a service over the given stand-ins. */
@@ -117,9 +115,16 @@ function service(overrides: {
   const env = overrides.env ?? fakeEnv({ accessToken: 'env-access' })
   const iam = 'iam' in overrides ? overrides.iam : fakeIam()
   const transport = overrides.transport ?? scriptedTransport()
+  const tokens = iam?.sessionTokens?.() ?? {}
+  const accessToken = tokens.accessToken?.trim() || env.accessToken().trim()
+  const tokenManager = createTokenManager({
+    ...(accessToken === '' ? {} : { accessToken }),
+    ...(tokens.authToken?.trim() ? { authToken: tokens.authToken.trim() } : {}),
+  })
   const instance = new MessageCenterService({
     env,
     iam,
+    tokenManager,
     pollIntervalMs: overrides.pollIntervalMs ?? (() => 60_000),
     pageSize: overrides.pageSize ?? (() => 20),
     transportFactory: transport.factory,
@@ -138,7 +143,7 @@ describe('MessageCenterService read states', () => {
     s.transport.list.mockResolvedValue(page([wire(), wire({ id: 'n-2', read: true })], true))
     expect(s.instance.snapshot()).toMatchObject({ status: 'loading', items: [] })
     await s.instance.refresh()
-    expect(s.transport.factory).toHaveBeenCalledWith(BASE_URL, expect.any(Function))
+    expect(s.transport.factory).toHaveBeenCalledWith(BASE_URL, expect.any(Object))
     expect(s.transport.list).toHaveBeenCalledWith(null, 20)
     expect(s.instance.snapshot()).toMatchObject({ status: 'ready', unreadCount: 1, hasMore: true })
     expect(s.instance.snapshot().items.map(item => item.id)).toEqual(['n-1', 'n-2'])
@@ -314,7 +319,7 @@ describe('MessageCenterService credentials and transport', () => {
     s.env.setBaseUrl('https://api-2.example')
     await s.instance.refresh()
     expect(s.transport.factory).toHaveBeenCalledTimes(2)
-    expect(s.transport.factory).toHaveBeenLastCalledWith('https://api-2.example', expect.any(Function))
+    expect(s.transport.factory).toHaveBeenLastCalledWith('https://api-2.example', expect.any(Object))
   })
 })
 

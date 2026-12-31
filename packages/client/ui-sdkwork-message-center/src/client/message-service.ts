@@ -7,6 +7,7 @@
  * snapshot.
  * @module @deepseek-ai/dsh-client-ui-sdkwork-message-center/client/message-service
  */
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
   readMessagePage,
   type MessageItem,
@@ -80,6 +81,8 @@ export interface MessageCenterServiceOptions {
   readonly env: MessageCenterEnvLike
   /** Mounted IAM service, when the composition provides one. */
   readonly iam: MessageCenterIamLike | undefined
+  /** Shared SDKWork credential transport from `ctx.sdkworkTokenManager`. */
+  readonly tokenManager: AuthTokenManager
   /** Unread-badge polling interval in milliseconds. */
   readonly pollIntervalMs: () => number
   /** Notifications requested per page. */
@@ -87,7 +90,7 @@ export interface MessageCenterServiceOptions {
   /** Transport builder; tests substitute a scripted transport. */
   readonly transportFactory?: (
     baseUrl: string,
-    credentials: () => MessageCenterCredentials,
+    tokenManager: AuthTokenManager,
   ) => MessageCenterTransport
 }
 
@@ -373,10 +376,10 @@ export class MessageCenterService {
     const baseUrl = this.options.env.apiBaseUrl()
     if (this.transport === undefined || this.transportBaseUrl !== baseUrl) {
       const build = this.options.transportFactory
-        ?? ((origin: string, credentials: () => MessageCenterCredentials) =>
-          createMessageCenterTransport({ baseUrl: origin, credentials }))
+        ?? ((origin: string, tokenManager: AuthTokenManager) =>
+          createMessageCenterTransport({ baseUrl: origin, tokenManager }))
       this.transportBaseUrl = baseUrl
-      this.transport = build(baseUrl, () => this.credentials())
+      this.transport = build(baseUrl, this.options.tokenManager)
     }
     return this.transport
   }

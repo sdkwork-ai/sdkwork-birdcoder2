@@ -89,7 +89,9 @@ async function bench(options: { signedIn?: boolean; accessToken?: string } = {})
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv(options.accessToken ?? ''))
   ctx.provide('iam', fakeIam(options.signedIn ?? true))
-  ctx.provide('sdkworkTokenManager', createTokenManager())
+  ctx.provide('sdkworkTokenManager', createTokenManager(
+    options.signedIn === false ? {} : { accessToken: 'access', authToken: 'auth' },
+  ))
   const layout = { selectPanel: vi.fn(), panelInfo: { getSnapshot: () => ({ activePanelId: null }), subscribe: () => () => {} } }
   ctx.provide('layout', layout)
   const slots = ctx.get('slots') as SlotRegistry
@@ -123,7 +125,7 @@ afterEach(() => {
 
 describe('ui-sdkwork-message-center apply', () => {
   it('declares the services it uses', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'layout'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager'])
   })
 
   it('registers the message page and the rail shortcut', async () => {

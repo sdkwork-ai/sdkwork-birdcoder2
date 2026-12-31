@@ -15,6 +15,7 @@ import { act } from 'react'
 import { createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import type { AppResponse } from '@sdkwork/deployments-app-sdk'
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { DeployHost, type DeployHostIam, type DeployHostIamSession, type DeployHostWorkspace } from '../src/client/deployHost.ts'
 import { zh, type DeployKey } from '../src/client/locales.ts'
 import {
@@ -267,6 +268,7 @@ async function mountFlow(options: {
       subscribe: () => () => {},
     },
     iam: stubIam(),
+    tokenManager: createTokenManager({ accessToken: ACCESS_TOKEN, authToken: 'auth-token' }),
     workspace: workspaceOf(files, failWrites),
   })
   host.mount()
@@ -404,6 +406,7 @@ describe('DeployProjectAppFlow', () => {
     const host = new DeployHost({
       env: { apiBaseUrl: () => '', accessToken: () => '', environment: () => 'development', subscribe: () => () => {} },
       iam: stubIam(),
+      tokenManager: createTokenManager({ accessToken: ACCESS_TOKEN, authToken: 'auth-token' }),
       workspace: workspaceOf(files, { value: false }),
     })
     host.mount()

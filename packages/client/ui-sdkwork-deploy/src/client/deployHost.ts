@@ -2,12 +2,10 @@
  * BirdCoder host adapter for the SDKWork deploy publishing capability.
  *
  * Constructs the generated deploy/drive clients from the shared ui-sdkwork-env
- * and ui-sdkwork-iam services. The clients bind a PRIVATE token manager that
- * this adapter re-derives from the IAM session and the env access token on
- * every read — deliberately not the browser-global instance, which other
- * SDKWork surfaces have historically cleared under it (an embed's signed-out
- * hydration); a private manager keeps publish and scaffold flows immune to
- * whatever any other surface does to the shared one.
+ * and ui-sdkwork-iam services. The clients bind the shared token manager
+ * published as `ctx.sdkworkTokenManager`; `ui-sdkwork-iam` owns updating it
+ * from the IAM session and the env access token, so every SDKWork surface
+ * sees the same credentials instead of a private manager drifting behind it.
  */
 import {
   createClient as createDeployClient,
@@ -17,7 +15,7 @@ import {
   createClient as createDriveClient,
   type SdkworkDriveAppClient,
 } from '@sdkwork/drive-app-sdk'
-import { createTokenManager, type AuthTokenManager } from '@sdkwork/sdk-common'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
   DEPLOY_APP_CONFIG_FILE,
   parseDeployLink,
@@ -27,34 +25,7 @@ import {
 import { composeAppManifest, type AppManifestIdentity } from './appManifestCompose.ts'
 import { readProjectAppState, type ProjectAppState } from './projectApp.ts'
 
-/**
- * Merge this host's IAM session credentials with the deployment access token.
- *
- * The session wins for Access-Token; the env token fills it while signed out, which is
- * the credential the generated clients send as `Access-Token`. Kept beside the host
- * because the transport it feeds is this package's own manager: reaching into another
- * feature package for the same helper is what the client-bundle purity gate rejects.
- * @param session - current IAM session, or null when signed out.
- * @param staticAccessToken - the deployment's configured access token.
- * @returns only the credentials that are present.
- */
-function mergeSessionTokens(
-  session: DeployHostIamSession | null | undefined,
-  staticAccessToken: string,
-): { accessToken?: string; authToken?: string; refreshToken?: string } {
-  const staticToken = staticAccessToken.trim()
-  const iamAccessToken = session?.accessToken?.trim()
-  const authToken = session?.authToken?.trim()
-  const refreshToken = session?.refreshToken?.trim()
-  const accessToken = iamAccessToken || staticToken
-  const tokens: { accessToken?: string; authToken?: string; refreshToken?: string } = {}
-  if (accessToken) tokens.accessToken = accessToken
-  if (authToken) tokens.authToken = authToken
-  if (refreshToken) tokens.refreshToken = refreshToken
-  return tokens
-}
-
-/** IAM session shape consumed when syncing tokens. */
+/** IAM session shape consumed when deriving the current user. */
 export interface DeployHostIamSession {
   authToken?: string
   accessToken?: string
@@ -217,6 +188,8 @@ export interface DeployHostBuild {
 export interface DeployHostOptions {
   env: DeployHostEnvironment
   iam: DeployHostIam
+  /** Shared SDKWork credential transport from `ctx.sdkworkTokenManager`. */
+  tokenManager: AuthTokenManager
   workspace?: DeployHostWorkspace
   build?: DeployHostBuild
 }
@@ -251,7 +224,7 @@ export class DeployHost {
 
   constructor(options: DeployHostOptions) {
     this.options = options
-    this.tokenManager = createTokenManager()
+    this.tokenManager = options.tokenManager
   }
 
   /** Register as the process-wide active adapter, disposing any predecessor. */
@@ -295,7 +268,6 @@ export class DeployHost {
   /** Build or reuse the generated deploy + drive clients. */
   readClients(): DeployHostClients {
     const baseUrl = this.readBaseUrl()
-    this.syncTokens()
     if (
       this.deployClient === undefined
       || this.driveClient === undefined
@@ -595,21 +567,6 @@ export class DeployHost {
     const baseUrl = this.options.env.apiBaseUrl().trim()
     if (baseUrl === '') throw new Error('ui-sdkwork-deploy: SDKWork base URL is not configured')
     return baseUrl
-  }
-
-  private syncTokens(): void {
-    // The merge this host performs is local to its own manager, so it stays here
-    // rather than reaching into another feature package for the helper: the
-    // client-bundle purity gate rejects a cross-plugin value import.
-    const tokens = mergeSessionTokens(
-      this.options.iam.controller.getState().session,
-      this.options.env.accessToken(),
-    )
-    if (tokens.accessToken !== undefined || tokens.authToken !== undefined || tokens.refreshToken !== undefined) {
-      this.tokenManager.setTokens(tokens)
-    } else {
-      this.tokenManager.clearTokens()
-    }
   }
 
   private publish(): void {

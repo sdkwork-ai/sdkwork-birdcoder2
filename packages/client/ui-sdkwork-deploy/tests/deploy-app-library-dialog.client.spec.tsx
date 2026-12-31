@@ -8,6 +8,7 @@
  * when it records none. The stacked surfaces are markers here; their own
  * behavior is covered by their specs.
  */
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createElement } from 'react'
@@ -150,6 +151,7 @@ function hostOf(
       subscribe: () => () => {},
     },
     iam: { controller: { getState: () => ({ session: null }), subscribe: () => () => {} } },
+    tokenManager: createTokenManager({ accessToken: 'token' }),
     workspace: {
       pickDirectory: async () => null,
       async listDirectory(path: string) {

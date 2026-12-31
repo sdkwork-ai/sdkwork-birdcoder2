@@ -237,7 +237,7 @@ interface DeployHostUiWorkspace {
 }
 
 /** Required services for locale registration, the workspace port, and the header-slot contribution. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sessions', 'uiWorkspace', 'remote', 'remote.sdkworkAppBuild', 'remote.sdkworkScaffoldInstall', 'sidebarRightTabs', 'sidebarRight']
+export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'sessions', 'uiWorkspace', 'remote', 'remote.sdkworkAppBuild', 'remote.sdkworkScaffoldInstall', 'sidebarRightTabs', 'sidebarRight', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the dictionaries, the host adapter, and the
@@ -328,6 +328,7 @@ export function apply(ctx: ClientContext): void {
   const host = new DeployHost({
     env,
     iam,
+    tokenManager: ctx.sdkworkTokenManager,
     workspace,
     build,
   })

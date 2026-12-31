@@ -66,7 +66,7 @@ describe('DeployHost manifest IO with an explicit directory', () => {
         return Promise.resolve(path)
       },
     }
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam, workspace })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam, tokenManager: createTokenManager(), workspace })
     host.mount()
     try {
       // The session project's manifest is NOT the row's manifest.
@@ -120,6 +120,7 @@ describe('DeployHost manifest IO with an explicit directory', () => {
     const host = new DeployHost({
       env: { apiBaseUrl: () => 'https://api.example.com', accessToken: () => '', environment: () => 'testing', subscribe: () => () => {} },
       iam: stubIam,
+      tokenManager: createTokenManager(),
       workspace,
     })
     host.mount()
@@ -140,7 +141,7 @@ describe('DeployHost manifest IO with an explicit directory', () => {
   })
 
   it('reads an unlinked state without a workspace port or cwd', async () => {
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam, tokenManager: createTokenManager() })
     host.mount()
     try {
       expect(await host.readProjectApp()).toEqual({ hasManifest: false })

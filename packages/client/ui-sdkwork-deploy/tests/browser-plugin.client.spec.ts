@@ -155,7 +155,7 @@ async function bench(options: {
 
 describe('ui-sdkwork-deploy browser half', () => {
   it('declares the services it binds', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'sessions', 'uiWorkspace', 'remote', 'remote.sdkworkAppBuild', 'remote.sdkworkScaffoldInstall', 'sidebarRightTabs', 'sidebarRight'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'theme', 'sessions', 'uiWorkspace', 'remote', 'remote.sdkworkAppBuild', 'remote.sdkworkScaffoldInstall', 'sidebarRightTabs', 'sidebarRight', 'sdkworkTokenManager'])
   })
 
   it('registers the deployed-site card, the site panel body and the Host publish bridge', async () => {
@@ -320,7 +320,7 @@ describe('ui-sdkwork-deploy browser half', () => {
 
 describe('ui-sdkwork-deploy host adapter', () => {
   it('constructs no clients while the API origin is unset', () => {
-    const host = new DeployHost({ env: stubEnv(''), iam: stubIam() })
+    const host = new DeployHost({ env: stubEnv(''), iam: stubIam(), tokenManager: createTokenManager() })
     host.mount()
     try {
       expect(() => host.readClients()).toThrow(/base URL is not configured/)
@@ -331,7 +331,7 @@ describe('ui-sdkwork-deploy host adapter', () => {
   })
 
   it('keeps the current directory when no directory picker exists', async () => {
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam() })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam(), tokenManager: createTokenManager() })
     host.mount()
     try {
       // jsdom has no showDirectoryPicker: the guard falls back to the current path.
@@ -384,7 +384,7 @@ describe('ui-sdkwork-deploy host adapter', () => {
       },
       currentDirectory: () => '/workspace/store',
     }
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam(), workspace })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam(), tokenManager: createTokenManager(), workspace })
     host.mount()
     try {
       expect(await host.pickDirectory('/current/dir')).toBe('/workspace/store')
@@ -407,7 +407,7 @@ describe('ui-sdkwork-deploy host adapter', () => {
   })
 
   it('degrades inspection to undefined without a workspace port', async () => {
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam() })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: stubIam(), tokenManager: createTokenManager() })
     host.mount()
     try {
       expect(await host.inspectDirectory('/any/dir')).toBeUndefined()
@@ -427,7 +427,7 @@ describe('ui-sdkwork-deploy host adapter', () => {
         subscribe: () => () => {},
       },
     }
-    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: iamWithUser })
+    const host = new DeployHost({ env: stubEnv('https://api.example.com'), iam: iamWithUser, tokenManager: createTokenManager() })
     host.mount()
     try {
       expect(host.readCurrentUser()).toEqual({ id: 'u-1', displayName: 'Alice' })

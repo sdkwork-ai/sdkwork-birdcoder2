@@ -6,6 +6,7 @@
  * `connectGitSource` when the manifest records an app (and skips the platform
  * call when it does not), and always records the git spec in the manifest.
  */
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act } from 'react'
 import { createElement } from 'react'
@@ -72,6 +73,7 @@ function hostOf(workspace: Workspace): DeployHost {
       subscribe: () => () => {},
     },
     iam: { controller: { getState: () => ({ session: null }), subscribe: () => () => {} } },
+    tokenManager: createTokenManager({ accessToken: 'token' }),
     workspace: {
       pickDirectory: async () => workspace.picked ?? null,
       async listDirectory(path: string) {

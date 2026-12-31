@@ -26,7 +26,7 @@ import type { IamService } from '@deepseek-ai/dsh-client-ui-sdkwork-iam/client'
 // Type-only: pulls ui-settings' settings.section declaration into this program.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
 import { createClient } from '@sdkwork/birdcoder2-app-sdk'
-import { createTokenManager } from '@sdkwork/sdk-common'
+import type { AuthTokenManager } from '@sdkwork/sdk-common'
 import {
   ABOUT_REQUEST_TIMEOUT_MS, AboutRuntime,
   type AboutEnvironment, type InstallationApplicationPort,
@@ -45,7 +45,7 @@ const NS = 'settings.about'
  * `iam` the signed-in credential pair the installation read authenticates with;
  * `slots` and `locale` are the registration surfaces.
  */
-export const inject = ['slots', 'locale', 'env', 'iam']
+export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
 
 /** The product About dialog, openable from any surface that can reach cordis. */
 export interface AboutService {
@@ -72,10 +72,15 @@ declare module '@deepseek-ai/cordis' {
  * never disagree with the credential the page carries. Without a token (an
  * IAM-session-only launch) there is nothing to authenticate the read with, and
  * the About surface states that instead of guessing.
- * @param environment - deployment facts supplying the gateway origin and token.
- * @returns the read, or undefined when the deployment has no token configured.
+ * @param environment - deployment facts supplying the gateway origin and signed-in credential gate.
+ * @param tokenManager - shared SDKWork token manager published by `ui-sdkwork-iam`;
+ *   it carries the current IAM session and env access token.
+ * @returns the read, or undefined when the deployment has no configured origin or signed-in session.
  */
-function createInstallationPort(environment: AboutEnvironment): InstallationApplicationPort | undefined {
+function createInstallationPort(
+  environment: AboutEnvironment,
+  tokenManager: AuthTokenManager,
+): InstallationApplicationPort | undefined {
   const baseUrl = environment.apiBaseUrl().trim().replace(/\/+$/u, '')
   const credentials = environment.credentials()
   if (baseUrl === '' || credentials === undefined) return undefined
@@ -83,7 +88,7 @@ function createInstallationPort(environment: AboutEnvironment): InstallationAppl
     baseUrl,
     platform: 'pc',
     authMode: 'dual-token',
-    tokenManager: createTokenManager(credentials),
+    tokenManager,
     timeout: ABOUT_REQUEST_TIMEOUT_MS,
   })
   return {
@@ -181,7 +186,7 @@ export function apply(ctx: ClientContext): void {
 
   const runtime = new AboutRuntime(
     createAboutEnvironment(ctx.env, ctx.iam),
-    environment => createInstallationPort(environment),
+    environment => createInstallationPort(environment, ctx.sdkworkTokenManager),
   )
   ctx.effect(() => {
     const stop = runtime.start()

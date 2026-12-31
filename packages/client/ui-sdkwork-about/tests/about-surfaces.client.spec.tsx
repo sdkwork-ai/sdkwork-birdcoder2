@@ -4,6 +4,7 @@
  * renders the runtime snapshots, and the shell-overlay dialog opens from
  * `ctx.about` with every dismissal path.
  */
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { act, fireEvent, screen } from '@testing-library/react'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -82,6 +83,7 @@ async function bench(options: BenchOptions = {}) {
     sessionTokens: () => ({ accessToken: 'token', authToken: 'auth' }),
     onAuthToken: () => () => {},
   } as never)
+  assembly.ctx.provide('sdkworkTokenManager', createTokenManager({ accessToken: 'token', authToken: 'auth' }))
   await assembly.declare({
     'settings.section': { kind: 'list', scope: 'root' },
     'shell.overlay': { kind: 'list', scope: 'root' },

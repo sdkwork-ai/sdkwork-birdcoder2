@@ -13,7 +13,7 @@
  */
 import {
   createBaseHttpClient,
-  createTokenManager,
+  type AuthTokenManager,
   type BaseHttpClient,
 } from '@sdkwork/sdk-common'
 
@@ -54,41 +54,36 @@ export interface MessageCenterTransportOptions {
   /** Active deployment's app-api gateway origin. */
   readonly baseUrl: string
   /**
-   * Current credential pair. Read before every request, so a token refresh
-   * reaches the next call instead of the manager snapshot taken at creation.
+   * Shared SDKWork credential transport, published as `ctx.sdkworkTokenManager`
+   * and kept current by `ui-sdkwork-iam`.
    */
-  readonly credentials: () => MessageCenterCredentials
+  readonly tokenManager: AuthTokenManager
 }
 
 /**
  * Build the notification transport over the shared SDKWork HTTP client.
- * @param options - gateway origin and the live credential reader.
+ * @param options - gateway origin and shared token manager.
  * @returns the list and acknowledge operations.
  */
 export function createMessageCenterTransport(options: MessageCenterTransportOptions): MessageCenterTransport {
-  const tokenManager = createTokenManager()
   const client: BaseHttpClient = createBaseHttpClient({
     baseUrl: options.baseUrl,
-    tokenManager,
+    tokenManager: options.tokenManager,
     timeout: REQUEST_TIMEOUT_MS,
     // The message center owns its retry cadence (the next poll, or an explicit
     // retry); the client must not hide a failure behind delayed attempts.
     retry: { maxRetries: 0 },
     logger: { level: 'error' },
   })
-  const send = (): BaseHttpClient => {
-    tokenManager.setTokens(options.credentials())
-    return client
-  }
   return {
-    list: (cursor, pageSize) => send().get<unknown>(NOTIFICATION_PATH, {
+    list: (cursor, pageSize) => client.get<unknown>(NOTIFICATION_PATH, {
       // A blank cursor names the first page; the server treats an empty
       // cursor value as invalid, so the parameter is omitted instead.
       ...(cursor ? { cursor } : {}),
       page_size: pageSize,
     }),
     acknowledge: async (id) => {
-      await send().post<unknown>(`${NOTIFICATION_PATH}/${encodeURIComponent(id)}/acknowledge`)
+      await client.post<unknown>(`${NOTIFICATION_PATH}/${encodeURIComponent(id)}/acknowledge`)
     },
   }
 }

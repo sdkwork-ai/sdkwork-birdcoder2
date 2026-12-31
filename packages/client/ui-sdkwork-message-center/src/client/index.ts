@@ -59,7 +59,7 @@ const ABSENT_POLL_INTERVAL_MS = 60_000
 const ABSENT_PAGE_SIZE = 20
 
 /** Services required by the message-center plugin. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'layout']
+export const inject = ['slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager']
 
 /**
  * Register the dictionaries, the notification service and its poll, the
@@ -78,6 +78,7 @@ export function apply(ctx: ClientContext, config: SyncedConfig<MessageCenterConf
   const service = new MessageCenterService({
     env,
     iam,
+    tokenManager: ctx.sdkworkTokenManager,
     pollIntervalMs: () => config.pollIntervalMs.get() ?? ABSENT_POLL_INTERVAL_MS,
     pageSize: () => config.pageSize.get() ?? ABSENT_PAGE_SIZE,
   })

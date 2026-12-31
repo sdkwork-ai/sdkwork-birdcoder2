@@ -7,6 +7,7 @@
  * the self-heal: the host notification re-syncs the private token manager,
  * rebuilds the clients, and the catalog + apps scan land with the token. */
 import http from 'node:http'
+import { createTokenManager, type AuthTokenManager } from '@sdkwork/sdk-common'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
@@ -76,8 +77,12 @@ async function startGateway(): Promise<{
   }
 }
 
-/** Mutable IAM controller: the session hydrates only when the test says so. */
-function stubIam(): DeployHostIam & { hydrate(session: DeployHostIamSession): void } {
+/**
+ * Mutable IAM controller: the session hydrates only when the test says so.
+ * It mirrors `ui-sdkwork-iam`: hydrating a session writes the same tokens into
+ * the shared token manager the host reads.
+ */
+function stubIam(tokenManager?: AuthTokenManager): DeployHostIam & { hydrate(session: DeployHostIamSession): void } {
   let session: DeployHostIamSession | null = null
   const listeners = new Set<() => void>()
   return {
@@ -90,6 +95,12 @@ function stubIam(): DeployHostIam & { hydrate(session: DeployHostIamSession): vo
     },
     hydrate(next) {
       session = next
+      const accessToken = next.accessToken?.trim()
+      const authToken = next.authToken?.trim()
+      tokenManager?.setTokens({
+        ...(accessToken ? { accessToken } : {}),
+        ...(authToken ? { authToken } : {}),
+      })
       for (const listener of listeners) listener()
     },
   }
@@ -180,10 +191,12 @@ async function flushRuns(): Promise<void> {
 
 describe('PublishScaffoldFlow credential self-heal over a real SDK stack', () => {
   it('defers every dispatch while signed out and loads the catalog after late hydration', async () => {
-    const iam = stubIam()
+    const tokenManager = createTokenManager()
+    const iam = stubIam(tokenManager)
     const host = new DeployHost({
       env: { apiBaseUrl: () => gateway.url, accessToken: () => '', subscribe: () => () => {} },
       iam,
+      tokenManager,
       workspace: stubWorkspace(),
     })
     host.mount()
@@ -220,10 +233,12 @@ describe('PublishScaffoldFlow credential self-heal over a real SDK stack', () =>
   }, 30000)
 
   it('loads on the first dispatch when the session predates the mount', async () => {
-    const iam = stubIam()
+    const tokenManager = createTokenManager()
+    const iam = stubIam(tokenManager)
     const host = new DeployHost({
       env: { apiBaseUrl: () => gateway.url, accessToken: () => '', subscribe: () => () => {} },
       iam,
+      tokenManager,
       workspace: stubWorkspace(),
     })
     host.mount()
@@ -245,10 +260,12 @@ describe('PublishScaffoldFlow credential self-heal over a real SDK stack', () =>
   }, 30000)
 
   it('shows the unconfigured state instead of dispatching without a gateway', async () => {
-    const iam = stubIam()
+    const tokenManager = createTokenManager()
+    const iam = stubIam(tokenManager)
     const host = new DeployHost({
       env: { apiBaseUrl: () => '', accessToken: () => '', subscribe: () => () => {} },
       iam,
+      tokenManager,
       workspace: stubWorkspace(),
     })
     host.mount()

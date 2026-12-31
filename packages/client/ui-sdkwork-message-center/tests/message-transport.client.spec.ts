@@ -1,9 +1,9 @@
 /** SDKWork notification transport: request shape, credential headers, failure classification. */
+import { createTokenManager } from '@sdkwork/sdk-common'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   classifyMessageFailure,
   createMessageCenterTransport,
-  type MessageCenterCredentials,
 } from '../src/client/message-transport.ts'
 
 const BASE_URL = 'https://api.example'
@@ -49,8 +49,8 @@ afterEach(() => {
 describe('createMessageCenterTransport', () => {
   it('lists notifications without a client-supplied app id and with dual-token headers', async () => {
     const fetchMock = stubFetch(json(listEnvelope(true)))
-    let credentials: MessageCenterCredentials = { accessToken: 'access-1', authToken: 'auth-1' }
-    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => credentials })
+    const tokenManager = createTokenManager({ accessToken: 'access-1', authToken: 'auth-1' })
+    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, tokenManager })
     const payload = await transport.list('cursor-2', 5)
 
     const { url, init } = requestOf(fetchMock)
@@ -65,7 +65,7 @@ describe('createMessageCenterTransport', () => {
       pageInfo: { mode: 'cursor', pageSize: 20, hasMore: true, nextCursor: 'cursor-2' },
     })
 
-    credentials = { accessToken: 'access-2' }
+    tokenManager.setTokens({ accessToken: 'access-2' })
     const rotatedFetch = stubFetch(json(listEnvelope()))
     await transport.list(null, 20)
     // The first page omits the cursor parameter entirely (and never sends page).
@@ -80,7 +80,7 @@ describe('createMessageCenterTransport', () => {
     const fetchMock = stubFetch(json(listEnvelope()))
     const transport = createMessageCenterTransport({
       baseUrl: 'https://api.example/app/v3/api',
-      credentials: () => ({ accessToken: 'access' }),
+      tokenManager: createTokenManager({ accessToken: 'access' }),
     })
     await transport.list(null, 20)
     expect(requestOf(fetchMock).url.startsWith('https://api.example/app/v3/api/notification/notifications')).toBe(true)
@@ -88,7 +88,7 @@ describe('createMessageCenterTransport', () => {
 
   it('acknowledges one notification through its encoded path', async () => {
     const fetchMock = stubFetch(json({ code: 0, traceId: 'trace', data: { updated: true, state: 'acknowledged' } }))
-    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ authToken: 'auth' }) })
+    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, tokenManager: createTokenManager({ authToken: 'auth' }) })
     await transport.acknowledge('notification-1')
     const { url, init } = requestOf(fetchMock)
     expect(new URL(url).pathname).toBe('/app/v3/api/notification/notifications/notification-1/acknowledge')
@@ -104,14 +104,14 @@ describe('createMessageCenterTransport', () => {
     [400, 'unknown'],
   ] as const)('surfaces an HTTP %d as %s', async (status, expected) => {
     stubFetch(json({ code: status === 401 ? 40101 : 5000, traceId: 'trace', detail: 'refused' }, status, 'application/problem+json'))
-    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
+    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, tokenManager: createTokenManager({ accessToken: 'a' }) })
     const error = await transport.list(null, 20).then(() => undefined, (cause: unknown) => cause)
     expect(classifyMessageFailure(error)).toBe(expected)
   })
 
   it('throws for a refused business envelope', async () => {
     stubFetch(json({ code: 4001, traceId: 'trace', message: 'validation failed' }))
-    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
+    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, tokenManager: createTokenManager({ accessToken: 'a' }) })
     const error = await transport.list(null, 20).then(() => undefined, (cause: unknown) => cause)
     expect(error).toBeInstanceOf(Error)
     expect(classifyMessageFailure(error)).toBe('unknown')
@@ -119,7 +119,7 @@ describe('createMessageCenterTransport', () => {
 
   it('does not retry a failed request', async () => {
     const fetchMock = stubFetch(json({ code: 5000, traceId: 'trace' }, 500))
-    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, credentials: () => ({ accessToken: 'a' }) })
+    const transport = createMessageCenterTransport({ baseUrl: BASE_URL, tokenManager: createTokenManager({ accessToken: 'a' }) })
     await expect(transport.list(null, 20)).rejects.toBeInstanceOf(Error)
     expect(fetchMock).toHaveBeenCalledOnce()
   })
