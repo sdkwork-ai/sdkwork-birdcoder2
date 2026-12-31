@@ -576,6 +576,31 @@ describe('IamService desktop browser login', () => {
     expect(desktop.begin).toHaveBeenCalledTimes(2)
   })
 
+  it('reports a desktop adapter construction failure instead of leaving the card waiting', async () => {
+    Reflect.set(globalThis, 'sdkworkDesktop', BRIDGE)
+    vi.mocked(createIamDesktopLogin).mockImplementationOnce(() => {
+      throw new Error('The generated app SDK client does not expose oauth.sessionExchanges.create')
+    })
+    const service = new IamService(scopeOf({ signInMethod: 'browser' }), envOf('https://api.example'), layoutOf())
+    const openBrowser = vi.fn()
+    service.attachModal({ openEntry: vi.fn(), openLogin: vi.fn(), openBrowser, close: vi.fn() })
+
+    service.startBrowserSignIn()
+    await vi.waitFor(() => { expect(service.browserSignInFailed()).toBe(true) })
+    expect(service.browserSignInFailure()).toEqual({
+      code: 'unexpected',
+      message: 'The generated app SDK client does not expose oauth.sessionExchanges.create',
+    })
+    expect(desktop.begin).not.toHaveBeenCalled()
+
+    // The retry builds the adapter again and reaches the browser hand-off once
+    // the construction succeeds.
+    service.startBrowserSignIn()
+    await vi.waitFor(() => { expect(desktop.begin).toHaveBeenCalledTimes(1) })
+    await vi.waitFor(() => { expect(service.browserSignInFailed()).toBe(false) })
+    expect(openBrowser).toHaveBeenCalledTimes(2)
+  })
+
   it('carries the failure parameters the login callback reported', async () => {
     // The hosted authorization page answers a failed completion through the
     // deep link, and only that callback can name the server trace id: the card's

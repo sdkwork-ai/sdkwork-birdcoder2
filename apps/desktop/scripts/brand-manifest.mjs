@@ -5,8 +5,10 @@
  * The manifest owns every value two applications on one machine must not share:
  * the Harness home directory name (so two brands keep separate sessions,
  * credentials, plugins and workspaces), the Electron product name (userData,
- * single-instance lock, logs), the URL scheme and desktop command, the updater
- * cache directory, and the artifact spelling. `brands/<key>.json` is the
+ * single-instance lock, logs), the loopback port the Desktop Host serves the Web
+ * application on (two installed shells would otherwise lose startup to
+ * `EADDRINUSE`), the URL scheme and desktop command, the updater cache
+ * directory, and the artifact spelling. `brands/<key>.json` is the
  * build-time source; packaging copies the selected file into the application's
  * resources as `brand.json`, which is the runtime source.
  *
@@ -16,7 +18,7 @@
  * @module brand-manifest
  */
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -30,6 +32,13 @@ export const BRAND_FILENAME = 'brand.json'
 export const DEFAULT_BRAND_KEY = 'birdcoder'
 /** Directory holding the repository's brand manifests. */
 export const BRAND_DIRECTORY = fileURLToPath(new URL('../../../brands/', import.meta.url))
+/**
+ * Loopback ports one brand owns, starting at `desktop.webPort`: the packaged
+ * shell serves the first, the two source lanes the next two, and each lane's
+ * main, renderer and Host inspectors the remaining six. Two brands stay distinct
+ * only when their first ports differ by at least this many ports.
+ */
+export const BRAND_PORT_BLOCK = 9
 
 /** Values that belong to the upstream application and can never be a fork brand's own. */
 const UPSTREAM_IDENTITY = Object.freeze({
@@ -48,6 +57,10 @@ const APP_ID_PATTERN = /^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/u
 const REGISTRY_KEY_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/u
 const ARTIFACT_PREFIX_PATTERN = /^[A-Za-z0-9][A-Za-z0-9 ._-]{0,63}$/u
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u
+/** Lowest loopback port a brand may own; the operating system reserves everything below it. */
+const WEB_PORT_MINIMUM = 1024
+/** Highest brand port, leaving every port of the brand's block usable. */
+const WEB_PORT_MAXIMUM = 65_535 - (BRAND_PORT_BLOCK - 1)
 /** Product page a brand ships: absolute HTTPS with a path. */
 const BRAND_LINK_PATTERN = /^https:\/\/[^\s/?#]+(?:\/[^\s?#]*)?$/u
 /** Documentation origin: absolute HTTPS with no path, query or fragment. */
@@ -70,6 +83,7 @@ const RELEASE_REPOSITORY_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9_.-]*[A-Za-z0-9])?\
  * @property {string} registryKey - Windows PATH-ownership registry key and mutex stem.
  * @property {string} updaterCacheDirName - electron-updater cache directory the packaged shell owns.
  * @property {string} artifactPrefix - Release artifact stem before `-<version>-<os>-<arch>`.
+ * @property {number} webPort - First of the {@link BRAND_PORT_BLOCK} loopback ports this brand owns: the packaged shell serves it, the source lanes and their inspectors take the rest.
  */
 
 /**
@@ -131,6 +145,26 @@ function requiredString(source, key, where) {
   if (text === '') throw new Error(`brand: ${where} must not be empty`)
   if (CONTROL_CHARACTERS.test(text)) throw new Error(`brand: ${where} must not contain control characters`)
   return text
+}
+
+/**
+ * Read one required TCP port.
+ * @param {Record<string, unknown>} source - Manifest object holding the field.
+ * @param {string} key - Field name.
+ * @param {string} where - Manifest field path used in the message.
+ * @param {number} minimum - Lowest accepted port.
+ * @param {number} maximum - Highest accepted port.
+ * @returns {number} Declared port.
+ */
+function requiredPort(source, key, where, minimum, maximum) {
+  const value = source[key]
+  if (typeof value !== 'number' || !Number.isSafeInteger(value)) {
+    throw new Error(`brand: ${where} must be an integer TCP port; found ${JSON.stringify(value ?? null)}`)
+  }
+  if (value < minimum || value > maximum) {
+    throw new Error(`brand: ${where} must be an integer from ${minimum} through ${maximum}; found ${value}`)
+  }
+  return value
 }
 
 /**
@@ -252,6 +286,8 @@ export function parseBrandManifest(raw, source = 'brand manifest') {
   const artifactPrefix = requiredString(desktop, 'artifactPrefix', 'desktop.artifactPrefix')
   matches(artifactPrefix, ARTIFACT_PREFIX_PATTERN, 'desktop.artifactPrefix', 'an artifact-name prefix')
 
+  const webPort = requiredPort(desktop, 'webPort', 'desktop.webPort', WEB_PORT_MINIMUM, WEB_PORT_MAXIMUM)
+
   // Deployments distribution. A brand that ships through a Deploy deployment
   // declares where the client resolves its update facts, so an installed client
   // is corrected by publishing rather than by shipping another release. Both
@@ -292,7 +328,7 @@ export function parseBrandManifest(raw, source = 'brand manifest') {
     ...optionalLinks(root),
     home: Object.freeze({ dirName }),
     desktop: Object.freeze({
-      appId, productName, executableName, protocol, commandName, registryKey, updaterCacheDirName, artifactPrefix,
+      appId, productName, executableName, protocol, commandName, registryKey, updaterCacheDirName, artifactPrefix, webPort,
       updateProductKey, updateConfigUrl, updateAllowedHosts,
     }),
   })
@@ -374,6 +410,7 @@ export const EMBEDDED_SHIPPED_MANIFEST = Object.freeze({
     registryKey: 'BirdCoder',
     updaterCacheDirName: 'birdcoder-updater',
     artifactPrefix: 'BirdCoder',
+    webPort: 19387,
     updateProductKey: 'birdcoder-desktop',
     updateConfigUrl: 'https://api.birdcoder.com/app/v3/api/updates/config',
     updateAllowedHosts: Object.freeze(['api.birdcoder.com', 'download.deepseek.com']),
@@ -466,4 +503,110 @@ export function validateBrandOemProfile(brand, manifestPath) {
     }
   }
   return profilePath
+}
+
+/**
+ * Read every brand manifest in one directory.
+ * @param {string} [directory] - Directory holding `<key>.json` manifests; defaults to the repository's `brands/`.
+ * @returns {DesktopBrand[]} Manifests sorted by file name; `<key>.oem.json` is a deployment profile, not a manifest, and is skipped.
+ * @throws {Error} when a manifest cannot be read, parsed or validated.
+ */
+export function readBrands(directory = BRAND_DIRECTORY) {
+  return readdirSync(directory)
+    .filter(name => name.endsWith('.json') && !name.endsWith('.oem.json'))
+    .sort()
+    .map(name => readBrandManifest(join(directory, name)))
+}
+
+/**
+ * Installed identity fields two brands would contend for.
+ *
+ * A packaged application owns every value in this table in its own right: the
+ * home directory, Electron product name and application id, executable, URL
+ * scheme, desktop command, Windows registry/mutex name, updater cache,
+ * artifact prefix and release repository. Two brands sharing any one of them
+ * overwrite each other's data, take over each other's protocol handler, or
+ * publish into one update stream.
+ * @param {readonly DesktopBrand[]} brands - Manifests that end up installed on one machine.
+ * @returns {string[]} One message per colliding pair and field, naming both brands.
+ */
+export function brandIdentityCollisions(brands) {
+  /** @type {Array<[string, (brand: DesktopBrand) => string | undefined]>} */
+  const fields = [
+    ['key', brand => brand.key],
+    ['home.dirName', brand => brand.home.dirName],
+    ['desktop.appId', brand => brand.desktop.appId],
+    ['desktop.productName', brand => brand.desktop.productName],
+    ['desktop.executableName', brand => brand.desktop.executableName],
+    ['desktop.protocol', brand => brand.desktop.protocol],
+    ['desktop.commandName', brand => brand.desktop.commandName],
+    ['desktop.registryKey', brand => brand.desktop.registryKey],
+    ['desktop.updaterCacheDirName', brand => brand.desktop.updaterCacheDirName],
+    ['desktop.artifactPrefix', brand => brand.desktop.artifactPrefix],
+    ['releaseRepository', brand => brand.releaseRepository],
+  ]
+  const collisions = []
+  for (const [index, first] of brands.entries()) {
+    for (const second of brands.slice(index + 1)) {
+      for (const [field, read] of fields) {
+        const left = read(first)
+        const right = read(second)
+        if (left === undefined || right === undefined) continue
+        if (left.toLowerCase() !== right.toLowerCase()) continue
+        collisions.push(`${first.key} and ${second.key} share ${field} ${JSON.stringify(left)}; `
+          + 'two installed brands must own disjoint installed identities')
+      }
+    }
+  }
+  return collisions
+}
+
+/**
+ * Port blocks two brands would contend for.
+ *
+ * Each brand claims {@link BRAND_PORT_BLOCK} consecutive loopback ports, so two
+ * brands collide unless their first ports differ by at least that many. The
+ * repository cannot check this per manifest - only the manifests that will share a
+ * machine can - so packaging and the OEM merge gate call this with every manifest
+ * the repository ships.
+ * @param {readonly DesktopBrand[]} brands - Manifests that end up installed on one machine.
+ * @returns {string[]} One message per colliding pair, naming both blocks.
+ */
+export function brandPortCollisions(brands) {
+  const last = (brand) => brand.desktop.webPort + BRAND_PORT_BLOCK - 1
+  const collisions = []
+  for (const [index, first] of brands.entries()) {
+    for (const second of brands.slice(index + 1)) {
+      if (Math.abs(first.desktop.webPort - second.desktop.webPort) >= BRAND_PORT_BLOCK) continue
+      collisions.push(`${first.key} serves ports ${first.desktop.webPort}-${last(first)} and `
+        + `${second.key} serves ${second.desktop.webPort}-${last(second)}; `
+        + `two installed brands must claim disjoint blocks of ${BRAND_PORT_BLOCK} ports`)
+    }
+  }
+  return collisions
+}
+
+/**
+ * Every installed-identity and loopback-port collision in a brand set.
+ * @param {readonly DesktopBrand[]} brands - Manifests that end up installed on one machine.
+ * @returns {string[]} Identity collisions followed by port-block collisions.
+ */
+export function brandSetCollisions(brands) {
+  return [...brandIdentityCollisions(brands), ...brandPortCollisions(brands)]
+}
+
+/**
+ * Validate a directory of brand manifests as one installable set.
+ *
+ * @param {string} [directory] - Directory holding `<key>.json` manifests; defaults to the repository's `brands/`.
+ * @returns {DesktopBrand[]} The validated manifests.
+ * @throws {Error} when any manifest is invalid or two brands share an installed identity or port block.
+ */
+export function validateBrandSet(directory = BRAND_DIRECTORY) {
+  const brands = readBrands(directory)
+  const collisions = brandSetCollisions(brands)
+  if (collisions.length > 0) {
+    throw new Error(`brand: brand manifests in ${directory} collide: ${collisions.join('; ')}`)
+  }
+  return brands
 }

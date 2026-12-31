@@ -231,6 +231,20 @@ describe('resolveLoginToken', () => {
     writeFileSync(join(iam, 'relay-session.json'), JSON.stringify({ authToken: 'mirrored' }))
     expect(resolveLoginToken(OTHER_BRAND, {}, home)).toBe('mirrored')
   })
+
+  it('never reads the upstream ~/.dsh session for another brand and honors an explicit DSH_HOME', () => {
+    const { home } = workspace()
+    const upstream = join(home, '.dsh', 'iam')
+    mkdirSync(upstream, { recursive: true })
+    writeFileSync(join(upstream, 'relay-session.json'), JSON.stringify({ authToken: 'upstream-token' }))
+    expect(resolveLoginToken(OTHER_BRAND, {}, home)).toBeUndefined()
+
+    const declared = join(home, 'custom-home')
+    const iam = join(declared, 'iam')
+    mkdirSync(iam, { recursive: true })
+    writeFileSync(join(iam, 'relay-session.json'), JSON.stringify({ authToken: 'declared-token' }))
+    expect(resolveLoginToken(OTHER_BRAND, { DSH_HOME: declared }, home)).toBe('declared-token')
+  })
 })
 
 describe('resolveAgentLaunch', () => {

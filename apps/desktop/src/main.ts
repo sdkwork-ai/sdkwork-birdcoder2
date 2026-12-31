@@ -2,7 +2,7 @@
 
 import { installFileActions } from './file-actions.ts'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { BRAND_PROTOCOL_ENV, oemConfigPath, readOemConfig, resolveOemEnvironment, type OemConfig } from '@deepseek-ai/dsh-sdkwork-oem/config'
+import { BRAND_APP_ID_ENV, BRAND_PROTOCOL_ENV, oemConfigPath, readOemConfig, resolveOemEnvironment, type OemConfig } from '@deepseek-ai/dsh-sdkwork-oem/config'
 import { usesProductCaption } from './caption-platform.ts'
 import { configurationFailure, channelSaveFailure, configurationMessage } from './update-configuration.ts'
 import type { DesktopChannelState, DesktopChannelChangeResult } from '@deepseek-ai/dsh-client-ui-settings-general/types'
@@ -123,7 +123,7 @@ import { hasLinuxTrayHost, hasLinuxTrayItem } from './linux-tray.ts'
 import { DesktopTray } from './tray.ts'
 import { DesktopBackgroundNotice } from './background-notice.ts'
 import { stopComputerUseService } from './computer-use-service.ts'
-import { applyBrandBootstrap, resolveRuntimeBrand } from './brand.ts'
+import { applyBrandBootstrap, hostWebPort, resolveRuntimeBrand } from './brand.ts'
 import {
   INSECURE_TLS_ARGUMENT,
   applyDesktopTlsTrust,
@@ -142,13 +142,15 @@ const brand = resolveRuntimeBrand({
   env: process.env,
 })
 
-// Report the brand scheme before anything can resolve an OEM profile: the Host
-// derives this brand's OAuth client and deep-link callback from it, and a
-// profile naming another brand's must fail the launch rather than open a login
-// whose callback this shell can never receive. `applyBrandBootstrap` also writes
-// it for the packaged/dev-home path; doing it here keeps a fatal report that
-// reads the profile before `main()` on the same brand.
+// Report the brand scheme and application id before anything can resolve an OEM
+// profile: the Host derives this brand's OAuth client and deep-link callback
+// from them, and a profile naming another brand's must fail the launch rather
+// than open a login whose callback this shell can never receive.
+// `applyBrandBootstrap` also writes them for the packaged/dev-home path; doing
+// it here keeps a fatal report that reads the profile before `main()` on the
+// same brand.
 process.env[BRAND_PROTOCOL_ENV] = brand.desktop.protocol
+process.env[BRAND_APP_ID_ENV] = brand.desktop.appId
 
 /**
  * FORK DIVERGENCE: a deployment whose gateway serves a self-signed certificate
@@ -255,9 +257,10 @@ function readDesktopDistribution(manifest: unknown): DesktopDistributionSettings
 /**
  * Load and cache the OEM profile.
  *
- * The launch reports the brand it runs as (`DSH_BRAND_PROTOCOL`, exported by
- * `applyBrandBootstrap`), so the profile resolves this brand's OAuth client and
- * deep-link callback instead of the shipped brand's.
+ * The launch reports the brand it runs as (`DSH_BRAND_PROTOCOL` and
+ * `DSH_BRAND_APP_ID`, exported by `applyBrandBootstrap`), so the profile
+ * resolves this brand's OAuth client and deep-link callback instead of the
+ * shipped brand's.
  * @returns the resolved OEM profile.
  */
 function oem(): OemConfig {
@@ -265,6 +268,8 @@ function oem(): OemConfig {
     oemConfigPath(process.env, resolveDshHome()),
     resolveOemEnvironment(process.env),
     process.env[BRAND_PROTOCOL_ENV],
+    process.env[BRAND_APP_ID_ENV],
+    process.env,
   )
   return oemProfile
 }
@@ -893,6 +898,10 @@ async function main(): Promise<void> {
       inspectPort: developmentHostInspectPort(development),
       environment: {
         ...hostEnvironment,
+        // FORK DIVERGENCE (AGENTS.md, "Desktop application identity"): the loopback
+        // port belongs to the brand, so an installed copy of another brand keeps
+        // its own listener instead of failing this launch with EADDRINUSE.
+        DSH_DESKTOP_HOST_WEB_PORT: hostWebPort(brand, hostEnvironment),
         DSH_CLIENT_VERSION: desktopClientVersion(),
         ...installationDirectoryEnvironment(process.platform, app.isPackaged, process.execPath),
       },
@@ -2346,7 +2355,15 @@ async function main(): Promise<void> {
   }
   if (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE) {
     appImageWork = appImageWork.then(async () => {
-      if (process.env.APPIMAGE) await installLinuxAppImageEntry(appImageDataHome(), process.env.APPIMAGE, process.resourcesPath, undefined, brand.desktop)
+      if (process.env.APPIMAGE) {
+        await installLinuxAppImageEntry(
+          appImageDataHome(),
+          process.env.APPIMAGE,
+          process.resourcesPath,
+          undefined,
+          brand.desktop,
+        )
+      }
     }).catch((error: unknown) => {
       console.warn('Could not register the Linux AppImage desktop entry. Check desktop-file-utils (update-desktop-database) and XDG data directory permissions.', error)
     })

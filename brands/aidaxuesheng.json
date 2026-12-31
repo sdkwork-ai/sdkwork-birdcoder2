@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "key": "aidaxuesheng",
+  "displayName": "爱大学生",
+  "companyName": "爱大学生",
+  "releaseRepository": "sdkwork-ai/sdkwork-aidaxuesheng",
+  "links": {
+    "privacy": "https://aidaxuesheng.com/privacy",
+    "terms": "https://aidaxuesheng.com/terms",
+    "docs": "https://docs.aidaxuesheng.com"
+  },
+  "home": {
+    "dirName": ".aidaxuesheng"
+  },
+  "desktop": {
+    "appId": "com.aidaxuesheng.app",
+    "productName": "爱大学生",
+    "executableName": "aidaxuesheng",
+    "protocol": "aidaxuesheng",
+    "commandName": "aidaxuesheng",
+    "registryKey": "AiDaXueSheng",
+    "updaterCacheDirName": "aidaxuesheng-updater",
+    "artifactPrefix": "AiDaXueSheng",
+    "webPort": 19400
+  }
+}

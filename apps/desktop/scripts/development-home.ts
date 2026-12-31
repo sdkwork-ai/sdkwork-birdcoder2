@@ -65,8 +65,8 @@ export function selectDevelopmentHome(inputs: DevelopmentHomeInputs): Developmen
   return {
     home: laneHome,
     source: 'lane',
-    notice: `desktop development: DSH_HOME=${configured} is the installed application's Harness home; `
-      + `using ${laneHome} so this lane never shares its profile. Quit BirdCoder and set `
+    notice: `desktop development: DSH_HOME=${configured} belongs to another application's Harness home; `
+      + `using ${laneHome} so this lane never shares its profile. Quit that application and set `
       + 'DSH_DESKTOP_DEV_INSTALLED_HOME=1 to target that home.',
   }
 }

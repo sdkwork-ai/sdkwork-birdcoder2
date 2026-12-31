@@ -20,6 +20,8 @@ import { prepareDevelopmentOpenMausBot } from './prepare-development-openmausbot
 import { KEEP_INHERITED_SDKWORK_ENV, developmentLaunchEnvironment } from './development-sdkwork-env.ts'
 import { selectDevelopmentHome } from './development-home.ts'
 import { UPSTREAM_DSH_HOME_DIR_NAME, brandHomePath, resolveRuntimeBrand } from '../src/brand.ts'
+import { readBrands, resolveBrand, type DesktopBrand } from './brand-manifest.mjs'
+import { developmentLanePorts } from './development-ports.ts'
 import { applyDevelopmentGateway, resolveDevelopmentGateway } from './development-gateway.ts'
 import { parseDevelopmentArguments, type DevelopmentArguments } from './development-arguments.ts'
 import type { DevelopmentLane } from './development-ports.ts'
@@ -37,15 +39,8 @@ import { assertOnlinePageBakesProduction } from './online-page-guard.ts'
 const APP_ROOT = resolve(import.meta.dirname, '..')
 const REPOSITORY_ROOT = resolve(APP_ROOT, '..', '..')
 const BUILD_ROOT = join(APP_ROOT, '.desktop-build')
-const DEVELOPMENT_ROOT = join(BUILD_ROOT, 'development')
 /** Local application-data subdirectory holding the staged Electron mirror of this checkout. */
 const STAGED_ELECTRON_DIRECTORY = join('dsh-desktop-dev-electron', 'electron-dist')
-/** Home, npm project and browser data of the `--online` debug lane, kept out of the development state. */
-const ONLINE_ROOT = join(BUILD_ROOT, 'online')
-/** Web port the development shell serves; the packaged shell keeps the default, so both run at once. */
-const DEVELOPMENT_HOST_WEB_PORT = 19388
-/** Web port the `--online` debug shell serves, so it runs beside a development shell. */
-const ONLINE_HOST_WEB_PORT = 19389
 /** Request logger preloaded into the `--online` Electron child through `NODE_OPTIONS`. */
 const ONLINE_REQUEST_LOG_MODULE = join(APP_ROOT, 'scripts', 'online-request-log.cjs')
 
@@ -200,7 +195,36 @@ async function runElectron(
  */
 function installedHarnessHomes(): string[] {
   const brand = resolveRuntimeBrand({ env: process.env })
-  return [brandHomePath(brand), join(homedir(), UPSTREAM_DSH_HOME_DIR_NAME)]
+  const homes = [brandHomePath(brand), join(homedir(), UPSTREAM_DSH_HOME_DIR_NAME)]
+  for (const candidate of readBrands()) {
+    const home = brandHomePath(candidate)
+    if (!homes.includes(home)) homes.push(home)
+  }
+  return homes
+}
+
+/**
+ * State root of one source lane, scoped to the brand this checkout builds as so
+ * another brand's lane never shares its home, browser data or runtime project.
+ * @param brand - Brand this checkout runs as.
+ * @param lane - Lane whose state root is resolved.
+ * @returns Absolute lane state directory.
+ */
+function developmentLaneRoot(brand: DesktopBrand, lane: DevelopmentLane): string {
+  return join(BUILD_ROOT, brand.key, lane)
+}
+
+/**
+ * Deployment profile of a non-shipped brand for a source launch.
+ * The shipped brand keeps its built-in defaults; another brand must use its
+ * own origins and login identity from `brands/<key>.oem.json`.
+ * @param brand - Brand this checkout runs as.
+ * @returns Absolute profile path, or undefined when the brand has none.
+ */
+function developmentOemProfile(brand: DesktopBrand): string | undefined {
+  if (brand.key === 'birdcoder') return undefined
+  const profile = join(REPOSITORY_ROOT, 'brands', `${brand.key}.oem.json`)
+  return existsSync(profile) ? profile : undefined
 }
 
 /** Lane state one Electron launch owns and records for the next launch. */
@@ -244,13 +268,18 @@ async function launchElectron(
   const arch = execFileSync(electron, ['-p', 'process.arch'], {
     encoding: 'utf8', env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
   }).trim()
-  const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
-  const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
-  const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
+  const brand = resolveBrand(process.env)
+  const laneName: DevelopmentLane = online ? 'online' : 'development'
+  const lanePorts = developmentLanePorts(brand)
+  const inspectors = lanePorts.inspectors[laneName]
+  const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', inspectors.main)
+  const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', inspectors.renderer)
+  const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', inspectors.host)
   const userData = lane.userData
   const environment: NodeJS.ProcessEnv = {
     ...sdkworkEnvironment,
     DSH_HOME: home,
+    DSH_OEM_CONFIG: process.env.DSH_OEM_CONFIG ?? developmentOemProfile(brand),
     // The shell boots the disposable project this launch prepared; each lane keeps
     // its own, so a development and an online shell never replace each other's
     // project while both run.
@@ -260,7 +289,7 @@ async function launchElectron(
     // The Host reads its Web port from this variable; without it the development
     // shell would bind the packaged default and fail while a packaged app runs.
     DSH_DESKTOP_HOST_WEB_PORT: process.env.DSH_DESKTOP_HOST_WEB_PORT
-      ?? String(online ? ONLINE_HOST_WEB_PORT : DEVELOPMENT_HOST_WEB_PORT),
+      ?? String(lanePorts.web[laneName]),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',
     // The staged application payload. An unpackaged Electron reports
     // `process.resourcesPath` as the staged Electron distribution's own
@@ -400,8 +429,9 @@ async function launchDevelopment(
 ): Promise<void> {
   // The online lane keeps its own Harness home and browser data so production
   // credentials and sessions never mix with the development state.
-  const stateRoot = online ? ONLINE_ROOT : DEVELOPMENT_ROOT
+  const brand = resolveBrand(process.env)
   const lane: DevelopmentLane = online ? 'online' : 'development'
+  const stateRoot = developmentLaneRoot(brand, lane)
   const projectDir = join(stateRoot, 'project')
   // The disposable project is shared build state: a second launch that prepares it
   // deletes the runtime descriptor the first window is about to boot, and that
@@ -418,7 +448,7 @@ async function launchDevelopment(
     if (homeSelection.notice !== undefined) console.log(homeSelection.notice)
     const userData = resolve(process.env.DSH_DESKTOP_USER_DATA_DIR ?? join(stateRoot, 'electron-user-data'))
     const instancePath = laneInstancePath(stateRoot)
-    const lanePort = debugPort('DSH_DESKTOP_HOST_WEB_PORT', online ? ONLINE_HOST_WEB_PORT : DEVELOPMENT_HOST_WEB_PORT)
+    const lanePort = debugPort('DSH_DESKTOP_HOST_WEB_PORT', developmentLanePorts(brand).web[lane])
     // A previous window of this lane still holds its Host web port, the Chromium
     // single-instance lock, and this lane's record; a launch beside it would only
     // focus the old window, so replace it before building.

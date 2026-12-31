@@ -165,21 +165,22 @@ export async function resolveBirdCoderModels(options: {
 export function resolveLoginToken(profile: BotBrandProfile, environment: NodeJS.ProcessEnv, home?: string): string | undefined {
   const explicit = (environment[profile.tokenEnv] ?? '').trim() || (environment[BOT_TOKEN_ENV] ?? '').trim()
   if (explicit !== '') return explicit
-  const root = join(home ?? homedir(), profile.homeDirName)
-  for (const candidate of [root, join(home ?? homedir(), '.dsh')]) {
-    const file = join(candidate, 'iam', 'relay-session.json')
-    if (!existsSync(file)) continue
-    try {
-      const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
-      if (parsed === null || typeof parsed !== 'object') continue
-      const token = (parsed as { authToken?: unknown }).authToken
-      if (typeof token === 'string' && token.trim() !== '') return token.trim()
-    } catch {
-      // An unreadable mirror is treated as no session; the person can still
-      // paste the token into the provider the application shows.
-    }
+  const declaredHome = (environment.DSH_HOME ?? '').trim()
+  const root = declaredHome === ''
+    ? join(home ?? homedir(), profile.homeDirName)
+    : declaredHome
+  const file = join(root, 'iam', 'relay-session.json')
+  if (!existsSync(file)) return undefined
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'))
+    if (parsed === null || typeof parsed !== 'object') return undefined
+    const token = (parsed as { authToken?: unknown }).authToken
+    return typeof token === 'string' && token.trim() !== '' ? token.trim() : undefined
+  } catch {
+    // An unreadable mirror is treated as no session; the person can still
+    // paste the token into the provider the application shows.
+    return undefined
   }
-  return undefined
 }
 
 /**

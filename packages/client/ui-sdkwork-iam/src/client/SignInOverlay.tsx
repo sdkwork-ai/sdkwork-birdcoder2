@@ -15,7 +15,7 @@
  * mask owns pointer events while mounted, and the entry renders nothing
  * otherwise.
  */
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { MemoryRouter } from 'react-router-dom'
 import clsx from 'clsx'
@@ -54,19 +54,64 @@ const BROWSER_FAILURE_KEYS = {
   'state-mismatch': 'browser.reason.state-mismatch',
 } as const satisfies Record<string, UiIamKey>
 
+/** Friendly explanations keyed by the backend problem code the callback carried. */
+const FAILURE_ERROR_CODE_KEYS = {
+  '40101': 'browser.reason.credentials',
+  '40103': 'browser.reason.session-invalid',
+  '40304': 'browser.reason.scope-forbidden',
+  iam_login_organization_disabled: 'browser.reason.organization-disabled',
+  iam_organization_disabled: 'browser.reason.organization-disabled',
+  iam_login_context_forbidden: 'browser.reason.organization-forbidden',
+  iam_organization_selection_forbidden: 'browser.reason.organization-forbidden',
+  iam_organization_required: 'browser.reason.organization-required',
+  iam_enterprise_membership_required: 'browser.reason.organization-required',
+  iam_organization_login_required: 'browser.reason.organization-required',
+  iam_enterprise_login_disabled: 'browser.reason.enterprise-disabled',
+  iam_login_continuation_expired: 'browser.reason.login-expired',
+  iam_login_continuation_invalid: 'browser.reason.login-expired',
+  iam_login_continuation_required: 'browser.reason.login-expired',
+} as const satisfies Record<string, UiIamKey>
+
+/**
+ * Backend problem code associated with a browser-login failure.
+ *
+ * The callback forwards the numeric problem code (`40103`) or a business code
+ * (`iam_login_organization_disabled`); an exchange failure carries the same
+ * code on the captured server response. Both are stable identifiers and drive
+ * the friendly localized reason instead of the raw English wire detail.
+ * @param failure - the reported browser-login failure.
+ * @returns the normalized code, or undefined when the failure carried none.
+ */
+function failureErrorCode(failure: IamBrowserLoginFailure): string | undefined {
+  const raw = failure.callback?.errorCode ?? failure.response?.code
+  if (raw === undefined) return undefined
+  const code = String(raw).trim()
+  return code === '' ? undefined : code
+}
+
 /**
  * Locale key for one failed browser-login step.
  *
- * A provider-denied `server_error` is the hosted authorization page refusing to
- * start the login: no consent screen was ever shown, so the generic "cancelled
- * or not approved" line would send the user looking for a decision they never
- * made. Every other provider-denied detail is the callback's OAuth error and
- * keeps that line.
+ * A known backend problem code wins: the wire detail is an English sentence
+ * that must not become the user-facing explanation. A provider-denied
+ * `server_error` without a mapped code is the hosted authorization page
+ * refusing to start the login: no consent screen was ever shown, so the generic
+ * "cancelled or not approved" line would send the user looking for a decision
+ * they never made. Every other provider-denied detail is the callback's OAuth
+ * error and keeps that line.
  * @param failure - the desktop auth runtime's error code and detail.
  * @returns the copy key; an unknown code keeps the generic recovery line.
  */
 function browserFailureKey(failure: IamBrowserLoginFailure): UiIamKey {
+  const errorCode = failureErrorCode(failure)
+  if (errorCode !== undefined) {
+    const key = FAILURE_ERROR_CODE_KEYS[errorCode as keyof typeof FAILURE_ERROR_CODE_KEYS]
+    if (key !== undefined) return key
+  }
   if (failure.code === 'provider-denied' && failure.detail === 'server_error') {
+    if (/invalid or expired IAM session/i.test(failure.message ?? failure.callback?.errorDescription ?? '')) {
+      return 'browser.reason.session-invalid'
+    }
     return 'browser.reason.provider-start-failed'
   }
   return BROWSER_FAILURE_KEYS[failure.code as keyof typeof BROWSER_FAILURE_KEYS] ?? 'browser.reason.unknown'
@@ -111,8 +156,11 @@ function browserFailureIdentity(failure: IamBrowserLoginFailure): string {
  * @returns the complete report, one field per line.
  */
 function browserFailureReport(failure: IamBrowserLoginFailure, t: SignInOverlayProps['t']): string {
+  const errorCode = failureErrorCode(failure)
   const lines = [
+    `${t('browser.details.reason')}: ${t(browserFailureKey(failure))}`,
     `${t('browser.details.step')}: ${failure.code}`,
+    ...(errorCode === undefined ? [] : [`${t('browser.details.code')}: ${errorCode}`]),
     ...(failure.message === undefined ? [] : [`${t('browser.details.message')}: ${failure.message}`]),
     ...(failure.detail === undefined
       ? []
@@ -166,8 +214,11 @@ function BrowserFailureDetails({ failure, t, expanded, onToggle }: {
       ...(callback.traceId === undefined ? [] : [{ label: t('browser.details.trace'), value: callback.traceId }]),
       ...(callback.errorCode === undefined ? [] : [{ label: t('browser.details.code'), value: callback.errorCode }]),
     ]
+  const errorCode = failureErrorCode(failure)
   const runtimeRows = [
+    { label: t('browser.details.reason'), value: t(browserFailureKey(failure)) },
     { label: t('browser.details.step'), value: failure.code },
+    ...(errorCode === undefined ? [] : [{ label: t('browser.details.code'), value: errorCode }]),
     ...(failure.message === undefined ? [] : [{ label: t('browser.details.message'), value: failure.message }]),
     // A refused hosted authorization carries the OAuth error value in `detail`
     // (`server_error`), not a description; naming it "detail" misreads it.
@@ -389,6 +440,10 @@ export function SignInOverlay(props: SignInOverlayProps) {
  */
 function SignInNoticeToast({ useSignInNotice, dismissSignInNotice, t }: SignInOverlayProps) {
   const notice = useSignInNotice(value => value)
+  const noticeId = notice?.id
+  const handleDone = useCallback((): void => {
+    if (noticeId !== undefined) dismissSignInNotice(noticeId)
+  }, [dismissSignInNotice, noticeId])
   if (notice === undefined) return null
   const text = notice.accountName === undefined
     ? t('browser.signedIn')
@@ -398,7 +453,7 @@ function SignInNoticeToast({ useSignInNotice, dismissSignInNotice, t }: SignInOv
       key={notice.id}
       tone="success"
       text={text}
-      onDone={() => { dismissSignInNotice(notice.id) }}
+      onDone={handleDone}
     />
   )
 }
@@ -429,20 +484,25 @@ function SignInOverlayContent(props: SignInOverlayProps) {
     : browserFailure.code === 'provider-denied'
       ? browserFailure.message ?? browserFailure.detail
       : browserFailure.detail ?? browserFailure.message
-  // The card keeps one line; the details view below it keeps the reason whole.
-  const browserSummary = browserDetail === undefined ? undefined : browserFailureSummary(browserDetail)
+  const browserErrorCode = browserFailure === undefined ? undefined : failureErrorCode(browserFailure)
+  // The card shows the localized explanation and error code; the raw wire
+  // detail stays in the expandable diagnostics, or on the card when the
+  // failure has no friendly code mapping yet.
+  const browserSummary = browserErrorCode !== undefined || browserDetail === undefined
+    ? undefined
+    : browserFailureSummary(browserDetail)
   // The details view's only interaction state. A new failure starts collapsed;
   // while a report is open the card widens so the server's JSON document fits
   // without squeezing every other step.
   const failureIdentity = browserFailure === undefined ? '' : browserFailureIdentity(browserFailure)
   const [details, setDetails] = useState<{ identity: string; expanded: boolean }>({ identity: '', expanded: false })
   const detailsExpanded = failureIdentity !== '' && details.identity === failureIdentity && details.expanded
-  const toggleDetails = (): void => {
+  const toggleDetails = useCallback((): void => {
     setDetails(current => ({
       identity: failureIdentity,
       expanded: !(current.identity === failureIdentity && current.expanded),
     }))
-  }
+  }, [failureIdentity])
   const titleId = useId()
   const headingId = useId()
   const descriptionId = useId()
@@ -509,6 +569,13 @@ function SignInOverlayContent(props: SignInOverlayProps) {
             : null}
           {browserFailed && browserFailure !== undefined
             ? <p className={css.browserReason}>{t(browserFailureKey(browserFailure))}</p>
+            : null}
+          {browserFailed && browserErrorCode !== undefined
+            ? (
+              <p className={css.browserErrorCode} data-testid="iam-browser-failure-code" data-code={browserErrorCode}>
+                {t('browser.failureCode', { code: browserErrorCode })}
+              </p>
+            )
             : null}
           {browserFailed && browserSummary !== undefined
             ? (

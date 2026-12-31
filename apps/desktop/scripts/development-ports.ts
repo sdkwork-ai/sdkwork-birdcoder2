@@ -14,12 +14,68 @@
  */
 
 import { createServer } from 'node:net'
+import type { DesktopBrand } from './brand-manifest.mjs'
 
 /** Loopback host every development Host binds. */
 const LOOPBACK_HOST = '127.0.0.1'
 
 /** Source Desktop lane one launch belongs to. */
 export type DevelopmentLane = 'development' | 'online'
+
+/** Inspector ports one source lane exposes. */
+export interface LaneInspectorPorts {
+  /** Main-process Node inspector behind `--inspect`. */
+  readonly main: number
+  /** Renderer DevTools remote debugging port. */
+  readonly renderer: number
+  /** Desktop Host inspector. */
+  readonly host: number
+}
+
+/** Every loopback port one brand's two source lanes use. */
+export interface DevelopmentLanePorts {
+  /** Web ports the lanes serve the Web application on. */
+  readonly web: {
+    /** Port of the `dev:desktop` lane. */
+    readonly development: number
+    /** Port of the `dev:desktop:online` lane. */
+    readonly online: number
+  }
+  /** Inspector ports of each lane. */
+  readonly inspectors: {
+    /** Inspector ports of the `dev:desktop` lane. */
+    readonly development: LaneInspectorPorts
+    /** Inspector ports of the `dev:desktop:online` lane. */
+    readonly online: LaneInspectorPorts
+  }
+}
+
+/**
+ * Ports of the two source lanes, taken from the brand's nine-port block:
+ *
+ * | Offset | Owner |
+ * | --- | --- |
+ * | `+0` | Installed shell, Web application (`desktop.webPort`) |
+ * | `+1` | `dev:desktop` Web application |
+ * | `+2` | `dev:desktop:online` Web application |
+ * | `+3`-`+5` | `dev:desktop` main, renderer, Host inspectors |
+ * | `+6`-`+8` | `dev:desktop:online` main, renderer, Host inspectors |
+ *
+ * @param brand - Brand this checkout runs as.
+ * @returns Web and inspector ports of each lane.
+ */
+export function developmentLanePorts(brand: DesktopBrand): DevelopmentLanePorts {
+  const base = brand.desktop.webPort
+  const inspectors = (offset: number): LaneInspectorPorts => ({
+    main: base + offset,
+    renderer: base + offset + 1,
+    host: base + offset + 2,
+  })
+  return {
+    web: { development: base + 1, online: base + 2 },
+    inspectors: { development: inspectors(3), online: inspectors(6) },
+  }
+}
 
 /**
  * Probe whether a loopback TCP port is already served.

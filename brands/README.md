@@ -9,7 +9,10 @@ spelling. Two brands built from this repository install, run, update and
 uninstall side by side because none of those values is shared.
 
 `birdcoder.json` is the shipped brand. Everything the packaging scripts and the
-Electron shell derive by default comes from it.
+Electron shell derive by default comes from it. `aidaxuesheng.json` is the
+second release brand; every brand claims disjoint installed identities and a
+disjoint block of nine loopback ports, and packaging refuses a brand set whose
+manifests collide (`brandSetCollisions` / `validateBrandSet`).
 
 ## Files
 
@@ -53,6 +56,7 @@ it exists. At runtime the shell reads `resources/brand.json`; a source checkout
 | `desktop.registryKey` | Windows PATH-ownership key and mutex stem | `BirdCoder` |
 | `desktop.updaterCacheDirName` | electron-updater cache directory | `birdcoder-updater` |
 | `desktop.artifactPrefix` | Artifact stem before `-<version>-<os>-<arch>` | `BirdCoder` |
+| `desktop.webPort` | First of the brand's nine loopback ports; the packaged Desktop Host serves the Web application on it so two installed brands never fail with `EADDRINUSE` | `19387` |
 
 `parseBrandManifest` rejects malformed values and the upstream identity
 (`~/.dsh`, `DeepSeek Harness`, scheme and command `dsh`, `com.deepseek.harness`).

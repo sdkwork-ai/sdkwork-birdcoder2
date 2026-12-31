@@ -11,12 +11,17 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { expect, it, onTestFinished } from 'vitest'
 import {
   BRAND_DIRECTORY,
+  BRAND_PORT_BLOCK,
+  brandIdentityCollisions,
   brandManifestPath,
+  brandPortCollisions,
+  brandSetCollisions,
   EMBEDDED_SHIPPED_MANIFEST,
   parseBrandManifest,
   readBrandManifest,
   resolveBrand,
   shippedBrand,
+  validateBrandSet,
 } from '../scripts/brand-manifest.mjs'
 
 /** One minimal, valid manifest; individual tests override single fields. */
@@ -36,6 +41,7 @@ const ACME = Object.freeze({
     registryKey: 'Acme',
     updaterCacheDirName: 'acme-updater',
     artifactPrefix: 'Acme-Harness',
+    webPort: 20400,
   },
 })
 
@@ -65,6 +71,7 @@ it('ships the BirdCoder brand the fork builds today', () => {
     registryKey: 'BirdCoder',
     updaterCacheDirName: 'birdcoder-updater',
     artifactPrefix: 'BirdCoder',
+    webPort: 19387,
     // The shipped brand resolves its update facts from the fork's Deployments
     // deployment, so an installed client is corrected by publishing a target
     // rather than by shipping another release.
@@ -75,6 +82,59 @@ it('ships the BirdCoder brand the fork builds today', () => {
   expect(readBrandManifest(join(BRAND_DIRECTORY, 'birdcoder.json'))).toEqual(brand)
   // The embedded fallback packaged shells use without a checkout must track the file.
   expect(parseBrandManifest(EMBEDDED_SHIPPED_MANIFEST, 'embedded')).toEqual(brand)
+})
+
+it('ships the OEM brands with disjoint installed identities and port blocks', () => {
+  const brands = validateBrandSet(BRAND_DIRECTORY)
+  expect(brands.map(brand => brand.key)).toEqual(['aidaxuesheng', 'birdcoder'])
+  expect(brandSetCollisions(brands)).toEqual([])
+  expect(brands.map(brand => brand.desktop.webPort)).toEqual([19400, 19387])
+  for (const brand of brands) {
+    const portBlock = Array.from({ length: BRAND_PORT_BLOCK }, (_, offset) => brand.desktop.webPort + offset)
+    expect(portBlock).toHaveLength(BRAND_PORT_BLOCK)
+  }
+  const aidaxuesheng = readBrandManifest(join(BRAND_DIRECTORY, 'aidaxuesheng.json'))
+  expect(aidaxuesheng).toMatchObject({
+    key: 'aidaxuesheng',
+    displayName: '爱大学生',
+    home: { dirName: '.aidaxuesheng' },
+    desktop: { appId: 'com.aidaxuesheng.app', protocol: 'aidaxuesheng', webPort: 19400 },
+  })
+})
+
+it('rejects brands that share an installed identity or overlap port blocks', () => {
+  const shipped = shippedBrand()
+  const moved = (key: string, webPort: number, desktop: Record<string, unknown> = {}): typeof shipped => ({
+    ...shipped,
+    key,
+    displayName: `Brand ${key}`,
+    companyName: `Brand ${key}`,
+    releaseRepository: `acme/${key}`,
+    home: { dirName: `.${key}` },
+    desktop: {
+      ...shipped.desktop,
+      appId: `com.acme.${key}`,
+      productName: `Brand ${key}`,
+      executableName: key,
+      protocol: key,
+      commandName: key,
+      registryKey: `Brand${key}`,
+      updaterCacheDirName: `${key}-updater`,
+      artifactPrefix: `Brand-${key}`,
+      webPort,
+      ...desktop,
+    },
+  })
+  expect(brandSetCollisions([moved('alpha', 20400), moved('beta', 20400 + BRAND_PORT_BLOCK)])).toEqual([])
+  expect(brandPortCollisions([shipped, moved('overlap', shipped.desktop.webPort + 3)])).toHaveLength(1)
+  expect(brandPortCollisions([shipped, moved('adjacent', shipped.desktop.webPort + BRAND_PORT_BLOCK)])).toEqual([])
+  expect(brandIdentityCollisions([shipped, moved('distinct', 20500)])).toEqual([])
+  const sameHome = { ...moved('distinct', 20500), home: { dirName: shipped.home.dirName } }
+  expect(brandIdentityCollisions([shipped, sameHome])[0]).toContain('home.dirName')
+  const sameProtocol = moved('same-protocol', 20500, { protocol: shipped.desktop.protocol })
+  expect(brandIdentityCollisions([shipped, sameProtocol])[0]).toContain('desktop.protocol')
+  const sameRepository = { ...moved('same-repo', 20500), releaseRepository: shipped.releaseRepository }
+  expect(brandIdentityCollisions([shipped, sameRepository])[0]).toContain('releaseRepository')
 })
 
 it('keeps the shipped brand readable without a checkout brands directory', async () => {
@@ -148,6 +208,9 @@ it('rejects malformed fields instead of falling back', () => {
     ['desktop.appId', (manifest) => { (manifest.desktop as Record<string, unknown>).appId = 'acme' }],
     ['desktop.protocol', (manifest) => { (manifest.desktop as Record<string, unknown>).protocol = 'Acme Scheme' }],
     ['desktop.productName', (manifest) => { (manifest.desktop as Record<string, unknown>).productName = 'Acme/Harness' }],
+    ['desktop.webPort', (manifest) => { (manifest.desktop as Record<string, unknown>).webPort = 80 }],
+    ['desktop.webPort', (manifest) => { (manifest.desktop as Record<string, unknown>).webPort = 65530 }],
+    ['desktop.webPort', (manifest) => { delete (manifest.desktop as Record<string, unknown>).webPort }],
     ['displayName', (manifest) => { manifest.displayName = 'Acme\u0000' }],
     ['releaseRepository', (manifest) => { manifest.releaseRepository = 'not-a-repository' }],
     ['desktop', (manifest) => { delete manifest.desktop }],

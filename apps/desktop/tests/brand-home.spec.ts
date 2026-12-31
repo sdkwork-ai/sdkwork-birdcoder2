@@ -11,9 +11,9 @@ import { expect, it, onTestFinished } from 'vitest'
 // The package's `./src/*` subpath keeps this spec on the resolver's source, so it
 // does not need the OEM package's build output to be current.
 import { readOemConfig } from '@deepseek-ai/dsh-sdkwork-oem/src/config.ts'
-import { parseBrandManifest } from '../scripts/brand-manifest.mjs'
+import { BRAND_DIRECTORY, parseBrandManifest } from '../scripts/brand-manifest.mjs'
 import type { BrandHomeFileSystem } from '../src/brand.ts'
-import { applyBrandBootstrap, applyBrandHome, resolveRuntimeBrand } from '../src/brand.ts'
+import { applyBrandBootstrap, applyBrandHome, hostWebPort, HOST_WEB_PORT_ENV, resolveRuntimeBrand } from '../src/brand.ts'
 
 /** The shipped brand this repository is packaged as. */
 const BIRDCODER = parseBrandManifest({
@@ -25,6 +25,7 @@ const BIRDCODER = parseBrandManifest({
   desktop: {
     appId: 'com.sdkwork.birdcoder', productName: 'BirdCoder', executableName: 'birdcoder', protocol: 'birdcoder',
     commandName: 'birdcoder', registryKey: 'BirdCoder', updaterCacheDirName: 'birdcoder-updater', artifactPrefix: 'BirdCoder',
+    webPort: 19387,
   },
 })
 
@@ -58,6 +59,14 @@ it('keeps an explicit DSH_HOME and creates no home', () => {
   expect(result).toEqual({ home: join(home, 'elsewhere'), source: 'env' })
   expect(files.created).toEqual([])
   expect(existsSync(join(home, '.birdcoder'))).toBe(false)
+})
+
+it('hands the Host the brand loopback port unless the launch names one explicitly', () => {
+  expect(hostWebPort(BIRDCODER, {})).toBe('19387')
+  expect(hostWebPort(BIRDCODER, { [HOST_WEB_PORT_ENV]: '  ' })).toBe('19387')
+  expect(hostWebPort(BIRDCODER, { [HOST_WEB_PORT_ENV]: '19388' })).toBe('19388')
+  // A malformed explicit value reaches the Host so its own validation names it.
+  expect(hostWebPort(BIRDCODER, { [HOST_WEB_PORT_ENV]: 'http' })).toBe('http')
 })
 
 it('creates an empty brand home on the first packaged launch and leaves the upstream home alone', () => {
@@ -149,6 +158,7 @@ it('reads a packaged brand manifest, creates its home, and defaults the OEM prof
     desktop: {
       appId: 'com.acme.harness', productName: 'Acme Harness', executableName: 'acme', protocol: 'acme',
       commandName: 'acme', registryKey: 'Acme', updaterCacheDirName: 'acme-updater', artifactPrefix: 'Acme',
+      webPort: 20400,
     },
   }))
   writeFileSync(join(resources, 'oem.json'), JSON.stringify({ brand: { name: 'Acme' } }))
@@ -177,6 +187,7 @@ it('lets a home oem.json win over the shipped profile', () => {  const home = op
     desktop: {
       appId: 'com.acme.harness', productName: 'Acme Harness', executableName: 'acme', protocol: 'acme',
       commandName: 'acme', registryKey: 'Acme', updaterCacheDirName: 'acme-updater', artifactPrefix: 'Acme',
+      webPort: 20400,
     },
   }))
   writeFileSync(join(resources, 'oem.json'), JSON.stringify({ brand: { name: 'Shipped' } }))
@@ -197,7 +208,7 @@ it('gives each brand its own OAuth login identity and refuses the other brand\'s
     desktop: {
       appId: 'com.sdkwork.daxuedazi', productName: 'DaXueDaZi', executableName: 'daxuedazi', protocol: 'daxuedazi',
       commandName: 'daxuedazi', registryKey: 'DaXueDaZi', updaterCacheDirName: 'daxuedazi-updater',
-      artifactPrefix: 'daxuedazi',
+      artifactPrefix: 'daxuedazi', webPort: 19500,
     },
   }))
   const env: Record<string, string | undefined> = { DSH_DESKTOP_DEV_APP: '1' }
@@ -231,6 +242,28 @@ it('gives each brand its own OAuth login identity and refuses the other brand\'s
     .toThrow(/sdkwork\.iamRedirectUri/)
 })
 
+it('resolves the aidaxuesheng profile for every lifecycle with its own brand endpoints and login identity', () => {
+  const profile = join(BRAND_DIRECTORY, 'aidaxuesheng.oem.json')
+  for (const environment of ['development', 'testing', 'staging', 'demo', 'production'] as const) {
+    const config = readOemConfig(profile, environment, 'aidaxuesheng', 'com.aidaxuesheng.app')
+    expect(config.brand.name).toBe('爱大学生')
+    expect(config.sdkwork.iamClientId).toBe('aidaxuesheng')
+    expect(config.sdkwork.iamRedirectUri).toBe('aidaxuesheng://auth/callback')
+    expect(new URL(config.sdkwork.iamBaseUrl).hostname.endsWith('aidaxuesheng.com')).toBe(true)
+    expect(new URL(config.sdkwork.iamAuthorizeBaseUrl).hostname.endsWith('aidaxuesheng.com')).toBe(true)
+    expect(new URL(config.deepseek.platformOrigin).hostname.endsWith('aidaxuesheng.com')).toBe(true)
+    expect(new URL(config.deepseek.inferenceOrigin).hostname.endsWith('aidaxuesheng.com')).toBe(true)
+  }
+  // A profile cannot pair another brand's callback with this brand's own home.
+  const foreign = join(operatingSystemHome(), 'aidaxuesheng.oem.json')
+  writeFileSync(foreign, JSON.stringify({
+    brand: { name: '爱大学生' },
+    sdkwork: { iamClientId: 'aidaxuesheng', iamRedirectUri: 'birdcoder://auth/callback' },
+  }))
+  expect(() => readOemConfig(foreign, 'production', 'aidaxuesheng', 'com.aidaxuesheng.app'))
+    .toThrow(/sdkwork\.iamRedirectUri/u)
+})
+
 it('renders the installed CLI launchers for a brand command and home', async () => {
   const directory = operatingSystemHome()
   const manifest = join(directory, 'acme.json')
@@ -239,6 +272,7 @@ it('renders the installed CLI launchers for a brand command and home', async () 
     desktop: {
       appId: 'com.acme.harness', productName: 'Acme Harness', executableName: 'acme', protocol: 'acme',
       commandName: 'acme', registryKey: 'Acme', updaterCacheDirName: 'acme-updater', artifactPrefix: 'Acme',
+      webPort: 20400,
     },
   }))
   const { prepareDesktopCli } = await import('../scripts/prepare-cli.ts')

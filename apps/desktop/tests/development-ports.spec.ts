@@ -1,6 +1,8 @@
 import { createServer } from 'node:net'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { lanePortInUseError, probeLoopbackPort } from '../scripts/development-ports.ts'
+import { BRAND_DIRECTORY, readBrandManifest } from '../scripts/brand-manifest.mjs'
+import { developmentLanePorts, lanePortInUseError, probeLoopbackPort } from '../scripts/development-ports.ts'
 
 describe('lanePortInUseError', () => {
   it('names the lane, the port, and why the launch must not continue', () => {
@@ -11,6 +13,47 @@ describe('lanePortInUseError', () => {
 
   it('reports the development lane separately', () => {
     expect(lanePortInUseError('development', 19388).message).toMatch(/development lane web port 19388/u)
+  })
+})
+
+describe('developmentLanePorts', () => {
+  it('derives each brand lane and its inspectors from the brand port block', () => {
+    const birdcoder = readBrandManifest(join(BRAND_DIRECTORY, 'birdcoder.json'))
+    expect(developmentLanePorts(birdcoder)).toEqual({
+      web: { development: 19388, online: 19389 },
+      inspectors: {
+        development: { main: 19390, renderer: 19391, host: 19392 },
+        online: { main: 19393, renderer: 19394, host: 19395 },
+      },
+    })
+    const aidaxuesheng = readBrandManifest(join(BRAND_DIRECTORY, 'aidaxuesheng.json'))
+    expect(developmentLanePorts(aidaxuesheng)).toEqual({
+      web: { development: 19401, online: 19402 },
+      inspectors: {
+        development: { main: 19403, renderer: 19404, host: 19405 },
+        online: { main: 19406, renderer: 19407, host: 19408 },
+      },
+    })
+  })
+
+  it('keeps every brand port block disjoint across installed shells and source lanes', () => {
+    const brands = ['birdcoder', 'aidaxuesheng'].map(key => readBrandManifest(join(BRAND_DIRECTORY, `${key}.json`)))
+    const ports = brands.flatMap((brand) => {
+      const lanes = developmentLanePorts(brand)
+      return [
+        brand.desktop.webPort,
+        lanes.web.development,
+        lanes.web.online,
+        lanes.inspectors.development.main,
+        lanes.inspectors.development.renderer,
+        lanes.inspectors.development.host,
+        lanes.inspectors.online.main,
+        lanes.inspectors.online.renderer,
+        lanes.inspectors.online.host,
+      ]
+    })
+    expect(ports).toHaveLength(18)
+    expect(new Set(ports).size).toBe(ports.length)
   })
 })
 

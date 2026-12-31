@@ -130,6 +130,7 @@ describe('desktop welcome window', () => {
         desktop: {
           appId: 'com.acme.harness', productName: 'Acme Harness', executableName: 'acme', protocol: 'acme',
           commandName: 'acme', registryKey: 'Acme', updaterCacheDirName: 'acme-updater', artifactPrefix: 'Acme',
+          webPort: 20400,
         },
       }))
       Object.defineProperty(process, 'resourcesPath', { value: resources, configurable: true, writable: true })

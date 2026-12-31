@@ -266,6 +266,76 @@ describe('SignInOverlay', () => {
     expect(details.textContent).not.toContain('browser.details.detail')
   })
 
+  it('explains a 40103 callback in friendly localized copy and shows the error code', () => {
+    overlay({
+      open: true,
+      step: 'browser',
+      browserFailed: true,
+      browserFailure: {
+        code: 'provider-denied',
+        message: 'invalid or expired IAM session',
+        detail: 'server_error',
+        callback: {
+          error: 'server_error',
+          errorDescription: 'invalid or expired IAM session',
+          traceId: 'trace-40103',
+          errorCode: '40103',
+        },
+      },
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('browser.reason.session-invalid')).not.toBeNull()
+    expect(within(dialog).queryByText('browser.reason.provider-start-failed')).toBeNull()
+    const code = within(dialog).getByTestId('iam-browser-failure-code')
+    expect(code.getAttribute('data-code')).toBe('40103')
+    expect(code.textContent).toContain('browser.failureCode')
+    // The raw English backend detail stays in diagnostics instead of leading the card.
+    expect(within(dialog).queryByTestId('iam-browser-failure-detail')).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'browser.details.show' }))
+    const details = within(dialog).getByTestId('iam-browser-details')
+    expect(details.textContent).toContain('invalid or expired IAM session')
+    expect(details.textContent).toContain('trace-40103')
+    expect(details.textContent).toContain('browser.reason.session-invalid')
+  })
+
+  it('explains a disabled organization callback with its localized reason and code', () => {
+    overlay({
+      open: true,
+      step: 'browser',
+      browserFailed: true,
+      browserFailure: {
+        code: 'provider-denied',
+        message: 'selected organization is disabled',
+        detail: 'server_error',
+        callback: {
+          error: 'server_error',
+          errorDescription: 'selected organization is disabled',
+          errorCode: 'iam_login_organization_disabled',
+        },
+      },
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('browser.reason.organization-disabled')).not.toBeNull()
+    expect(within(dialog).getByTestId('iam-browser-failure-code').getAttribute('data-code'))
+      .toBe('iam_login_organization_disabled')
+  })
+
+  it('uses a captured server response code for the friendly reason and code line', () => {
+    overlay({
+      open: true,
+      step: 'browser',
+      browserFailed: true,
+      browserFailure: {
+        code: 'exchange-failed',
+        detail: 'invalid or expired IAM session',
+        response: { status: 401, code: '40103', traceId: 'trace-1' },
+      },
+    })
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByText('browser.reason.session-invalid')).not.toBeNull()
+    expect(within(dialog).getByTestId('iam-browser-failure-code').getAttribute('data-code')).toBe('40103')
+  })
+
   it('shows the host reason under the named step', () => {
     overlay({
       open: true,
@@ -404,6 +474,7 @@ describe('SignInOverlay', () => {
       await vi.waitFor(() => { expect(writeText).toHaveBeenCalledOnce() })
       const report = writeText.mock.calls[0]?.[0]
       // One paste carries the runtime's codes and the server's own answer.
+      expect(report).toContain('browser.details.reason: browser.reason.exchange-failed')
       expect(report).toContain('browser.details.step: exchange-failed')
       expect(report).toContain('browser.details.message: The desktop session exchange failed. Start the browser login again.')
       expect(report).toContain('browser.details.detail: OAuth authorization code is invalid or expired')

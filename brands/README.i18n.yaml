@@ -3,8 +3,8 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write brands/README.md
 /brand-manifests-oem:
-  en: 500a045c2c7d3e70
-  zh: ce09d2e5d41e7df5
+  en: f5e39685933277f2
+  zh: e9565d018f5a006b
 /brand-manifests-oem/files:
   en: 6757613e7a712fb9
   zh: ba02cef5fa7574b5
@@ -12,14 +12,14 @@
   en: e59bdbe08b343863
   zh: 6c9e1fab9fbfe72b
 /brand-manifests-oem/fields:
-  en: 6f5914686da80132
-  zh: 8deffd31d6ba88b8
+  en: 121527665fecebf4
+  zh: ca1d8ec0d78da34b
 /brand-manifests-oem/harness-home:
   en: 832b1b31defc77c2
   zh: 7132478683ea1870
 /brand-manifests-oem/adding-a-brand:
   en: eb642ab44c41a0ae
-  zh: adc353c0ff88b1ce
+  zh: 9bdb7213a064c1a8
 /brand-manifests-oem/not-brand-scoped-yet:
   en: 08b9fec85eace5db
   zh: 75d135b95a560dac

@@ -21,18 +21,31 @@ vi.mock('node:child_process', async (importOriginal) => {
     }),
   }
 })
-vi.mock('node:fs', async importOriginal => ({
-  ...await importOriginal<typeof import('node:fs')>(),
-  existsSync: vi.fn(() => true),
-  readFileSync: vi.fn(() => JSON.stringify({ version: '1.0.0' })),
-}))
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...actual,
+    existsSync: vi.fn(() => true),
+    statSync: vi.fn(() => ({ size: 1, mtimeMs: 1 })),
+    readFileSync: vi.fn((path: Parameters<typeof actual.readFileSync>[0], ...rest: unknown[]) =>
+      String(path).split(/[\\/]/u).includes('brands')
+        ? actual.readFileSync(path, ...(rest as [never]))
+        : JSON.stringify({ version: '1.0.0' })),
+  }
+})
 vi.mock('node:module', () => ({ createRequire: () => () => 'fixture-electron' }))
 vi.mock('../scripts/development-app.ts', () => ({ prepareDevelopmentApp: vi.fn(() => 'fixture-macos-launcher') }))
 // Staging copies and patches the real distribution; the patched-runtime contract has its own suite.
 vi.mock('../scripts/development-electron.ts', () => ({ prepareDevelopmentElectron: vi.fn(() => 'fixture-patched-electron') }))
 vi.mock('../scripts/development-project.ts', () => ({ prepareDevelopmentProject: vi.fn() }))
 vi.mock('../scripts/prepare-primary-runtime.ts', () => ({ preparePrimaryRuntime: vi.fn(async () => {}) }))
-vi.mock('../scripts/native-package-builds.mjs', () => ({ nativeBuildEnvironment: vi.fn(() => ({ VSCMD_ARG_TGT_ARCH: 'x64' })) }))
+vi.mock('../scripts/prepare-development-openmausbot.ts', () => ({
+  prepareDevelopmentOpenMausBot: vi.fn(() => ({ directory: undefined, notice: undefined })),
+}))
+vi.mock('../scripts/native-package-builds.mjs', () => ({
+  nativeBuildEnvironment: vi.fn(() => ({ VSCMD_ARG_TGT_ARCH: 'x64' })),
+  nativePackageBuildAt: vi.fn(() => undefined),
+}))
 
 const helperBuild = [expect.stringMatching(/packages[\\/]computer-use[\\/]app-cast[\\/]native[\\/]build\.mjs$/u), '--arch', 'x64']
 

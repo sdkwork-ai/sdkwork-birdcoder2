@@ -936,11 +936,16 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       await this.beginWebBrowserSignIn()
       return
     }
-    const login = this.ensureDesktopLogin()
-    if (login === undefined) throw new Error('ui-sdkwork-iam: desktop browser login is unavailable')
+    let login: IamDesktopLogin | undefined
     try {
+      login = this.ensureDesktopLogin()
+      if (login === undefined) throw new Error('ui-sdkwork-iam: desktop browser login is unavailable')
       await login.begin()
     } catch (error) {
+      // Building the desktop adapter can fail before the flow starts (for
+      // example a generated SDK client without the expected exchange
+      // operation). Report it on the card so the retry gesture never settles
+      // on a silently stuck waiting state.
       this.reportBrowserFailure(error)
       throw error
     }
