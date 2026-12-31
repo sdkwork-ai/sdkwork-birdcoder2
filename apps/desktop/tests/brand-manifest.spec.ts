@@ -133,7 +133,7 @@ it('rejects brands that share an installed identity or overlap port blocks', () 
   expect(brandIdentityCollisions([shipped, sameHome])[0]).toContain('home.dirName')
   const sameProtocol = moved('same-protocol', 20500, { protocol: shipped.desktop.protocol })
   expect(brandIdentityCollisions([shipped, sameProtocol])[0]).toContain('desktop.protocol')
-  const sameRepository = { ...moved('same-repo', 20500), releaseRepository: shipped.releaseRepository }
+  const sameRepository = { ...moved('same-repo', 20500), releaseRepository: shipped.releaseRepository ?? 'acme/same-repo' }
   expect(brandIdentityCollisions([shipped, sameRepository])[0]).toContain('releaseRepository')
 })
 

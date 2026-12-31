@@ -132,7 +132,7 @@ describe('desktop OEM packaging context', () => {
 
   it('resolves every release-enabled binding in the repository catalog', () => {
     const repositoryRoot = join(import.meta.dirname, '..', '..', '..')
-    for (const [domain, key] of [['birdcoder.com', 'birdcoder'], ['aidaxuesheng.com', 'aidaxuesheng']]) {
+    for (const [domain, key] of [['birdcoder.com', 'birdcoder'], ['aidaxuesheng.com', 'aidaxuesheng']] as const) {
       const selection = resolveOemPackagingSelection({ root: repositoryRoot, env: {}, domain })
       expect(selection).toMatchObject({ domain, key, brandKey: key })
     }
