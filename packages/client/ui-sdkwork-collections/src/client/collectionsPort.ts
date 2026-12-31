@@ -1,11 +1,11 @@
 /**
  * BirdCoder host adapter for the SDKWork Collections App API.
  *
- * The adapter owns generated client construction and maps the shared
- * ui-sdkwork-env and ui-sdkwork-iam services onto the port the collection UI
- * consumes. Every remote call goes through this one seam, so the surface
- * never builds an HTTP request or an auth header itself
- * (`APP_SDK_INTEGRATION_SPEC.md` §9).
+ * The adapter owns generated client construction over the shared ui-sdkwork-env
+ * gateway origin and the shared SDKWork token manager (`ctx.sdkworkTokenManager`)
+ * and maps them onto the port the collection UI consumes. Every remote call goes
+ * through this one seam, so the surface never builds an HTTP request or an auth
+ * header itself (`APP_SDK_INTEGRATION_SPEC.md` §9).
  */
 import {
   createClient,
@@ -230,28 +230,8 @@ export interface CollectionsPort {
 export interface CollectionsHostEnvironment {
   /** @returns the active SDKWork API gateway origin. */
   apiBaseUrl(): string
-  /** @returns the configured static access token, when present. */
-  accessToken(): string
   /** Observe profile or active-environment changes. */
   subscribe(listener: () => void): () => void
-}
-
-/** Minimal IAM state consumed by the adapter. */
-export interface CollectionsHostIam {
-  controller: {
-    /** @returns the current session, when authenticated. */
-    getState(): { session: CollectionsHostSession | null }
-    /** Observe login, refresh, and sign-out changes. */
-    subscribe(listener: () => void): () => void
-  }
-}
-
-/** IAM session fields the adapter forwards to the token manager. */
-export interface CollectionsHostSession {
-  accessToken?: string
-  authToken?: string
-  refreshToken?: string
-  sessionId?: string
 }
 
 /**
@@ -329,12 +309,10 @@ export class RemoteCollectionsPort implements CollectionsPort {
 
   /**
    * @param env - active SDKWork deployment environment.
-   * @param iam - active IAM session provider.
    * @param tokenManager - the shared credential transport, from `ctx.sdkworkTokenManager`.
    */
   constructor(
     private readonly env: CollectionsHostEnvironment,
-    private readonly iam: CollectionsHostIam,
     private readonly tokenManager: AuthTokenManager,
   ) {}
 

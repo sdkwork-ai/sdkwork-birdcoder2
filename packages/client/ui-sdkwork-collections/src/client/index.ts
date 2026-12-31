@@ -56,7 +56,7 @@ const NS = 'collections'
 
 /** Services required by the Collections plugin. */
 export const inject = [
-  'slots', 'locale', 'env', 'iam', 'layout', 'sdkworkTokenManager',
+  'slots', 'locale', 'env', 'layout', 'sdkworkTokenManager',
   'sessions', 'workspaces', 'uiWorkspace',
 ]
 
@@ -86,14 +86,7 @@ export function apply(ctx: ClientContext): void {
   const port: CollectionsPort = new RemoteCollectionsPort(
     {
       apiBaseUrl: () => ctx.env.apiBaseUrl(),
-      accessToken: () => ctx.env.accessToken(),
       subscribe: (listener: () => void) => ctx.env.subscribe(listener),
-    },
-    {
-      controller: {
-        getState: () => ctx.iam.controller.getState(),
-        subscribe: (listener: () => void) => ctx.iam.controller.subscribe(listener),
-      },
     },
     ctx.sdkworkTokenManager,
   )

@@ -22,7 +22,7 @@ SDKWork 收藏：一个微信式收藏面，用于提示词、链接、文件、
 
 ## 远端存储
 
-每次调用都经过 `CollectionsPort`，由 `RemoteCollectionsPort` 基于 `@sdkwork/collections-app-sdk` 实现。适配器用 `ctx.env`（`apiBaseUrl`、`accessToken`）构造生成的客户端，并用 `ctx.iam` 为共享的 SDKWork token 管理器播种，因此这个面自己从不签发 HTTP 请求或认证头。
+每次调用都经过 `CollectionsPort`，由 `RemoteCollectionsPort` 基于 `@sdkwork/collections-app-sdk` 实现。适配器用 `ctx.env` 网关源构造生成的客户端，并通过共享 SDKWork 令牌管理器（`ctx.sdkworkTokenManager`，由 `ui-sdkwork-iam` 保持最新）认证，因此这个面自己从不签发 HTTP 请求或认证头。
 
 服务 API（`/app/v3/api/collections`）暴露 `collections.list`、`collections.create`、`collections.retrieve`、`collections.update`、`collections.delete` 与 `collections.check`。重复同一 `sourceMessageId` 的采集会返回既有条目，因此双击保存是幂等的。创建副本经 `collections.create` 创建且不带来源标识，服务因此存入新行，而不是返回已收藏的原条目。
 

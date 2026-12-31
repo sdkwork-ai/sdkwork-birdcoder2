@@ -90,7 +90,8 @@ const categoryCounts = vi.mocked(fetchCategoryCounts)
 const uninstallDirectory = vi.mocked(uninstallSkillDirectory)
 const readSkillFile = vi.mocked(fetchSkillFile)
 
-const t: SkillsCatalogPageProps['t'] = key => key
+const t: SkillsCatalogPageProps['t'] = (key, params) =>
+  key === 'skills.catalog.versionValue' ? `v${String(params?.version ?? '')}` : key
 
 // The catalog follows `hasMore` until it turns false, so every response must
 // report its own page; a fixed `page: 1, hasMore: true` never terminates.

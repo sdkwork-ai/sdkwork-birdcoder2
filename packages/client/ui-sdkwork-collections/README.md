@@ -27,9 +27,9 @@ service.
 
 Every call goes through `CollectionsPort`, implemented by `RemoteCollectionsPort`
 over `@sdkwork/collections-app-sdk`. The adapter builds the generated client
-from `ctx.env` (`apiBaseUrl`, `accessToken`) and seeds the shared SDKWork token
-manager from `ctx.iam`, so the surface never mints an HTTP request or an auth
-header itself.
+from the `ctx.env` gateway origin and authenticates through the shared SDKWork
+token manager (`ctx.sdkworkTokenManager`, kept current by `ui-sdkwork-iam`), so
+the surface never mints an HTTP request or an auth header itself.
 
 The service API (`/app/v3/api/collections`) exposes `collections.items.list`,
 `collections.items.create`, `collections.items.retrieve`,
