@@ -202,7 +202,7 @@ packages:
   - "../sdkwork-drive/apps/sdkwork-drive-pc/packages/sdkwork-drive-pc-transfer"
   - "../sdkwork-drive/apps/sdkwork-drive-pc/packages/sdkwork-drive-pc-types"
   - "../sdkwork-drive/apps/sdkwork-drive-common/packages/sdkwork-drive-upload-image-core"
-  - "../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript"
+  - "../sdkwork-collections/sdks/collections-app-sdk/collections-app-sdk-typescript"
   - "../sdkwork-course/sdks/sdkwork-course-app-sdk/sdkwork-course-app-sdk-typescript"
   # The Course PC packages this workspace consumes. The broad family glob used
   # to pull every course screen, including auth/community/course/question-bank

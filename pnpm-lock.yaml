@@ -1994,7 +1994,7 @@ importers:
         specifier: 5.8.3
         version: 5.8.3
 
-  ../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript:
+  ../sdkwork-collections/sdks/collections-app-sdk/collections-app-sdk-typescript:
     dependencies:
       '@sdkwork/sdk-common':
         specifier: ^1.0.8
@@ -4112,6 +4112,9 @@ importers:
       '@sdkwork/sdk-common':
         specifier: ^1.0.8
         version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
+      '@sdkwork/utils':
+        specifier: ^0.11.0
+        version: link:../../../../sdkwork-utils/packages/sdkwork-utils-typescript
 
   ../sdkwork-shop/sdks/sdkwork-shop-backend-sdk/sdkwork-shop-backend-sdk-typescript:
     dependencies:
@@ -4204,9 +4207,6 @@ importers:
       '@radix-ui/react-tooltip':
         specifier: ^1.4.1
         version: 1.5.1(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@sdkwork/iam-credential-entry':
-        specifier: workspace:*
-        version: link:../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry
       '@sdkwork/utils':
         specifier: ^0.11.0
         version: link:../../sdkwork-utils/packages/sdkwork-utils-typescript
@@ -4238,6 +4238,9 @@ importers:
         specifier: ^3.7.0
         version: 3.7.3
     devDependencies:
+      '@sdkwork/iam-credential-entry':
+        specifier: workspace:*
+        version: link:../../sdkwork-iam/apps/sdkwork-iam-common/packages/sdkwork-iam-credential-entry
       '@tailwindcss/vite':
         specifier: 4.2.2
         version: 4.2.2(vite@8.1.5(@types/node@25.9.13)(esbuild@0.28.1)(jiti@2.7.0)(tsx@4.23.13)(yaml@2.9.0))
@@ -13134,7 +13137,7 @@ importers:
         version: link:../ui-workspace
       '@sdkwork/collections-app-sdk':
         specifier: workspace:*
-        version: link:../../../../sdkwork-collections/sdks/collections-app-sdk/sdkwork-collections-app-sdk-typescript
+        version: link:../../../../sdkwork-collections/sdks/collections-app-sdk/collections-app-sdk-typescript
       '@sdkwork/sdk-common':
         specifier: workspace:*
         version: link:../../../../sdkwork-sdk-commons/sdkwork-sdk-common-typescript
