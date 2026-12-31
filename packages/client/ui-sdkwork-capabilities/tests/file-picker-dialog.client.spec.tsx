@@ -8,7 +8,7 @@ import type {
 } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { zh } from '../src/client/locales.ts'
-import type { FileSourceDeps } from '../src/client/fileSources.ts'
+import { RemoteFilePickerError, type FileSourceDeps } from '../src/client/fileSources.ts'
 import type { FilePickerRequest } from '../src/client/filePickerStore.ts'
 import { FilePickerDialog, type FilePickerDialogProps } from '../src/client/FilePickerDialog.tsx'
 
@@ -217,6 +217,26 @@ describe('FilePickerDialog — knowledge', () => {
       expect(within(dialog).getByRole('alert').textContent).toContain('登录已失效，请重新登录 SDKWork 后重试')
     })
     expect(addFiles).not.toHaveBeenCalled()
+  })
+
+  it('maps every remote failure reason and keeps the generic fallback for unknown failures', async () => {
+    const cases: { failure: unknown; message: string }[] = [
+      { failure: new RemoteFilePickerError('unavailable'), message: '文件来源暂不可用，无法添加' },
+      { failure: new RemoteFilePickerError('empty'), message: '文件列表加载失败，请重试' },
+      { failure: Object.assign(new Error('offline'), { code: 'network.offline' }), message: '网络不可用，请检查网络连接后重试' },
+      { failure: Object.assign(new Error('down'), { code: 'api.unavailable' }), message: 'SDKWork 知识库服务暂不可用，请稍后重试' },
+      { failure: new Error('unknown'), message: '文件列表加载失败，请重试' },
+    ]
+    for (const entry of cases) {
+      const { deps, listDocuments } = knowledgeDeps()
+      listDocuments.mockRejectedValueOnce(entry.failure)
+      mount({ source: 'knowledge', sessionId }, deps)
+      const dialog = await screen.findByRole('dialog')
+      await vi.waitFor(() => {
+        expect(within(dialog).getByRole('alert').textContent).toContain(entry.message)
+      })
+      cleanup()
+    }
   })
 
   it('reports an empty knowledge document without calling the composer intake', async () => {

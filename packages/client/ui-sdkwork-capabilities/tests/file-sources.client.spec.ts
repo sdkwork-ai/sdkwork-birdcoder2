@@ -100,6 +100,35 @@ describe('remote file entries', () => {
     await expect(loadRemoteFileEntries('knowledge', deps(), signal)).rejects.toBeInstanceOf(RemoteFilePickerError)
     await expect(loadRemoteFileEntries('knowledge', deps(), signal)).rejects.toMatchObject({ reason: 'unavailable' })
   })
+
+  it('classifies knowledge catalog and document failures and preserves a typed picker error', async () => {
+    const signal = new AbortController().signal
+    const typed = new RemoteFilePickerError('unavailable')
+    const failingCatalog = (listDocuments: () => Promise<never>, readDocument: () => Promise<never>) => ({
+      list: vi.fn(), retrieve: vi.fn(), listDocuments, readDocument, rag: {},
+    }) as unknown as KnowledgeBaseCatalog
+
+    await expect(loadRemoteFileEntries(
+      'knowledge',
+      deps({ knowledgeBases: () => failingCatalog(async () => { throw typed }, vi.fn()) }),
+      signal,
+    )).rejects.toBe(typed)
+    await expect(loadRemoteFileEntries(
+      'knowledge',
+      deps({ knowledgeBases: () => failingCatalog(async () => { throw Object.assign(new Error('offline'), { code: 'network.offline' }) }, vi.fn()) }),
+      signal,
+    )).rejects.toMatchObject({ reason: 'offline' })
+    await expect(loadRemoteFileEntries(
+      'knowledge',
+      deps({ knowledgeBases: () => failingCatalog(async () => { throw new Error('unknown') }, vi.fn()) }),
+      signal,
+    )).rejects.toThrow('unknown')
+    await expect(readRemoteFiles(
+      'knowledge',
+      ['doc-1'],
+      deps({ knowledgeBases: () => failingCatalog(vi.fn(), async () => { throw Object.assign(new Error('expired'), { code: 'http.unauthorized', httpStatus: 401 }) }) }),
+    )).rejects.toMatchObject({ reason: 'unauthorized' })
+  })
 })
 
 describe('remote file materialization', () => {

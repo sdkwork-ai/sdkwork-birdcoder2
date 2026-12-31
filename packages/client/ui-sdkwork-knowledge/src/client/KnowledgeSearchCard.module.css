@@ -74,6 +74,10 @@
   color: var(--dsw-alias-label-secondary);
 }
 
+.empty {
+  color: var(--dsw-alias-label-secondary);
+}
+
 .sources {
   display: flex;
   flex-direction: column;

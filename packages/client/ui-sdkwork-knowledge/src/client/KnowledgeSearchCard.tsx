@@ -54,9 +54,9 @@ function EmptyCard({ query, title, label }: { query: string; title: string; labe
       <header className={css.header}>
         <StateDot state="done" size={14} />
         <span className={css.title}>{title}</span>
-        <span className={css.count}>{label}</span>
       </header>
       {query !== '' && <div className={css.query}>{query}</div>}
+      <div className={css.empty}>{label}</div>
     </section>
   )
 }

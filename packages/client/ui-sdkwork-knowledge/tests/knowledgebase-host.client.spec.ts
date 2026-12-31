@@ -171,12 +171,21 @@ describe('Knowledgebase host runtime', () => {
     })
     try {
       adapter.ensureRuntime()
+      adapter.ensureRuntime()
       await expect(knowledgeSelectionService.getBases()).resolves.toEqual([
         expect.objectContaining({ id: '501', name: '我的知识库', type: 'personal' }),
       ])
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const urls = fetchMock.mock.calls.map(call => String(call[0]))
+      expect(urls).toEqual([
+        'https://fixture.example/app/v3/api/knowledge/spaces',
+        'https://fixture.example/app/v3/api/knowledge/spaces/501',
+      ])
+      // A same-identity token refresh mirrors the host session without rebuilding.
+      h.fireIam()
+      adapter.ensureRuntime()
     } finally {
       adapter.dispose()
+      adapter.ensureRuntime()
       fetchSpy.mockRestore()
     }
   })
@@ -206,7 +215,10 @@ describe('Knowledgebase host runtime', () => {
       await expect(knowledgeSelectionService.getBases()).resolves.toEqual([
         expect.objectContaining({ id: '501', name: '我的知识库', type: 'personal' }),
       ])
-      expect(fetchMock).toHaveBeenCalledTimes(1)
+      const urls = fetchMock.mock.calls.map(call => String(call[0]))
+      expect(urls).toHaveLength(2)
+      expect(urls.some(url => url.endsWith('/knowledge/spaces'))).toBe(true)
+      expect(urls.some(url => url.endsWith('/knowledge/spaces/501'))).toBe(true)
     } finally {
       adapter.dispose()
       fetchSpy.mockRestore()
