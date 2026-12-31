@@ -29,7 +29,7 @@
       "format": "vite",
       "profileId": "cloud.production",
       "runtimeTarget": "desktop",
-      "sha256": "799ba82005b61c9a1ed88bd124bf4c8227d66925ae206b5bcb6503d6aa3f76c6",
+      "sha256": "eefde07cd3d838a01e57ec8c2006637c87f2d91b94c6ca5c148acff5f4f7a1a1",
       "surfaceId": "sdkwork-birdcoder2-desktop"
     },
     {
@@ -509,7 +509,7 @@
       "format": "vite",
       "profileId": "cloud.production",
       "runtimeTarget": "browser",
-      "sha256": "c0a471d52d28601f5f23e9bf997bd9e05a0f693c900d248f0c79ebbcabb70383",
+      "sha256": "a51217133fcf09dfe709f5809ed2db8f8413e863d4072ef763485031cd9f7b93",
       "surfaceId": "sdkwork-birdcoder2-web-app"
     },
     {

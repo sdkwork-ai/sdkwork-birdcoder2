@@ -244,15 +244,22 @@ it('gives each brand its own OAuth login identity and refuses the other brand\'s
 
 it('resolves the aidaxuesheng profile for every lifecycle with its own brand endpoints and login identity', () => {
   const profile = join(BRAND_DIRECTORY, 'aidaxuesheng.oem.json')
-  for (const environment of ['development', 'testing', 'staging', 'demo', 'production'] as const) {
+  const endpoints = [
+    ['development', 'http://api-dev.aidaxuesheng.com', 'http://platform-dev.aidaxuesheng.com'],
+    ['testing', 'https://api-test.aidaxuesheng.com', 'https://platform-test.aidaxuesheng.com'],
+    ['staging', 'https://api-staging.aidaxuesheng.com', 'https://platform-staging.aidaxuesheng.com'],
+    ['demo', 'https://api-demo.aidaxuesheng.com', 'https://platform-demo.aidaxuesheng.com'],
+    ['production', 'https://api.aidaxuesheng.com', 'https://platform.aidaxuesheng.com'],
+  ] as const
+  for (const [environment, iamBaseUrl, authorizeBaseUrl] of endpoints) {
     const config = readOemConfig(profile, environment, 'aidaxuesheng', 'com.aidaxuesheng.app')
     expect(config.brand.name).toBe('爱大学生')
     expect(config.sdkwork.iamClientId).toBe('aidaxuesheng')
     expect(config.sdkwork.iamRedirectUri).toBe('aidaxuesheng://auth/callback')
-    expect(new URL(config.sdkwork.iamBaseUrl).hostname.endsWith('aidaxuesheng.com')).toBe(true)
-    expect(new URL(config.sdkwork.iamAuthorizeBaseUrl).hostname.endsWith('aidaxuesheng.com')).toBe(true)
-    expect(new URL(config.deepseek.platformOrigin).hostname.endsWith('aidaxuesheng.com')).toBe(true)
-    expect(new URL(config.deepseek.inferenceOrigin).hostname.endsWith('aidaxuesheng.com')).toBe(true)
+    expect(config.sdkwork.iamBaseUrl).toBe(iamBaseUrl)
+    expect(config.sdkwork.iamAuthorizeBaseUrl).toBe(authorizeBaseUrl)
+    expect(config.deepseek.platformOrigin).toBe(authorizeBaseUrl)
+    expect(config.deepseek.inferenceOrigin).toBe(iamBaseUrl)
   }
   // A profile cannot pair another brand's callback with this brand's own home.
   const foreign = join(operatingSystemHome(), 'aidaxuesheng.oem.json')

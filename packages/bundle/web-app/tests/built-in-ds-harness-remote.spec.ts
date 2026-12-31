@@ -27,15 +27,17 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { parseEntryYaml } from '@deepseek-ai/cordis-plugin-include'
-import type { EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
+import { evaluate, isJsExpr, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
 
 /** Loader row id and npm name of the built-in remote-access plugin. */
 const ROW_ID = 'ds-harness-remote'
 const PACKAGE_NAME = 'ds-harness-remote'
 
-/** The host services the plugin's `apply` cannot start without. The plugin's
- *  own patch inserts the same single injection, so it is part of the contract. */
-const REQUIRED_INJECTIONS = ['webServer'] as const
+/** Host services the plugin's own Host half reads directly. */
+const HOST_REQUIRED_INJECTIONS = ['webServer'] as const
+
+/** Services the composed row must wait for before it evaluates or serves. */
+const ROW_REQUIRED_INJECTIONS = ['webServer', 'oem'] as const
 
 /** The two committed artifacts the runtime imports. */
 const HOST_ARTIFACT = './packages/plugin/dist/index.js'
@@ -134,7 +136,7 @@ function hostContractViolations(source: string): string[] {
   // The webserver is how the Host half publishes everything it offers a remote
   // client, so a build that stopped naming it would leave the row active while
   // serving nothing.
-  for (const service of REQUIRED_INJECTIONS) {
+  for (const service of HOST_REQUIRED_INJECTIONS) {
     if (!source.includes(`"${service}"`) && !source.includes(`'${service}'`)) {
       found.push(`${PACKAGE_NAME} host half never reads ${service}`)
     }
@@ -159,11 +161,10 @@ function violations(
   else {
     if (row.name !== PACKAGE_NAME) found.push(`${ROW_ID} names ${row.name}, not ${PACKAGE_NAME}`)
     if (row.disabled !== undefined) found.push(`${ROW_ID} is not enabled by default`)
-    // The row injects `webServer`, and injection is a declaration: a row that
-    // stopped declaring it would activate before the server the plugin attaches
-    // its routes to exists.
+    // Injection is a declaration: a row that stopped declaring these services
+    // would evaluate its OEM origin or attach its routes before they exist.
     const injected = Array.isArray(row.inject) ? (row.inject as string[]) : []
-    for (const service of REQUIRED_INJECTIONS) {
+    for (const service of ROW_REQUIRED_INJECTIONS) {
       if (!injected.includes(service)) found.push(`${ROW_ID} does not inject ${service}`)
     }
   }
@@ -241,7 +242,10 @@ describe('built-in remote access', () => {
     expect(violations({ ...row, disabled: true }, manifest, present))
       .toEqual([`${ROW_ID} is not enabled by default`])
     expect(violations({ ...row, inject: [] }, manifest, present))
-      .toEqual([`${ROW_ID} does not inject webServer`])
+      .toEqual([
+        `${ROW_ID} does not inject webServer`,
+        `${ROW_ID} does not inject oem`,
+      ])
     expect(violations(row, undefined, present))
       .toEqual([`${PACKAGE_NAME} does not resolve from this bundle (is the plugins/ds-harness-remote submodule checked out?)`])
     expect(violations(row, { ...manifest, dsh: {} }, present))
@@ -279,5 +283,59 @@ describe('built-in remote access', () => {
       // lose remote access without saying "disabled".
       if (addressed !== undefined) expect(addressed.name).toBe(PACKAGE_NAME)
     }
+  })
+
+  it('routes Remote Server and platform links through the selected OEM profile', () => {
+    const row = rows().find(candidate => candidate.id === ROW_ID)
+    const config = row?.config
+    if (typeof config !== 'object' || config === null || Array.isArray(config)) {
+      throw new TypeError('the ds-harness-remote row must carry a config object')
+    }
+    const fields = config as Record<string, unknown>
+    const serverUrl = fields.serverUrl
+    const platformUrl = fields.platformUrl
+    const httpServerAllowlist = fields.httpServerAllowlist
+    if (!isJsExpr(serverUrl) || !isJsExpr(platformUrl) || !isJsExpr(httpServerAllowlist)) {
+      throw new Error('the ds-harness-remote row must resolve its OEM origins with !!js expressions')
+    }
+
+    const evaluateRow = (expression: typeof serverUrl, oem: {
+      environment: string
+      sdkwork: { iamBaseUrl: string; iamAuthorizeBaseUrl: string }
+    }): unknown => evaluate({ oem }, expression.__jsExpr)
+
+    const birdcoder = {
+      environment: 'production',
+      sdkwork: { iamBaseUrl: 'https://api.birdcoder.com', iamAuthorizeBaseUrl: 'https://platform.birdcoder.com' },
+    }
+    expect(evaluateRow(serverUrl, birdcoder))
+      .toBe('https://api.birdcoder.com')
+    expect(evaluateRow(platformUrl, birdcoder))
+      .toBe('https://platform.birdcoder.com')
+    expect(evaluateRow(httpServerAllowlist, birdcoder)).toEqual([])
+
+    const aidaxuesheng = {
+      environment: 'production',
+      sdkwork: { iamBaseUrl: 'https://api.aidaxuesheng.com', iamAuthorizeBaseUrl: 'https://platform.aidaxuesheng.com' },
+    }
+    expect(evaluateRow(serverUrl, aidaxuesheng))
+      .toBe('https://api.aidaxuesheng.com')
+    expect(evaluateRow(platformUrl, aidaxuesheng))
+      .toBe('https://platform.aidaxuesheng.com')
+    expect(evaluateRow(httpServerAllowlist, aidaxuesheng)).toEqual([])
+
+    const aidaxueshengDevelopment = {
+      environment: 'development',
+      sdkwork: {
+        iamBaseUrl: 'http://api-dev.aidaxuesheng.com',
+        iamAuthorizeBaseUrl: 'http://platform-dev.aidaxuesheng.com',
+      },
+    }
+    expect(evaluateRow(serverUrl, aidaxueshengDevelopment))
+      .toBe('http://api-dev.aidaxuesheng.com')
+    expect(evaluateRow(platformUrl, aidaxueshengDevelopment))
+      .toBe('http://platform-dev.aidaxuesheng.com')
+    expect(evaluateRow(httpServerAllowlist, aidaxueshengDevelopment))
+      .toEqual(['api-dev.aidaxuesheng.com', 'platform-dev.aidaxuesheng.com'])
   })
 })

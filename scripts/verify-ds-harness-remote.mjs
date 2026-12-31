@@ -221,6 +221,24 @@ assert(
   ROW_PATTERN.test(webPatch),
   `the web-app bundle no longer mounts the '${ROW_ID}' row`,
 )
+const remoteRowStart = webPatch.indexOf(`    - id: ${ROW_ID}`)
+assert(remoteRowStart !== -1, `the web-app bundle must insert '${ROW_ID}' at row indentation`)
+const nextRowStart = webPatch.indexOf('\n    - id:', remoteRowStart + 1)
+const remoteRow = webPatch
+  .slice(remoteRowStart, nextRowStart === -1 ? undefined : nextRowStart)
+  .replaceAll('\r\n', '\n')
+assert(
+  remoteRow.includes('\n        - oem\n'),
+  `the web-app '${ROW_ID}' row must inject oem so its server origin resolves after the deployment profile`,
+)
+assert(
+  remoteRow.includes('\n        serverUrl: !!js ctx.oem.sdkwork.iamBaseUrl\n'),
+  `the web-app '${ROW_ID}' row must resolve serverUrl from the selected OEM profile`,
+)
+assert(
+  remoteRow.includes('\n        platformUrl: !!js ctx.oem.sdkwork.iamAuthorizeBaseUrl\n'),
+  `the web-app '${ROW_ID}' row must resolve platformUrl from the selected OEM profile`,
+)
 
 // ── the peer surface that decides whether this harness can load the plugin ─
 const harnessVersion = readJson(join(ROOT, 'package.json')).version

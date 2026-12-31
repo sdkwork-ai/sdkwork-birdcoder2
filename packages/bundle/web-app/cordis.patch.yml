@@ -773,13 +773,20 @@
       name: 'ds-harness-remote'
       inject:
         - webServer
+        - oem
       config:
         enabled: true
         role: host
-        # OEM-selected Remote Server origin. Keep this equal to the BirdCoder
-        # binding's production apiBaseUrl (etc/oem/birdcoder/oem.json); an OEM
-        # build materializes its own value here, so the plugin needs no fork.
-        serverUrl: https://api.birdcoder.com
+        # The Remote Server is the selected OEM deployment's IAM app-api
+        # authority. `sdkwork-oem` resolves it from the packaged OEM profile
+        # or the materialized launch bindings, so BirdCoder and every OEM use
+        # the same row without rewriting this file per brand.
+        serverUrl: !!js ctx.oem.sdkwork.iamBaseUrl
+        platformUrl: !!js ctx.oem.sdkwork.iamAuthorizeBaseUrl
+        # Non-production OEM development profiles use plain HTTP service
+        # domains. Allow only the profile's own development hosts there; every
+        # other lifecycle keeps the plugin's HTTPS-only server check.
+        httpServerAllowlist: !!js "ctx.oem.environment === 'development' ? [new URL(ctx.oem.sdkwork.iamBaseUrl).hostname, new URL(ctx.oem.sdkwork.iamAuthorizeBaseUrl).hostname] : []"
         codex:
           enabled: true
           binary: codex
