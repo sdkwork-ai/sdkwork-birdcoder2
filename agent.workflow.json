@@ -389,7 +389,7 @@
     {
       "id": "sdkwork-voice",
       "repository": "sdkwork-ai/sdkwork-voice",
-      "ref": "7e023862f46ac5810bb3f57dec6af18ffcab9e2a",
+      "ref": "75c36bc9b5b40074ee9ca93303e138a0f5d5379f",
       "refInput": "SDKWORK_VOICE_REF",
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },
