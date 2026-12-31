@@ -164,23 +164,27 @@ export function toKnowledgebaseSession(
   // Carry the signed-in identity as a fallback: token claims remain the
   // authority inside the Knowledge Base session store, but an opaque token
   // would otherwise leave the embedded surface without tenant/user scope.
+  // IAM's app context often carries tenantId without userId, with the account
+  // id on session.user; fill the user slot from there before dropping it.
   const hostContext = session?.context
-  const context = hostContext?.tenantId === undefined || hostContext.userId === undefined
+  const tenantId = hostContext?.tenantId?.trim()
+  const contextUserId = hostContext?.userId?.trim() ?? userId
+  const context = tenantId === undefined || tenantId === '' || contextUserId === undefined || contextUserId === ''
     ? undefined
     : {
-      tenantId: hostContext.tenantId,
-      userId: hostContext.userId,
-      ...(hostContext.organizationId == null ? {} : { organizationId: hostContext.organizationId }),
-      ...(hostContext.sessionId === undefined ? {} : { sessionId: hostContext.sessionId }),
-      ...(hostContext.appId === undefined ? {} : { appId: hostContext.appId }),
-      ...(hostContext.environment === undefined ? {} : { environment: hostContext.environment }),
-      ...(hostContext.deploymentMode === undefined ? {} : { iamDeploymentMode: hostContext.deploymentMode }),
-      ...(hostContext.authLevel === undefined ? {} : { authLevel: hostContext.authLevel }),
-      ...(hostContext.dataScope === undefined ? {} : { dataScope: hostContext.dataScope }),
-      ...(hostContext.permissionScope === undefined ? {} : { permissionScope: hostContext.permissionScope }),
-      ...(hostContext.actorId === undefined ? {} : { actorId: hostContext.actorId }),
-      ...(hostContext.actorKind === undefined ? {} : { actorKind: hostContext.actorKind }),
-      ...(hostContext.deviceId === undefined ? {} : { deviceId: hostContext.deviceId }),
+      tenantId,
+      userId: contextUserId,
+      ...(hostContext?.organizationId == null ? {} : { organizationId: hostContext.organizationId }),
+      ...(hostContext?.sessionId === undefined ? {} : { sessionId: hostContext.sessionId }),
+      ...(hostContext?.appId === undefined ? {} : { appId: hostContext.appId }),
+      ...(hostContext?.environment === undefined ? {} : { environment: hostContext.environment }),
+      ...(hostContext?.deploymentMode === undefined ? {} : { iamDeploymentMode: hostContext.deploymentMode }),
+      ...(hostContext?.authLevel === undefined ? {} : { authLevel: hostContext.authLevel }),
+      ...(hostContext?.dataScope === undefined ? {} : { dataScope: hostContext.dataScope }),
+      ...(hostContext?.permissionScope === undefined ? {} : { permissionScope: hostContext.permissionScope }),
+      ...(hostContext?.actorId === undefined ? {} : { actorId: hostContext.actorId }),
+      ...(hostContext?.actorKind === undefined ? {} : { actorKind: hostContext.actorKind }),
+      ...(hostContext?.deviceId === undefined ? {} : { deviceId: hostContext.deviceId }),
     }
 
   return {

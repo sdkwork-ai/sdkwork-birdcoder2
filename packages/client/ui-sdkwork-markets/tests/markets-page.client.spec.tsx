@@ -31,6 +31,7 @@ import type { ConfigLedger, OfficialItem } from '../src/client/configItems.ts'
 import type { MarketsConfigForms } from '../src/client/settingsForms.ts'
 import { emptyInstallSession, type PluginStore, type PluginReadState, type PluginStoreState } from '../src/client/pluginStore.ts'
 import { createPluginNavigation, type MarketsPluginNavigation } from '../src/client/plugin-navigation.ts'
+import { createExpertsEntry, type ExpertsEntry } from '../src/client/expertsEntry.ts'
 const useSessionStatus: GlobalStandardProps['useSessionStatus'] = selector => selector(new Map())
 
 // The embedded SDKWork market page is mocked: its panel copy is rendered
@@ -181,6 +182,14 @@ const connectorBridge = {
 let navigation: MarketsPluginNavigation
 /** The page's acknowledgement double: records that a request was consumed. */
 const onBundleRequestHandled = vi.fn()
+/** The page's Experts landing ledger, recreated per render. */
+let expertsEntry: ExpertsEntry
+/** The page's Experts acknowledgement double: records that a request was consumed. */
+const onExpertsRequestHandled = vi.fn()
+const handleExpertsRequest = (): void => {
+  expertsEntry.handled()
+  onExpertsRequestHandled()
+}
 
 // The doubles are module-level; clear the per-test tally.
 beforeEach(() => {
@@ -191,6 +200,7 @@ beforeEach(() => {
   onSkillAddFailed.mockClear()
   onConfigure.mockClear()
   onBundleRequestHandled.mockClear()
+  onExpertsRequestHandled.mockClear()
   clearStoreDoubles()
 })
 
@@ -586,6 +596,11 @@ function page(options: {
   )
   const items = options.items ?? itemFixtures
   navigation = createPluginNavigation()
+  expertsEntry = createExpertsEntry({
+    openPanel: () => {},
+    dispatchPrompt,
+    createPrompt: () => 'create expert',
+  })
   const view = render(
     <MarketsPage
       {...standard}
@@ -609,6 +624,10 @@ function page(options: {
       // bundle through the service publishes here, exactly as the plugin does.
       bundleRequest={navigation.hooks.bundleRequest}
       onBundleRequestHandled={onBundleRequestHandled}
+      // The composer's Experts landing ledger: a case that picks an expert
+      // entry publishes here, exactly as `ctx.marketsExperts` does.
+      expertsRequest={expertsEntry.hooks.expertsRequest}
+      onExpertsRequestHandled={handleExpertsRequest}
       // The cloud expert catalog's reads and its use/summon actions: the
       // surface is doubled above, so these only have to satisfy the page's
       // contract.
@@ -1246,6 +1265,84 @@ describe('MarketsPage', () => {
     expect(view.container.querySelector('[data-mine-experts]')).toBeNull()
     expect(view.getByRole('tablist', { name: 'tabs.label' })).not.toBeNull()
     expect(view.container.querySelector('[data-markets-tab="experts"]')).not.toBeNull()
+  })
+
+  it('lands on the expert market or My experts from the composer Experts row and acknowledges each request', async () => {
+    const view = page({ onLanding: true })
+    // Start from another category so the market landing must switch tabs back.
+    clickTab(view, 'tab.skills')
+    expect(view.container.querySelector('[data-markets-tab="skills"]')).not.toBeNull()
+
+    act(() => { expertsEntry.service.openMarket() })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-markets-tab="experts"]')).not.toBeNull()
+    })
+    expect(view.container.querySelector('[data-mine-experts]')).toBeNull()
+    await waitFor(() => { expect(onExpertsRequestHandled).toHaveBeenCalledTimes(1) })
+    expect(expertsEntry.hooks.expertsRequest.getSnapshot()).toBeUndefined()
+
+    act(() => { expertsEntry.service.openMine() })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-mine-experts]')).not.toBeNull()
+    })
+    expect(view.queryByRole('tablist', { name: 'tabs.label' })).toBeNull()
+    await waitFor(() => { expect(onExpertsRequestHandled).toHaveBeenCalledTimes(2) })
+    expect(expertsEntry.hooks.expertsRequest.getSnapshot()).toBeUndefined()
+
+    // Asking for the catalog while My experts is open closes the full-column
+    // view and restores the market on the Experts tab.
+    act(() => { expertsEntry.service.openMarket() })
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-mine-experts]')).toBeNull()
+    })
+    expect(view.container.querySelector('[data-markets-tab="experts"]')).not.toBeNull()
+    await waitFor(() => { expect(onExpertsRequestHandled).toHaveBeenCalledTimes(3) })
+  })
+
+  it('applies a pending landing that was published before the market page mounted', async () => {
+    // Simulate the composer picking My experts while the market column is
+    // closed: the request waits in the ledger until a page observes it.
+    const pending = createExpertsEntry({
+      openPanel: () => {},
+      dispatchPrompt,
+      createPrompt: () => 'create expert',
+    })
+    pending.service.openMine()
+    const handled = vi.fn(() => { pending.handled() })
+    const view = render(
+      <MarketsPage
+        {...standard}
+        mode="markets"
+        t={t}
+        dispatchPrompt={dispatchPrompt}
+        useHostSnapshot={bindSnapshotSelector(createSnapshotStore({ ...hostSnapshot, authenticated: true }))}
+        skillsCatalog={skillsCatalog}
+        requestSignIn={requestSignIn}
+        onSkillAdded={onSkillAdded}
+        onSkillImported={onSkillImported}
+        onSkillAddFailed={onSkillAddFailed}
+        store={makeStore(true, bundleFixtures)}
+        ledger={ledgerDouble(itemFixtures)}
+        configForms={configFormsDouble(servedNamespaces)}
+        onConfigure={onConfigure}
+        bundleRequest={createPluginNavigation().hooks.bundleRequest}
+        onBundleRequestHandled={onBundleRequestHandled}
+        expertsRequest={pending.hooks.expertsRequest}
+        onExpertsRequestHandled={handled}
+        expertsCatalog={expertsCatalogDouble}
+        onUseExpert={onUseExpert}
+        onSummonExpert={onSummonExpert}
+        onUseTeam={onUseTeam}
+        mcpConnectorPanel={{ getSnapshot: () => connectorPanelSnapshot, subscribe: () => () => {} }}
+        connectorBridge={connectorBridge}
+        renderSlot={() => null}
+      />,
+    )
+    await waitFor(() => {
+      expect(view.container.querySelector('[data-mine-experts]')).not.toBeNull()
+    })
+    expect(handled).toHaveBeenCalledOnce()
+    expect(pending.hooks.expertsRequest.getSnapshot()).toBeUndefined()
   })
 
   it('renders the official plugin roster from this application inventory', async () => {

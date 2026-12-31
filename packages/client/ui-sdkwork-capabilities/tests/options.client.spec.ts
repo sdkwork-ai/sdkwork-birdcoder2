@@ -3,9 +3,19 @@ import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remo
 import { makeTranslate } from '@deepseek-ai/dsh-client-test-runtime'
 import type { KnowledgeBaseSummary } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import { zh } from '../src/client/locales.ts'
-import { knowledgeOptions, mcpOptions, skillOptions } from '../src/client/options.ts'
+import { expertOptions, knowledgeOptions, mcpOptions, skillOptions } from '../src/client/options.ts'
 
 const t = makeTranslate(zh)
+
+describe('expert rows', () => {
+  it('offers the fixed create, market, and mine entries in order', () => {
+    expect(expertOptions(t)).toEqual([
+      { id: 'create', label: '创建专家', detail: '通过对话引导，创建一位本地运行的专家' },
+      { id: 'market', label: '专家市场', detail: '打开云端专家目录，浏览并添加专家' },
+      { id: 'mine', label: '我的专家', detail: '查看我的专家，或在这里创建与管理专家' },
+    ])
+  })
+})
 
 function skill(overrides: Partial<SkillEntry> & { name: string }): SkillEntry {
   return {

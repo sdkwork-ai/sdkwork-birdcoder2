@@ -3,7 +3,7 @@
  * by the `knowledge` mode id, register once their slot declarations are on the
  * ledger; the host adapter and slot contributions tear down together. */
 import { Context } from '@deepseek-ai/cordis'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createTokenManager } from '@sdkwork/sdk-common'
 import { SlotRegistry } from '@deepseek-ai/dsh-client-runtime/client'
 import { LocaleRuntime } from '@deepseek-ai/dsh-client-locale/client'
@@ -49,10 +49,10 @@ function fakeTheme(ctx: Context) {
   return new ThemeRuntime(ctx, host as never)
 }
 
-function fakeIam() {
+function fakeIam(session: unknown = null) {
   return {
     controller: {
-      getState: () => ({ session: null }),
+      getState: () => ({ session }),
       subscribe: () => () => {},
     },
   }
@@ -65,12 +65,12 @@ function fakeRemote() {
   }
 }
 
-async function bench(declare = true) {
+async function bench(declare = true, session: unknown = null) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv())
-  ctx.provide('iam', fakeIam())
+  ctx.provide('iam', fakeIam(session))
   ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', fakeTheme(ctx))
   ctx.provide('remote', fakeRemote() as never)
@@ -143,5 +143,34 @@ describe('ui-sdkwork-knowledge apply', () => {
     const [card] = b.slots.entries('tool.call.toolview')
     expect(card?.options.key).toBe('sdkwork_knowledge_search')
     expect(card?.locale).toBe('knowledge')
+  })
+
+  it('lists knowledge bases through the provided catalog before the Knowledge page mounts', async () => {
+    localStorage.clear()
+    const b = await bench(true, {
+      accessToken: 'opaque-access',
+      user: { id: 'user-a' },
+      context: { tenantId: 'tenant-1' },
+    })
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
+      code: 0,
+      data: { item: { id: '501', name: '我的知识库', category: null, icon: null } },
+    }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    try {
+      await b.ctx.plugin({ inject: [...inject], apply }).await()
+      const catalog = b.ctx.get('knowledgeBases')
+      expect(catalog).toBeDefined()
+      await expect(catalog!.list(new AbortController().signal)).resolves.toEqual([
+        { id: '501', name: '我的知识库', kind: 'personal' },
+      ])
+      const urls = fetchSpy.mock.calls.map(call => String(call[0]))
+      expect(urls).toEqual([
+        'https://fixture.example/app/v3/api/knowledge/spaces',
+        'https://fixture.example/app/v3/api/knowledge/spaces/501',
+      ])
+    } finally {
+      fetchSpy.mockRestore()
+      localStorage.clear()
+    }
   })
 })

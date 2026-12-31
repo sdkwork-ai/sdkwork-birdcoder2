@@ -95,6 +95,18 @@ describe('toKnowledgebaseSession', () => {
     })
   })
 
+  it('fills the context user id from the session user when IAM omits it', () => {
+    expect(toKnowledgebaseSession({
+      accessToken: 'opaque',
+      user: { id: 'user-a' },
+      context: { tenantId: 'tenant', organizationId: '0' },
+    }, '')).toEqual({
+      accessToken: 'opaque',
+      user: { id: 'user-a' },
+      context: { tenantId: 'tenant', userId: 'user-a', organizationId: '0' },
+    })
+  })
+
   it('prefers IAM session tokens over env bootstrap access token', () => {
     const bootstrapToken = 'header.payload.signature'
     expect(toKnowledgebaseSession({
@@ -260,11 +272,19 @@ describe('Knowledgebase host runtime', () => {
     adapter.dispose()
   })
 
-  it('requires both a tenant and a user before an identity key exists', () => {
-    const tenantOnly = createKnowledgebaseHostRuntime(harness({
+  it('derives the identity from host context tenant plus session user id, and requires both', () => {
+    const tenantAndUser = createKnowledgebaseHostRuntime(harness({
       session: { accessToken: 'token', user: { id: 'user-a' }, context: { tenantId: 'tenant' } },
     }))
+    expect(tenantAndUser.getIdentityKey()).toBe('tenant:user-a')
+    const tenantOnly = createKnowledgebaseHostRuntime(harness({
+      session: { accessToken: 'token', context: { tenantId: 'tenant' } },
+    }))
     expect(tenantOnly.getIdentityKey()).toBe('')
+    const userOnly = createKnowledgebaseHostRuntime(harness({
+      session: { accessToken: 'token', user: { id: 'user-a' } },
+    }))
+    expect(userOnly.getIdentityKey()).toBe('')
     expect(createKnowledgebaseHostRuntime(harness({})).getIdentityKey()).toBe('')
   })
 })

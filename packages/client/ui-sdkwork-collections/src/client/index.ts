@@ -67,12 +67,13 @@ export const inject = [
  * message is what tells a maintainer whether the route is missing, the
  * credential expired or the network is down.
  * @param cause - the rejection a call produced.
+ * @param fallback - localized text used when the rejection carries no message.
  * @returns the most specific text available.
  */
-function diagnosticText(cause: unknown): string {
+function diagnosticText(cause: unknown, fallback: string): string {
   if (cause instanceof Error && cause.message !== '') return cause.message
   if (typeof cause === 'string' && cause !== '') return cause
-  return 'unknown error'
+  return fallback
 }
 
 /**
@@ -157,7 +158,7 @@ export function apply(ctx: ClientContext): void {
         // control's own tooltip keeps naming the action it performs.
         store.actions.notify({
           kind: 'error',
-          text: `${t('noticeSaveFailed')} — ${diagnosticText(cause)}`,
+          text: `${t('noticeSaveFailed')} — ${diagnosticText(cause, t('noticeUnknownError'))}`,
         })
         throw cause
       }

@@ -15,6 +15,7 @@
 
 import { normalizeMarketError } from './marketErrors.ts'
 import type { ManagedAgentRecord } from './managedAgents.ts'
+import { expertDivisionGroupLabels } from './locales.ts'
 
 /** Supported local Harness engines, aligned with `sdkwork-agents`. */
 const LOCAL_ENGINES: Readonly<Record<string, {
@@ -535,9 +536,6 @@ export async function updateExpertThroughAgentsApp(
   return { id: returnedAgentId(payload) ?? agentId, ...(version === undefined ? {} : { version }) }
 }
 
-/** Taxonomy root label for the expert division picker. */
-export const EXPERT_DIVISION_GROUP_LABEL = 'Expert divisions'
-
 /**
  * Build the expert division tree the shared basic-information dialog renders.
  * @param divisions - localized division labels keyed by bare code.
@@ -567,7 +565,7 @@ export function expertDivisionCategories(
   }
   return [{
     code: 'expert-divisions',
-    label: EXPERT_DIVISION_GROUP_LABEL,
+    label: english ? expertDivisionGroupLabels.en : expertDivisionGroupLabels.zh,
     description: '',
     iconRef: '',
     children,

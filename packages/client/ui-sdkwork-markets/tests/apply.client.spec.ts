@@ -268,6 +268,27 @@ describe('ui-sdkwork-markets apply', () => {
     const injected = (page.inject as unknown as () => MarketsPageInjected)()
     expect(injected.mode).toBe('markets')
     expect(typeof injected.dispatchPrompt).toBe('function')
+    // The composer's Experts row reaches this page through the optional
+    // `marketsExperts` service and its landing ledger. Both landings open the
+    // market panel, publish the requested surface, and clear after the page
+    // acknowledges them.
+    const experts = b.ctx.get('marketsExperts') as
+      | { createExpert(): void; openMarket(): void; openMine(): void }
+      | undefined
+    expect(typeof experts?.createExpert).toBe('function')
+    expect(typeof experts?.openMarket).toBe('function')
+    expect(typeof experts?.openMine).toBe('function')
+    expect(injected.expertsRequest.getSnapshot()).toBeUndefined()
+    b.layout.selectPanelSource.mockClear()
+    experts?.openMarket()
+    expect(b.layout.selectPanelSource).toHaveBeenCalledWith('sdkwork-markets', 'markets')
+    expect(injected.expertsRequest.getSnapshot()).toBe('market')
+    injected.onExpertsRequestHandled()
+    expect(injected.expertsRequest.getSnapshot()).toBeUndefined()
+    experts?.openMine()
+    expect(injected.expertsRequest.getSnapshot()).toBe('mine')
+    injected.onExpertsRequestHandled()
+    expect(injected.expertsRequest.getSnapshot()).toBeUndefined()
     expect(injected.hooks.hostSnapshot.getSnapshot()).toMatchObject({ authenticated: false })
     expect(typeof injected.skillsCatalog.listMarketplace).toBe('function')
     expect(typeof injected.skillsCatalog.createInstallation).toBe('function')
@@ -341,6 +362,30 @@ describe('ui-sdkwork-markets apply', () => {
       changed: true, application: 'applied',
     })
     expect(b.manager.setPluginEnabled).toHaveBeenCalledWith('e1', false)
+  })
+
+  it('starts the guided local-expert conversation through the Experts service', async () => {
+    const b = await bench()
+    await b.ctx.plugin({ inject: [...inject], apply }).await()
+    const prompt = vi.fn(async () => ({ ok: true as const }))
+    const uiWorkspace = b.uiWorkspace as typeof b.uiWorkspace & {
+      openWorkspace?: (workspaceId: string, beforeOpen?: (sessionId: string) => void) => Promise<void>
+    }
+    uiWorkspace.openWorkspace = vi.fn(async (_workspaceId, beforeOpen) => {
+      beforeOpen?.('session-1')
+    })
+    b.sessions.scope.mockReturnValue('scope-1')
+    b.sessions.sessionOf.mockReturnValue({ prompt })
+    const experts = b.ctx.get('marketsExperts') as { createExpert(): void }
+    experts.createExpert()
+    await vi.waitFor(() => {
+      expect(prompt).toHaveBeenCalledWith(
+        [{ type: 'text', text: expect.stringContaining('本地运行专家') }],
+        'queue',
+      )
+    })
+    expect(b.layout.setMode).toHaveBeenCalledWith('code')
+    expect(uiWorkspace.openWorkspace).toHaveBeenCalledWith('workspace-1', expect.any(Function))
   })
 
   it('reads the official configuration entries off the live slot ledger', async () => {

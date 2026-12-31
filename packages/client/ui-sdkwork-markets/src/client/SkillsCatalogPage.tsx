@@ -577,7 +577,7 @@ function SkillCard({
           {t('skills.catalog.usageCount', { count: formatCount(skill.installCount, locale) })}
         </span>
         {skill.version.trim() === '' ? null : (
-          <span className={clsx(css.cardStat, css.cardVersion)}>v{skill.version}</span>
+          <span className={clsx(css.cardStat, css.cardVersion)}>{t('skills.catalog.versionValue', { version: skill.version })}</span>
         )}
       </div>
     </article>

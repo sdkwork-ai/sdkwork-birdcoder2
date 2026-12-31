@@ -44,7 +44,7 @@ type SheetTranslate = (key: MarketsKey, params?: Record<string, string>) => stri
 type DetailTab = 'overview' | 'versions' | 'files'
 
 /** The tab strip, in reading order. */
-const DETAIL_TABS: readonly DetailTab[] = ['overview', 'versions', 'files']
+const DETAIL_TAB_IDS: readonly DetailTab[] = ['overview', 'versions', 'files']
 
 /** The label each tab reads as. */
 const TAB_LABELS: Readonly<Record<DetailTab, MarketsKey>> = {
@@ -297,7 +297,7 @@ export function SkillDetailSheet({
       : event.key === 'End'
         ? tabs.length - 1
         : (current + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
-    const next = DETAIL_TABS.at(index)
+    const next = DETAIL_TAB_IDS.at(index)
     /* v8 ignore next -- the strip renders one button per entry, so the walk stays inside the list. */
     if (next === undefined) return
     tabs[index]?.focus()
@@ -404,7 +404,7 @@ export function SkillDetailSheet({
 
           <dl className={css.stats}>
             <div className={css.stat}>
-              <dd className={css.statValue}>v{detail?.version ?? skill.version}</dd>
+              <dd className={css.statValue}>{t('skills.catalog.versionValue', { version: detail?.version ?? skill.version })}</dd>
               <dt className={css.statLabel}>{t('skills.catalog.version')}</dt>
             </div>
             <div className={css.stat}>
@@ -433,7 +433,7 @@ export function SkillDetailSheet({
               aria-label={t('skills.catalog.sheet.tabsLabel')}
               onKeyDown={onTabKeyDown}
             >
-              {DETAIL_TABS.map(entry => (
+              {DETAIL_TAB_IDS.map(entry => (
                 <button
                   key={entry}
                   type="button"
@@ -471,7 +471,7 @@ export function SkillDetailSheet({
           {/* Each panel keeps its DOM seat so every tab controls a real region;
               only the open one carries content, so an unread body neither
               renders nor reads anything. */}
-          {DETAIL_TABS.map(entry => (
+          {DETAIL_TAB_IDS.map(entry => (
             <div
               key={entry}
               id={panelIdOf(entry)}

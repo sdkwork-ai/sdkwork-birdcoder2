@@ -34,6 +34,12 @@ export const expertDivisionLabels: Readonly<Partial<Record<string, { zh: string;
   testing: { zh: '测试', en: 'Testing' },
 }
 
+/** Localized root label for the expert division picker's grouped option tree. */
+export const expertDivisionGroupLabels = {
+  zh: '专家方向',
+  en: 'Expert divisions',
+} as const
+
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
   'mode.markets': '专家·技能·插件·连接器',
@@ -452,6 +458,7 @@ export const zh = {
   'skills.catalog.noDescription': '暂无技能描述',
   'skills.catalog.detailDescription': '查看技能说明与版本信息',
   'skills.catalog.version': '版本',
+  'skills.catalog.versionValue': 'v{version}',
   'skills.catalog.tags': '技能标签',
   'skills.catalog.try': '去试试',
   'skills.catalog.tryAria': '试一试「{name}」',
@@ -1071,6 +1078,7 @@ export const en = {
   'skills.catalog.noDescription': 'No description yet',
   'skills.catalog.detailDescription': 'Review the skill description and version',
   'skills.catalog.version': 'Version',
+  'skills.catalog.versionValue': 'v{version}',
   'skills.catalog.tags': 'Skill tags',
   'skills.catalog.try': 'Try it',
   'skills.catalog.tryAria': 'Try {name}',

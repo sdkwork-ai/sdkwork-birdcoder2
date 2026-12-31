@@ -285,7 +285,7 @@ describe('skill row', () => {
   it('loads the catalog for this session and maps the rows', async () => {
     const loadSkills = vi.fn(async () => [skill])
     const { deps } = harness({ loadSkills })
-    const popup = popupOf(createCapabilityRows(deps)[0])
+    const popup = popupOf(createCapabilityRows(deps)[1])
     const controller = new AbortController()
 
     await expect(popup.options(session, controller.signal)).resolves.toEqual([
@@ -304,13 +304,13 @@ describe('skill row', () => {
 
   it('marks a skill the draft already invokes', async () => {
     const { deps } = harness({ readDraft: () => '/code-review now' })
-    const popup = popupOf(createCapabilityRows(deps)[0])
+    const popup = popupOf(createCapabilityRows(deps)[1])
     await expect(popup.options(session, signal())).resolves.toMatchObject([{ active: true }])
   })
 
   it('reports the retryable failure and drops a superseded opening', async () => {
     const failure = harness({ loadSkills: async () => { throw new Error('offline') } })
-    const failing = popupOf(createCapabilityRows(failure.deps)[0])
+    const failing = popupOf(createCapabilityRows(failure.deps)[1])
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(failing.options(session, signal())).rejects.toThrow('目录加载失败，请重试')
     expect(errorSpy).toHaveBeenCalled()
@@ -322,14 +322,14 @@ describe('skill row', () => {
         throw new Error('aborted')
       },
     })
-    const superseded = popupOf(createCapabilityRows(aborted.deps)[0])
+    const superseded = popupOf(createCapabilityRows(aborted.deps)[1])
     await expect(superseded.options(session, controller.signal)).resolves.toEqual([])
     errorSpy.mockRestore()
   })
 
   it('inserts the chosen skill gesture', async () => {
     const { deps, appendDraft } = harness()
-    const popup = popupOf(createCapabilityRows(deps)[0])
+    const popup = popupOf(createCapabilityRows(deps)[1])
     await popup.onSelect({ id: 'code-review', label: 'code-review' }, session)
     expect(appendDraft).toHaveBeenCalledWith(session.sessionId, '/code-review ')
   })
@@ -338,7 +338,7 @@ describe('skill row', () => {
 describe('MCP row', () => {
   it('lists the managed servers and inserts the chosen server directive', async () => {
     const { deps, appendDraft } = harness()
-    const popup = popupOf(createCapabilityRows(deps)[1])
+    const popup = popupOf(createCapabilityRows(deps)[2])
 
     await expect(popup.options(session, signal())).resolves.toEqual([
       { id: 'github', label: 'github', detail: '已连接 · 3 个工具 · 工具前缀 mcp__github__' },
@@ -368,7 +368,7 @@ describe('knowledge row', () => {
     const { deps, catalog } = harness({}, {
       bases: [{ id: '11', name: 'Team Handbook', kind: 'team', documentCount: 2 }],
     })
-    const popup = popupOf(createCapabilityRows(deps)[2])
+    const popup = popupOf(createCapabilityRows(deps)[3])
     const controller = new AbortController()
 
     await expect(popup.options(session, controller.signal)).resolves.toEqual([
@@ -392,7 +392,7 @@ describe('knowledge row', () => {
 
   it('fails the popup and the pick when the catalog disappeared after the menu opened', async () => {
     const { deps } = harness({ knowledgeBases: () => undefined })
-    const popup = popupOf(createCapabilityRows(deps)[2])
+    const popup = popupOf(createCapabilityRows(deps)[3])
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
     await expect(popup.options(session, signal())).rejects.toThrow('知识库暂不可用，无法关联')
     await expect(popup.onSelect({ id: '11', label: 'KB' }, session)).rejects.toThrow('知识库暂不可用，无法关联')
@@ -401,7 +401,7 @@ describe('knowledge row', () => {
 
   it('toggles one space in the conversation scope and never edits the draft', async () => {
     const { deps, rag, appendDraft } = harness()
-    const popup = popupOf(createCapabilityRows(deps)[2])
+    const popup = popupOf(createCapabilityRows(deps)[3])
 
     await popup.onSelect({ id: '11', label: 'Team Handbook' }, session)
     expect(rag.get(session.sessionId)).toEqual({
@@ -415,7 +415,7 @@ describe('knowledge row', () => {
 
   it('collects several spaces and lets the all-knowledge row replace then clear the scope', async () => {
     const { deps, rag } = harness()
-    const popup = popupOf(createCapabilityRows(deps)[2])
+    const popup = popupOf(createCapabilityRows(deps)[3])
 
     await popup.onSelect({ id: '11', label: 'Handbook' }, session)
     await popup.onSelect({ id: '22', label: 'Notes' }, session)
@@ -445,7 +445,7 @@ describe('knowledge row', () => {
         { id: '22', name: 'Personal Notes', kind: 'personal' },
       ],
     })
-    const popup = popupOf(createCapabilityRows(deps)[2])
+    const popup = popupOf(createCapabilityRows(deps)[3])
     const other: ClientSessionContext = { sessionId: 'session-2' as SessionId }
 
     await popup.onSelect({ id: '11', label: 'Team Handbook' }, session)
@@ -496,7 +496,7 @@ describe('knowledge row', () => {
       for (const { failure, message } of cases) {
         const { deps, catalog } = harness()
         catalog.list.mockRejectedValueOnce(failure)
-        const popup = popupOf(createCapabilityRows(deps)[2])
+        const popup = popupOf(createCapabilityRows(deps)[3])
         const error = await popup.options(session, signal()).then(() => undefined, (reason: unknown) => reason)
         expect(error).toBeInstanceOf(Error)
         expect((error as Error).message).toBe(message)
@@ -505,7 +505,7 @@ describe('knowledge row', () => {
 
       const { deps, catalog } = harness()
       catalog.list.mockRejectedValueOnce(new Error('unexpected'))
-      const popup = popupOf(createCapabilityRows(deps)[2])
+      const popup = popupOf(createCapabilityRows(deps)[3])
       const error = await popup.options(session, signal()).then(() => undefined, (reason: unknown) => reason)
       expect((error as Error).message).toBe('目录加载失败，请重试')
       expect((error as Error).cause).toBeInstanceOf(Error)
@@ -518,7 +518,7 @@ describe('knowledge row', () => {
 describe('file source rows', () => {
   it('opens the Drive picker modal as a File submenu action', () => {
     const { deps, openFilePicker } = harness()
-    const row = createCapabilityRows(deps)[3]!
+    const row = createCapabilityRows(deps)[4]!
     expect(row.name).toBe('file.drive')
     expect(row.parent).toBe('file')
     expect(row.parentOrder).toBe(1)
@@ -528,7 +528,7 @@ describe('file source rows', () => {
 
   it('opens the Knowledge Base picker modal as a File submenu action', () => {
     const { deps, openFilePicker } = harness()
-    const row = createCapabilityRows(deps)[4]!
+    const row = createCapabilityRows(deps)[5]!
     expect(row.name).toBe('file.knowledge')
     expect(row.parent).toBe('file')
     expect(row.parentOrder).toBe(2)
@@ -538,7 +538,7 @@ describe('file source rows', () => {
 
   it('hides the Drive row without a Drive catalog', () => {
     const { deps } = harness({ driveFiles: () => undefined })
-    expect(createCapabilityRows(deps)[3]?.available(session)).toBe(false)
+    expect(createCapabilityRows(deps)[4]?.available(session)).toBe(false)
   })
 
   it('hides the knowledge row when the catalog does not expose document access', () => {
@@ -554,6 +554,6 @@ describe('file source rows', () => {
       ...deps,
       knowledgeBases: () => old,
     })
-    expect(rows[4]?.available(session)).toBe(false)
+    expect(rows[5]?.available(session)).toBe(false)
   })
 })
