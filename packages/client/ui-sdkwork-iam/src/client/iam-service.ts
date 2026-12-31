@@ -1422,7 +1422,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
     this.openExternalUrl(this.signOutUrl())
     try {
       await this.controller.signOut()
-    } catch {
+    } catch (_error) {
       // `signOut()` resets the controller to its anonymous state in its own
       // `finally` path, so a rejected remote revoke still signs out locally.
     } finally {
@@ -2214,7 +2214,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
         // The exchange identity already reached the store above; failing to
         // replace it with the fuller one must not report a failed login.
         await this.tokenStore.set(complete)
-      } catch {
+      } catch (_error) {
         // Keep the login and the cached partial identity.
       }
     }
@@ -2222,7 +2222,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
       // The browser exchange commits outside the auth service, so schedule the
       // same pre-expiry refresh the service normally owns.
       scheduleSdkworkAuthSessionRefresh(runtime, complete)
-    } catch {
+    } catch (_error) {
       // Scheduling is best-effort; the next bootstrap schedules again.
     }
     this.applyPersistedSession(complete)
@@ -2353,7 +2353,7 @@ export class IamService implements AuthenticatedModeGate, SdkworkSignInRequireme
   private async discardRejectedDesktopSession(error: unknown): Promise<void> {
     try {
       await this.tokenStore.clear()
-    } catch {
+    } catch (_error) {
       // The durable copy is already unusable; the published snapshot below is
       // what every SDK client reads.
     }

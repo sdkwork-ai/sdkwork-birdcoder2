@@ -88,10 +88,11 @@ export function clearEmbeddedSdkworkCredentials(
     if (!isEmbeddedSdkworkCredentialKey(key)) continue
     try {
       storage.removeItem(key)
-      removed.push(key)
-    } catch {
+    } catch (_error) {
       // A refused removal must not abort the remaining keys.
+      continue
     }
+    removed.push(key)
   }
   return removed
 }

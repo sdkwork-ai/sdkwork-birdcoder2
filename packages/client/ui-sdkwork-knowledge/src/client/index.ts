@@ -32,7 +32,12 @@ import type {
   KnowledgebaseHostTheme,
 } from './knowledgebaseHost.ts'
 import { configureKnowledgebaseHost } from './knowledgebaseHost.ts'
-import { createKnowledgeBaseCatalog, type KnowledgeBaseCatalog } from './knowledgeCatalog.ts'
+import {
+  createKnowledgeBaseCatalog,
+  listKnowledgeBaseRecords,
+  type KnowledgeBaseCatalog,
+  type KnowledgeBaseRecord,
+} from './knowledgeCatalog.ts'
 import { runKnowledgeConversation } from './knowledgeConversation.ts'
 import { createKnowledgeRagSelectionStore } from './knowledgeRagSelection.ts'
 import { KnowledgeRagChip, type KnowledgeRagChipInjected } from './KnowledgeRagChip.tsx'
@@ -149,12 +154,16 @@ export function apply(ctx: ClientContext): void {
     if (previous !== '') rag.clear()
   }), 'ui-sdkwork-knowledge: clear RAG scope on account change')
 
-  // The application's selection projection reads the SDKWork host runtime's
-  // global API registry; initialize it before every projection read so the
-  // composer picker, file picker, and tools work before the Knowledge page has
-  // ever been mounted.
-  const listBases = (): Promise<Awaited<ReturnType<typeof knowledgeSelectionService.getBases>>> => {
+  // The app API is the authentic knowledge-space catalog: it carries each
+  // space's knowledge mode (RAG / OKF / external) and sees the caller's spaces
+  // across devices. The application's local selection projection is the
+  // fallback for a fresh or offline-list-free account, where it preserves
+  // group-managed spaces and provisions the default personal space.
+  const listBases = async (signal?: AbortSignal): Promise<readonly KnowledgeBaseRecord[]> => {
     adapter.ensureRuntime()
+    const client = adapter.knowledgebaseClient()
+    const remote = await listKnowledgeBaseRecords(client, signal)
+    if (remote.length > 0) return remote
     return knowledgeSelectionService.getBases()
   }
 

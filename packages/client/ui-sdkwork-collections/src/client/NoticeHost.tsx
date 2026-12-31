@@ -80,7 +80,7 @@ export function CollectionsNoticeHost({
 async function copyDiagnostic(text: string): Promise<void> {
   try {
     await globalThis.navigator.clipboard.writeText(text)
-  } catch {
+  } catch (_error) {
     // Clipboard access can be denied; the banner's own text stays readable.
   }
 }

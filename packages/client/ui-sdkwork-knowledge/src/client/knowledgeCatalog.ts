@@ -22,6 +22,13 @@ import {
   createKnowledgeRagSelectionStore,
   type KnowledgeRagSelectionStore,
 } from './knowledgeRagSelection.ts'
+import {
+  listAllKnowledgeSpaces,
+  normalizeKnowledgeSpaceMode,
+  type KnowledgeSpaceMode,
+  type KnowledgeSpacesApi,
+  type KnowledgeSpaceWire,
+} from './knowledgeSpaces.ts'
 
 /** Group a knowledge base belongs to, in the application's presentation order. */
 export type KnowledgeBaseKind = 'team' | 'personal'
@@ -36,6 +43,8 @@ export interface KnowledgeBaseSummary {
   readonly kind: KnowledgeBaseKind
   /** Indexed documents, when the application reports a count. */
   readonly documentCount?: number
+  /** How the space answers content queries, when the app API reports it. */
+  readonly knowledgeMode?: KnowledgeSpaceMode
 }
 
 /** One retrieved passage, already reduced to the fields composer text uses. */
@@ -75,6 +84,7 @@ export interface KnowledgeBaseRecord {
   readonly name?: string
   readonly type?: string
   readonly count?: number
+  readonly knowledgeMode?: KnowledgeSpaceMode
 }
 
 /** One retrieval hit, reduced to the fields this catalog reads. */
@@ -131,6 +141,8 @@ export interface KnowledgeBaseAppClient {
         options?: { readonly signal?: AbortSignal },
       ): Promise<KnowledgeRetrievalResultLike>
     }
+    /** Space catalog; absent only in older fakes that expose retrieval alone. */
+    readonly spaces?: KnowledgeSpacesApi
     /** Document catalog; absent only in older fakes that expose retrieval alone. */
     readonly documents?: {
       list(
@@ -153,8 +165,12 @@ export interface KnowledgeBaseAppClient {
 
 /** Injected capabilities behind the catalog. */
 export interface KnowledgeBaseCatalogDeps {
-  /** @returns the knowledge bases the application offers for selection. */
-  listBases(): Promise<readonly KnowledgeBaseRecord[]>
+  /**
+   * List the knowledge bases the application offers for selection.
+   * @param signal - cancels the catalog read.
+   * @returns selectable knowledge base records.
+   */
+  listBases(signal?: AbortSignal): Promise<readonly KnowledgeBaseRecord[]>
   /** @returns the generated app client bound to the active environment and tokens. */
   client(): KnowledgeBaseAppClient
   /** Conversation-scoped RAG selection owner; a private in-memory store when omitted. */
@@ -215,7 +231,56 @@ function toSummary(record: KnowledgeBaseRecord): KnowledgeBaseSummary | undefine
     name,
     kind: record.type,
     ...(count === undefined ? {} : { documentCount: count }),
+    ...(record.knowledgeMode === undefined ? {} : { knowledgeMode: record.knowledgeMode }),
   }
+}
+
+/**
+ * Project one backend space row onto the catalog record vocabulary. Only
+ * active spaces with an id and a display name are selectable; `scope` maps
+ * public/team/enterprise spaces to the team group and personal or missing scope
+ * to the personal group, matching the app API's default scope.
+ * @param space - row returned by `knowledge.spaces.list`.
+ * @returns the catalog record, or undefined for an unusable row.
+ */
+function backendSpaceRecord(space: KnowledgeSpaceWire): KnowledgeBaseRecord | undefined {
+  const id = space.id?.trim() ?? ''
+  const name = space.name?.trim() ?? ''
+  if (id === '' || id === '0' || name === '') return undefined
+  if (space.status !== undefined && space.status !== null && space.status !== 'active') return undefined
+  const type = space.scope === 'team' || space.scope === 'public' || space.scope === 'enterprise'
+    ? 'team'
+    : 'personal'
+  return {
+    id,
+    name,
+    type,
+    ...(space.knowledgeMode === undefined || space.knowledgeMode === null
+      ? {}
+      : { knowledgeMode: normalizeKnowledgeSpaceMode(space.knowledgeMode) }),
+  }
+}
+
+/**
+ * List the signed-in user's backend knowledge spaces with their knowledge
+ * modes, reading every page of `knowledge.spaces.list`. This is the
+ * authentic app-API catalog used before the app's local selection projection.
+ * @param client - generated Knowledge Base app client.
+ * @param signal - cancels the paginated reads.
+ * @returns selectable records in API order.
+ */
+export async function listKnowledgeBaseRecords(
+  client: KnowledgeBaseAppClient,
+  signal?: AbortSignal,
+): Promise<readonly KnowledgeBaseRecord[]> {
+  const spaces = client.knowledge.spaces
+  if (spaces === undefined) return []
+  const rows: KnowledgeBaseRecord[] = []
+  for (const space of await listAllKnowledgeSpaces(spaces, signal)) {
+    const record = backendSpaceRecord(space)
+    if (record !== undefined) rows.push(record)
+  }
+  return rows
 }
 
 /**
@@ -227,7 +292,7 @@ export function createKnowledgeBaseCatalog(deps: KnowledgeBaseCatalogDeps): Know
   const rag = deps.rag ?? createKnowledgeRagSelectionStore({ storage: null })
   const selectableBases = async (signal: AbortSignal): Promise<readonly KnowledgeBaseSummary[]> => {
     signal.throwIfAborted()
-    const entries = await deps.listBases()
+    const entries = await deps.listBases(signal)
     signal.throwIfAborted()
     const bases: KnowledgeBaseSummary[] = []
     for (const entry of entries) {

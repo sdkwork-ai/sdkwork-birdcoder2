@@ -19,6 +19,7 @@ import type {
   MediaPlatform,
   SdkworkKnowledgeArticle,
   SdkworkKnowledgeCitation,
+  SdkworkKnowledgeOkfAnswer,
   SdkworkKnowledgeRequestEvent,
   SdkworkKnowledgeResult,
   SdkworkKnowledgeSearchHit,
@@ -28,6 +29,11 @@ import type {
 } from '@deepseek-ai/dsh-tool-sdkwork-knowledge/types'
 import type { KnowledgeBaseRecord } from './knowledgeCatalog.ts'
 import type { KnowledgeRagSelection } from './knowledgeRagSelection.ts'
+import {
+  resolveKnowledgeSpaceModes,
+  type KnowledgeSpacesApi,
+  type KnowledgeSpaceMode,
+} from './knowledgeSpaces.ts'
 
 /**
  * The request as the Client receives it. The Host side types `agent` as the
@@ -90,6 +96,8 @@ export interface KnowledgeConversationClient {
         includeTrace: boolean
       }): Promise<KnowledgeRetrievalResultLike>
     }
+    /** Space catalog with knowledge modes; absent only in older fakes. */
+    readonly spaces?: KnowledgeSpacesApi
     ingests: {
       create(body: {
         spaceId: string
@@ -126,6 +134,13 @@ export interface KnowledgeConversationClient {
           markdown: string
           publish: boolean
         }): Promise<{ conceptId: string; title: string; updatedAt?: string }>
+      }
+      /** OKF-bundle question API; absent only in older fakes. */
+      readonly queries?: {
+        create(body: { spaceId: string; query: string }): Promise<{
+          answerMarkdown?: string
+          traceId?: string | null
+        }>
       }
     }
     wechat: {
@@ -740,11 +755,38 @@ async function searchKnowledge(
   }
   const spaceNames = new Map(targets.map(target => [target.id, target.name]))
   const client = ports.client()
+  const modes = await resolveKnowledgeSpaceModes(
+    client.knowledge.spaces,
+    targets.map(target => target.id),
+  )
+  const ragTargets: SearchTarget[] = []
+  const okfTargets: SearchTarget[] = []
+  const searchedTargets: SearchTarget[] = []
+  for (const target of targets) {
+    const mode: KnowledgeSpaceMode = modes.get(target.id) ?? 'okf_bundle'
+    if (mode === 'rag') {
+      ragTargets.push(target)
+      searchedTargets.push(target)
+    } else if (mode === 'okf_bundle') {
+      okfTargets.push(target)
+      searchedTargets.push(target)
+    }
+  }
+  if (searchedTargets.length === 0) {
+    throw new ConversationFailure(
+      'retrieval',
+      'UNSUPPORTED_KNOWLEDGE_MODE',
+      'The selected knowledge spaces use an external knowledge engine that this client cannot query directly. Choose a RAG or OKF knowledge space instead.',
+    )
+  }
   const retrievalIds: string[] = []
   const collected: SdkworkKnowledgeSearchHit[] = []
   let citationsAvailable = false
-  for (let offset = 0; offset < targets.length; offset += MAX_RETRIEVAL_BINDINGS) {
-    const batch = targets.slice(offset, offset + MAX_RETRIEVAL_BINDINGS)
+  // The retrieval endpoint rejects the whole request when any binding is not
+  // a RAG space (`rag_retrieval_mode_required`, 40003); OKF spaces answer the
+  // OKF query API below instead.
+  for (let offset = 0; offset < ragTargets.length; offset += MAX_RETRIEVAL_BINDINGS) {
+    const batch = ragTargets.slice(offset, offset + MAX_RETRIEVAL_BINDINGS)
     const result = await client.knowledge.retrievals.create({
       query,
       bindings: batch.map(target => ({ spaceId: target.id, priority: 0, topK })),
@@ -759,6 +801,14 @@ async function searchKnowledge(
       if (mapped !== undefined) collected.push(mapped)
     }
   }
+  const okf = await queryOkfSpaces(client, okfTargets, query)
+  if (ragTargets.length === 0 && okf.answers.length === 0 && okf.failed > 0) {
+    throw new ConversationFailure(
+      'retrieval',
+      'OKF_QUERY_FAILED',
+      'The selected OKF knowledge spaces did not return an answer.',
+    )
+  }
   const deduped = new Map<string, SdkworkKnowledgeSearchHit>()
   for (const hit of rankSearchHits(collected)) {
     if (!deduped.has(hit.chunkId)) deduped.set(hit.chunkId, hit)
@@ -770,10 +820,50 @@ async function searchKnowledge(
     action: 'retrieval.search',
     ...(retrievalIds.length === 0 ? {} : { retrievalId: retrievalIds[0] }),
     ...(retrievalIds.length === 0 ? {} : { retrievalIds }),
-    targets: targets.map(target => ({ id: target.id, name: target.name })),
+    ...(okf.answers.length === 0 ? {} : { okfAnswers: okf.answers }),
+    targets: searchedTargets.map(target => ({ id: target.id, name: target.name })),
     hits,
     citationsAvailable,
   }
+}
+
+/** Maximum OKF spaces queried for one retrieval request. */
+const MAX_OKF_QUERY_SPACES = 5
+
+/**
+ * Query OKF-bundle spaces through their native query endpoint. OKF answers
+ * carry space attribution rather than RAG chunk citations, so they are returned
+ * alongside retrieval hits instead of being forced into a fabricated citation.
+ * @param client - generated app client.
+ * @param targets - OKF-bundle targets.
+ * @param query - retrieval query.
+ * @returns answers with non-empty Markdown, and how many queries failed.
+ */
+async function queryOkfSpaces(
+  client: KnowledgeConversationClient,
+  targets: readonly SearchTarget[],
+  query: string,
+): Promise<{ answers: SdkworkKnowledgeOkfAnswer[]; failed: number }> {
+  const queries = client.knowledge.okf.queries
+  if (queries === undefined || targets.length === 0) return { answers: [], failed: 0 }
+  const answers: SdkworkKnowledgeOkfAnswer[] = []
+  let failed = 0
+  for (const target of targets.slice(0, MAX_OKF_QUERY_SPACES)) {
+    try {
+      const result = await queries.create({ spaceId: target.id, query })
+      const answerMarkdown = result.answerMarkdown?.trim() ?? ''
+      if (answerMarkdown === '') continue
+      answers.push({
+        spaceId: target.id,
+        ...(target.name === '' ? {} : { spaceName: target.name }),
+        answerMarkdown,
+        ...(typeof result.traceId === 'string' && result.traceId !== '' ? { traceId: result.traceId } : {}),
+      })
+    } catch {
+      failed += 1
+    }
+  }
+  return { answers, failed }
 }
 
 /** Safety bound on the document pages one lookup follows. */

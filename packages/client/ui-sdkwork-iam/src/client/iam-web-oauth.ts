@@ -120,7 +120,7 @@ export function createBrowserIamWebOAuthFlowStore(
   const clear = (): void => {
     try {
       storage.removeItem(IAM_WEB_OAUTH_FLOW_STORAGE_KEY)
-    } catch {
+    } catch (_error) {
       // Storage may be denied (private mode); the login simply cannot resume.
     }
   }
@@ -149,7 +149,7 @@ export function createBrowserIamWebOAuthFlowStore(
     save(flow: IamWebOAuthPendingFlow): void {
       try {
         storage.setItem(IAM_WEB_OAUTH_FLOW_STORAGE_KEY, JSON.stringify(flow))
-      } catch {
+      } catch (_error) {
         // Storage may be denied (quota, private mode); the flow cannot resume.
       }
     },

@@ -250,7 +250,7 @@ function readComposerPreference(): boolean {
 function writeComposerPreference(enabled: boolean): void {
   try {
     globalThis.localStorage.setItem(COMPOSER_PREF_KEY, enabled ? 'true' : 'false')
-  } catch {
+  } catch (_error) {
     // A failed write leaves the in-memory value authoritative for this session.
   }
 }
@@ -449,13 +449,15 @@ export function createCollectionsStore(options: { port: CollectionsPort }): Coll
    */
   const refreshTags = async (): Promise<void> => {
     const generation = ++tagsGeneration
+    let availableTags: readonly CollectionTagCountView[]
     try {
-      const availableTags = await port.listTags()
-      if (generation !== tagsGeneration) return
-      publish({ availableTags })
-    } catch {
+      availableTags = await port.listTags()
+    } catch (_error) {
       // Counts stay at their last known value; the next reload retries.
+      return
     }
+    if (generation !== tagsGeneration) return
+    publish({ availableTags })
   }
 
   /**

@@ -196,9 +196,15 @@ export function createIamTokenStore(options: CreateIamTokenStoreOptions): IamTok
         if (hasIamSessionTokens(legacy)) {
           try {
             await host.save(legacy)
-            storage.removeItem(options.storageKey)
-          } catch {
+          } catch (_error) {
             // Keep the legacy copy when the host cannot persist it yet.
+            options.onTokens?.(legacy)
+            return legacy
+          }
+          try {
+            storage.removeItem(options.storageKey)
+          } catch (_error) {
+            // The host copy is durable; a refused local removal leaves only a stale legacy copy.
           }
           options.onTokens?.(legacy)
           return legacy

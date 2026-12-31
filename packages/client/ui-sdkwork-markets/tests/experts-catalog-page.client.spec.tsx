@@ -1126,15 +1126,17 @@ describe('ExpertsCatalogPage curated shelf', () => {
     setScrollLeft(100)
     // The component observes the shelf element, not the window: a panel resize
     // reaches it through the ResizeObserver callback.
-    expect(observers.at(-1)?.observed).toContain(shelf)
+    await waitFor(() => { expect(observers.at(-1)?.observed).toContain(shelf) })
     act(() => { observers.at(-1)!.callback([], undefined as never) })
     expect(view.getByLabelText(LEFT)).toBeTruthy()
     expect(view.getByLabelText(RIGHT)).toBeTruthy()
     // A size change that makes the row fit again withdraws both arrows.
     stubShelf(shelf, { scrollWidth: 200, clientWidth: 200 })
     act(() => { observers.at(-1)!.callback([], undefined as never) })
-    expect(view.queryByLabelText(LEFT)).toBeNull()
-    expect(view.queryByLabelText(RIGHT)).toBeNull()
+    await waitFor(() => {
+      expect(view.queryByLabelText(LEFT)).toBeNull()
+      expect(view.queryByLabelText(RIGHT)).toBeNull()
+    })
     restore()
   })
 

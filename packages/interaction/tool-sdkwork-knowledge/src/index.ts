@@ -55,6 +55,7 @@ export type {
   SdkworkKnowledgeArticle,
   SdkworkKnowledgeCitation,
   SdkworkKnowledgeFailureStage,
+  SdkworkKnowledgeOkfAnswer,
   SdkworkKnowledgeRequestEvent,
   SdkworkKnowledgeResult,
   SdkworkKnowledgeSearchHit,
@@ -443,6 +444,19 @@ const RESULT_SCHEMA = {
     retrievalId: { type: 'string' },
     retrievalIds: { type: 'array', items: { type: 'string' } },
     citationsAvailable: { type: 'boolean' },
+    okfAnswers: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          spaceId: { type: 'string', required: true },
+          spaceName: { type: 'string' },
+          answerMarkdown: { type: 'string', required: true },
+          traceId: { type: 'string' },
+        },
+      },
+    },
     targets: {
       type: 'array',
       items: {
@@ -1092,6 +1106,12 @@ export interface KnowledgeDescribeValue {
     message?: string
   }
   hits?: SdkworkKnowledgeSearchHit[]
+  okfAnswers?: {
+    spaceId: string
+    spaceName?: string
+    answerMarkdown: string
+    traceId?: string
+  }[]
   retrievalId?: string
   retrievalIds?: string[]
   targets?: { id: string; name: string }[]
@@ -1173,8 +1193,11 @@ export function describeResult(value: KnowledgeDescribeValue): string {
   }
   if (value.hits !== undefined) {
     const targets = value.targets?.map(target => target.name === '' ? target.id : `${target.name} (id ${target.id})`).join(', ') ?? ''
+    const okfCount = value.okfAnswers?.length ?? 0
     if (value.hits.length === 0) {
-      lines.push('No knowledge passages matched the query.')
+      lines.push(okfCount > 0
+        ? 'No RAG passages matched the query; see the OKF knowledge answers below.'
+        : 'No knowledge passages matched the query.')
     } else {
       lines.push(`Retrieved ${String(value.hits.length)} knowledge passage${value.hits.length === 1 ? '' : 's'}${targets === '' ? '' : ` from ${targets}`}:`)
       for (const [index, hit] of value.hits.entries()) {
@@ -1195,6 +1218,17 @@ export function describeResult(value: KnowledgeDescribeValue): string {
         ].filter(part => part !== '').join(', ')
         lines.push(`- "${citation.title}" (document ${citation.documentId}; ${extra})`)
       }
+    }
+  }
+  if (value.okfAnswers !== undefined && value.okfAnswers.length > 0) {
+    lines.push('OKF knowledge answers:')
+    for (const answer of value.okfAnswers) {
+      const space = answer.spaceName === undefined || answer.spaceName === ''
+        ? answer.spaceId
+        : `${answer.spaceName} (space ${answer.spaceId})`
+      const trace = answer.traceId === undefined ? '' : ` · trace ${answer.traceId}`
+      lines.push(`- ${space}${trace}`)
+      lines.push(answer.answerMarkdown)
     }
   }
   return lines.length === 0 ? `${value.action} completed` : lines.join('\n')

@@ -186,6 +186,18 @@ export interface SdkworkKnowledgeTarget {
   readonly name: string
 }
 
+/** One OKF-bundle space answer returned for a retrieval query. */
+export interface SdkworkKnowledgeOkfAnswer {
+  /** Knowledge space the answer came from. */
+  readonly spaceId: string
+  /** Display name of that space, when known. */
+  readonly spaceName?: string
+  /** Answer Markdown the OKF query endpoint returned. */
+  readonly answerMarkdown: string
+  /** Query trace id, when the service reported one. */
+  readonly traceId?: string
+}
+
 /** One knowledge article (an ingested document or an OKF concept). */
 export interface SdkworkKnowledgeArticle {
   /** Document id when the article is an ingested document. */
@@ -389,6 +401,8 @@ export interface SdkworkKnowledgeResult {
   readonly retrievalId?: string
   /** Every retrieval trace id when an all-knowledge search spans several batches. */
   readonly retrievalIds?: string[]
+  /** OKF-bundle knowledge answers returned for the same retrieval query. */
+  readonly okfAnswers?: SdkworkKnowledgeOkfAnswer[]
   /** Knowledge spaces the retrieval targeted. */
   readonly targets?: SdkworkKnowledgeTarget[]
   /** Whether the returned passages carry citation metadata. */
