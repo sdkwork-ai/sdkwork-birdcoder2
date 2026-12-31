@@ -29,7 +29,7 @@ The Web bundle mounts this plugin as `ui-sdkwork-message-center`. It contributes
 
 The shortcut and the page read one snapshot source, so the badge and the rendered unread state cannot disagree. The plugin owns polling, the unread badge, acknowledgement, and presentation; the notification service owns visibility, ordering, and consumption. The left column stays in place while the page is open, and selecting a session returns the center column to that conversation.
 
-Startup and every credential or environment write start a new read cycle with an immediate `list` request. Credential writes come from `ctx.iam.sessionTokens()` and `ctx.iam.onAuthToken()`; the static `accessToken` of the active environment profile fills the access-token header when the session carries none, so a deployment with a bootstrap token still reads. Selecting the shortcut re-reads the first page; the badge poll reads at `pollIntervalMs` until the plugin is disposed. The page is the first `pageSize` notifications; `hasMore` renders the load-more row. Nothing is stored in the browser beyond the mounted snapshot.
+Startup and every credential or environment write start a new read cycle with an immediate `list` request. The transport reads the shared `ctx.sdkworkTokenManager`, which `ui-sdkwork-iam` updates from `ctx.iam.sessionTokens()` and `ctx.iam.onAuthToken()`; the static `accessToken` of the active environment profile fills the access-token header when the session carries none, so a deployment with a bootstrap token still reads. Selecting the shortcut re-reads the first page; the badge poll reads at `pollIntervalMs` until the plugin is disposed. The page is the first `pageSize` notifications; `hasMore` renders the load-more row. Nothing is stored in the browser beyond the mounted snapshot.
 
 Every failure is classified for the presentation: a refused credential (`401`, or `403` without the CORS problem code) clears the badge and shows the signed-in-empty state with the in-app sign-in gesture (`requestSignInInPlace`), a network or gateway failure with no cached page shows the retry state, and a later failure keeps the cached page behind a retry banner. Acknowledgement is optimistic: the notification is marked read before the write, a refused write reports the banner and reconciles on the next read, and a refused credential returns to the signed-out state.
 
@@ -55,7 +55,7 @@ Each item carries `id`, `appId`, `title`, `desc`, `content`, `time`, `type` (`in
 | `pollIntervalMs` | `60000` | Badge polling interval in milliseconds. |
 | `pageSize` | `20` | Notifications requested per page; the API accepts 1–200. |
 
-Both fields are volatile, so a `cordis.yml` change reaches open pages from the next poll without remounting the plugin. The API origin and static access token come from the shared [ui-sdkwork-env](../ui-sdkwork-env/README.md) profile; the credential triple comes from `ctx.iam`.
+Both fields are volatile, so a `cordis.yml` change reaches open pages from the next poll without remounting the plugin. The API origin and static access token come from the shared [ui-sdkwork-env](../ui-sdkwork-env/README.md) profile; the credential triple comes from `ctx.iam` through the shared `ctx.sdkworkTokenManager`.
 
 <a id="model-experience"></a>
 ## Model Experience

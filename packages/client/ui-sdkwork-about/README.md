@@ -49,7 +49,7 @@ Each application mode registers its own deploy application (the repository's `.e
 
 ## Implementation notes
 
-- The plugin is gated on the `env` and `iam` Cordis services (`inject`), so a composition without `ui-sdkwork-env` or `ui-sdkwork-iam` leaves it pending rather than reading an unconfigured endpoint or an unauthenticated session.
+- The plugin is gated on the `env`, `iam`, and `sdkworkTokenManager` Cordis services (`inject`), so a composition without `ui-sdkwork-env` or `ui-sdkwork-iam` leaves it pending rather than reading an unconfigured endpoint or an unauthenticated session. The installation client uses the shared IAM token manager (`ctx.sdkworkTokenManager`) instead of creating a private one.
 - The SDK client is constructed in the apply closure, never in a component; the response is narrowed at the wire boundary and the components receive plain data through the injected face.
 - The dialog's visibility lives in a declared store created once in `apply`, so the service and the rendered dialog cannot disagree.
 

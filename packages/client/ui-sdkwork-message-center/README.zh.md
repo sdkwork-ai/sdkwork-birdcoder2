@@ -29,7 +29,7 @@ Web 组合以 `ui-sdkwork-message-center` 挂载本插件。它只贡献两个�
 
 快捷入口与页面读取同一个快照源，因此未读标记与页面渲染的未读状态不会互相矛盾。插件负责轮询、未读标记、确认与展示；通知服务负责可见性、排序与消费。页面打开期间左侧栏保持原位，选中任一会话即可让中间栏回到该对话。
 
-启动时以及每次凭据或环境写入都会开启新的读取周期并立即发出 `list` 请求。凭据写入来自 `ctx.iam.sessionTokens()` 与 `ctx.iam.onAuthToken()`；当会话不携带访问令牌时，当前环境配置里的静态 `accessToken` 会补充访问令牌请求头，因此带有引导令牌的部署同样可以读取。选中快捷入口会重新读取第一页；未读标记轮询按 `pollIntervalMs` 执行，直到插件被释放。页面就是前 `pageSize` 条通知；`hasMore` 会渲染加载更多行。除已挂载的快照外，浏览器不保存任何内容。
+启动时以及每次凭据或环境写入都会开启新的读取周期并立即发出 `list` 请求。传输层读取共享的 `ctx.sdkworkTokenManager`，由 `ui-sdkwork-iam` 根据 `ctx.iam.sessionTokens()` 与 `ctx.iam.onAuthToken()` 更新；当会话不携带访问令牌时，当前环境配置里的静态 `accessToken` 会补充访问令牌请求头，因此带有引导令牌的部署同样可以读取。选中快捷入口会重新读取第一页；未读标记轮询按 `pollIntervalMs` 执行，直到插件被释放。页面就是前 `pageSize` 条通知；`hasMore` 会渲染加载更多行。除已挂载的快照外，浏览器不保存任何内容。
 
 每种失败都会为展示层分类：凭据被拒绝（`401`，或不带 CORS 问题码的 `403`）会清空未读标记并显示带应用内登录手势（`requestSignInInPlace`）的已登出空状态；尚无缓存页时的网络或网关失败显示重试状态；后续失败则在缓存页之上显示重试横幅。确认是乐观的：通知在写入前先标记为已读，写入被拒绝时报告横幅并在下一次读取时校正，凭据被拒绝时回到已登出状态。
 
@@ -55,7 +55,7 @@ Web 组合以 `ui-sdkwork-message-center` 挂载本插件。它只贡献两个�
 | `pollIntervalMs` | `60000` | 未读标记轮询间隔，单位毫秒。 |
 | `pageSize` | `20` | 每页请求的通知数；该 API 接受 1–200。 |
 
-两个字段都是 volatile，因此 `cordis.yml` 的修改会在下一次轮询时到达已打开的页面，无需重新挂载插件。API 源与静态访问令牌来自共享的 [ui-sdkwork-env](../ui-sdkwork-env/README.zh.md) 配置；凭据三元组来自 `ctx.iam`。
+两个字段都是 volatile，因此 `cordis.yml` 的修改会在下一次轮询时到达已打开的页面，无需重新挂载插件。API 源与静态访问令牌来自共享的 [ui-sdkwork-env](../ui-sdkwork-env/README.zh.md) 配置；凭据三元组由 `ctx.iam` 经共享的 `ctx.sdkworkTokenManager` 提供。
 
 <a id="model-experience"></a>
 ## 模型体验

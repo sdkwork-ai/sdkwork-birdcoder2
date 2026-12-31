@@ -54,7 +54,7 @@ SDKWork 关于 plugin：一个设置页（id `about`，order `1000`，排在所�
 <a id="implementation-notes"></a>
 ## 实现说明
 
-- 插件以 `env` 与 `iam` Cordis 服务为前置（`inject`），缺少 `ui-sdkwork-env` 或 `ui-sdkwork-iam` 的组合会让插件保持 pending，而不是读取未配置的地址或未登录的会话。
+- 插件以 `env`、`iam` 与 `sdkworkTokenManager` Cordis 服务为前置（`inject`），缺少 `ui-sdkwork-env` 或 `ui-sdkwork-iam` 的组合会让插件保持 pending，而不是读取未配置的地址或未登录的会话。安装信息客户端使用共享的 IAM 令牌管理器（`ctx.sdkworkTokenManager`），不自行创建私有管理器。
 - SDK 客户端在 apply 闭包中构建，组件中从不构建；响应在网络边界收窄，组件通过注入面接收纯数据。
 - 对话框可见性保存在 apply 中一次性创建的声明式 store 中，因此服务与渲染出的对话框不会不一致。
 

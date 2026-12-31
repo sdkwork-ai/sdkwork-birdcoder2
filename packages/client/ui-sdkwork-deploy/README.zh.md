@@ -98,7 +98,7 @@ kind: "package-reference"
 - `src/client/scaffoldPublish.ts` — 发布计划与状态机：平台应用匹配（清单链路 → slug/名称 → 展示名）、按平台应用 + 标识的脚手架去重、版本递增、注册平台应用、打包上传、脚手架创建/更新与版本追加、审核提交与清单链路写入。
 - `src/client/scaffoldDownload.ts` — 安装规划与对账：`apps/<标识>` 目标与数字后缀避让、自定义绝对目标、父目录创建、清单发现、脚手架链路写入，以及 `apps/README.md` 行更新与面向用户的提示。
 - `src/client/scaffoldPorts.ts` — 把纯发布/安装模块接到生成式 deploy/drive 客户端与宿主桥的适配器，含账号作用域的应用/脚手架翻页与源码脚手架包类型。
-- `src/client/deployHost.ts` — 环境/IAM 适配、客户端构造（对齐 `ui-sdkwork-drive` 模式）、workspace 列举/扫描桥、当前账号投影（id、展示名、头像、邮箱）、脚手架打包读取桥（`listScaffoldFiles`/`readScaffoldFiles`）与文件写入桥（`writeScaffoldFile`）、目录创建、项目状态读取（`readProjectApp`）、项目清单读写桥（`readDeployLink`/`writeDeployLink` 接受显式项目目录，缺省为会话 cwd；`writeDeployLink` 经创建身份组合完整清单）、会话列表接入的 `notifyChange` 通道，以及应用库「打包」动作挂载的构建端口。
+- `src/client/deployHost.ts` — 环境/IAM 适配、经共享 `sdkworkTokenManager` 的客户端构造（对齐 `ui-sdkwork-drive` 模式）、workspace 列举/扫描桥、当前账号投影（id、展示名、头像、邮箱）、脚手架打包读取桥（`listScaffoldFiles`/`readScaffoldFiles`）与文件写入桥（`writeScaffoldFile`）、目录创建、项目状态读取（`readProjectApp`）、项目清单读写桥（`readDeployLink`/`writeDeployLink` 接受显式项目目录，缺省为会话 cwd；`writeDeployLink` 经创建身份组合完整清单）、会话列表接入的 `notifyChange` 通道，以及应用库「打包」动作挂载的构建端口。
 - `src/client/DeployPublishDialog.tsx` — 基于 `CreateDeployAppDialog` 的独立发布表面；已解析的关联应用直接传入，因此跳过对话框的应用选择步骤。
 - `src/client/hostArchive.ts` — 宿主打包器：把宿主的有限文件列举/分批读取变成 `directoryArchive` 的惰性文件面，打包前排除本机敏感文件，并上报读取进度。可复用的服务端对应实现位于 `sdkwork-deployments/crates/sdkwork-deploy-archive`（git 兼容的 `.gitignore` 选择、确定性 ZIP、带防护的解压）；本宿主驱动的流程仍以浏览器路径为准。
 - `src/client/gitignore.ts` — `.gitignore` 匹配器（否定、仅目录、锚定、`**`、深层文件覆盖）供目录打包器使用。
