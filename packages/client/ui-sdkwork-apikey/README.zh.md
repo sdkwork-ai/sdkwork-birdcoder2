@@ -23,7 +23,7 @@ SDKWork Cloud Router 中转站 API Key 管理插件（浏览器侧）：将宽�
 ## 工作方式
 
 - `src/client/index.ts` 注册 `apikey` 语言字典、挂载 `ApiKeyHost` 适配器，并将弹窗贡献到 `settings.apiKeys` 座位（单座；运行时授权表在 `ui-sdkwork-settings-menu` 的 `mode.rail.settings` children 中）。
-- `src/client/apikeyHost.ts` 基于共享的 `ui-sdkwork-env` + `ui-sdkwork-iam` 服务（全局令牌管理器）构建 cloudrouter app/models 生成客户端，并通过 api-keys 服务的可注入接缝（`configureApiKeyServiceClients`）绑定，环境/IAM 每次变化都会重新绑定。
+- `src/client/apikeyHost.ts` 基于共享的 `ui-sdkwork-env` 网关源与共享 SDKWork 令牌管理器（`ctx.sdkworkTokenManager`）构建 cloudrouter app/models 生成客户端，并通过 api-keys 服务的可注入接缝（`configureApiKeyServiceClients`）绑定，环境每次变化都会重新绑定。
 - `src/client/ApiKeysModal.tsx` 在宽版弹窗中承载兄弟仓库控制台的 `ApiKeysView`。视图使用 react-i18next；全局 i18next 单例在模块加载时以 vendored 控制台目录（`consoleApiKeysMessages.ts`，en + zh）初始化，并跟随宿主语言（`zh → zh-CN`，`en → en-US`）。
 - 国际化与明暗主题自适应遵循 `sdkwork-specs`（`I18N_SPEC.md`、`THEME_DARKMODE_SPEC.md`）：弹窗消费随宿主主题翻转的 `--dsw-alias-*` 令牌；兄弟仓库控制台视图的 Tailwind 工具类（含全部 `dark:` 变体）由本包自己的样式表（`src/client/apiKeysView.css`）编译。
 - 该编译产物被「容器化」。每个使用 Tailwind 的 fork 客户端产物都会按各自的源码根注入一份自己的 `@layer utilities`，而同一层内由文档顺序决定胜负——最后加载的产物因此占据了同名类，导致深色宿主下工具栏、表格与抽屉仍是白底、主按钮文案换行，而仅本样式表定义的类（`bg-slate-50`、`sm:w-72`）却表现正常。构建会把编译结果包进 `dsh-sdkwork-apikey-embed` 级联层（由 `apps/web/src/index.css` 声明在最后），并限定作用域为嵌入根节点以及视图 portal 到 `document.body` 的浮层；属性名与选择器由组件与构建共享，见 `src/client/embedScope.ts`。

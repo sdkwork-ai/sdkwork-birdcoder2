@@ -4,12 +4,12 @@
  * The capability lives in `@sdkwork/iam-pc-official-accounts` (the shared
  * official-account component): its self-service transport wraps the app tier of
  * the IAM API. This adapter owns everything behind that surface: the gateway
- * origin from the shared ui-sdkwork-env profile, the IAM session credentials
- * from `ctx.iam` mirrored into the browser-global token manager, and the
- * generated `@sdkwork/iam-app-sdk` app client whose `iam.oauth.officialAccounts`
- * slice backs every list/create/update/delete request. No backend-admin client
- * and no tenant login resource are involved: these rows are the signed-in
- * account's own channel configuration.
+ * origin from the shared ui-sdkwork-env profile, the shared SDKWork token
+ * manager (`ctx.sdkworkTokenManager`), the IAM session identity used to scope
+ * per-account caches, and the generated `@sdkwork/iam-app-sdk` app client whose
+ * `iam.oauth.officialAccounts` slice backs every list/create/update/delete
+ * request. No backend-admin client and no tenant login resource are involved:
+ * these rows are the signed-in account's own channel configuration.
  */
 import {
   createClient as createIamAppClient,
@@ -43,7 +43,7 @@ export const HOST_SELF_SERVICE_CAPABILITIES: OfficialAccountsCapabilities = {
   rollbackMenu: true,
 }
 
-/** IAM session credential fields the adapter forwards to the token manager. */
+/** IAM session fields carried by the controller state. */
 export interface OfficialAccountsHostSession {
   accessToken?: string
   authToken?: string
@@ -97,9 +97,9 @@ export interface OfficialAccountsHostOptions {
 }
 
 /**
- * Host adapter: keeps the gateway origin current, mirrors the IAM session into
- * the shared token manager before every read, and rebuilds the generated client
- * and its controller when the deployment origin changes.
+ * Host adapter: keeps the gateway origin current and rebuilds the generated
+ * client and its controller when the deployment origin changes; requests
+ * authenticate through the shared token manager, which IAM updates.
  */
 export class OfficialAccountsHost {
   private readonly options: OfficialAccountsHostOptions

@@ -23,7 +23,7 @@ SDKWork certificate management plugin (browser half): registers the **证书管�
 ## How it works
 
 - `src/client/index.ts` registers the `certificate` locale dictionaries, mounts the `CertificateHost` adapter, and contributes the modal to the `settings.certificates` seat (single seat; the runtime grant lives in `ui-sdkwork-settings-menu`'s `mode.rail.settings` children table).
-- `src/client/certificateHost.ts` builds one generated deployments client from the shared `ui-sdkwork-env` gateway origin and the `ui-sdkwork-iam` session, mirroring the session into the browser-global token manager before every read. A host revision counter moves on every environment or session transition, so the modal re-reads the client after an environment switch even while readiness stays true.
+- `src/client/certificateHost.ts` builds one generated deployments client from the shared `ui-sdkwork-env` gateway origin and the shared SDKWork token manager (`ctx.sdkworkTokenManager`, kept current by `ui-sdkwork-iam`). A host revision counter moves on every environment or session transition, so the modal re-reads the client after an environment switch even while readiness stays true.
 - `src/client/CertificateModal.tsx` is the modal frame: it decides whether a gateway origin is configured, whether an IAM session exists, and which client the workspace calls, then renders `CertificateWorkspace`. Its dismissal paths are the header button, a mask click, and Escape. Issuing a certificate opens a left `Drawer` above the modal.
 - `src/client/CertificateWorkspace.tsx` owns the certificate ledger (name, source, scope, covered identifiers, status, validity window with the server-computed days left, auto-renew), the issuance form, renewal, and deletion behind an inline confirmation. The issuance form lists only `VERIFIED` hostnames, grouped by root domain, and submits their row ids as `domainIds`.
 - Issuance validation lives in `src/client/certificateView.ts`: a name is required, at least one hostname must be selected, a `WILDCARD` scope may only include wildcard hostnames, and a `SINGLE_DOMAIN` scope may only include exact hostnames. The helper returns a problem discriminant; the component owns the localized message.
@@ -39,7 +39,7 @@ pnpm --filter @deepseek-ai/dsh-client-ui-sdkwork-certificate bundle
 <a id="dev-note"></a>
 ## Dev Note
 
-The modal is browser-only; the host half of this package is an empty `apply`. It imports no other feature plugin: shared declarations come through `import type`, and the only runtime collaboration is the injected `env`/`iam` services plus the `settings.certificates` slot grant. The generated deployments client is bundled privately, so neither the web shell nor another plugin gains a new module-table identity.
+The modal is browser-only; the host half of this package is an empty `apply`. It imports no other feature plugin: shared declarations come through `import type`, and the only runtime collaboration is the injected `env`/`iam`/`sdkworkTokenManager` services plus the `settings.certificates` slot grant. The generated deployments client is bundled privately, so neither the web shell nor another plugin gains a new module-table identity.
 
 ## Model Experience
 

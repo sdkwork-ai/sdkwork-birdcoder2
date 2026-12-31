@@ -3,57 +3,16 @@
  * capability.
  *
  * Constructs the generated cloudrouter app/models clients from the shared
- * ui-sdkwork-env and ui-sdkwork-iam services (via the global token manager —
- * the same mechanism ui-sdkwork-deploy uses) and binds them through the
- * api-keys service's injectable seam (`configureApiKeyServiceClients`), so
- * the embedded ApiKeysView stays host-agnostic: it keeps calling its own
- * service layer, which now resolves clients from the seam instead of the
- * console-only factory.
+ * ui-sdkwork-env gateway origin and the shared SDKWork token manager
+ * (`ctx.sdkworkTokenManager`) and binds them through the api-keys service's
+ * injectable seam (`configureApiKeyServiceClients`), so the embedded
+ * ApiKeysView stays host-agnostic: it keeps calling its own service layer,
+ * which now resolves clients from the seam instead of the console-only factory.
  */
 import { createClient as createCloudRouterAppClient, type SdkworkAppClient } from '@sdkwork/cloudrouter-app-sdk'
 import { createClient as createModelsAppClient, type SdkworkAppClient as ModelsAppClient } from '@sdkwork/models-app-sdk'
 import { configureApiKeyServiceClients } from '@sdkwork/cloudrouter-pc-console-api-keys'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
-
-/** IAM session shape consumed when syncing tokens (deployHost precedent). */
-export interface ApiKeyHostIamSession {
-  authToken?: string
-  accessToken?: string
-  refreshToken?: string
-  sessionId?: string
-  user?: {
-    id: string
-    displayName?: string
-    avatarUrl?: string
-    email?: string
-  }
-  context?: {
-    tenantId: string
-    userId: string
-    organizationId?: string
-    sessionId?: string
-    appId?: string
-    environment?: string
-    deploymentMode?: string
-    authLevel?: string
-    dataScope?: string[]
-    permissionScope?: string[]
-    actorId?: string
-    actorKind?: string
-    deviceId?: string
-  }
-  updatedAt?: string
-}
-
-/** Minimal IAM controller state consumed by the adapter. */
-export interface ApiKeyHostIam {
-  controller: {
-    getState(): {
-      session: ApiKeyHostIamSession | null
-    }
-    subscribe(listener: () => void): () => void
-  }
-}
 
 /** Minimal environment service consumed by the adapter. */
 export interface ApiKeyHostEnvironment {
@@ -68,7 +27,6 @@ export interface ApiKeyHostEnvironment {
 /** Adapter options. */
 export interface ApiKeyHostOptions {
   env: ApiKeyHostEnvironment
-  iam: ApiKeyHostIam
   /**
    * The SDKWork credential transport, handed in by the plugin from
    * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
@@ -91,9 +49,10 @@ export function readActiveApiKeyHost(): ApiKeyHost | undefined {
 }
 
 /**
- * Host adapter: keeps the clients fresh across environment and IAM changes,
- * syncs the global token manager before every read, and re-binds the service
- * seam so the next service call uses the current clients.
+ * Host adapter: keeps the clients fresh across environment changes and
+ * re-binds the service seam so the next service call uses the current clients.
+ * Requests authenticate through the shared token manager, which IAM keeps
+ * current as sessions change.
  */
 export class ApiKeyHost {
   private readonly options: ApiKeyHostOptions
@@ -102,7 +61,6 @@ export class ApiKeyHost {
   private modelsClient: ModelsAppClient | undefined
   private clientBaseUrl: string | undefined
   private offEnvironment: (() => void) | undefined
-  private offIam: (() => void) | undefined
   private disposed = false
 
   constructor(options: ApiKeyHostOptions) {
@@ -116,10 +74,9 @@ export class ApiKeyHost {
     activeHost = host
   }
 
-  /** Start observing host changes; refresh the seam on every transition. */
+  /** Start observing environment changes; refresh the seam on every transition. */
   mount(): void {
-    this.offEnvironment = this.options.env.subscribe(() =>{  this.refresh() })
-    this.offIam = this.options.iam.controller.subscribe(() =>{  this.refresh() })
+    this.offEnvironment = this.options.env.subscribe(() => { this.refresh() })
     ApiKeyHost.adopt(this)
     this.refresh()
   }
@@ -128,7 +85,6 @@ export class ApiKeyHost {
     if (this.disposed) return
     this.disposed = true
     this.offEnvironment?.()
-    this.offIam?.()
     if (activeHost === this) activeHost = undefined
   }
 
@@ -138,9 +94,9 @@ export class ApiKeyHost {
   }
 
   /**
-   * Sync tokens and (re)build the generated clients when the gateway origin
-   * changed, then re-bind the service seam. No-op while the origin is unset —
-   * the section renders its not-configured hint instead of failing.
+   * (Re)build the generated clients when the gateway origin changed, then
+   * re-bind the service seam. No-op while the origin is unset — the section
+   * renders its not-configured hint instead of failing.
    */
   refresh(): void {
     if (this.disposed) return
@@ -163,19 +119,6 @@ export class ApiKeyHost {
       this.modelsClient = createModelsAppClient(common)
     }
     configureApiKeyServiceClients({ appClient: this.appClient, modelsClient: this.modelsClient })
-  }
-
-  /** Mirror the gateway origin into the console runtime env (call-time reads). */
-  private syncRuntimeEnv(origin: string): void {
-    const globalWindow = globalThis as typeof globalThis & {
-      __CLOUDROUTER_ENV__?: Record<string, string>
-    }
-    globalWindow.__CLOUDROUTER_ENV__ = {
-      ...globalWindow.__CLOUDROUTER_ENV__,
-      VITE_CLOUDROUTER_APP_API_BASE_URL: origin,
-      VITE_SDKWORK_MODELS_APP_API_BASE_URL: origin,
-      VITE_CLOUDROUTER_OPEN_API_BASE_URL: origin,
-    }
   }
 
   private readBaseUrl(): string {

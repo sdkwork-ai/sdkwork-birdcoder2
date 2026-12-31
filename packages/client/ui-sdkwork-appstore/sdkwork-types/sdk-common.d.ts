@@ -1,21 +1,51 @@
 /**
- * Declaration facade for the SDKWork token-manager surface used by this
- * plugin. The tests project and browser bundle resolve the real package.
+ * Declaration facade for `@sdkwork/sdk-common`: the token-manager surface
+ * this package composes. The emit program resolves these declarations so the
+ * sdkwork source never enters the typecheck/declaration machinery; the tests
+ * project (tsconfig.tests.json) and the bundle resolve the REAL package and
+ * act as the drift guard.
  */
 
-/** Token values copied from the host IAM session. */
+/** The token set a session carries. */
 export interface AuthTokens {
   accessToken?: string
   authToken?: string
   refreshToken?: string
+  expiresIn?: number
+  expiresAt?: number
+  tokenType?: string
+  scope?: string
 }
 
-/** Token persistence face required by the composed App Store client. */
+/** Optional token lifecycle events. */
+export interface TokenManagerEvents {
+  onTokenRefresh?: (tokens: AuthTokens) => void
+  onTokenExpired?: () => void
+  onTokenCleared?: () => void
+  onTokenSet?: (tokens: AuthTokens) => void
+  onTokenInvalid?: () => void
+}
+
+/** Token persistence face the generated clients read for authenticated requests. */
 export interface AuthTokenManager {
-  setAccessToken(token: string): void
+  getAccessToken(): string | undefined
+  getAuthToken(): string | undefined
+  getRefreshToken(): string | undefined
+  getTokens(): AuthTokens
   setTokens(tokens: AuthTokens): void
+  setAccessToken(token: string): void
+  setAuthToken(token: string): void
+  setRefreshToken(token: string): void
   clearTokens(): void
+  clearAuthToken(): void
+  clearAccessToken(): void
+  isExpired(): boolean
+  isValid(): boolean
+  hasToken(): boolean
+  hasAuthToken(): boolean
+  hasAccessToken(): boolean
+  willExpireIn(seconds: number): boolean
 }
 
-/** Create an in-memory SDKWork token manager. */
-export declare function createTokenManager(): AuthTokenManager
+/** Create an in-memory token manager, optionally seeded and evented. */
+export declare function createTokenManager(tokens?: AuthTokens, events?: TokenManagerEvents): AuthTokenManager

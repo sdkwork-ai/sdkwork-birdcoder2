@@ -36,7 +36,7 @@ This plugin adds the SDKWork "share" entry to the Web GUI: a share icon in the s
 1. Current session: copy the session ID.
 2. Recently published applications: lists up to five `deploy_app` records (best-effort through the deploy app API) with one-click copy of each application ID — so an app that was just published can be shared right away.
 
-The host adapter (`shareHost.ts`) constructs the generated deploy client from the shared `ui-sdkwork-env` and `ui-sdkwork-iam` services through the global token manager, matching the `ui-sdkwork-deploy` pattern.
+The host adapter (`shareHost.ts`) constructs the generated deploy client from the shared `ui-sdkwork-env` gateway origin and the shared SDKWork token manager (`ctx.sdkworkTokenManager`, kept current by `ui-sdkwork-iam`), matching the `ui-sdkwork-deploy` pattern.
 
 ## Runtime invariants
 

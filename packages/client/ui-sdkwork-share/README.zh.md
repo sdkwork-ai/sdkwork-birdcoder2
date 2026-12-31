@@ -36,7 +36,7 @@ kind: "package-reference"
 1. 当前会话：复制会话 ID。
 2. 最近发布的应用：列出最多 5 个 `deploy_app` 记录（通过 deploy app API 尽力获取），一键复制各应用 ID——刚发布的应用可立即分享。
 
-宿主适配器（`shareHost.ts`）通过全局 token manager 从共享的 `ui-sdkwork-env` 与 `ui-sdkwork-iam` 服务构造生成的 deploy 客户端，与 `ui-sdkwork-deploy` 保持一致。
+宿主适配器（`shareHost.ts`）通过共享 SDKWork 令牌管理器（`ctx.sdkworkTokenManager`，由 `ui-sdkwork-iam` 保持最新）和共享 `ui-sdkwork-env` 网关源构造生成的 deploy 客户端，与 `ui-sdkwork-deploy` 保持一致。
 
 ## 运行时不变量
 

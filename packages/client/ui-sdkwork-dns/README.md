@@ -23,7 +23,7 @@ SDKWork domain management plugin (browser half): registers the **域名管理** 
 ## How it works
 
 - `src/client/index.ts` registers the `dns` locale dictionaries, mounts the `DnsHost` adapter, and contributes the modal to the `settings.dns` seat (single seat; the runtime grant lives in `ui-sdkwork-settings-menu`'s `mode.rail.settings` children table).
-- `src/client/dnsHost.ts` builds one generated deployments client from the shared `ui-sdkwork-env` gateway origin and the `ui-sdkwork-iam` session, mirroring the session into the browser-global token manager before every read. A host revision counter moves on every environment or session transition, so the modal re-reads the client after an environment switch even while readiness stays true.
+- `src/client/dnsHost.ts` builds one generated deployments client from the shared `ui-sdkwork-env` gateway origin and the shared SDKWork token manager (`ctx.sdkworkTokenManager`, kept current by `ui-sdkwork-iam`). A host revision counter moves on every environment or session transition, so the modal re-reads the client after an environment switch even while readiness stays true.
 - `src/client/DnsModal.tsx` is the modal frame: it decides whether a gateway origin is configured, whether an IAM session exists, and which client the workspace calls, then renders `DnsWorkspace`. Its dismissal paths are the header button, a mask click, and Escape. Creating a root domain and adding a subdomain or DNS record open left `Drawer`s above the modal.
 - `src/client/DnsWorkspace.tsx` owns the root-domain ledger (`scope: USER`, so the platform's `app.<suffix>` zones are not presented as "my root domains"), the create form (apex, optional display name, DNS provider, and cloud account), pause/resume, and deletion behind an inline confirmation. It hands one selected zone to `ZoneDetail`.
 - `src/client/ZoneDetail.tsx` owns the per-zone subdomain ledger (create, verify, delete) and the DNS resolution ledger (sync from the cloud account, create, pause/resume, delete). Verification instructions render the TXT record name and proof exactly as the API returned them. Its header and every subdomain row open the zone's verification-file drawer.
@@ -41,7 +41,7 @@ pnpm --filter @deepseek-ai/dsh-client-ui-sdkwork-dns bundle
 <a id="dev-note"></a>
 ## Dev Note
 
-The modal is browser-only; the host half of this package is an empty `apply`. It imports no other feature plugin: shared declarations come through `import type`, and the only runtime collaboration is the injected `env`/`iam` services plus the `settings.dns` slot grant. The generated deployments client is bundled privately, so neither the web shell nor another plugin gains a new module-table identity.
+The modal is browser-only; the host half of this package is an empty `apply`. It imports no other feature plugin: shared declarations come through `import type`, and the only runtime collaboration is the injected `env`/`iam`/`sdkworkTokenManager` services plus the `settings.dns` slot grant. The generated deployments client is bundled privately, so neither the web shell nor another plugin gains a new module-table identity.
 
 <a id="understand-the-implementation"></a>
 ## Understand the implementation

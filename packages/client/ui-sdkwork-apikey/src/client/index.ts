@@ -5,9 +5,9 @@
  * width than the settings panel provides).
  *
  * The host adapter constructs the generated cloudrouter app/models clients
- * from the shared ui-sdkwork-env and ui-sdkwork-iam services (via the global
- * token manager) and binds them through the api-keys service's injectable
- * seam, so the view stays host-agnostic and reusable.
+ * from the shared ui-sdkwork-env gateway origin and the shared SDKWork token
+ * manager (`ctx.sdkworkTokenManager`), then binds them through the api-keys
+ * service's injectable seam, so the view stays host-agnostic and reusable.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import { ApiKeysModal } from './ApiKeysModal.tsx'
@@ -15,7 +15,7 @@ import { ApiKeyHost } from './apikeyHost.ts'
 import { en, NS, zh } from './locales.ts'
 import type { ApiKeyKey } from './locales.ts'
 
-export type { ApiKeyHost, ApiKeyHostClients, ApiKeyHostEnvironment, ApiKeyHostIam, ApiKeyHostIamSession } from './apikeyHost.ts'
+export type { ApiKeyHost, ApiKeyHostClients, ApiKeyHostEnvironment } from './apikeyHost.ts'
 export type { ApiKeyLocaleFace, ApiKeysModalProps } from './ApiKeysModal.tsx'
 export type { ApiKeyKey } from './locales.ts'
 
@@ -27,7 +27,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Required services for locale registration, the host adapter, and the modal contribution. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
+export const inject = ['slots', 'locale', 'env', 'sdkworkTokenManager']
 
 /**
  * Client plugin body: register the dictionaries, the host adapter, and the
@@ -39,7 +39,6 @@ export function apply(ctx: ClientContext): void {
 
   const host = new ApiKeyHost({
     env: ctx.get('env'),
-    iam: ctx.get('iam'),
     tokenManager: ctx.sdkworkTokenManager,
   })
   host.mount()

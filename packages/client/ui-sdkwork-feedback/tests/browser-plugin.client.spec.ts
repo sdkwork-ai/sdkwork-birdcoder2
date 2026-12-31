@@ -100,8 +100,9 @@ describe('ui-sdkwork-feedback client plugin', () => {
     expect(sourceBlank.getSnapshot()).toEqual({ available: true })
   })
 
-  it('keeps the service inert while the IAM plugin is unmounted', async () => {
-    const { ctx } = await bench()
+  it('mounts without the IAM service when the shared token manager is provided', async () => {
+    const { ctx, feedback } = await bench()
     expect(ctx.get('iam')).toBeUndefined()
+    expect(feedback.setSource).toHaveBeenCalledTimes(1)
   })
 })

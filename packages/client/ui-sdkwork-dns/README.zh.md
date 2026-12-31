@@ -23,7 +23,7 @@ SDKWork 域名管理插件（浏览器侧）：在设置菜单弹出面板中注
 ## 工作原理
 
 - `src/client/index.ts` 注册 `dns` 语言字典、挂载 `DnsHost` 适配器，并把弹窗贡献到 `settings.dns` 座位（单座；运行时授权表在 `ui-sdkwork-settings-menu` 的 `mode.rail.settings` children 中）。
-- `src/client/dnsHost.ts` 用共享的 `ui-sdkwork-env` 网关地址和 `ui-sdkwork-iam` 会话构造一个 deployments 生成客户端，并在每次读取前把会话镜像进浏览器全局 token manager。宿主 revision 计数器在每次环境或会话切换时前进，因此环境切换后即使 readiness 仍为真，弹窗也会重新读取客户端。
+- `src/client/dnsHost.ts` 用共享的 `ui-sdkwork-env` 网关地址和共享 SDKWork 令牌管理器（`ctx.sdkworkTokenManager`，由 `ui-sdkwork-iam` 保持最新）构造一个 deployments 生成客户端。宿主 revision 计数器在每次环境或会话切换时前进，因此环境切换后即使 readiness 仍为真，弹窗也会重新读取客户端。
 - `src/client/DnsModal.tsx` 是弹窗框架：它判断网关地址是否已配置、是否存在 IAM 会话、工作区该调用哪个客户端，然后渲染 `DnsWorkspace`。关闭路径为头部按钮、遮罩点击和 Escape。新增根域名、子域名或解析记录时，从弹窗上层打开左侧抽屉。
 - `src/client/DnsWorkspace.tsx` 拥有根域名台账（`scope: USER`，因此平台的 `app.<suffix>` 区域不会被当作「我的根域名」）、新增表单（根域名、可选备注、DNS 服务商、云账号）、暂停/启用，以及需要行内二次确认的删除。它把选中的根域名交给 `ZoneDetail`。
 - `src/client/ZoneDetail.tsx` 拥有单个根域名的子域名台账（新增、验证、删除）和 DNS 解析台账（从云账号同步、新增、暂停/恢复、删除）。验证指引按 API 返回原样展示 TXT 记录名与证明值。其头部与每个子域名行都会打开该根域名的校验文件抽屉。
@@ -41,7 +41,7 @@ pnpm --filter @deepseek-ai/dsh-client-ui-sdkwork-dns bundle
 <a id="dev-note"></a>
 ## 开发备注
 
-弹窗仅存在于浏览器；本包 host 半部是空的 `apply`。它不运行时导入其他功能插件：共享声明只通过 `import type` 引入，运行时协作只有注入的 `env`/`iam` 服务与 `settings.dns` 座位授权。生成的 deployments 客户端私有打包，因此 Web 外壳与其他插件都不会新增模块表身份。
+弹窗仅存在于浏览器；本包 host 半部是空的 `apply`。它不运行时导入其他功能插件：共享声明只通过 `import type` 引入，运行时协作只有注入的 `env`/`iam`/`sdkworkTokenManager` 服务与 `settings.dns` 座位授权。生成的 deployments 客户端私有打包，因此 Web 外壳与其他插件都不会新增模块表身份。
 
 <a id="understand-the-implementation"></a>
 ## 理解实现

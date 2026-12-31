@@ -12,7 +12,6 @@ import {
   ModelPriceGroupService,
   createCloudRouterPriceGroupApi,
   type PriceGroupEnvironment,
-  type PriceGroupIam,
 } from '../src/client/model-price-groups.ts'
 
 const MODEL = 'deepseek/deepseek-flash'
@@ -123,7 +122,7 @@ async function fakeCloudRouter() {
 }
 
 function environment(origin: string): PriceGroupEnvironment {
-  return { apiBaseUrl: () => origin, accessToken: () => '' }
+  return { apiBaseUrl: () => origin }
 }
 
 function manager(): ReturnType<typeof createTokenManager> {
@@ -132,17 +131,9 @@ function manager(): ReturnType<typeof createTokenManager> {
   return tokens
 }
 
-function iam(): PriceGroupIam {
-  return {
-    controller: {
-      getState: () => ({ session: { authToken: 'auth-token-value', accessToken: 'access-token-value' } }),
-    },
-  }
-}
-
 it('calls the documented app-api operations with the IAM credentials', async () => {
   const cloud = await fakeCloudRouter()
-  const api = createCloudRouterPriceGroupApi(environment(cloud.origin), iam(), manager())
+  const api = createCloudRouterPriceGroupApi(environment(cloud.origin), manager())
 
   const groups = await api.listGroups(MODEL)
   expect(groups.map(group => group.code)).toEqual(['cheap', 'premium'])
@@ -175,7 +166,7 @@ it('calls the documented app-api operations with the IAM credentials', async () 
 
 it('persists the picker choice through the generated SDK', async () => {
   const cloud = await fakeCloudRouter()
-  const service = new ModelPriceGroupService({ env: environment(cloud.origin), iam: iam(), tokenManager: manager() })
+  const service = new ModelPriceGroupService({ env: environment(cloud.origin), tokenManager: manager() })
 
   expect(await service.ensure(MODEL)).toMatchObject({ status: 'ready', model: MODEL, pinned: null })
   await service.select(MODEL, 'premium')
@@ -194,7 +185,7 @@ it('persists the picker choice through the generated SDK', async () => {
 
 it('reports an unknown model from the server as a failed read', async () => {
   const cloud = await fakeCloudRouter()
-  const service = new ModelPriceGroupService({ env: environment(cloud.origin), iam: iam(), tokenManager: manager() })
+  const service = new ModelPriceGroupService({ env: environment(cloud.origin), tokenManager: manager() })
   const state = await service.ensure('unknown/model')
   expect(state).toMatchObject({ status: 'failed', model: 'unknown/model', groups: [] })
   expect(state?.error).toBeTruthy()

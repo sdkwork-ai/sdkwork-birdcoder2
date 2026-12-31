@@ -208,8 +208,8 @@ export function readActiveDeployHost(): DeployHost | undefined {
 }
 
 /**
- * Host adapter: keeps the clients fresh across environment and IAM changes and
- * syncs the global token manager before every read.
+ * Host adapter: keeps the clients fresh across environment and IAM changes;
+ * requests authenticate through the shared token manager, which IAM updates.
  */
 export class DeployHost {
   private readonly options: DeployHostOptions

@@ -35,7 +35,7 @@ The collector base URL and app key come from the shared [ui-sdkwork-env](../ui-s
 
 ## Auth
 
-The service builds the appstore client lazily from the environment profile (an environment switch rebuilds it without reload). Credentials resolve in order: the profile's static `accessToken` when configured (non-interactive deployments), otherwise the mounted ui-sdkwork-iam controller's session (`ctx.get('iam')`, never a declared injection) — each submission re-syncs the current `authToken`/`accessToken`/`refreshToken` before sending. Without either the client carries no tokens; an anonymous submission still reaches the collector's auth wall and surfaces its 401 as the sign-in hint. Feedback itself is human-only: it never enters the Session log, model context, or telemetry.
+The service builds the appstore client lazily from the environment profile (an environment switch rebuilds it without reload) and authenticates through the shared `ctx.sdkworkTokenManager`, which `ui-sdkwork-iam` keeps current from the signed-in session and the environment's static `accessToken` (the session wins while signed in, so a non-interactive deployment with a bootstrap token still reads). Without a credential the client carries no tokens; an anonymous submission still reaches the collector's auth wall and surfaces its 401 as the sign-in hint. Feedback itself is human-only: it never enters the Session log, model context, or telemetry.
 
 ## Implementation notes
 

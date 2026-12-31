@@ -2,11 +2,12 @@
  * SDKWork feedback integration plugin, browser half: provides the feedback
  * channel over the appstore feedback collector (`ctx.feedback.setSource` on
  * the settings-menu seam) and hosts the feedback dialog on the frame's
- * floating overlay. The collector base URL, app key, and static access
- * token come from the shared ui-sdkwork-env profile; session tokens flow from the
- * mounted ui-sdkwork-iam controller merged with the env access token through the
- * shared SDKWork token manager. Without either, submissions reach the
- * submissions reach the collector's auth wall and surface its error.
+ * floating overlay. The collector base URL and app key come from the shared
+ * ui-sdkwork-env profile; requests authenticate through the shared SDKWork
+ * token manager (`ctx.sdkworkTokenManager`), which `ui-sdkwork-iam` keeps
+ * current from the signed-in session and the environment access token. Without
+ * a credential, submissions reach the collector's auth wall and surface its
+ * error.
  */
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { BoundActions } from '@deepseek-ai/dsh-client-ui-slots/client'
@@ -20,7 +21,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { EnvService } from '@deepseek-ai/dsh-client-ui-sdkwork-env/client'
 import type { FeedbackRuntime, FeedbackSource } from '@deepseek-ai/dsh-client-ui-sdkwork-settings-menu/client'
-import { FeedbackService, type IamServiceLike } from './feedback-service.ts'
+import { FeedbackService } from './feedback-service.ts'
 import { createFeedbackUiStore } from './feedback-ui-store.ts'
 import { FeedbackDialog, type FeedbackDialogInjected } from './FeedbackDialog.tsx'
 import { en, zh, type UiFeedbackKey } from './locales.ts'
@@ -72,12 +73,8 @@ function createFeedbackSource(
 export function apply(ctx: ClientContext): void {
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ui-sdkwork-feedback: dictionaries')
 
-  // The IAM service is optional: absent (no ui-sdkwork-iam mount) submissions still
-  // flow, carrying only the configured env access token (or none).
   const env = ctx.get('env') as EnvService
-  const iam = ctx.get('iam') as IamServiceLike | undefined
-  const service = new FeedbackService(env, ctx.sdkworkTokenManager, iam)
-  ctx.effect(() => service.subscribeIam(), 'ui-sdkwork-feedback: iam session follow')
+  const service = new FeedbackService(env, ctx.sdkworkTokenManager)
 
   const feedback = ctx.get('feedback') as FeedbackRuntime
   feedback.setSource(createFeedbackSource(service, env))

@@ -5,9 +5,9 @@
  * operator panel over the unified `iam_oauth_resource_account` aggregate
  * (`resourceAccountKind = "mini_program"`). This adapter owns everything behind
  * that panel: the gateway origin from the shared ui-sdkwork-env profile, the
- * IAM session credentials mirrored into the browser-global token manager, and
- * the generated backend client whose `iam.oauth.resourceAccounts` slice backs
- * every list/create/update/delete request.
+ * shared SDKWork token manager (`ctx.sdkworkTokenManager`), and the generated
+ * backend client whose `iam.oauth.resourceAccounts` slice backs every
+ * list/create/update/delete request.
  *
  * The transport is built with `createMiniProgramOperatorTransport` over the
  * generated backend operations: creating an account reuses or creates the
@@ -27,7 +27,7 @@ import {
 } from '@sdkwork/iam-pc-mini-program'
 import { createMiniProgramBackendClient } from './miniProgramApi.ts'
 
-/** IAM session credential fields the adapter forwards to the token manager. */
+/** IAM session fields carried by the controller state. */
 export interface MiniProgramHostSession {
   accessToken?: string
   authToken?: string
@@ -85,8 +85,8 @@ export interface MiniProgramHostSource {
 
 /**
  * Host adapter: keeps the generated client and its controller current across
- * environment and IAM changes, and syncs the browser-global token manager
- * before every read.
+ * environment and IAM changes; requests authenticate through the shared token
+ * manager, which IAM updates.
  */
 export class MiniProgramHost implements MiniProgramHostSource {
   private readonly options: MiniProgramHostOptions

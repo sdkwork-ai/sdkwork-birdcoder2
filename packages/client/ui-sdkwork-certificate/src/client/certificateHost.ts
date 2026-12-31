@@ -5,14 +5,14 @@
  * `certificate` and `domain` surfaces: the certificate ledger, issuance from
  * verified hostname ids, renewal, and the hostnames a certificate may cover).
  * This adapter owns only the transport seam: the gateway origin from the shared
- * ui-sdkwork-env profile, the IAM session credentials mirrored into the
- * browser-global token manager, and one generated client rebuilt when the
+ * ui-sdkwork-env profile, the shared SDKWork token manager
+ * (`ctx.sdkworkTokenManager`), and one generated client rebuilt when the
  * deployment origin changes.
  */
 import { createClient, type SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
-/** IAM session credential fields the adapter forwards to the token manager. */
+/** IAM session fields carried by the controller state. */
 export interface CertificateHostSession {
   accessToken?: string
   authToken?: string
@@ -64,8 +64,8 @@ export interface CertificateHostSource {
 }
 
 /**
- * Host adapter: keeps the client current across environment and IAM changes and
- * syncs the browser-global token manager before every read.
+ * Host adapter: keeps the client current across environment and IAM changes;
+ * requests authenticate through the shared token manager, which IAM updates.
  */
 export class CertificateHost implements CertificateHostSource {
   private readonly options: CertificateHostOptions

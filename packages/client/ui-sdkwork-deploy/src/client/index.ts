@@ -8,9 +8,9 @@
  * project's `agent.app.config.json`, publishes the app it already records,
  * or creates the app from the manifest first (record + platform target +
  * canonical linkage) and continues into publish. The host adapter constructs
- * the generated deploy/drive clients from the shared ui-sdkwork-env and
- * ui-sdkwork-iam services (via the global token manager), so the dialogs stay
- * host-agnostic and reusable.
+ * the generated deploy/drive clients from the shared ui-sdkwork-env gateway
+ * origin and the shared SDKWork token manager (`ctx.sdkworkTokenManager`), so
+ * the dialogs stay host-agnostic and reusable.
  *
  * The settings menu's "我的应用" row opens {@link DeployedAppsDialog}
  * through the `settings.myDeployments` seat: the caller's own `deploy_app`

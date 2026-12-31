@@ -23,7 +23,7 @@ SDKWork 证书管理插件（浏览器侧）：在设置菜单弹出面板中注
 ## 工作原理
 
 - `src/client/index.ts` 注册 `certificate` 语言字典、挂载 `CertificateHost` 适配器，并把弹窗贡献到 `settings.certificates` 座位（单座；运行时授权表在 `ui-sdkwork-settings-menu` 的 `mode.rail.settings` children 中）。
-- `src/client/certificateHost.ts` 用共享的 `ui-sdkwork-env` 网关地址和 `ui-sdkwork-iam` 会话构造一个 deployments 生成客户端，并在每次读取前把会话镜像进浏览器全局 token manager。宿主 revision 计数器在每次环境或会话切换时前进，因此环境切换后即使 readiness 仍为真，弹窗也会重新读取客户端。
+- `src/client/certificateHost.ts` 用共享的 `ui-sdkwork-env` 网关地址和共享 SDKWork 令牌管理器（`ctx.sdkworkTokenManager`，由 `ui-sdkwork-iam` 保持最新）构造一个 deployments 生成客户端。宿主 revision 计数器在每次环境或会话切换时前进，因此环境切换后即使 readiness 仍为真，弹窗也会重新读取客户端。
 - `src/client/CertificateModal.tsx` 是弹窗框架：它判断网关地址是否已配置、是否存在 IAM 会话、工作区该调用哪个客户端，然后渲染 `CertificateWorkspace`。关闭路径为头部按钮、遮罩点击和 Escape。申请证书时，从弹窗上层打开左侧抽屉。
 - `src/client/CertificateWorkspace.tsx` 拥有证书台账（名称、来源、类型、覆盖域名、状态、含服务端计算剩余天数的有效期、自动续期）、申请表单、续期，以及需要行内二次确认的删除。申请表单只列出 `VERIFIED` 状态的域名，按根域名分组，并把域名行 id 作为 `domainIds` 提交。
 - 申请校验位于 `src/client/certificateView.ts`：证书名称必填、至少选择一个域名、`WILDCARD` 类型只能包含泛域名、`SINGLE_DOMAIN` 类型只能包含普通域名。该辅助函数返回问题判别值，本地化文案由组件拥有。
@@ -39,7 +39,7 @@ pnpm --filter @deepseek-ai/dsh-client-ui-sdkwork-certificate bundle
 <a id="dev-note"></a>
 ## 开发备注
 
-弹窗仅存在于浏览器；本包 host 半部是空的 `apply`。它不运行时导入其他功能插件：共享声明只通过 `import type` 引入，运行时协作只有注入的 `env`/`iam` 服务与 `settings.certificates` 座位授权。生成的 deployments 客户端私有打包，因此 Web 外壳与其他插件都不会新增模块表身份。
+弹窗仅存在于浏览器；本包 host 半部是空的 `apply`。它不运行时导入其他功能插件：共享声明只通过 `import type` 引入，运行时协作只有注入的 `env`/`iam`/`sdkworkTokenManager` 服务与 `settings.certificates` 座位授权。生成的 deployments 客户端私有打包，因此 Web 外壳与其他插件都不会新增模块表身份。
 
 <a id="model-experience"></a>
 ## 模型体验

@@ -60,10 +60,6 @@ describe('FeedbackService', () => {
     vi.mocked(createAppStoreClient).mockReturnValue(clientOf())
   })
 
-  afterEach(() => {
-    resetSdkworkGlobalTokenManager()
-  })
-
   it('is configured from the environment profile and unconfigured with an empty base URL', () => {
     const defaults = envOf()
     expect(new FeedbackService(defaults.env, managerOf()).isConfigured()).toBe(true)

@@ -1,4 +1,4 @@
-/** The official-account host adapter: readiness, controller rebuilds, and token mirroring. */
+/** The official-account host adapter: readiness, controller rebuilds, and shared credential transport. */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTokenManager } from '@sdkwork/sdk-common'
 import {

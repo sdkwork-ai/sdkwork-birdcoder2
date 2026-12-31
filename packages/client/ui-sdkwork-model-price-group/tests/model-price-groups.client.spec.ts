@@ -24,8 +24,7 @@ function api(overrides: Partial<PriceGroupApi> = {}): PriceGroupApi {
   }
 }
 
-const env = { apiBaseUrl: () => 'https://api.birdcoder.com', accessToken: () => '' }
-const iam = { controller: { getState: () => ({ session: { authToken: 'a', accessToken: 'b' } }) } }
+const env = { apiBaseUrl: () => 'https://api.birdcoder.com' }
 
 it('derives the vendor segment and the explicit model rule', () => {
   expect(vendorCodeOf('deepseek/deepseek-flash')).toBe('deepseek')
@@ -40,7 +39,7 @@ it('derives the vendor segment and the explicit model rule', () => {
 
 it('loads the groups and the user rule once per model', async () => {
   const transport = api()
-  const service = new ModelPriceGroupService({ env, iam, tokenManager: createTokenManager(), createApi: () => transport })
+  const service = new ModelPriceGroupService({ env, tokenManager: createTokenManager(), createApi: () => transport })
   const state = await service.ensure('deepseek/deepseek-flash')
   expect(transport.listGroups).toHaveBeenCalledWith('deepseek/deepseek-flash')
   expect(state).toMatchObject({
@@ -60,7 +59,6 @@ it('loads the groups and the user rule once per model', async () => {
 it('reports the stored model rule as the pinned group', async () => {
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       listDefaults: async () => [
@@ -75,7 +73,6 @@ it('pins one group with the vendor segment and clears with an empty list', async
   const ids: { model: string; vendorCode: string; accountGroups: readonly string[] }[] = []
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       saveDefault: async (input) => { ids.push(input) },
@@ -91,7 +88,6 @@ it('pins one group with the vendor segment and clears with an empty list', async
 it('clears the saving flag and keeps the failure on a rejected write', async () => {
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       saveDefault: async () => { throw new Error('group is not available to this user') },
@@ -106,7 +102,6 @@ it('drops the result of a superseded model load', async () => {
   const first = Promise.withResolvers<readonly PriceGroupOption[]>()
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       listGroups: model => model === 'old/model' ? first.promise : Promise.resolve([
@@ -126,7 +121,6 @@ it('surfaces a failed read and retries it', async () => {
   let calls = 0
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       listGroups: async () => {
@@ -144,7 +138,6 @@ it('refuses work after disposal and ignores late results', async () => {
   const pending = Promise.withResolvers<never[]>()
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({ listGroups: async () => pending.promise }),
   })
@@ -182,7 +175,6 @@ it('prints the 倍率 with one decimal, like the console', () => {
 it('describes the 倍率 of whichever group the model actually routes to', async () => {
   const service = new ModelPriceGroupService({
     env,
-    iam,
     tokenManager: createTokenManager(),
     createApi: () => api({
       listDefaults: async () => [

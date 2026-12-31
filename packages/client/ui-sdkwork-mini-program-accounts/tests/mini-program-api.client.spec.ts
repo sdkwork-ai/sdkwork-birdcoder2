@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * The generated IAM backend client construction the mini-program dialog binds:
- * the gateway origin and the shared browser-global token manager, nothing else.
+ * the gateway origin and the shared SDKWork token manager, nothing else.
  */
 import { describe, expect, it, vi } from 'vitest'
 

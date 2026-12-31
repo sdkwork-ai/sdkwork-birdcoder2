@@ -14,8 +14,7 @@ async function bench() {
   const ctx = new Context()
   onTestFinished(() => ctx.fiber.dispose())
   ctx.provide('locale', new LocaleRuntime(ctx))
-  ctx.provide('env', { apiBaseUrl: () => '', accessToken: () => '' } as never)
-  ctx.provide('iam', { controller: { getState: () => ({ session: null }) } } as never)
+  ctx.provide('env', { apiBaseUrl: () => '' } as never)
   ctx.provide('sdkworkTokenManager', createTokenManager())
   await ctx.plugin(SlotRegistry).await()
   const header = ctx.slots.register({
@@ -42,7 +41,7 @@ async function bench() {
 }
 
 it('is a browser-only plugin with no Host behavior', () => {
-  expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
+  expect(inject).toEqual(['slots', 'locale', 'env', 'sdkworkTokenManager'])
   // The Host face is a no-op: it needs no Host service and returns nothing.
   expect(() => { nodeApply() }).not.toThrow()
 })

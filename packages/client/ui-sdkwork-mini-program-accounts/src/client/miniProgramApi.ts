@@ -4,7 +4,8 @@
  * The mini-program account operations themselves live in
  * `@sdkwork/iam-pc-mini-program`; this module owns only the one transport seam
  * the harness must supply: a generated backend client bound to the active
- * gateway origin and the shared browser-global token manager.
+ * gateway origin and the shared SDKWork token manager
+ * (`ctx.sdkworkTokenManager`).
  */
 import { createClient, type SdkworkBackendClient } from '@sdkwork/iam-backend-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
@@ -13,7 +14,7 @@ import type { AuthTokenManager } from '@sdkwork/sdk-common'
 export interface MiniProgramBackendClientOptions {
   /** Normalized API gateway origin. */
   baseUrl: string
-  /** Browser-global token manager the IAM session is mirrored into. */
+  /** Shared SDKWork token manager kept current by `ui-sdkwork-iam`. */
   tokenManager: AuthTokenManager
 }
 

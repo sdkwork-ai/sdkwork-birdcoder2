@@ -2,15 +2,16 @@
  * BirdCoder host adapter for the SDKWork share capability.
  *
  * Constructs the generated deploy client (only the read surface needed to
- * list recently published applications) from the shared ui-sdkwork-env and
- * ui-sdkwork-iam services, reusing the global token manager — the same
- * mechanism ui-sdkwork-drive and ui-sdkwork-deploy use. The client identity
- * refreshes when the API environment changes.
+ * list recently published applications) from the shared ui-sdkwork-env
+ * gateway origin and the shared SDKWork token manager
+ * (`ctx.sdkworkTokenManager`) — the same mechanism ui-sdkwork-drive and
+ * ui-sdkwork-deploy use. The client identity refreshes when the API
+ * environment changes.
  */
 import { createClient, type SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
-/** IAM session shape consumed when syncing tokens. */
+/** IAM session fields carried by the controller state. */
 export interface ShareHostIamSession {
   authToken?: string
   accessToken?: string
@@ -85,7 +86,8 @@ export function readActiveShareHost(): ShareHost | undefined {
 
 /**
  * Host adapter: keeps the deploy client fresh across environment and IAM
- * changes and syncs the global token manager before every read.
+ * changes; requests authenticate through the shared token manager, which IAM
+ * updates.
  */
 export class ShareHost {
   private readonly options: ShareHostOptions

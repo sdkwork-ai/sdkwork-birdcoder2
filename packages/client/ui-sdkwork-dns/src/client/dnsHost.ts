@@ -4,15 +4,15 @@
  * The capability itself is the deployments app API (`@sdkwork/deployments-app-sdk`
  * `domain` surface: root zones, hostnames, hostname claims, DNS records, and the
  * cloud accounts that serve them). This adapter only owns the transport seam:
- * the gateway origin from the shared ui-sdkwork-env profile, the IAM session
- * credentials mirrored into the browser-global token manager, and one generated
- * client rebuilt when the deployment origin changes. The dialog above reads the
+ * the gateway origin from the shared ui-sdkwork-env profile, the shared
+ * SDKWork token manager (`ctx.sdkworkTokenManager`), and one generated client
+ * rebuilt when the deployment origin changes. The dialog above reads the
  * client through `readClient()` and never talks to a transport of its own.
  */
 import { createClient, type SdkworkDeployAppClient } from '@sdkwork/deployments-app-sdk'
 import type { AuthTokenManager } from '@sdkwork/sdk-common'
 
-/** IAM session credential fields the adapter forwards to the token manager. */
+/** IAM session fields carried by the controller state. */
 export interface DnsHostSession {
   accessToken?: string
   authToken?: string
@@ -64,8 +64,8 @@ export interface DnsHostSource {
 }
 
 /**
- * Host adapter: keeps the client current across environment and IAM changes and
- * syncs the browser-global token manager before every read.
+ * Host adapter: keeps the client current across environment and IAM changes;
+ * requests authenticate through the shared token manager, which IAM updates.
  */
 export class DnsHost implements DnsHostSource {
   private readonly options: DnsHostOptions

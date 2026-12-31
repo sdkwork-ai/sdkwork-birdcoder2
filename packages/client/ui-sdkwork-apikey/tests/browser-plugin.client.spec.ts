@@ -18,16 +18,6 @@ function makeEnv(apiBaseUrl = '') {
   }
 }
 
-/** Minimal iam face: a null session and a no-op subscription. */
-function makeIam() {
-  return {
-    controller: {
-      getState: () => ({ session: null }),
-      subscribe: vi.fn(() => vi.fn()),
-    },
-  }
-}
-
 /** Mount the plugin over the bench services; the returned fiber drives teardown. */
 function mount(ctx: Context) {
   return ctx.plugin({ inject: [...inject], apply })
@@ -39,14 +29,13 @@ async function bench() {
   const locale = new LocaleRuntime(ctx)
   ctx.provide('locale', locale)
   ctx.provide('env', makeEnv() as never)
-  ctx.provide('iam', makeIam() as never)
   ctx.provide('sdkworkTokenManager', createTokenManager())
   return { ctx, slots: ctx.get('slots') as unknown as SlotRegistry, locale }
 }
 
 describe('ui-sdkwork-apikey client plugin', () => {
   it('declares its required services', () => {
-    expect(inject).toEqual(['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager'])
+    expect(inject).toEqual(['slots', 'locale', 'env', 'sdkworkTokenManager'])
   })
 
   it('registers the apikey dictionaries and tears them down', async () => {

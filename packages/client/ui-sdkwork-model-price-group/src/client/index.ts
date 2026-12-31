@@ -30,7 +30,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 }
 
 /** Required services for the locale, the app-api adapter, and the menu slots. */
-export const inject = ['slots', 'locale', 'env', 'iam', 'sdkworkTokenManager']
+export const inject = ['slots', 'locale', 'env', 'sdkworkTokenManager']
 
 /**
  * Register the dictionaries, the app-api adapter, and the model-menu
@@ -42,7 +42,6 @@ export function apply(ctx: ClientContext): void {
 
   const service = new ModelPriceGroupService({
     env: ctx.get('env'),
-    iam: ctx.get('iam'),
     tokenManager: ctx.sdkworkTokenManager,
   })
   ctx.effect(() => () => { service.dispose() }, 'ui-sdkwork-model-price-group: app-api adapter')

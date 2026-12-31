@@ -72,18 +72,6 @@ export interface PriceGroupState {
 export interface PriceGroupEnvironment {
   /** @returns the active SDKWork gateway origin. */
   apiBaseUrl(): string
-  /** @returns the deployment's static access token, if any. */
-  accessToken(): string
-}
-
-/** Minimal IAM face the adapter mirrors into the shared token manager. */
-export interface PriceGroupIam {
-  controller: {
-    getState(): {
-      /** Current session; the adapter only reads its credential fields. */
-      session: { authToken?: string; accessToken?: string; refreshToken?: string } | null
-    }
-  }
 }
 
 /** The app-api and open-api operations the picker needs, separated for tests. */
@@ -102,7 +90,6 @@ export interface PriceGroupApi {
 /** Options for {@link ModelPriceGroupService}. */
 export interface ModelPriceGroupServiceOptions {
   env: PriceGroupEnvironment
-  iam: PriceGroupIam
   /**
    * The SDKWork credential transport, handed in by the plugin from
    * `ctx.sdkworkTokenManager`. Reading it by runtime-importing `ui-sdkwork-iam`
@@ -110,7 +97,7 @@ export interface ModelPriceGroupServiceOptions {
    */
   tokenManager: AuthTokenManager
   /** Transport factory; defaults to the generated CloudRouter app client. */
-  createApi?: (env: PriceGroupEnvironment, iam: PriceGroupIam, tokenManager: AuthTokenManager) => PriceGroupApi
+  createApi?: (env: PriceGroupEnvironment, tokenManager: AuthTokenManager) => PriceGroupApi
 }
 
 const IDLE: PriceGroupState = {
@@ -136,17 +123,16 @@ export function vendorCodeOf(model: string): string {
  * Build the generated CloudRouter app client from the shared runtime services.
  *
  * The gateway origin is the SDK's base URL; the generated client prepends its
- * own `/app/v3/api` prefix to every operation path. The shared browser token
- * manager carries the IAM session's auth and access tokens into every request,
- * exactly as the relay api-key and deploy plugins do.
+ * own `/app/v3/api` prefix to every operation path. The shared token manager
+ * (`ctx.sdkworkTokenManager`) carries the current credentials into every
+ * request, exactly as the relay api-key and deploy plugins do.
  * @param env - active environment service.
- * @param iam - IAM service holding the current session.
+ * @param tokenManager - shared SDKWork credential transport.
  * @returns the app-api operations the picker needs.
  * @throws when the deployment names no gateway origin.
  */
 export function createCloudRouterPriceGroupApi(
   env: PriceGroupEnvironment,
-  iam: PriceGroupIam,
   tokenManager: AuthTokenManager,
 ): PriceGroupApi {
   const origin = env.apiBaseUrl().trim().replace(/\/+$/u, '')
@@ -350,7 +336,6 @@ export class ModelPriceGroupService {
   #api(): PriceGroupApi {
     return (this.#options.createApi ?? createCloudRouterPriceGroupApi)(
       this.#options.env,
-      this.#options.iam,
       this.#options.tokenManager,
     )
   }

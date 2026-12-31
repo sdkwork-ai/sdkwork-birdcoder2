@@ -38,7 +38,7 @@ SDKWork 反馈集成插件：设置菜单的反馈弹窗，通过 `@sdkwork/apps
 <a id="auth"></a>
 ## 认证
 
-服务按环境 profile 惰性构建 appstore 客户端（环境切换时无需重载即重建）。凭据按序解析：profile 配置了静态 `accessToken` 时使用它（非交互式部署），否则使用已挂载的 ui-sdkwork-iam 控制器会话（`ctx.get('iam')`，绝不声明式注入）——每次提交前重新同步当前 `authToken`/`accessToken`/`refreshToken`。两者皆无时客户端不携带 token；匿名提交仍会到达收集端的认证墙，其 401 以登录提示呈现。反馈本身纯人工：从不进入 Session 日志、模型上下文或遥测。
+服务按环境 profile 惰性构建 appstore 客户端（环境切换时无需重载即重建），并通过共享的 `ctx.sdkworkTokenManager` 认证；`ui-sdkwork-iam` 用已登录会话和环境静态 `accessToken` 保持其最新（登录时会话优先，因此带有引导令牌的非交互部署同样可以读取）。两者皆无时客户端不携带 token；匿名提交仍会到达收集端的认证墙，其 401 以登录提示呈现。反馈本身纯人工：从不进入 Session 日志、模型上下文或遥测。
 
 <a id="implementation-notes"></a>
 ## 实现说明
