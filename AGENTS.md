@@ -241,6 +241,16 @@ The first command is the `sdkwork-specs` bootstrap-fallback gate that already ow
 
 Every package that consumes generated SDK source keeps a `tsconfig.tests.json` full-check project as its drift guard. `typecheck:sdkwork-contracts` currently runs IAM's, Token Plan's, and Knowledge Base's guards; when another package's guard is green, add it there. `noCheck` in the emit project is not a substitute for that check, and a missing-argument or renamed-export regression must fail the guard instead of reaching a release.
 
+## Packaged SDKWork sibling dependencies (build-stable contract)
+
+CI and release packaging resolve SDKWork sibling code from the commits pinned in `scripts/sdkwork-sources.manifest.json` and mirrored by `agent.workflow.json`; they do not consume a maintainer's newer local sibling checkout. Any dependency API, generated SDK, or inlined runtime contract that changes packaged behavior is therefore part of the release pin. When such a contract moves, advance both pins in the same change to a pushed commit that contains the updated source, regenerated SDK outputs, and consumer-facing package changes; refresh `pnpm-lock.yaml` when package metadata changes, and rebuild from the updated pin.
+
+Every production package that inlines `@sdkwork/*` or another sibling SDK/runtime must have an executable dependency-contract gate that runs during the artifact build against the materialized pinned checkout or staged bundle. The gate must fail closed when the pinned revision lacks a required current operation or export, or still carries a retired operation or binding. A successful local build, a typecheck through declaration facades, or a unit test that resolved a newer sibling is not evidence that the release pin is current.
+
+Why: a stale pin can still compile and package, then fail only in the installed artifact because local development and CI resolved different dependency commits. Do not patch generated `lib/client.js`, an installed `app.asar`, or a sibling's `node_modules` instead of updating the pin and rebuilding. The generic rules live in `sdkwork-specs/DEPENDENCY_MANAGEMENT_SPEC.md` §4, `sdkwork-specs/PACKAGING_SPEC.md` §6, and `sdkwork-specs/GITHUB_WORKFLOW_SPEC.md` §6/§10.2; the package-specific contract gates registered by `scripts/build.ts` are part of the artifact build and must remain green whenever their dependency pin moves.
+
+Re-verify pin changes with `pnpm run verify-sdkwork-dependencies` plus the affected package's pinned-dependency contract gate.
+
 ## Windows installer install mode (merge-stable contract)
 
 The Windows installer installs **for every user of the machine**. `apps/desktop/scripts/electron-builder-config.mjs` resolves `nsis.perMachine` from `DSH_DESKTOP_INSTALL_MODE` (`perMachine` by default; `perUser` only for lanes that must install into a private directory without elevation). The behavior itself lives in two upstream-owned NSIS files, which every upstream merge re-resolves onto upstream's text:
