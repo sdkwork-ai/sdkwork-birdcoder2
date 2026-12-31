@@ -3,29 +3,29 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write packages/client/ui-sdkwork-capabilities/README.md
 /:
-  en: ca1cc9adb9e79c8c
-  zh: 25ab576b0c932ce0
+  en: 10d72fbc4aed4355
+  zh: 4f377790286df339
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities:
   en: f0f8c95777dd0792
   zh: 309f1e4214aad475
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/summary:
-  en: f5223c7d795b352d
-  zh: cae9cf35580e5b4e
+  en: d73c26409ef19463
+  zh: 376b7e1a48afff67
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/table-of-contents:
   en: d152484eb41ac6b4
   zh: 567cbc298d08aecc
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/use-this-package:
-  en: 6b8b8c93f5464f7b
-  zh: 89efebbe6db9ef7a
+  en: 6d04f1bfdb3d6968
+  zh: c790ce550b060f2a
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/use-this-package/pick-behavior:
-  en: 38adf0520ce7cb93
-  zh: bf3555f0b14b73f9
+  en: 5a1e01d158ddb865
+  zh: d97b6a6d8822493d
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/understand-the-implementation:
-  en: 17662dc88d74a6c4
-  zh: b68345ab7b4c9260
+  en: a7818603f92c87df
+  zh: 3f3e88634af704e3
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/further-exploration:
-  en: 73a74ec54f75c83e
-  zh: 1fda097a73176ed7
+  en: 671160abf88efc12
+  zh: 0bbe1f4331169d7b
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/model-experience:
   en: bd1c09720c3bf694
   zh: bd1c09720c3bf694
@@ -33,8 +33,8 @@
   en: ee7d8c575b0e8d49
   zh: ee7d8c575b0e8d49
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/known-limitations-and-deferred-work:
-  en: 5b6910fe65415423
-  zh: 9f224cf624ce2486
+  en: 2b5b17964fcd532a
+  zh: ff26325fa6bacb10
 /deepseek-ai-dsh-client-ui-sdkwork-capabilities/known-limitations-and-deferred-work/dev-note:
-  en: f8cb778c8baca41a
-  zh: d10a3429845a5103
+  en: 484ced0699392340
+  zh: f4a4cb0f221dec17

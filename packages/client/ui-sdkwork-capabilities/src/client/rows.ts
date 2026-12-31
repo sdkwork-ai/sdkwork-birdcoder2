@@ -141,6 +141,7 @@ async function loadRows<Value>(
 const KNOWLEDGE_FAILURE_COPY = {
   signedOut: 'knowledge.error.signedOut',
   unauthorized: 'knowledge.error.unauthorized',
+  forbidden: 'knowledge.error.forbidden',
   offline: 'knowledge.error.networkOffline',
   serviceUnavailable: 'knowledge.error.serviceUnavailable',
 } as const satisfies Record<KnowledgeFailureKind, string>

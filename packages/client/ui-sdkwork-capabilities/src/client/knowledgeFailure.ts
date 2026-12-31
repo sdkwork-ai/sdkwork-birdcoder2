@@ -11,6 +11,7 @@
 export type KnowledgeFailureKind =
   | 'signedOut'
   | 'unauthorized'
+  | 'forbidden'
   | 'offline'
   | 'serviceUnavailable'
 
@@ -66,6 +67,7 @@ export function classifyKnowledgeFailure(error: unknown): KnowledgeFailureKind |
   const { code, status } = catalogFailureSignal(error)
   if (code === 'runtime.tenantMissing') return 'signedOut'
   if (code === 'http.unauthorized' || status === 401) return 'unauthorized'
+  if (code === 'http.forbidden' || status === 403) return 'forbidden'
   if (code === 'network.offline') return 'offline'
   if (code?.startsWith('api.unavailable') === true || (status !== undefined && status >= 500)) {
     return 'serviceUnavailable'

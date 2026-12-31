@@ -79,10 +79,13 @@ export function MarketsDialog({
         data-markets-dialog=""
         role="presentation"
         onMouseDown={(event) => {
-          if (event.target === event.currentTarget) onClose()
+          const target = event.target
+          if (target === event.currentTarget || (target instanceof Element && target.hasAttribute('data-markets-dialog-mask'))) {
+            onClose()
+          }
         }}
       >
-        <div className={css.mask} aria-hidden="true" />
+        <div className={css.mask} data-markets-dialog-mask="" aria-hidden="true" />
         <div
           ref={card}
           tabIndex={-1}

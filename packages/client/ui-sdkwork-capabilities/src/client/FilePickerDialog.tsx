@@ -68,6 +68,7 @@ function pickerFailureKey(
     case 'empty': return mode === 'submit' ? 'notice.fileEmpty' : fallback
     case 'signedOut': return 'knowledge.error.signedOut'
     case 'unauthorized': return 'knowledge.error.unauthorized'
+    case 'forbidden': return 'knowledge.error.forbidden'
     case 'offline': return 'knowledge.error.networkOffline'
     case 'serviceUnavailable': return 'knowledge.error.serviceUnavailable'
   }
@@ -277,7 +278,7 @@ export function FilePickerDialog({ useStore, deps, onClose, t }: FilePickerDialo
                 className={css.search}
                 type="search"
                 data-modal-autofocus=""
-                aria-label={t('filePicker.search.aria')}
+                aria-label={t(source === 'knowledge' ? 'filePicker.search.ariaKnowledge' : 'filePicker.search.aria')}
                 placeholder={t(source === 'knowledge' ? 'filePicker.search.knowledge' : 'filePicker.search.drive')}
                 value={query}
                 readOnly={submitting}

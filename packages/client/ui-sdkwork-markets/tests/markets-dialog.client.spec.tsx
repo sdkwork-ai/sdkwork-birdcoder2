@@ -35,8 +35,10 @@ describe('MarketsDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1)
     fireEvent.click(view.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledTimes(2)
-    fireEvent.mouseDown(document.querySelector('[data-markets-dialog]')!)
+    fireEvent.mouseDown(document.querySelector('[data-markets-dialog-mask]')!)
     expect(onClose).toHaveBeenCalledTimes(3)
+    fireEvent.mouseDown(document.querySelector('[data-markets-dialog]')!)
+    expect(onClose).toHaveBeenCalledTimes(4)
   })
 
   it('focuses the marked control and restores focus on close', async () => {

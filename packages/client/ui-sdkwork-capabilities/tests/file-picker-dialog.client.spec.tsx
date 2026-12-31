@@ -96,15 +96,15 @@ describe('FilePickerDialog — knowledge', () => {
     })
     const { onClose } = mount({ source: 'knowledge', sessionId }, deps)
 
-    const dialog = screen.getByRole('dialog', { name: '从资料库中选择' })
+    const dialog = screen.getByRole('dialog', { name: '从知识库中选择' })
     expect(within(dialog).getByRole('tab', { name: '最近' })).toBeTruthy()
     expect(within(dialog).getByRole('tab', { name: '我的资料' })).toBeTruthy()
     expect(within(dialog).getByRole('tab', { name: '团队空间' })).toBeTruthy()
-    const search = within(dialog).getByRole('searchbox', { name: '搜索文件' }) as HTMLInputElement
+    const search = within(dialog).getByRole('searchbox', { name: '搜索文档' }) as HTMLInputElement
     expect(search.placeholder).toBe('搜索文档')
 
     await vi.waitFor(() => { expect(within(dialog).getByText('Handbook.md')).toBeTruthy() })
-    const grid = within(dialog).getByRole('grid', { name: '从资料库中选择' })
+    const grid = within(dialog).getByRole('grid', { name: '从知识库中选择' })
     expect(within(grid).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
       '选择当前列表中的全部文件', '名称', '位置', '类型', '状态',
     ])
@@ -223,6 +223,7 @@ describe('FilePickerDialog — knowledge', () => {
     const cases: { failure: unknown; message: string }[] = [
       { failure: new RemoteFilePickerError('unavailable'), message: '文件来源暂不可用，无法添加' },
       { failure: new RemoteFilePickerError('empty'), message: '文件列表加载失败，请重试' },
+      { failure: Object.assign(new Error('forbidden'), { code: 'http.forbidden', httpStatus: 403 }), message: '没有权限访问该知识库，请切换账号或联系管理员后重试' },
       { failure: Object.assign(new Error('offline'), { code: 'network.offline' }), message: '网络不可用，请检查网络连接后重试' },
       { failure: Object.assign(new Error('down'), { code: 'api.unavailable' }), message: 'SDKWork 知识库服务暂不可用，请稍后重试' },
       { failure: new Error('unknown'), message: '文件列表加载失败，请重试' },

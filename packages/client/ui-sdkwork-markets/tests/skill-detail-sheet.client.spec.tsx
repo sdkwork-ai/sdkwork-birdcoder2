@@ -10,6 +10,7 @@ import type { MarketsKey } from '../src/client/locales.ts'
 const TEMPLATES: Partial<Record<MarketsKey, string>> = {
   'skills.catalog.installedFiles': '{count} files',
   'skills.catalog.installedVersion': 'Version {version}',
+  'skills.catalog.versionValue': 'v{version}',
 }
 
 /** The test translate seat. */

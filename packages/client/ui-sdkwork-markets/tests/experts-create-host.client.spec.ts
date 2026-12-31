@@ -112,6 +112,7 @@ import {
   type ExpertsCreateHostIam,
 } from '../src/client/expertsHost.tsx'
 import type { MarketsHostEnvironment, MarketsHostLocale, MarketsHostSession } from '../src/client/marketsHost.ts'
+import { expertDivisionCategories } from '../src/client/expertCreation.ts'
 
 /** Build the option set the plugin apply() would pass, with recorded seams. */
 function harness(initial: {
@@ -417,5 +418,14 @@ describe('ExpertsCreateHostRuntime', () => {
     expect(readExpertsCreateAdapter()).toBeDefined()
     adapter.dispose()
     expect(readExpertsCreateAdapter()).toBeUndefined()
+  })
+
+  it('localizes the expert division group label for the host language', () => {
+    const divisions = { engineering: { zh: '工程', en: 'Engineering' } }
+    expect(expertDivisionCategories(divisions, 'zh-CN')[0]?.label).toBe('专家方向')
+    expect(expertDivisionCategories(divisions, 'en-US')[0]).toMatchObject({
+      label: 'Expert divisions',
+      children: [{ label: 'Engineering' }],
+    })
   })
 })

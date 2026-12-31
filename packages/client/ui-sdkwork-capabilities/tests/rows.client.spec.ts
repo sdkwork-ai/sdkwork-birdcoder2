@@ -476,7 +476,7 @@ describe('knowledge row', () => {
     const popup = popupOf(createCapabilityRows({
       ...deps,
       knowledgeBases: () => old as KnowledgeBaseCatalog,
-    })[2])
+    })[3])
 
     await expect(popup.options(session, signal())).resolves.toContainEqual(allRow)
     await expect(popup.onSelect({ id: '11', label: 'Team Handbook' }, session))
@@ -487,6 +487,7 @@ describe('knowledge row', () => {
     const cases: { failure: unknown; message: string }[] = [
       { failure: Object.assign(new Error('tenant'), { code: 'runtime.tenantMissing' }), message: '请先登录 SDKWork 后再选择知识库' },
       { failure: Object.assign(new Error('expired'), { code: 'http.unauthorized' }), message: '登录已失效，请重新登录 SDKWork 后重试' },
+      { failure: Object.assign(new Error('denied'), { code: 'http.forbidden', httpStatus: 403 }), message: '没有权限访问该知识库，请切换账号或联系管理员后重试' },
       { failure: Object.assign(new Error('offline'), { code: 'network.offline' }), message: '网络不可用，请检查网络连接后重试' },
       { failure: Object.assign(new Error('down'), { code: 'api.unavailable' }), message: 'SDKWork 知识库服务暂不可用，请稍后重试' },
       { failure: { response: { status: 503 } }, message: 'SDKWork 知识库服务暂不可用，请稍后重试' },

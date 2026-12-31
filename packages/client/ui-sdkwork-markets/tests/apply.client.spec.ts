@@ -380,7 +380,7 @@ describe('ui-sdkwork-markets apply', () => {
     experts.createExpert()
     await vi.waitFor(() => {
       expect(prompt).toHaveBeenCalledWith(
-        [{ type: 'text', text: expect.stringContaining('本地运行专家') }],
+        [{ type: 'text', text: expect.stringMatching(/本地运行专家|locally running expert/) }],
         'queue',
       )
     })
