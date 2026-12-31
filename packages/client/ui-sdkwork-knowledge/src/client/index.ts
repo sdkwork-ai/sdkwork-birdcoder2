@@ -28,6 +28,7 @@ import { knowledgeSelectionService } from '@sdkwork/knowledgebase-pc-knowledge'
 import type {
   KnowledgebaseHostAdapter,
   KnowledgebaseHostIam,
+  KnowledgebaseHostSession,
   KnowledgebaseHostTheme,
 } from './knowledgebaseHost.ts'
 import { configureKnowledgebaseHost } from './knowledgebaseHost.ts'
@@ -75,6 +76,18 @@ declare module '@deepseek-ai/dsh-client-ui-slots/client' {
 
 /** Dictionary namespace owned by this plugin. */
 const NS = 'knowledge'
+
+/**
+ * Stable `tenant:user` key of one host session, or an empty string before the
+ * session carries both identity parts.
+ * @param session - current host IAM session, or null when signed out.
+ * @returns the identity key.
+ */
+function knowledgeIdentityKey(session: KnowledgebaseHostSession | null): string {
+  const tenantId = session?.context?.tenantId?.trim() ?? ''
+  const userId = (session?.context?.userId ?? session?.user?.id ?? '').trim()
+  return tenantId === '' || userId === '' ? '' : `${tenantId}:${userId}`
+}
 
 /** Services required by the Knowledge Base mode plugin. */
 export const inject = ['slots', 'locale', 'env', 'iam', 'theme', 'remote', 'sdkworkTokenManager']
@@ -124,6 +137,17 @@ export function apply(ctx: ClientContext): void {
   // per-conversation scope; the browser owns it because the retrieval call
   // needs the signed-in SDKWork credentials held here.
   const rag = createKnowledgeRagSelectionStore()
+  let identityKey = knowledgeIdentityKey(iam.controller.getState().session)
+  ctx.effect(() => iam.controller.subscribe(() => {
+    const next = knowledgeIdentityKey(iam.controller.getState().session)
+    if (next === identityKey) return
+    const previous = identityKey
+    identityKey = next
+    // Drop another account's space ids so automatic RAG never searches a
+    // previous tenant's spaces with the new account's credentials. Booting
+    // from the unknown state keeps the browser-persisted scope on restore.
+    if (previous !== '') rag.clear()
+  }), 'ui-sdkwork-knowledge: clear RAG scope on account change')
 
   // The application's selection projection reads the SDKWork host runtime's
   // global API registry; initialize it before every projection read so the

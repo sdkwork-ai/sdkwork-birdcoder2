@@ -49,11 +49,14 @@ function fakeTheme(ctx: Context) {
   return new ThemeRuntime(ctx, host as never)
 }
 
-function fakeIam(session: unknown = null) {
+function fakeIam(session: unknown = null, onSubscribe?: (listener: () => void) => void) {
   return {
     controller: {
       getState: () => ({ session }),
-      subscribe: () => () => {},
+      subscribe: (listener: () => void) => {
+        onSubscribe?.(listener)
+        return () => {}
+      },
     },
   }
 }
@@ -65,12 +68,16 @@ function fakeRemote() {
   }
 }
 
-async function bench(declare = true, session: unknown = null) {
+async function bench(
+  declare = true,
+  session: unknown = null,
+  onIamSubscribe?: (listener: () => void) => void,
+) {
   const ctx = new Context()
   await ctx.plugin(SlotRegistry).await()
   ctx.provide('locale', new LocaleRuntime(ctx))
   ctx.provide('env', fakeEnv())
-  ctx.provide('iam', fakeIam(session))
+  ctx.provide('iam', fakeIam(session, onIamSubscribe))
   ctx.provide('sdkworkTokenManager', createTokenManager())
   ctx.provide('theme', fakeTheme(ctx))
   ctx.provide('remote', fakeRemote() as never)
@@ -143,6 +150,42 @@ describe('ui-sdkwork-knowledge apply', () => {
     const [card] = b.slots.entries('tool.call.toolview')
     expect(card?.options.key).toBe('sdkwork_knowledge_search')
     expect(card?.locale).toBe('knowledge')
+  })
+
+  it('clears the RAG scope on account change while preserving it across boot and token refresh', async () => {
+    localStorage.clear()
+    localStorage.setItem('dsh.knowledgeRagSelection.v1', JSON.stringify({
+      bySession: { 's-1': { mode: 'all' } },
+    }))
+    let current: unknown = null
+    let listener: () => void = () => {}
+    const b = await bench(true, null, (next) => { listener = next })
+    const iam = b.ctx.get('iam') as {
+      controller: { getState: () => { session: unknown } }
+    }
+    iam.controller.getState = () => ({ session: current })
+    try {
+      await b.ctx.plugin({ inject: [...inject], apply }).await()
+      const rag = b.ctx.get('knowledgeBases')!.rag
+      expect(rag.get('s-1')).toEqual({ mode: 'all' })
+
+      // Boot restore: signed-out placeholder -> real user keeps the persisted choice.
+      current = { accessToken: 'token-a', user: { id: 'user-a' }, context: { tenantId: 'tenant-1' } }
+      listener()
+      expect(rag.get('s-1')).toEqual({ mode: 'all' })
+
+      // Same-identity token refresh keeps it.
+      current = { accessToken: 'token-a2', user: { id: 'user-a' }, context: { tenantId: 'tenant-1' } }
+      listener()
+      expect(rag.get('s-1')).toEqual({ mode: 'all' })
+
+      // Another account's session must not reuse the previous tenant's spaces.
+      current = { accessToken: 'token-b', user: { id: 'user-b' }, context: { tenantId: 'tenant-1' } }
+      listener()
+      expect(rag.get('s-1')).toBeUndefined()
+    } finally {
+      localStorage.clear()
+    }
   })
 
   it('lists knowledge bases through the provided catalog before the Knowledge page mounts', async () => {

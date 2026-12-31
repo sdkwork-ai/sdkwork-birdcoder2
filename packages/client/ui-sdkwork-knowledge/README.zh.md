@@ -39,7 +39,7 @@ SDKWork 导航运行在隔离的内存路由中，因此知识库内部导航不
 <a id="conversation-knowledge-scope"></a>
 ## 会话知识范围
 
-`ctx.knowledgeBases.rag` 为每个会话保存一个知识范围：要么是全部知识范围，要么是一组有序的 `{id, name}` 空间。输入框的「知识库」选择器可切换某个空间或「全部知识」行，并在持续点击时保持打开；`conversation.input.left` 胶囊展示实时范围并可一键清除。该 store 以带版本的 `dsh.knowledgeRagSelection.v1` 浏览器本地键持久化，保留最近触碰的 100 个会话（每次触碰会把该会话移到最新位置），并在使用前校验恢复的条目。
+`ctx.knowledgeBases.rag` 为每个会话保存一个知识范围：要么是全部知识范围，要么是一组有序的 `{id, name}` 空间。输入框的「知识库」选择器可切换某个空间或「全部知识」行，并在持续点击时保持打开；`conversation.input.left` 胶囊展示实时范围并可一键清除。该 store 以带版本的 `dsh.knowledgeRagSelection.v1` 浏览器本地键持久化，保留最近触碰的 100 个会话（每次触碰会把该会话移到最新位置），并在使用前校验恢复的条目。切换登录账号时会清空已保存的范围，避免一个租户的空间 id 被另一个账号使用；启动恢复与同身份令牌刷新则保留浏览器里已保存的选择。
 
 Host 的 `sdkwork_knowledge_search` 工具与每回合自动 RAG 预步骤都会携带调用会话 id 转发 `retrieval.search`。浏览器按优先级解析目标空间：显式 `spaceIds`，其次 `all: true`，最后是会话已关联范围（全部可访问空间或已选空间）。既无关联范围也无显式目标时报告 `NO_KNOWLEDGE_SCOPE`，不会检索无关知识库。全部知识检索每次请求至多 16 个 bindings，合并各批后按分数排序、按 chunk id 去重，并最多返回 `topK` 个片段。每个保留下来的片段都带有引用（`title`、`documentId`、`sourceUri`、`locator`、`score`），因此每个回合都会说明依据了哪些文件。自动路径在每个用户请求前以 `topK: 5` 调用转发链路，Host 追加一条带上限的 `knowledge-rag` 上下文消息；范围缺失或检索失败/超时不会改变该回合。
 
