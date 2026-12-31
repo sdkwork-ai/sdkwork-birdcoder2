@@ -1,0 +1,234 @@
+{
+  "schemaVersion": 1,
+  "kind": "sdkwork.sdk.capabilities",
+  "templateVersion": "1",
+  "sourceFingerprint": "sha256:c4103ecff5b2bc998b13d769a236c4774a478dec0cc1be1ad177c1ef2bc1496b",
+  "generatedBy": "sdkwork-specs/tools/sync-sdk-docs.mjs",
+  "sdkFamily": "sdkwork-birdcoder2-app-sdk",
+  "sdkName": "sdkwork-birdcoder2-app-sdk",
+  "title": "SDKWork BirdCoder2 App API SDK",
+  "sdkOwner": "sdkwork-birdcoder2",
+  "apiAuthority": "sdkwork-birdcoder2-app-api",
+  "apiPrefix": "/app/v3/api",
+  "surface": "app-api",
+  "protocol": "http-openapi",
+  "authModes": [
+    "dual-token"
+  ],
+  "primaryClient": "SdkworkBirdcoder2AppClient",
+  "packageName": "@sdkwork/birdcoder2-app-sdk",
+  "languages": [
+    {
+      "language": "typescript",
+      "packageName": "@sdkwork/birdcoder2-app-sdk",
+      "transportPackageName": "sdkwork-birdcoder2-app-sdk-generated-typescript",
+      "workspace": "sdkwork-birdcoder2-app-sdk-typescript",
+      "generatedOutput": "sdkwork-birdcoder2-app-sdk-typescript/generated/server-openapi",
+      "generatedReadme": "sdkwork-birdcoder2-app-sdk-typescript/generated/server-openapi/README.md",
+      "install": "npm install @sdkwork/birdcoder2-app-sdk",
+      "status": "materialized",
+      "version": "0.1.0"
+    }
+  ],
+  "resources": [
+    {
+      "name": "agent.agentEvents",
+      "tag": "agent",
+      "operations": [
+        {
+          "operationId": "agentEvents.list",
+          "callPath": "agent.agentEvents.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}/events",
+          "auth": "dual-token",
+          "summary": "Read agent events after a sequence watermark"
+        }
+      ]
+    },
+    {
+      "name": "agent.agentSessions",
+      "tag": "agent",
+      "operations": [
+        {
+          "operationId": "agentSessions.list",
+          "callPath": "agent.agentSessions.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/hosts/{hostId}/agent_sessions",
+          "auth": "dual-token",
+          "summary": "List the conversations on one host"
+        },
+        {
+          "operationId": "agentSessions.create",
+          "callPath": "agent.agentSessions.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/birdcoder/hosts/{hostId}/agent_sessions",
+          "auth": "dual-token",
+          "summary": "Open a conversation on one host"
+        },
+        {
+          "operationId": "agentSessions.retrieve",
+          "callPath": "agent.agentSessions.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Get one conversation"
+        },
+        {
+          "operationId": "agentSessions.update",
+          "callPath": "agent.agentSessions.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Rename one conversation"
+        },
+        {
+          "operationId": "agentSessions.delete",
+          "callPath": "agent.agentSessions.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}",
+          "auth": "dual-token",
+          "summary": "Delete one conversation"
+        }
+      ]
+    },
+    {
+      "name": "agent.agentTurns",
+      "tag": "agent",
+      "operations": [
+        {
+          "operationId": "agentTurns.list",
+          "callPath": "agent.agentTurns.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "List the transcript of one conversation"
+        },
+        {
+          "operationId": "agentTurns.create",
+          "callPath": "agent.agentTurns.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}/turns",
+          "auth": "dual-token",
+          "summary": "Append a turn to one conversation"
+        },
+        {
+          "operationId": "agentTurns.cancel",
+          "callPath": "agent.agentTurns.cancel",
+          "action": "cancel",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/birdcoder/agent_sessions/{sessionId}/turns/{turnId}/cancel",
+          "auth": "dual-token",
+          "summary": "Cancel one in-flight turn"
+        }
+      ]
+    },
+    {
+      "name": "hosts",
+      "tag": "hosts",
+      "operations": [
+        {
+          "operationId": "hosts.list",
+          "callPath": "hosts.list",
+          "action": "list",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/hosts",
+          "auth": "dual-token",
+          "summary": "List the caller's hosts"
+        },
+        {
+          "operationId": "hosts.retrieve",
+          "callPath": "hosts.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/birdcoder/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Get one host"
+        },
+        {
+          "operationId": "hosts.update",
+          "callPath": "hosts.update",
+          "action": "update",
+          "httpMethod": "PATCH",
+          "path": "/app/v3/api/birdcoder/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Rename, relabel, or administratively disable one host"
+        },
+        {
+          "operationId": "hosts.delete",
+          "callPath": "hosts.delete",
+          "action": "delete",
+          "httpMethod": "DELETE",
+          "path": "/app/v3/api/birdcoder/hosts/{hostId}",
+          "auth": "dual-token",
+          "summary": "Remove one host"
+        }
+      ]
+    },
+    {
+      "name": "hosts.hostEnrollments",
+      "tag": "hosts",
+      "operations": [
+        {
+          "operationId": "hostEnrollments.create",
+          "callPath": "hosts.hostEnrollments.create",
+          "action": "create",
+          "httpMethod": "POST",
+          "path": "/app/v3/api/birdcoder/host_enrollments",
+          "auth": "dual-token",
+          "summary": "Issue a pairing code for a new host"
+        }
+      ]
+    },
+    {
+      "name": "installation",
+      "tag": "installation",
+      "operations": [
+        {
+          "operationId": "installation.retrieve",
+          "callPath": "installation.retrieve",
+          "action": "retrieve",
+          "httpMethod": "GET",
+          "path": "/app/v3/api/installation",
+          "auth": "dual-token",
+          "summary": "Get the caller's installation application"
+        }
+      ]
+    }
+  ],
+  "dependencies": [],
+  "docs": {
+    "readme": "README.md",
+    "agents": "AGENTS.md",
+    "capabilities": "sdk-capabilities.json",
+    "skill": "skills/birdcoder2-app-sdk-integration/SKILL.md",
+    "repoIndex": "sdks/README.md",
+    "generatedReadmes": [
+      "sdkwork-birdcoder2-app-sdk-typescript/generated/server-openapi/README.md"
+    ]
+  },
+  "regenerate": {
+    "generate": "node sdks/sdkwork-birdcoder2-app-sdk/bin/generate-sdk.mjs",
+    "syncDocs": "node ../sdkwork-specs/tools/sync-sdk-docs.mjs --repo .",
+    "checkDocs": "node ../sdkwork-specs/tools/check-sdk-docs-standard.mjs --repo .",
+    "verify": []
+  },
+  "constraints": [
+    "no-raw-http-for-missing-methods",
+    "no-generated-output-edits",
+    "no-local-dto-forks",
+    "no-manual-auth-headers",
+    "no-tenant-selector-parameters",
+    "no-client-generated-trace-id",
+    "no-dependency-api-regeneration",
+    "no-backend-sdk-outside-backend-admin",
+    "no-hardcoded-credentials"
+  ]
+}
