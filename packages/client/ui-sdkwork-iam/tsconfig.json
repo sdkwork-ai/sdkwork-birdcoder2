@@ -34,6 +34,12 @@
       "@deepseek-ai/dsh-settings": ["../../../../packages/settings/settings/src"],
       "@sdkwork/auth-pc-react": ["./sdkwork-types/auth-pc-react.d.ts"],
       "@sdkwork/iam-app-sdk": ["./sdkwork-types/iam-app-sdk.d.ts"],
+      // The desktop-auth runtime is value-imported for its bridge and flow
+      // helpers; resolving it to the local facade keeps the sdkwork closure
+      // out of this program. Falling through to node_modules pulls that
+      // closure's source, whose `@sdkwork/utils` types point at a built
+      // `dist/` a fresh sibling clone does not have (the release lanes).
+      "@sdkwork/iam-desktop-auth": ["./sdkwork-types/iam-desktop-auth.d.ts"],
       "@sdkwork/i18n-pc-react": ["./sdkwork-types/i18n-pc-react.d.ts"],
       "@sdkwork/membership-app-sdk": ["./sdkwork-types/membership-app-sdk.d.ts"],
       "@sdkwork/sdk-common": ["./sdkwork-types/sdk-common.d.ts"]
