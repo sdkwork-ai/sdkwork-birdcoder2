@@ -6,7 +6,7 @@ English | [中文](2026-11-07-deeplink-login-at-most-once-redeem.zh.md)
 
 ## Problem
 
-The desktop browser login hands the app a one-time authorization code, and the app redeems it through the generated `oauth.desktopSessions.create` resource. Two properties of that call disagreed with the code it carries.
+The desktop browser login hands the app a one-time authorization code, and the app redeems it through the generated `oauth.sessionExchanges.create` resource. Two properties of that call disagreed with the code it carries.
 
 The generated transport retries every request up to three times on transport failures, timeouts, 5xx, and 429. Each of those is a case where the server may already have consumed the code: the retry then returns "OAuth authorization code is invalid or expired", the runtime reports `exchange-failed`, and the user is told the login failed although the browser completed it and a server session may exist without a client. A local proxy or a gateway 502 is enough to hit it.
 

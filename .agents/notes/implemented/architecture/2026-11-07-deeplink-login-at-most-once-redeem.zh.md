@@ -6,7 +6,7 @@ Status: implemented
 
 ## 问题
 
-桌面浏览器登录交给应用一个一次性授权码，应用通过生成的 `oauth.desktopSessions.create` 资源兑换它。该调用的两个性质与它承载的授权码不匹配。
+桌面浏览器登录交给应用一个一次性授权码，应用通过生成的 `oauth.sessionExchanges.create` 资源兑换它。该调用的两个性质与它承载的授权码不匹配。
 
 生成的传输层对每个请求在传输失败、超时、5xx 与 429 上最多重试三次。这些情况都可能已经让服务端消费了授权码：重试随后返回“OAuth authorization code is invalid or expired”，运行时报告 `exchange-failed`，用户被告知登录失败，尽管浏览器已经完成登录，而且服务端可能已存在一个客户端从未拿到的会话。本地代理或网关 502 就足以触发。
 
