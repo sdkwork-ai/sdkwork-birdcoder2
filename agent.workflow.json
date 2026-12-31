@@ -284,7 +284,7 @@
     {
       "id": "sdkwork-iam",
       "repository": "sdkwork-ai/sdkwork-iam",
-      "ref": "6b8b4d9d0a29f393d3e06519727c3e347731054f",
+      "ref": "fc8dbddb38644bcfd6ca7daf1e5ad90a81859aae",
       "refInput": "SDKWORK_IAM_REF",
       "tokenSecret": "SDKWORK_RELEASE_TOKEN"
     },

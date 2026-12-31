@@ -279,6 +279,7 @@
     "verify-generated-sdk-typescript": "tsx scripts/verify-generated-sdk-typescript.ts",
     "verify-react-types-convergence": "tsx scripts/verify-react-types-convergence.ts",
     "verify-sdkwork-dependencies": "tsx scripts/verify-sdkwork-dependencies.ts",
+    "verify-sdkwork-iam-session-exchange": "node scripts/verify-sdkwork-iam-session-exchange.mjs",
     "verify-sdkwork-token-manager-wiring": "tsx scripts/verify-sdkwork-token-manager-wiring.ts",
     "verify-web-vite-aliases": "tsx scripts/verify-web-vite-aliases.ts",
     "topology:validate": "node ../sdkwork-app-topology/scripts/sdkwork-topology.mjs validate --root . --spec specs/topology.spec.json",

@@ -23,6 +23,10 @@ const compiler = resolveCompiler()
 
 const artifactGraph = {
   'native': [],
+  'better-sidebar': [],
+  'ds-harness-remote': [],
+  'sdkwork-iam-session-exchange': [],
+  'sdkwork-mcp-connector': [],
   'host-typert': [],
   'host-src': ['native', 'host-typert'],
   'host-bundle': ['host-src'],

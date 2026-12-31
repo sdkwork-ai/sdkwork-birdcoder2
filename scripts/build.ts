@@ -215,6 +215,20 @@ export function buildGates(
       needs: [],
       env,
     })
+    // The desktop browser-login flow exchanges its callback through the
+    // generated IAM app SDK. A stale sdkwork-iam sibling pin can still compile
+    // against BirdCoder's local declaration facades while bundling the retired
+    // desktopSessions resource, so assert the pinned source contract before
+    // the Client build inlines it.
+    gates.push({
+      id: 'sdkwork-iam-session-exchange',
+      label: 'SDKWork IAM session-exchange contract',
+      displayCommand: 'node scripts/verify-sdkwork-iam-session-exchange.mjs',
+      command: process.execPath,
+      args: [resolve(root, 'scripts', 'verify-sdkwork-iam-session-exchange.mjs')],
+      needs: [],
+      env,
+    })
     // The in-tree MCP connector vendors its modules under `src/` and ships a
     // generated `lib/`: the catalog module is bundled with its SDKWork SDK
     // inlined, because that SDK is a source-only workspace member a packaged
