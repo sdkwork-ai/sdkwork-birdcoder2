@@ -194,7 +194,7 @@ function expertRow(deps: CapabilityRowDeps): CommandContribution {
     ui: {
       kind: 'popupSelect',
       searchLabels: () => searchLabels(t('label.experts'), t('search.empty.experts'), t),
-      options: async () => expertOptions(t),
+      options: () => Promise.resolve(expertOptions(t)),
       onSelect: (option) => {
         const experts = deps.experts()
         if (experts === undefined) throw new Error(t('notice.expertsUnavailable'))
