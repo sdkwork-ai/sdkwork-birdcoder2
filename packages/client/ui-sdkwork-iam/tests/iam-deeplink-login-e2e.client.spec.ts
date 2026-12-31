@@ -270,6 +270,8 @@ describe('deeplink login end to end', () => {
     client.oauth.sessionExchanges.create.mockClear()
     client.http.request.mockClear()
     client.iam.users.current.retrieve.mockClear()
+    client.auth.sessions.current.retrieve.mockReset()
+    client.auth.sessions.current.retrieve.mockResolvedValue(SESSION)
     globalThis.localStorage = {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => { storage.set(key, value) },
@@ -396,6 +398,50 @@ describe('deeplink login end to end', () => {
       accountKind: 'personal',
       organizationId: undefined,
       tenantId: '100001',
+    })
+  })
+
+  it('completes a persisted login when a launch callback relaunches the app', async () => {
+    const state = 'persisted-state'
+    const codeVerifier = 'persisted-pkce-verifier'
+    storage.set('sdkwork.iam.desktopAuthFlow.v1', JSON.stringify({
+      appId: 'birdcoder',
+      codeChallenge: 'persisted-code-challenge',
+      codeVerifier,
+      createdAt: Date.now(),
+      expiresAt: Date.now() + 60_000,
+      redirectUri: REDIRECT,
+      state,
+    }))
+    const desktop = (globalThis as {
+      sdkworkDesktop?: { deepLinks?: { getInitialUrl?: () => Promise<string | null> } }
+    }).sdkworkDesktop
+    desktop!.deepLinks!.getInitialUrl = async () => `${REDIRECT}?code=relaunched&state=${state}`
+    client.auth.sessions.current.retrieve.mockRejectedValueOnce(new Error('anonymous'))
+
+    const service = new IamService(scopeOf(), envOf(), layoutOf())
+    await service.bootstrap()
+
+    expect(service.isSignedIn()).toBe(true)
+    expect(service.browserSignInFailed()).toBe(false)
+    expect(exchangeCalls).toHaveLength(1)
+    expect(exchangeCalls[0]).toMatchObject({
+      authorizationCode: 'relaunched',
+      clientId: 'birdcoder',
+      codeVerifier,
+      redirectUri: REDIRECT,
+      surface: 'desktop',
+    })
+    expect(storage.has('sdkwork.iam.desktopAuthFlow.v1')).toBe(false)
+    expect(durableRecord).toMatchObject({
+      authToken: SESSION.authToken,
+      accessToken: SESSION.accessToken,
+      refreshToken: SESSION.refreshToken,
+    })
+    expect(getSdkworkGlobalTokenManager().getTokens()).toMatchObject({
+      authToken: SESSION.authToken,
+      accessToken: SESSION.accessToken,
+      refreshToken: SESSION.refreshToken,
     })
   })
 
