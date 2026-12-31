@@ -1,10 +1,12 @@
 /**
- * Composer capability contributions: three top-level picker rows plus the
+ * Composer capability contributions: four top-level picker rows plus the
  * Drive and Knowledge Base rows nested under the composer's File submenu.
  *
- * Skills, MCP, and knowledge rows load their catalog when the popup opens and
- * settle the pick into the draft. The two remote file rows open the shared
- * picker modal, which owns browsing, multi-select, and batch intake.
+ * The Experts row opens a fixed roster of expert-adding entries and hands the
+ * pick to the expert center. Skills, MCP, and knowledge rows load their catalog
+ * when the popup opens and settle the pick into the draft or session scope.
+ * The two remote file rows open the shared picker modal, which owns browsing,
+ * multi-select, and batch intake.
  */
 
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
@@ -15,14 +17,27 @@ import type { ClientSessionContext } from '@deepseek-ai/dsh-client-ui-input-trig
 import type { TranslateNS } from '@deepseek-ai/dsh-client-locale/client'
 import type { KnowledgeBaseCatalog, KnowledgeRagSelection } from '@deepseek-ai/dsh-client-ui-sdkwork-knowledge/client'
 import {
-  IconCordisPluginOutlineRegular, IconDatabaseOutlineRegular, IconFolderOpenOutlineRegular,
-  IconSkillOutlineRegular,
+  IconAgentPresetOutlineRegular, IconCordisPluginOutlineRegular, IconDatabaseOutlineRegular,
+  IconFolderOpenOutlineRegular, IconSkillOutlineRegular,
 } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import { knowledgeDocumentCatalog, type FileSourceDeps, type RemoteFileSource } from './fileSources.ts'
 import { classifyKnowledgeFailure, type KnowledgeFailureKind } from './knowledgeFailure.ts'
 import { mcpInsertion, skillInsertion } from './insertion.ts'
-import { ALL_KNOWLEDGE_ID, knowledgeOptions, mcpOptions, skillOptions } from './options.ts'
+import { ALL_KNOWLEDGE_ID, expertOptions, knowledgeOptions, mcpOptions, skillOptions } from './options.ts'
+
+/**
+ * The expert center operations the Experts row hands a settled pick to.
+ * Provided at pick time by `ui-sdkwork-markets` as `ctx.marketsExperts`.
+ */
+export interface ExpertsEntry {
+  /** Start a guided create-expert conversation. */
+  createExpert(): void
+  /** Open the cloud expert catalog on the Experts tab. */
+  openMarket(): void
+  /** Open the My-experts page, where experts are created and managed. */
+  openMine(): void
+}
 
 /**
  * Capabilities the rows reach.
@@ -40,6 +55,11 @@ export interface CapabilityRowDeps extends FileSourceDeps {
    * @returns false for subagent sessions and sessions without a retained binding.
    */
   available(session: ClientSessionContext): boolean
+  /**
+   * Resolve the optional expert center service when a pick settles.
+   * @returns the service, or undefined when `ui-sdkwork-markets` is not mounted.
+   */
+  experts(): ExpertsEntry | undefined
   /**
    * Read the session's skill catalog.
    * @param sessionId - session whose effective skill providers decide the catalog.
@@ -152,6 +172,40 @@ export function readKnowledgeSelection(
   const rag: Partial<KnowledgeBaseCatalog['rag']> | undefined = catalog.rag
   if (rag === undefined || typeof rag.get !== 'function') return undefined
   return rag.get(sessionId)
+}
+
+/**
+ * Build the Experts row: a fixed roster of expert-adding entries, each handed
+ * to the expert center. The row stays visible even when that service has not
+ * mounted yet; a pick made in that state reports a localized refusal instead
+ * of silently doing nothing.
+ * @param deps - row capabilities.
+ * @returns the `experts` contribution.
+ */
+function expertRow(deps: CapabilityRowDeps): CommandContribution {
+  const { t } = deps
+  return {
+    name: 'experts',
+    label: () => t('label.experts'),
+    description: () => t('description.experts'),
+    icon: IconAgentPresetOutlineRegular,
+    available: session => deps.available(session),
+    ui: {
+      kind: 'popupSelect',
+      searchLabels: () => searchLabels(t('label.experts'), t('search.empty.experts'), t),
+      options: async () => expertOptions(t),
+      onSelect: (option) => {
+        const experts = deps.experts()
+        if (experts === undefined) throw new Error(t('notice.expertsUnavailable'))
+        switch (option.id) {
+          case 'create': experts.createExpert(); break
+          case 'market': experts.openMarket(); break
+          case 'mine': experts.openMine(); break
+          default: throw new Error(t('notice.expertsUnavailable'))
+        }
+      },
+    },
+  }
 }
 
 /**
@@ -308,8 +362,11 @@ function fileKnowledgeRow(deps: CapabilityRowDeps): CommandContribution {
 /**
  * Build the capability rows in composer menu order.
  * @param deps - row capabilities.
- * @returns the three top-level rows and the two File submenu rows.
+ * @returns the four top-level rows and the two File submenu rows.
  */
 export function createCapabilityRows(deps: CapabilityRowDeps): readonly CommandContribution[] {
-  return [skillRow(deps), mcpRow(deps), knowledgeRow(deps), fileDriveRow(deps), fileKnowledgeRow(deps)]
+  return [
+    expertRow(deps), skillRow(deps), mcpRow(deps), knowledgeRow(deps),
+    fileDriveRow(deps), fileKnowledgeRow(deps),
+  ]
 }

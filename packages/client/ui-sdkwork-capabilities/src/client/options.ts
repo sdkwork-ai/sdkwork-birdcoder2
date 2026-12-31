@@ -1,11 +1,12 @@
 /**
- * Option rows for the three composer capability pickers.
+ * Option rows for the composer capability pickers.
  *
- * Each builder maps one catalog snapshot to popupSelect rows: skills from the
- * session's `skills/list` catalog, MCP servers from the manager's `watch`
- * stream, and knowledge bases from the SDKWork Knowledge Base selection
- * projection. Builders are pure: the popup shell filters these rows locally,
- * and the row id is the value a settled pick carries back.
+ * Each builder maps one catalog snapshot to popupSelect rows: the fixed
+ * expert-adding entries, skills from the session's `skills/list` catalog, MCP
+ * servers from the manager's `watch` stream, and knowledge bases from the
+ * SDKWork Knowledge Base selection projection. Builders are pure: the popup
+ * shell filters these rows locally, and the row id is the value a settled pick
+ * carries back.
  */
 
 import type { McpManagedServerView, SkillEntry } from '@deepseek-ai/dsh-api-remotes/client'
@@ -26,6 +27,19 @@ const KNOWLEDGE_GROUPS = {
 
 /** Option id for the all-accessible-knowledge scope; space ids are numeric, so it cannot collide. */
 export const ALL_KNOWLEDGE_ID = '__sdkwork_all_knowledge__'
+
+/**
+ * Build the fixed expert-adding entries offered by the composer's Experts row.
+ * @param t - namespace translator.
+ * @returns the three expert entries: guided creation, cloud market, My experts.
+ */
+export function expertOptions(t: CapabilityTranslator): readonly SelectOption[] {
+  return [
+    { id: 'create', label: t('expert.option.create'), detail: t('expert.option.create.detail') },
+    { id: 'market', label: t('expert.option.market'), detail: t('expert.option.market.detail') },
+    { id: 'mine', label: t('expert.option.mine'), detail: t('expert.option.mine.detail') },
+  ]
+}
 
 /**
  * Escape one literal skill name for a gesture pattern.

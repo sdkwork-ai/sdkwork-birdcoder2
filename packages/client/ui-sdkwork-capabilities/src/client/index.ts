@@ -1,6 +1,7 @@
 /**
- * Composer capability rows, browser half: three `ctx.commandUi` top-level
- * contributions plus the File submenu's Drive and Knowledge Base rows. Remote
+ * Composer capability rows, browser half: four `ctx.commandUi` top-level
+ * contributions (Experts, Skill, MCP, Knowledge) plus the File submenu's Drive
+ * and Knowledge Base rows. Remote
  * file sources open one shared picker modal hosted on `shell.overlay`; wiring
  * only — row behavior lives in `rows.ts`, source adaptation in `fileSources.ts`,
  * picker presentation in `FilePickerDialog.tsx`, and draft text in
@@ -29,7 +30,7 @@ import { FilePickerDialog, type FilePickerDialogInjected } from './FilePickerDia
 import { createFilePickerUiStore } from './filePickerStore.ts'
 import type { FileSourceDeps, RemoteFileSource } from './fileSources.ts'
 import { en, NS, zh } from './locales.ts'
-import { createCapabilityRows, type CapabilityRowDeps } from './rows.ts'
+import { createCapabilityRows, type CapabilityRowDeps, type ExpertsEntry } from './rows.ts'
 
 /** Services the composer capability rows require. */
 export const inject = [
@@ -44,7 +45,7 @@ export const inject = [
 ]
 
 /**
- * Register the three composer capability rows.
+ * Register the composer capability rows.
  * @param ctx - client root context.
  */
 export function apply(ctx: ClientContext): void {
@@ -73,6 +74,9 @@ export function apply(ctx: ClientContext): void {
       if (sessions.subagentAddress(session.sessionId) !== undefined) return false
       return sessions.binding(session.sessionId) !== undefined
     },
+    // Optional: ui-sdkwork-markets may activate after this plugin. Read at
+    // pick time so the Experts row never depends on that plugin's load order.
+    experts: () => ctx.get('marketsExperts') as ExpertsEntry | undefined,
     loadSkills: async (sessionId: SessionId, signal: AbortSignal): Promise<readonly SkillEntry[]> => {
       const result = await ctx.remote.skills.list({ sessionId }, signal)
       signal.throwIfAborted()

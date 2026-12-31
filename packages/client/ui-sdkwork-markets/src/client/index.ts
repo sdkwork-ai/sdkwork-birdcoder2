@@ -113,6 +113,7 @@ import { configLedgerSource } from './configItems.ts'
 import { createConfigForms, isServed, namespaceOfEntry } from './settingsForms.ts'
 import { createPluginStore } from './pluginStore.ts'
 import { createPluginNavigation } from './plugin-navigation.ts'
+import { createExpertsEntry } from './expertsEntry.ts'
 import { EXPERT_LIBRARY_PANEL_ID } from './expertUsage.ts'
 import {
   catalogSlugForAgent,
@@ -774,6 +775,18 @@ export function apply(ctx: ClientContext): void {
     })
   }
 
+  // The composer's Experts row (ui-sdkwork-capabilities) reaches the expert
+  // flows through this optional service. The catalog and My-experts landings
+  // are published values the page consumes; creating an expert reuses the
+  // guided prompt dispatch above, so it needs no page state at all.
+  const expertsEntry = createExpertsEntry({
+    openPanel: () => { ctx.layout.selectPanelSource(SIDEBAR_ENTRY_ID, 'markets') },
+    dispatchPrompt,
+    createPrompt: () => t('prompt.experts.create.local'),
+  })
+  const onExpertsRequestHandled = (): void => { expertsEntry.handled() }
+  ctx.provide('marketsExperts', expertsEntry.service)
+
   const focusSummonedComposer = (sessionId: string): void => {
     focusComposerWhenReady({
       sessionId,
@@ -977,6 +990,8 @@ export function apply(ctx: ClientContext): void {
         onConfigure,
         bundleRequest: pluginNavigation.hooks.bundleRequest,
         onBundleRequestHandled: () => { pluginNavigation.handled() },
+        expertsRequest: expertsEntry.hooks.expertsRequest,
+        onExpertsRequestHandled,
         expertsCatalog,
         mineExperts,
         onUseExpert: useExpert,

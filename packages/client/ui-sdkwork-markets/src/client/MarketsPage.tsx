@@ -110,7 +110,6 @@ import {
 import type { SkillsCatalogActions } from './SkillsCatalogPage.tsx'
 import type { InstalledSkillIdentity, SkillTryTarget } from './skillPrompts.ts'
 import type { InstalledSkillItem } from './InstalledSkillsView.tsx'
-import type { SkillRecord } from '@sdkwork/skills-app-sdk'
 import type { PluginRecord } from '@sdkwork/plugins-app-sdk'
 import type { SkillhubLocalImport } from '@deepseek-ai/dsh-sdkwork-skillhub/shared'
 import type {
@@ -122,6 +121,7 @@ import { MineExpertsPage, type MineExpertsActions } from './MineExpertsPage.tsx'
 import type { SummonableManagedAgent } from './managedAgents.ts'
 import { PluginInstallDialog } from './PluginInstallDialog.tsx'
 import { MarketplaceTabs } from './MarketplaceTabs.tsx'
+import type { ExpertsEntryRequest } from './expertsEntry.ts'
 import { MarketsSearch } from './MarketsSearch.tsx'
 import {
   OfficialPluginsPanel,
@@ -297,6 +297,14 @@ export interface MarketsPageInjected {
   /** Clear the request once the roster has opened it. */
   onBundleRequestHandled: () => void
   /**
+   * The composer's Experts-row landing: `market` asks for the cloud expert
+   * catalog, `mine` for the My-experts page. Published by the optional
+   * `ctx.marketsExperts` service, so the composer never imports this page.
+   */
+  expertsRequest: HostObservable<ExpertsEntryRequest | undefined>
+  /** Clear the Experts landing once this page has applied it. */
+  onExpertsRequestHandled: () => void
+  /**
    * The cloud expert catalog reads owned by the SDKWork host adapter. The
    * Experts tab has one view — the catalog — and the tab renders it from this
    * seat, so the page never falls back to a bundled roster of its own.
@@ -448,7 +456,7 @@ export type MarketsPageProps =
  */
 export function MarketsPage({
   mode, t, dispatchPrompt, store, ledger, configForms, onConfigure,
-  bundleRequest, onBundleRequestHandled,
+  bundleRequest, onBundleRequestHandled, expertsRequest, onExpertsRequestHandled,
   expertsCatalog, mineExperts, onUseExpert, onSummonAgent, onUseTeam, resolveTeamAvatarUrl, mcpConnectorPanel, connectorBridge, renderSlot,
   onSummonExpert,
   useHostSnapshot, skillsCatalog, requestSignIn, onSkillAdded, onSkillImported, onSkillAddFailed,
@@ -608,6 +616,19 @@ export function MarketsPage({
     setTab('plugins')
     setPluginSubTab(current => current === 'market' ? 'official' : current)
   }, [requestedBundle])
+
+  // The composer's Experts row asks for one of two landings. The service has
+  // already opened the market panel when it publishes the request; here the
+  // page selects the Experts tab (closing the My-experts view when the cloud
+  // catalog is asked for) or opens My experts directly, then acknowledges the
+  // request so a later pick starts a fresh landing.
+  const expertsLanding = useSyncExternalStore(expertsRequest.subscribe, expertsRequest.getSnapshot)
+  useEffect(() => {
+    if (expertsLanding === undefined) return
+    selectTab('experts')
+    setMineExpertsOpen(expertsLanding === 'mine')
+    onExpertsRequestHandled()
+  }, [expertsLanding, onExpertsRequestHandled, selectTab])
 
   // The MCP connector's panel, read the same way and for the same reason: the
   // Connectors tab swaps between the embedded connector page and the notice a

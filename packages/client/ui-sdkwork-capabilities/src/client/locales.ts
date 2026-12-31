@@ -1,7 +1,8 @@
 /**
  * `composerCapabilities` namespace dictionaries: the composer capability rows,
  * their popupSelect search copy, remote file picker chrome, MCP and knowledge
- * base row details, and the text an MCP or skill pick inserts into the draft.
+ * base row details, the expert-adding entries, and the text an MCP or skill
+ * pick inserts into the draft.
  *
  * The inserted sentences address the model, but they are also ordinary draft
  * text the user can edit, so they follow the active UI language like every
@@ -23,22 +24,31 @@ export const NS = 'composerCapabilities'
 
 /** Simplified Chinese dictionary (the key-set source of truth). */
 export const zh = {
+  'label.experts': '专家',
   'label.skills': '技能',
   'label.mcp': 'MCP',
   'label.knowledge': '知识库',
   'label.file.drive': '网盘文件',
   'label.file.knowledge': '知识库文件',
+  'description.experts': '添加一位专家，让它参与本轮任务',
   'description.skills': '选一条技能，把它的调用插入本轮输入',
   'description.mcp': '关联一个 MCP 服务器，让本轮使用它的工具',
   'description.knowledge': '选择本会话用于 RAG 检索的知识库；可多选，也可选择全部知识',
   'description.file.drive': '从网盘选择一个文件加入当前会话',
   'description.file.knowledge': '从知识库选择一个文档，作为 Markdown 文件加入当前会话',
   'search.placeholder': '搜索{topic}…',
+  'search.empty.experts': '没有可用的专家入口',
   'search.empty.skills': '没有可用的技能',
   'search.empty.mcp': '还没有连接 MCP 服务器',
   'search.empty.knowledge': '没有可用的知识库',
   'search.empty.driveFile': '网盘中暂无可用文件',
   'search.empty.knowledgeFile': '知识库中暂无可用文档',
+  'expert.option.create': '创建专家',
+  'expert.option.create.detail': '通过对话引导，创建一位本地运行的专家',
+  'expert.option.market': '专家市场',
+  'expert.option.market.detail': '打开云端专家目录，浏览并添加专家',
+  'expert.option.mine': '我的专家',
+  'expert.option.mine.detail': '查看我的专家，或在这里创建与管理专家',
   'search.noResults': '没有匹配项',
   'search.hint.knowledge': '可多选；点击行切换，按 Esc 或点击外部完成',
   'search.loadFailed': '目录加载失败，请重试',
@@ -61,6 +71,7 @@ export const zh = {
   'knowledge.option.all': '全部知识',
   'knowledge.detail.all': '检索你可以访问的全部知识库',
   'insert.mcp': '请使用 MCP 服务器「{name}」的工具（{prefix}）来完成这条输入。',
+  'notice.expertsUnavailable': '专家中心暂不可用，请稍后重试',
   'notice.knowledgeUnavailable': '知识库暂不可用，无法关联',
   'notice.fileSourceUnavailable': '文件来源暂不可用，无法添加',
   'notice.fileAddFailed': '文件添加失败，请重试',
@@ -105,22 +116,31 @@ export type ComposerCapabilitiesKey = keyof typeof zh
 
 /** English dictionary, checked complete against the zh key set. */
 export const en = {
+  'label.experts': 'Experts',
   'label.skills': 'Skill',
   'label.mcp': 'MCP',
   'label.knowledge': 'Knowledge',
   'label.file.drive': 'Drive file',
   'label.file.knowledge': 'Knowledge file',
+  'description.experts': 'Add an expert to take part in this turn',
   'description.skills': 'Pick a skill and insert its invocation into this message',
   'description.mcp': 'Link an MCP server so this message uses its tools',
   'description.knowledge': 'Choose the knowledge bases this conversation uses for RAG retrieval; select several or all knowledge',
   'description.file.drive': 'Pick a file from Drive and add it to this conversation',
   'description.file.knowledge': 'Pick a knowledge document and add it as a Markdown file',
   'search.placeholder': 'Search {topic}…',
+  'search.empty.experts': 'No expert entry is available',
   'search.empty.skills': 'No skills available',
   'search.empty.mcp': 'No MCP server is connected yet',
   'search.empty.knowledge': 'No knowledge base available',
   'search.empty.driveFile': 'No Drive files available',
   'search.empty.knowledgeFile': 'No knowledge documents available',
+  'expert.option.create': 'Create expert',
+  'expert.option.create.detail': 'Create a locally running expert in a guided conversation',
+  'expert.option.market': 'Expert market',
+  'expert.option.market.detail': 'Open the cloud expert catalog to browse and add experts',
+  'expert.option.mine': 'My experts',
+  'expert.option.mine.detail': 'Open My experts to view, create, and manage experts',
   'search.noResults': 'No match',
   'search.hint.knowledge': 'Select multiple bases; click a row to toggle, then press Esc or click outside',
   'search.loadFailed': 'Catalog loading failed; try again',
@@ -143,6 +163,7 @@ export const en = {
   'knowledge.option.all': 'All knowledge',
   'knowledge.detail.all': 'Search every knowledge base you can access',
   'insert.mcp': 'Use the tools of MCP server "{name}" ({prefix}) for this message.',
+  'notice.expertsUnavailable': 'The expert center is unavailable; try again later',
   'notice.knowledgeUnavailable': 'The knowledge base is unavailable and cannot be linked',
   'notice.fileSourceUnavailable': 'This file source is unavailable; nothing was added',
   'notice.fileAddFailed': 'Could not add the file; try again',

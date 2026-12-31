@@ -97,6 +97,11 @@ interface Harness {
   readonly appendDraft: ReturnType<typeof vi.fn>
   readonly addFiles: ReturnType<typeof vi.fn>
   readonly openFilePicker: ReturnType<typeof vi.fn>
+  readonly experts: {
+    createExpert: ReturnType<typeof vi.fn>
+    openMarket: ReturnType<typeof vi.fn>
+    openMine: ReturnType<typeof vi.fn>
+  }
 }
 
 /**
@@ -140,9 +145,11 @@ function harness(
   const appendDraft = vi.fn()
   const addFiles = vi.fn((_sessionId: SessionId, _files: readonly File[]): string | null => null)
   const openFilePicker = vi.fn()
+  const experts = { createExpert: vi.fn(), openMarket: vi.fn(), openMine: vi.fn() }
   const deps: CapabilityRowDeps = {
     t,
     available: () => true,
+    experts: () => experts,
     loadSkills: async () => [skill],
     loadMcpServers: async () => [server],
     knowledgeBases: () => ({
@@ -159,7 +166,7 @@ function harness(
     appendDraft,
     ...overrides,
   }
-  return { deps, catalog, drive, rag, appendDraft, addFiles, openFilePicker }
+  return { deps, catalog, drive, rag, appendDraft, addFiles, openFilePicker, experts }
 }
 
 /**
@@ -182,17 +189,18 @@ function signal(): AbortSignal {
 }
 
 describe('capability rows', () => {
-  it('registers the three top-level rows and two File submenu rows with localized copy', () => {
+  it('registers the four top-level rows and two File submenu rows with localized copy', () => {
     const { deps } = harness()
     const rows = createCapabilityRows(deps)
 
     expect(rows.map(row => row.name)).toEqual([
-      'skills', 'mcp', 'knowledge', 'file.drive', 'file.knowledge',
+      'experts', 'skills', 'mcp', 'knowledge', 'file.drive', 'file.knowledge',
     ])
     expect(rows.map(row => row.label?.())).toEqual([
-      '技能', 'MCP', '知识库', '网盘文件', '知识库文件',
+      '专家', '技能', 'MCP', '知识库', '网盘文件', '知识库文件',
     ])
     expect(rows.map(row => row.description?.())).toEqual([
+      '添加一位专家，让它参与本轮任务',
       '选一条技能，把它的调用插入本轮输入',
       '关联一个 MCP 服务器，让本轮使用它的工具',
       '选择本会话用于 RAG 检索的知识库；可多选，也可选择全部知识',
@@ -215,7 +223,61 @@ describe('capability rows', () => {
     const rows = createCapabilityRows(deps)
     expect(rows[0]?.available(session)).toBe(true)
     expect(rows[1]?.available(session)).toBe(true)
-    expect(rows[2]?.available(session)).toBe(false)
+    expect(rows[2]?.available(session)).toBe(true)
+    expect(rows[3]?.available(session)).toBe(false)
+  })
+})
+
+describe('expert row', () => {
+  it('lists the three expert-adding entries with localized copy', async () => {
+    const { deps } = harness()
+    const popup = popupOf(createCapabilityRows(deps)[0])
+
+    await expect(popup.options(session, signal())).resolves.toEqual([
+      { id: 'create', label: '创建专家', detail: '通过对话引导，创建一位本地运行的专家' },
+      { id: 'market', label: '专家市场', detail: '打开云端专家目录，浏览并添加专家' },
+      { id: 'mine', label: '我的专家', detail: '查看我的专家，或在这里创建与管理专家' },
+    ])
+    expect(popup.searchLabels?.()).toEqual({
+      placeholder: '搜索专家…',
+      empty: '没有可用的专家入口',
+      noResults: '没有匹配项',
+    })
+    expect(popup.keepOpen).toBeUndefined()
+  })
+
+  it('hands each pick to the expert center without touching the draft', async () => {
+    const { deps, experts, appendDraft } = harness()
+    const popup = popupOf(createCapabilityRows(deps)[0])
+
+    await popup.onSelect({ id: 'create', label: '创建专家' }, session)
+    await popup.onSelect({ id: 'market', label: '专家市场' }, session)
+    await popup.onSelect({ id: 'mine', label: '我的专家' }, session)
+
+    expect(experts.createExpert).toHaveBeenCalledOnce()
+    expect(experts.openMarket).toHaveBeenCalledOnce()
+    expect(experts.openMine).toHaveBeenCalledOnce()
+    expect(appendDraft).not.toHaveBeenCalled()
+  })
+
+  it('reports a localized refusal when the expert center is absent or the choice is unknown', async () => {
+    const { deps } = harness({ experts: () => undefined })
+    const popup = popupOf(createCapabilityRows(deps)[0])
+    expect(() => popup.onSelect({ id: 'mine', label: '我的专家' }, session))
+      .toThrow('专家中心暂不可用，请稍后重试')
+
+    const services = harness()
+    const known = popupOf(createCapabilityRows(services.deps)[0])
+    expect(() => known.onSelect({ id: 'removed', label: 'Removed' }, session))
+      .toThrow('专家中心暂不可用，请稍后重试')
+    expect(services.experts.createExpert).not.toHaveBeenCalled()
+    expect(services.experts.openMarket).not.toHaveBeenCalled()
+    expect(services.experts.openMine).not.toHaveBeenCalled()
+  })
+
+  it('stays available when the expert center has not mounted yet', () => {
+    const { deps } = harness({ experts: () => undefined })
+    expect(createCapabilityRows(deps)[0]?.available(session)).toBe(true)
   })
 })
 
