@@ -14,7 +14,7 @@ Three gaps let a package ship without it. The package emit project sets `noCheck
 
 IAM owns the credential transport and publishes it as `ctx.sdkworkTokenManager`; its `/client` entry declares the `Context` augmentation, so a consumer that imports IAM's client types sees the service. Only IAM writes credentials; credential entry may own pre-login bootstrap managers.
 
-Every SDKWork-backed client package lists `sdkworkTokenManager` in `inject`, reads `ctx.sdkworkTokenManager`, and passes that instance to every generated client and to every service whose constructor or options require `tokenManager`. Token Plan, Collections, and the model price-group follow that rule now.
+Every SDKWork-backed client package lists `sdkworkTokenManager` in `inject`, reads `ctx.sdkworkTokenManager`, and passes that instance to every generated client and to every service whose constructor or options require `tokenManager`. Token Plan, Collections, and the model price-group follow that rule, and Deploy, Message Center, and About use the shared manager as well: `DeployHost` and `MessageCenterService` take a required `tokenManager`, and the About installation client reads `ctx.sdkworkTokenManager`.
 
 Commerce clients receive the same app-API origin normalization as the account and team clients: a configured `/app/v3/api` suffix is removed before the generated Membership and Order clients are built, so the clients' own path prefix is not doubled.
 
@@ -26,7 +26,7 @@ Commerce clients receive the same app-API origin normalization as the account an
 
 ## Alternatives considered
 
-**Keep a private manager per feature.** Deploy, Message Center, and About still do this and remain in the verifier's exemption map. The integration spec requires one manager per session context, and a private manager misses session changes and organization switches. Rejected as the target state; those three are tracked debt.
+**Keep a private manager per feature.** Deploy, Message Center, and About originally did this. The integration spec requires one manager per session context, and a private manager misses session changes and organization switches. Rejected as the target state; all three now use `ctx.sdkworkTokenManager`.
 
 **Rely on `noCheck` for the emit project.** It is necessary to emit declarations over the sibling closure, but it is not a check. The emit project stays `noCheck`; the no-emit `tsconfig.tests.json` is the gate.
 
@@ -37,7 +37,7 @@ Commerce clients receive the same app-API origin normalization as the account an
 ## Consequences
 
 - A missing manager or a missing constructor argument fails a local gate instead of reaching a page that cannot read its catalog, wallet, or purchase history.
-- The verifier's three exemptions are visible migration debt, not a pattern; a new package is flagged immediately.
+- The verifier exempts only IAM (which publishes the manager) and credential entry (which owns pre-login bootstrap managers); a new private manager is flagged immediately.
 - `pnpm typecheck` grows by two focused no-emit checks over the sibling SDKWork sources.
 - The Token Plan page renders the shared tier comparison, including whatever mark policy that shared section owns.
 

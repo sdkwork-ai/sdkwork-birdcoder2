@@ -14,7 +14,7 @@ Status: implemented
 
 IAM 拥有凭据传输，并将其发布为 `ctx.sdkworkTokenManager`；它的 `/client` 入口声明 `Context` 增强，因此导入 IAM 客户端类型的消费方能看到该服务。只有 IAM 写凭据；credential entry 可以拥有登录前的 bootstrap manager。
 
-每个 SDKWork 客户端包在 `inject` 中列出 `sdkworkTokenManager`，读取 `ctx.sdkworkTokenManager`，并把该实例传给每个生成的客户端，以及每个构造函数或 options 需要 `tokenManager` 的服务。Token Plan、Collections 和模型价格分组现在都遵守这条规则。
+每个 SDKWork 客户端包在 `inject` 中列出 `sdkworkTokenManager`，读取 `ctx.sdkworkTokenManager`，并把该实例传给每个生成的客户端，以及每个构造函数或 options 需要 `tokenManager` 的服务。Token Plan、Collections 和模型价格分组遵守这条规则；Deploy、Message Center 与 About 也使用共享 manager：`DeployHost` 和 `MessageCenterService` 要求必填 `tokenManager`，About 安装信息客户端读取 `ctx.sdkworkTokenManager`。
 
 commerce 客户端与 account、team 客户端使用同一条 app-API 源归一化规则：在构造生成的 Membership 与 Order 客户端之前，先去掉已配置的 `/app/v3/api` 后缀，避免客户端自己的路径前缀被重复拼接。
 
@@ -26,7 +26,7 @@ commerce 客户端与 account、team 客户端使用同一条 app-API 源归一�
 
 ## 备选方案
 
-**每个功能保留私有 manager。** Deploy、Message Center 与 About 仍然这样做，并留在校验器的豁免表中。集成规范要求每个会话上下文只有一个 manager；私有 manager 会错过会话变更与组织切换。作为目标状态已否决；这三项是已登记的债务。
+**每个功能保留私有 manager。** Deploy、Message Center 与 About 最初这样做。集成规范要求每个会话上下文只有一个 manager；私有 manager 会错过会话变更与组织切换。作为目标状态已否决；三者现在都使用 `ctx.sdkworkTokenManager`。
 
 **依赖 emit 工程的 `noCheck`。** 在声明中覆盖同级闭包时它必不可少，但它不是检查。emit 工程保持 `noCheck`；不产出声明的 `tsconfig.tests.json` 才是门禁。
 
@@ -37,7 +37,7 @@ commerce 客户端与 account、team 客户端使用同一条 app-API 源归一�
 ## 影响
 
 - 缺少 manager 或缺少构造参数会在本地门禁失败，而不是到达一个读不到目录、钱包或购买记录的页面。
-- 校验器的三个豁免项是可见的迁移债务，不是模式；新包会立即被标记。
+- 校验器只豁免 IAM（发布 manager）与 credential entry（拥有登录前的 bootstrap manager）；新的私有 manager 会立即被标记。
 - `pnpm typecheck` 增加了两个针对同级 SDKWork 源码的 no-emit 检查。
 - Token Plan 页面渲染共享的套餐对比，包括该共享分区自己的标识策略。
 
