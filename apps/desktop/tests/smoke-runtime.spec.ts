@@ -9,7 +9,12 @@ import WebServer from '@deepseek-ai/dsh-host-webserver'
 import * as Connection from '@deepseek-ai/dsh-client-connection'
 import * as DesktopAuthentication from '@deepseek-ai/dsh-host-authentication-desktop'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { assertOfficeSkillsLoadable, smokeDesktopRuntime } from '../scripts/smoke-runtime.ts'
+import {
+  assertOfficeSkillsLoadable,
+  assertPackagedForkPluginsActive,
+  expectedPackagedForkPluginModules,
+  smokeDesktopRuntime,
+} from '../scripts/smoke-runtime.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
 const boundary = vi.hoisted(() => ({
@@ -37,6 +42,30 @@ afterEach(() => {
 
 const loadedSkills = [
   { name: 'office', bytes: 1317 },
+]
+
+const loadedPlugins = [
+  { moduleName: '@deepseek-ai/dsh-sdkwork-oem', enabled: true, fiberPhase: 'active' },
+  { moduleName: '@deepseek-ai/dsh-sdkwork-skillhub', enabled: true, fiberPhase: 'active' },
+  { moduleName: 'dsh-better-sidebar', enabled: true, fiberPhase: 'active' },
+  { moduleName: 'ds-harness-remote', enabled: true, fiberPhase: 'active' },
+  { moduleName: '@kenz1117/dsh-ui-usage-billing', enabled: true, fiberPhase: 'active' },
+  { moduleName: '@sdkwork/dsh-mcp-connector', enabled: true, fiberPhase: 'active' },
+]
+
+const loadedBundles = [
+  { name: '@deepseek-ai/dsh-base', rows: [
+    { moduleName: '@deepseek-ai/dsh-sdkwork-oem', entryId: 'sdkwork-oem' },
+  ] },
+  { name: '@deepseek-ai/dsh-web-app', rows: [
+    { moduleName: '@deepseek-ai/dsh-sdkwork-skillhub', entryId: 'sdkwork-skillhub' },
+    { moduleName: 'dsh-better-sidebar', entryId: 'better-sidebar' },
+    { moduleName: 'ds-harness-remote', entryId: 'ds-harness-remote' },
+    { moduleName: '@kenz1117/dsh-ui-usage-billing', entryId: 'ui-usage-billing' },
+    { moduleName: '@sdkwork/dsh-mcp-connector', entryId: 'sdkwork-mcp-connector' },
+    { moduleName: '@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest' },
+  ] },
+  { name: '@deepseek-ai/dsh-desktop-host', rows: [] },
 ]
 
 type OfficeFailureMode = 'ok' | 'timeout-once' | 'error-once'
@@ -76,6 +105,7 @@ async function runPackagedRuntimeSmoke(officeFailureMode: OfficeFailureMode = 'o
       const path = request.url
       if (path === '/') response.end('<html>packaged fixture</html>')
       else if (path === '/desktop-smoke') response.end('plugin route ready')
+      else if (path === '/desktop-smoke-plugins') response.end(JSON.stringify({ plugins: loadedPlugins, bundles: loadedBundles }))
       else if (path === '/desktop-smoke-install') response.end('{}')
       else if (path === '/desktop-smoke-installed') response.end('installed plugin ready')
       else if (path === '/desktop-smoke-skills') response.end(JSON.stringify(loadedSkills))
@@ -128,7 +158,7 @@ async function runPackagedRuntimeSmoke(officeFailureMode: OfficeFailureMode = 'o
 it('uses the private readiness Cookie for every packaged runtime HTTP probe', async () => {
   const { requests, smokeHome, cookie } = await runPackagedRuntimeSmoke()
   expect(requests.map(request => request.path)).toEqual([
-    '/', '/desktop-smoke', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
+    '/', '/desktop-smoke', '/desktop-smoke-plugins', '/desktop-smoke-install', '/desktop-smoke-installed', '/desktop-smoke-skills',
     '/desktop-smoke-office/docx', '/desktop-smoke-office/xlsx', '/desktop-smoke-office/pptx',
     '/desktop-smoke-office-operations/docx', '/desktop-smoke-office-operations/xlsx', '/desktop-smoke-office-operations/pptx',
   ])
@@ -147,6 +177,42 @@ it('retries a single engine timeout and still validates the successful output', 
 
 it('fails immediately on a non-timeout Office error', async () => {
   await expect(runPackagedRuntimeSmoke('error-once')).rejects.toThrow('desktop runtime: xlsx conversion failed')
+})
+
+describe('expectedPackagedForkPluginModules', () => {
+  it('uses live bundle rows and always retains every linked submodule plugin', () => {
+    const expected = expectedPackagedForkPluginModules(loadedBundles)
+    expect(expected).toEqual(expect.arrayContaining(loadedPlugins.map(entry => entry.moduleName)))
+    expect(expected).not.toContain('@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest')
+  })
+
+  it('rejects an inventory that omitted a shipped Desktop bundle', () => {
+    expect(() => expectedPackagedForkPluginModules([])).toThrow(
+      'desktop runtime: installed bundle inventory omits @deepseek-ai/dsh-base',
+    )
+  })
+})
+
+describe('assertPackagedForkPluginsActive', () => {
+  it('requires every installed promise to have an enabled active Fiber', () => {
+    const expected = loadedPlugins.map(entry => entry.moduleName)
+    expect(() => { assertPackagedForkPluginsActive(loadedPlugins, expected) }).not.toThrow()
+
+    const inactive = loadedPlugins.map(entry => entry.moduleName === 'dsh-better-sidebar'
+      ? { ...entry, fiberPhase: 'failed', diagnostic: 'missing client module' }
+      : entry)
+    expect(() => { assertPackagedForkPluginsActive(inactive, expected) }).toThrow(
+      /"moduleName":"dsh-better-sidebar".*"fiberPhase":"failed".*"diagnostic":"missing client module"/u,
+    )
+  })
+
+  it('reports an installed plugin that the live Loader disabled', () => {
+    const expected = ['@sdkwork/dsh-mcp-connector']
+    const disabled = [{ moduleName: '@sdkwork/dsh-mcp-connector', enabled: false, fiberPhase: 'active' }]
+    expect(() => { assertPackagedForkPluginsActive(disabled, expected) }).toThrow(
+      /"moduleName":"@sdkwork\/dsh-mcp-connector".*"enabled":false/u,
+    )
+  })
 })
 
 describe('assertOfficeSkillsLoadable', () => {

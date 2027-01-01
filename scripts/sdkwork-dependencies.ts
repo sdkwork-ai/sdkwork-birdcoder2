@@ -486,6 +486,11 @@ function checkClientBundleSdkworkExternals(root: string, errors: string[]): void
         `${path}: client bundle leaves ${match[0]} external — map the package to sibling source in tsconfig.bundle.json so tsdown inlines it`,
       )
     }
+    for (const match of source.matchAll(/require\(["']sdkwork-[a-z0-9-]+(?:\/[^"']+)?["']\)/gu)) {
+      errors.push(
+        `${path}: client bundle leaves ${match[0]} external — join the package in pnpm-workspace.yaml and map it to sibling source so tsdown inlines it`,
+      )
+    }
   }
 }
 

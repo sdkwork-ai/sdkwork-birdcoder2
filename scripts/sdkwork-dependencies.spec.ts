@@ -184,6 +184,18 @@ describe('verifySdkworkDependencies', () => {
     )
   })
 
+  it('rejects unscoped sdkwork packages left external in client bundles', () => {
+    const { root } = fixture()
+    mkdirSync(join(root, 'packages', 'client', 'ui-example', 'lib'), { recursive: true })
+    writeFileSync(
+      join(root, 'packages', 'client', 'ui-example', 'lib', 'client.js'),
+      'require("sdkwork-drive-pc-admin-core")\n',
+    )
+    expect(verifySdkworkDependencies(root)).toContain(
+      'packages/client/ui-example/lib/client.js: client bundle leaves require("sdkwork-drive-pc-admin-core") external — join the package in pnpm-workspace.yaml and map it to sibling source so tsdown inlines it',
+    )
+  })
+
   it('rejects a workspace member importing an unmapped @sdkwork package', () => {
     const { root, sibling } = closureFixture()
     writeFileSync(

@@ -1,11 +1,11 @@
 /** Build one release target with matching Electron and dsh architecture. */
 
 import { spawn } from 'node:child_process'
-import { existsSync, globSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { pnpmInvocation } from '../../../scripts/pnpm-invocation.ts'
-import { packForkPlugins } from '../../../scripts/release/pack-fork-plugins.ts'
+import { discoverMountedForkPlugins, normalizePackedPluginShebangs } from '../../../scripts/release/pack-fork-plugins.ts'
 import {
   desktopBuildRecordFilename,
   resolveDesktopAutoUpdateConfig,
@@ -600,39 +600,6 @@ async function main(): Promise<void> {
 }
 
 /**
- * FORK DIVERGENCE: normalize a git-linked plugin's executable shebangs to LF
- * before packing.
- *
- * A Windows checkout of a submodule inherits the machine's `core.autocrlf`,
- * because the submodule carries no `.gitattributes` of its own and the parent's
- * rules do not reach inside it. The shebang then arrives as CRLF and `pnpm pack`
- * refuses the plugin with `ERR_PNPM_BIN_CRLF`. The packed artifact is what a Unix
- * install executes, so the shebang is normalized to the form that runs there.
- *
- * The executable set is the plugin's `bin/*` files plus every path the
- * manifest's `bin` field names (string or map form): a plugin that declares its
- * entry outside `bin/` (a `scripts/*.mjs` probe, say) otherwise keeps a CRLF
- * shebang through packing, and the Windows lanes failed on exactly that file.
- * @param directory - absolute plugin directory about to be packed.
- */
-function normalizePackedPluginShebangs(directory: string): void {
-  const executables = new Set(globSync('bin/*', { cwd: directory }))
-  const manifestPath = join(directory, 'package.json')
-  if (existsSync(manifestPath)) {
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { bin?: string | Record<string, string> }
-    const declared = typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})
-    for (const relative of declared) executables.add(relative)
-  }
-  for (const entry of executables) {
-    const path = join(directory, entry)
-    if (!existsSync(path)) continue
-    const source = readFileSync(path, 'utf8')
-    const normalized = source.replace(/\r\n/g, '\n')
-    if (normalized !== source) writeFileSync(path, normalized)
-  }
-}
-
-/**
  * Prepare one release only after its signing preflight, without publishing from the builder.
  * @param invocation Validated host, target and packaging mode.
  * @param environment File-owned release configuration.
@@ -769,28 +736,22 @@ export async function packageTarget(
     // FORK DIVERGENCE: git-linked plugins (`plugins/*`) are workspace members and
     // the runtime bundles declare them as dependencies, but a release family can
     // only carry `@deepseek-ai` packages, so no `release:pack` call packs them.
-    // They are packed beside the Desktop host into the same input set the package
-    // closure reads; upstream has no `plugins/` directory, where this packs nothing.
-    // `plugins/sdkwork-OpenMausBot` is a whole application repository, not a
-    // mounted plugin row: it carries no bundle dependency and is skipped, since
-    // packing it would ship an unrelated Electron app inside the Desktop
-    // package set. The plugins the bundles actually mount are packed through
-    // `packForkPlugins` below, which owns their `workspace:*`-pinned tarballs.
-    const unmountedApplication = join('plugins', 'sdkwork-OpenMausBot')
-    for (const manifest of globSync('plugins/*/package.json', { cwd: REPOSITORY_ROOT }).sort()) {
-      const directory = join(REPOSITORY_ROOT, dirname(manifest))
-      if (relative(REPOSITORY_ROOT, directory) === unmountedApplication) continue
+    // Pack each mounted plugin exactly once beside the Desktop host, into the same
+    // input set the package closure reads. Bundle dependency edges include every
+    // mounted SDKWork and third-party plugin and exclude independent applications
+    // under `plugins/` that no shipped bundle mounts.
+    for (const plugin of discoverMountedForkPlugins(REPOSITORY_ROOT)) {
+      const directory = join(REPOSITORY_ROOT, plugin.directory)
       normalizePackedPluginShebangs(directory)
       await executePreparation(
         // The plugin checkout pins its own pnpm version; that version has no
         // @pnpm/exe binary for darwin-x64, so pack with the running pnpm
         // instead of switching (same bypass as pack-fork-plugins).
-        ['--pm-on-fail=ignore', '--dir', dirname(manifest), 'pack', '--pack-destination', buildPaths.packedDsh],
+        ['--pm-on-fail=ignore', '--dir', plugin.directory, 'pack', '--pack-destination', buildPaths.packedDsh],
         buildEnv,
         REPOSITORY_ROOT,
       )
     }
-    packForkPlugins(REPOSITORY_ROOT, buildPaths.packedDsh)
     await executePreparation(['run', 'release:pack', '--family', 'vendor', '--out', buildPaths.packedVendor, ...packArguments], buildEnv, REPOSITORY_ROOT)
     rmSync(buildPaths.packedLandlock, { recursive: true, force: true })
     mkdirSync(buildPaths.packedLandlock, { recursive: true })

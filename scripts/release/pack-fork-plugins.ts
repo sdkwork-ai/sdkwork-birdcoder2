@@ -8,31 +8,94 @@
  * to carry their tarballs or the package closure and the packed-install
  * verification cannot resolve them.
  *
- * The plugins packed here are the ones this deployment mounts:
- * `dsh-ui-usage-billing` (the settings-menu usage card),
- * `sdkwork-mcp-connector` (the in-tree fork of `dsh-mcp-connector`, whose own
- * `@sdkwork/mcp-app-sdk` dependency is a registry package that must be
- * published at the version the packed manifest names before the bundle is
- * released), and `ds-harness-remote` (a git-linked plugin whose pinned version
- * the registry does not serve — the packed-install verification would otherwise
- * fail with ETARGET, exactly like `@xmanrui/dsh-im` before it).
+ * The shipped bundle dependency edges are authoritative. Their linked plugin
+ * set includes the SDKWork MCP connector, usage billing, remote access and the
+ * better sidebar, and follows a new mounted plugin without a second hard-coded
+ * list drifting behind the bundle.
  */
 
-import { existsSync, mkdirSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { existsSync, globSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join, relative, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { fileURLToPath } from 'node:url'
 import { capture } from './command.ts'
 import { pnpmCommand } from './process.ts'
 
+/** One git-linked plugin that a shipped bundle mounts by package name. */
+export interface MountedForkPlugin {
+  readonly name: string
+  /** Repository-relative directory with forward slashes. */
+  readonly directory: string
+}
+
+function dependencyNames(manifestPath: string): string[] {
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown>
+  const names: string[] = []
+  for (const section of ['dependencies', 'optionalDependencies']) {
+    const value = manifest[section]
+    if (value === undefined) continue
+    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+      throw new Error(`pack-fork-plugins: ${manifestPath} has invalid ${section}`)
+    }
+    names.push(...Object.keys(value))
+  }
+  return names
+}
+
 /**
- * Plugin packages whose pinned versions no registry serves.
+ * Discover every populated `plugins/*` workspace member that a shipped bundle declares.
  *
- * `sdkwork-mcp-connector` is the in-tree fork of `dsh-mcp-connector`: the Web
- * bundle declares it as a `workspace:*` dependency, so its tarball has to exist
- * in the release input set for the packed manifest to resolve.
+ * The dependency edge, rather than a second hand-maintained plugin list, decides what
+ * Desktop ships. This includes third-party plugins such as `dsh-better-sidebar` and
+ * excludes a repository under `plugins/` that is an independent application and mounted
+ * by no bundle, such as `sdkwork-OpenMausBot`.
+ * @param root - repository root.
+ * @returns Mounted plugins in directory order.
  */
-const FORK_PLUGINS = ['plugins/dsh-ui-usage-billing', 'plugins/sdkwork-mcp-connector', 'plugins/ds-harness-remote'] as const
+export function discoverMountedForkPlugins(root: string): MountedForkPlugin[] {
+  const declared = new Set<string>()
+  const bundleManifests = globSync(['packages/bundle/*/package.json', 'apps/desktop-host/package.json'], { cwd: root }).sort()
+  for (const manifest of bundleManifests) {
+    for (const name of dependencyNames(join(root, manifest))) declared.add(name)
+  }
+  const plugins: MountedForkPlugin[] = []
+  const names = new Set<string>()
+  for (const manifest of globSync('plugins/*/package.json', { cwd: root }).sort()) {
+    const path = join(root, manifest)
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as { name?: unknown }
+    if (typeof parsed.name !== 'string' || parsed.name === '' || !declared.has(parsed.name)) continue
+    if (names.has(parsed.name)) throw new Error(`pack-fork-plugins: duplicate mounted plugin ${parsed.name}`)
+    names.add(parsed.name)
+    plugins.push({ name: parsed.name, directory: relative(root, dirname(path)).replaceAll('\\', '/') })
+  }
+  return plugins
+}
+
+/**
+ * Normalize executable shebangs in a linked plugin before packing.
+ *
+ * A Windows checkout inherits CRLF in submodules whose own checkout does not
+ * override `core.autocrlf`, and pnpm refuses a packed executable whose shebang
+ * carries a carriage return. The tarball targets Unix installations too, so its
+ * executable shebang must be LF.
+ * @param directory - absolute plugin directory about to be packed.
+ */
+export function normalizePackedPluginShebangs(directory: string): void {
+  const executables = new Set(globSync('bin/*', { cwd: directory }))
+  const manifestPath = join(directory, 'package.json')
+  if (existsSync(manifestPath)) {
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { bin?: string | Record<string, string> }
+    const declared = typeof manifest.bin === 'string' ? [manifest.bin] : Object.values(manifest.bin ?? {})
+    for (const executable of declared) executables.add(executable)
+  }
+  for (const entry of executables) {
+    const path = join(directory, entry)
+    if (!existsSync(path)) continue
+    const source = readFileSync(path, 'utf8')
+    const normalized = source.replace(/\r\n/gu, '\n')
+    if (normalized !== source) writeFileSync(path, normalized)
+  }
+}
 
 function packDirectory(directory: string, destination: string): void {
   const [pnpm, ...args] = pnpmCommand()
@@ -48,14 +111,14 @@ function packDirectory(directory: string, destination: string): void {
  * @param destination - directory receiving the `.tgz` files.
  */
 export function packForkPlugins(root: string, destination: string): void {
-  for (const pluginDirectory of FORK_PLUGINS) {
-    const directory = join(root, pluginDirectory)
-    if (!existsSync(join(directory, 'package.json'))) {
-      throw new Error(`pack-fork-plugins: ${pluginDirectory} is not populated; run \`git submodule update --init\``)
-    }
-  }
+  const plugins = discoverMountedForkPlugins(root)
+  if (plugins.length === 0) throw new Error('pack-fork-plugins: no shipped bundle declares a linked plugin')
   mkdirSync(destination, { recursive: true })
-  for (const pluginDirectory of FORK_PLUGINS) packDirectory(join(root, pluginDirectory), destination)
+  for (const plugin of plugins) {
+    const directory = join(root, plugin.directory)
+    normalizePackedPluginShebangs(directory)
+    packDirectory(directory, destination)
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

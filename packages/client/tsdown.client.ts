@@ -32,7 +32,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { readFile, readdir, rm, rmdir, stat, utimes } from 'node:fs/promises'
-import { existsSync, globSync, readFileSync, realpathSync } from 'node:fs'
+import { existsSync, globSync, readdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { createRequire, isBuiltin } from 'node:module'
 import { basename, dirname, isAbsolute, join, posix, relative, resolve as resolvePath, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -169,24 +169,204 @@ export const CLIENT_EXTERNALS: readonly string[] = [
 
 const REPOSITORY_ROOT = fileURLToPath(new URL('../..', import.meta.url))
 
+/** File suffixes tried when resolving a sibling package specifier to source, in preference order. */
+const SDKWORK_SOURCE_EXTENSIONS = ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'] as const
+
+function isFile(path: string): boolean {
+  try {
+    return statSync(path).isFile()
+  } catch {
+    return false
+  }
+}
+
 /**
- * Source aliases for the root specifier of every `@sdkwork/*` workspace
- * package, derived from the `@sdkwork/*` entries of `tsconfig.base.json`
- * paths (the single source of truth for sibling source resolution). The
- * release runner clones the pinned siblings without `node_modules`, so bare
- * specifiers imported from sibling sources cannot resolve through the
- * node_modules walk-up and would surface as runtime externals the loader
- * table cannot answer; aliasing the package root to its pinned source entry
- * makes the browser bundle compile it identically everywhere.
- *
- * Subpath specifiers (`@sdkwork/x/y`) are deliberately NOT aliased: the
- * packages' `exports` maps point each subpath at its real file (which does
- * not always sit at `src/<subpath>`), and the workspace member links under
- * the harness install resolve those exports on the runner exactly like
- * locally. Aliasing subpaths to `src/*` would hijack that correct mapping.
- * @returns Alias map of package roots to their source entry.
+ * Resolve a sibling module request to the physical source file that implements
+ * it. Sibling `exports` maps can route a subpath at a `dist/*` build output
+ * that a fresh clone (every release runner) does not carry, so a request that
+ * lands on a missing `dist/` file falls back to the mirrored `src/` file.
+ * TypeScript sources are preferred over any emitted `.js` sibling left in a
+ * developer checkout so the compiled bundle is identical locally and in CI.
+ * @param base - absolute path candidate, extension optional or a package export target.
+ * @returns an existing source file, or undefined when none exists.
  */
-function sdkworkSourceAliases(): Record<string, string> {
+function resolveSdkworkSourceFile(base: string): string | undefined {
+  const candidates: string[] = []
+  const sourceStem = base.replace(/\.(?:[cm]?js|jsx)$/u, '')
+  if (sourceStem !== base) {
+    candidates.push(
+      `${sourceStem}.ts`, `${sourceStem}.tsx`, `${sourceStem}.mts`, `${sourceStem}.cts`,
+      base, `${sourceStem}.jsx`, `${sourceStem}.mjs`, `${sourceStem}.cjs`,
+    )
+  } else {
+    candidates.push(base)
+    for (const extension of SDKWORK_SOURCE_EXTENSIONS) candidates.push(`${base}${extension}`)
+  }
+  for (const extension of SDKWORK_SOURCE_EXTENSIONS) candidates.push(join(base, `index${extension}`))
+  for (const candidate of candidates) {
+    if (isFile(candidate)) return candidate
+  }
+  return undefined
+}
+
+/** Map a missing `dist/` export target onto the package's `src/` tree. */
+function resolveSdkworkDistToSource(packageDir: string, target: string): string | undefined {
+  const normalized = target.split(sep).join('/')
+  if (!normalized.includes('/dist/')) return undefined
+  const repositoryRelative = normalized.replace(/^.*\/dist\//u, 'src/')
+  return resolveSdkworkSourceFile(join(packageDir, repositoryRelative))
+}
+
+interface SdkworkPackageManifest {
+  readonly exports?: unknown
+  readonly module?: unknown
+  readonly main?: unknown
+}
+
+function readSdkworkPackageManifest(packageDir: string): SdkworkPackageManifest | undefined {
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8'))
+    return typeof parsed === 'object' && parsed !== null ? parsed as SdkworkPackageManifest : undefined
+  } catch {
+    return undefined
+  }
+}
+
+const SDKWORK_EXPORT_CONDITIONS = ['import', 'browser', 'default', 'module', 'require'] as const
+
+function sdkworkExportTarget(value: unknown): string | undefined {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) {
+    for (const entry of value) {
+      const resolved = sdkworkExportTarget(entry)
+      if (resolved !== undefined) return resolved
+    }
+    return undefined
+  }
+  if (typeof value !== 'object' || value === null) return undefined
+  const record = value as Record<string, unknown>
+  for (const condition of SDKWORK_EXPORT_CONDITIONS) {
+    if (!(condition in record)) continue
+    const resolved = sdkworkExportTarget(record[condition])
+    if (resolved !== undefined) return resolved
+  }
+  for (const [condition, nested] of Object.entries(record)) {
+    if (condition === 'types') continue
+    const resolved = sdkworkExportTarget(nested)
+    if (resolved !== undefined) return resolved
+  }
+  return undefined
+}
+
+/** Resolve one sibling package specifier (root or subpath) through its manifest and source tree. */
+function resolveSdkworkPackageModule(packageDir: string, subpath: string | undefined): string | undefined {
+  const manifest = readSdkworkPackageManifest(packageDir)
+  const exportsField = manifest?.exports
+  const exportKey = subpath === undefined || subpath === '' ? '.' : `./${subpath}`
+  let relative: string | undefined
+  if (typeof exportsField === 'string') {
+    if (exportKey === '.') relative = exportsField
+  } else if (typeof exportsField === 'object' && exportsField !== null && !Array.isArray(exportsField)) {
+    const fields = exportsField as Record<string, unknown>
+    const hasSubpathKeys = Object.keys(fields).some(key => key.startsWith('.'))
+    if (hasSubpathKeys) {
+      if (exportKey in fields) {
+        relative = sdkworkExportTarget(fields[exportKey])
+      } else {
+        for (const [pattern, target] of Object.entries(fields)) {
+          const star = pattern.indexOf('*')
+          if (star < 0) continue
+          const prefix = pattern.slice(0, star)
+          const suffix = pattern.slice(star + 1)
+          if (!exportKey.startsWith(prefix) || !exportKey.endsWith(suffix)) continue
+          const matched = exportKey.slice(prefix.length, exportKey.length - suffix.length)
+          const resolved = sdkworkExportTarget(target)
+          if (resolved !== undefined) relative = resolved.replace('*', matched)
+          if (relative !== undefined) break
+        }
+      }
+    } else if (exportKey === '.') {
+      relative = sdkworkExportTarget(fields)
+    }
+  }
+  if (relative === undefined) {
+    if (subpath === undefined || subpath === '') {
+      if (typeof manifest?.module === 'string') relative = manifest.module
+      else if (typeof manifest?.main === 'string') relative = manifest.main
+    } else {
+      relative = `./${subpath}`
+    }
+  }
+  if (relative === undefined) return undefined
+  const target = resolvePath(packageDir, relative)
+  return resolveSdkworkSourceFile(target) ?? resolveSdkworkDistToSource(packageDir, target)
+}
+
+interface SdkworkSourceIndex {
+  readonly aliases: Record<string, string>
+  readonly packageDirs: ReadonlyMap<string, string>
+  readonly wildcardPatterns: ReadonlyArray<{ readonly prefix: string; readonly target: string }>
+  readonly workspaceMembers: ReadonlyMap<string, string>
+}
+
+/** Unscoped `sdkwork-*` workspace members, the names whose package links pull a sibling checkout. */
+function sdkworkWorkspaceMembers(): Map<string, string> {
+  const members = new Map<string, string>()
+  let workspace: string
+  try {
+    workspace = readFileSync(join(REPOSITORY_ROOT, 'pnpm-workspace.yaml'), 'utf8')
+  } catch {
+    return members
+  }
+  for (const match of workspace.matchAll(/^\s*-\s*["'](\.\.\/[^"']+)["']\s*$/gmu)) {
+    const row = match[1]
+    if (row === undefined) continue
+    const family = row.endsWith('/*')
+    const dir = resolvePath(REPOSITORY_ROOT, family ? row.slice(0, -2) : row)
+    let candidates: string[]
+    if (family) {
+      try {
+        candidates = readdirSync(dir, { withFileTypes: true })
+          .filter(entry => entry.isDirectory())
+          .map(entry => join(dir, entry.name))
+      } catch {
+        continue
+      }
+    } else {
+      candidates = [dir]
+    }
+    for (const candidate of candidates) {
+      const manifest = readSdkworkPackageManifest(candidate)
+      const name = (manifest as { name?: unknown } | undefined)?.name
+      if (typeof name === 'string' && /^sdkwork-[a-z0-9-]+$/u.test(name) && !members.has(name)) {
+        members.set(name, candidate)
+      }
+    }
+  }
+  return members
+}
+
+function nearestPackageDir(file: string): string | undefined {
+  let dir = dirname(file)
+  while (true) {
+    if (existsSync(join(dir, 'package.json'))) return dir
+    const parent = dirname(dir)
+    if (parent === dir) return undefined
+    dir = parent
+  }
+}
+
+/**
+ * Source resolution for SDKWork sibling packages: package roots alias to their
+ * pinned source entries (from `tsconfig.base.json` paths, the single source of
+ * truth), and subpath / unscoped requests resolve through the sibling package's
+ * manifest and source tree. The release runner clones the pinned siblings
+ * without `node_modules` or `dist`, so resolution must not depend on sibling
+ * installs or build residue: a request that fell through would surface as a
+ * runtime external the loader module table cannot answer.
+ * @returns Exact root aliases plus the index the sibling resolver plugin reads.
+ */
+function sdkworkSourceIndex(): SdkworkSourceIndex {
   // tsconfig.base.json is JSONC (// comments); strip line comments before parsing.
   const source = readFileSync(join(REPOSITORY_ROOT, 'tsconfig.base.json'), 'utf8')
     .split('\n').map(line => line.replace(/\/\/.*$/, '')).join('\n')
@@ -194,15 +374,32 @@ function sdkworkSourceAliases(): Record<string, string> {
     compilerOptions?: { paths?: Record<string, readonly string[]> }
   }
   const aliases: Record<string, string> = {}
+  const packageDirs = new Map<string, string>()
+  const wildcardPatterns: { prefix: string; target: string }[] = []
   for (const [specifier, targets] of Object.entries(baseConfig.compilerOptions?.paths ?? {})) {
-    if (!specifier.startsWith('@sdkwork/') || specifier.endsWith('/*')) continue
+    if (!specifier.startsWith('@sdkwork/')) continue
+    if (specifier.endsWith('/*')) {
+      const target = targets.find(candidate => candidate.includes('*'))
+      if (target !== undefined) {
+        wildcardPatterns.push({
+          prefix: specifier.slice(0, -1),
+          target: resolvePath(REPOSITORY_ROOT, target),
+        })
+      }
+      continue
+    }
     // A specifier may list a local pinned copy before its ../sdkwork-* sibling
     // fallback; pick the first path that actually exists so a fresh CI clone
     // resolves the relative sibling while a local checkout can pin around
     // sibling drift without editing any other checkout.
     const target = targets.find(candidate => existsSync(resolvePath(REPOSITORY_ROOT, candidate)))
     if (target === undefined) continue
-    aliases[specifier] = resolvePath(REPOSITORY_ROOT, target)
+    const resolved = resolvePath(REPOSITORY_ROOT, target)
+    aliases[specifier] = resolved
+    if (/^@sdkwork\/[^/]+$/u.test(specifier) && !packageDirs.has(specifier)) {
+      const packageDir = nearestPackageDir(resolved)
+      if (packageDir !== undefined) packageDirs.set(specifier, packageDir)
+    }
   }
   // ui-sdkwork-token-plan imports three ui-pc-react subpaths whose package
   // exports point at dist builds the release runner does not carry; their
@@ -213,10 +410,108 @@ function sdkworkSourceAliases(): Record<string, string> {
   aliases['@sdkwork/ui-pc-react/theme'] = join(UI_PC_REACT_SRC, 'theme')
   aliases['@sdkwork/ui-pc-react/components/ui/actions'] = join(UI_PC_REACT_SRC, 'components/ui/actions')
   aliases['@sdkwork/ui-pc-react/components/ui/feedback'] = join(UI_PC_REACT_SRC, 'components/ui/feedback')
-  return aliases
+  return { aliases, packageDirs, wildcardPatterns, workspaceMembers: sdkworkWorkspaceMembers() }
 }
 
-const SDKWORK_SOURCE_ALIASES = sdkworkSourceAliases()
+const SDKWORK_SOURCE_INDEX = sdkworkSourceIndex()
+const SDKWORK_SOURCE_ALIASES = SDKWORK_SOURCE_INDEX.aliases
+
+function isSdkworkSourceSpecifier(specifier: string): boolean {
+  return specifier.startsWith('@sdkwork/') || /^sdkwork-[a-z0-9-]+(?:\/|$)/u.test(specifier)
+}
+
+function resolveSdkworkSpecifier(index: SdkworkSourceIndex, specifier: string): string | undefined {
+  const exact = index.aliases[specifier]
+  if (exact !== undefined) return resolveSdkworkSourceFile(exact) ?? exact
+  if (specifier.startsWith('@sdkwork/')) {
+    for (const wildcard of index.wildcardPatterns) {
+      if (!specifier.startsWith(wildcard.prefix)) continue
+      const resolved = resolveSdkworkSourceFile(wildcard.target.replace('*', specifier.slice(wildcard.prefix.length)))
+      if (resolved !== undefined) return resolved
+    }
+    const root = specifier.split('/').slice(0, 2).join('/')
+    const packageDir = index.packageDirs.get(root)
+    if (packageDir !== undefined) {
+      const resolved = resolveSdkworkPackageModule(packageDir, specifier.slice(root.length + 1))
+      if (resolved !== undefined) return resolved
+    }
+    return undefined
+  }
+  const unscoped = /^(sdkwork-[a-z0-9-]+)(?:\/(.+))?$/u.exec(specifier)
+  if (unscoped === null) return undefined
+  const name = unscoped[1]
+  if (name === undefined) return undefined
+  const packageDir = index.workspaceMembers.get(name)
+  return packageDir === undefined ? undefined : resolveSdkworkPackageModule(packageDir, unscoped[2])
+}
+
+/**
+ * Resolve sibling-package imports (roots, subpaths, unscoped members) to the
+ * pinned checkout's source before rolldown's node_modules walk can land on a
+ * sibling's own install or a `dist/` export a fresh clone lacks.
+ */
+function sdkworkSiblingResolver(id: string): TsdownPlugin {
+  return {
+    name: 'dsh-sdkwork-sibling-resolver',
+    resolveId: {
+      order: 'pre',
+      handler(source: string, importer: string | undefined) {
+        if (importer === undefined || importer.endsWith('.css')) return null
+        if (!isSdkworkSourceSpecifier(source)) return null
+        const resolved = resolveSdkworkSpecifier(SDKWORK_SOURCE_INDEX, source)
+        if (resolved !== undefined) return resolved
+        throw new Error(
+          `tsdown: ${id}: cannot resolve sibling import ${JSON.stringify(source)} from ${importer} — `
+          + 'map its package in tsconfig.base.json paths or join it in pnpm-workspace.yaml so the bundle inlines it',
+        )
+      },
+    },
+  }
+}
+
+/** Optional-dependency probes a browser bundle may leave external; each is wrapped in try/catch by its owner. */
+const OPTIONAL_EXTERNAL_REQUIRES: ReadonlySet<string> = new Set(['@emotion/is-prop-valid'])
+
+function sdkworkResolveModules(packageDir: string): string[] {
+  const directories = [
+    'node_modules',
+    join(resolvePath(packageDir), 'node_modules'),
+    join(REPOSITORY_ROOT, 'node_modules'),
+    join(REPOSITORY_ROOT, 'node_modules/.pnpm/node_modules'),
+  ]
+  const invocationStore = join(process.cwd(), 'node_modules/.pnpm/node_modules')
+  if (!directories.includes(invocationStore)) directories.push(invocationStore)
+  return directories
+}
+
+/**
+ * Fail the build when an emitted browser chunk keeps a runtime `require` the
+ * loader module table cannot answer. Such a require throws when the plugin
+ * factory materializes in the browser, while the build itself stays green.
+ */
+function clientExternalGate(id: string, isRequested: (specifier: string) => boolean): TsdownPlugin {
+  return {
+    name: 'dsh-client-bundle-external-gate',
+    generateBundle(_options, bundle) {
+      for (const output of Object.values(bundle)) {
+        if (output.type !== 'chunk') continue
+        // Restrict the literal to module-specifier characters so a template
+        // literal in bundled source that spells `require("` + name + `")` does
+        // not read as a runtime require.
+        for (const match of output.code.matchAll(/\brequire\(\s*(["'])([A-Za-z0-9@_./:~-]+)\1\s*\)/gu)) {
+          const specifier = match[2]
+          if (specifier === undefined || specifier.startsWith('.') || specifier.startsWith('/')) continue
+          if (isRequested(specifier) || isBuiltin(specifier) || OPTIONAL_EXTERNAL_REQUIRES.has(specifier)) continue
+          throw new Error(
+            `client bundle external gate: ${id}: ${output.fileName} leaves ${JSON.stringify(specifier)} as a runtime require — `
+            + 'the loader module table cannot answer it; resolve the package to source so tsdown inlines it',
+          )
+        }
+      }
+    },
+  }
+}
+
 /** The baseline module-table requests of a static library's manifest factory. */
 const PLATFORM_REQUESTS: ReadonlySet<string> = new Set(PLATFORM_MODULES)
 
@@ -346,14 +641,14 @@ export function clientBundle(
 ): BuildFaceConfig {
   const packageDir = presetPackageDir(packageDirOrId)
   const manifest = readPackageManifest(packageDir)
-  const lib = clientLibraryConfig(manifest, libEntry, options.lib)
+  const lib = clientLibraryConfig(manifest, libEntry, options.lib, packageDir)
   return (inlineConfig, meta) => {
     const face = readBuildFace(inlineConfig, meta)
     const clientEntry = face === undefined ? 'src/client/index.ts' : 'lib/types/client/index.js'
     const client = clientConfig(manifest, packageDir, clientEntry, face === undefined, options.clientBanner, options.dualClient === true, options.provides)
     const node = [lib, ...(options.companions ?? [])]
     const clientFaces = options.dualClient === true
-      ? [nodeClientConfig(manifest, clientEntry), client]
+      ? [nodeClientConfig(manifest, clientEntry, packageDir), client]
       : [client]
     if (face === 'host') return options.hostPhase === true ? node : [SKIP_WORKSPACE_BUILD]
     if (face === 'client') {
@@ -428,7 +723,8 @@ export function isStaticLinkedConfig(configs: readonly UserConfig[]): boolean {
  * @throws {Error} when the package manifest is unreadable or declares no name.
  */
 export function clientLibrary(packageDirOrId: string, libEntry: readonly string[]): BuildFaceConfig {
-  const lib = clientLibraryConfig(presetManifest(packageDirOrId), libEntry)
+  const packageDir = presetPackageDir(packageDirOrId)
+  const lib = clientLibraryConfig(readPackageManifest(packageDir), libEntry, {}, packageDir)
   return clientOnly([lib])
 }
 
@@ -476,6 +772,7 @@ function clientLibraryConfig(
   manifest: PackageManifest,
   libEntry: readonly string[],
   overrides: UserConfig = {},
+  packageDir: string = REPOSITORY_ROOT,
 ): UserConfig {
   let externals: readonly RegExp[] | undefined
   const isProductionDependency = (specifier: string): boolean =>
@@ -491,19 +788,20 @@ function clientLibraryConfig(
     dts: false,
     clean: false,
     // The Node half inlines `@sdkwork/*` (see {@link productionExternals}), so
-    // it needs the same pnpm-store resolution root as the browser half: the
-    // workspace member links under node_modules/.pnpm/node_modules resolve the
-    // bare specifiers that sibling sources import, identically on the release
-    // runner and in local checkouts.
+    // it resolves sibling imports (roots, subpaths, unscoped members) to pinned
+    // source and reaches third-party packages through this package's own
+    // install plus the repository install, identically on the release runner
+    // and in local checkouts.
     inputOptions: {
       resolve: {
-        modules: ['node_modules', join(process.cwd(), 'node_modules/.pnpm/node_modules')],
+        modules: sdkworkResolveModules(packageDir),
         conditionNames: [
           (process.env.NODE_ENV ?? 'production') === 'development' ? 'development' : 'production',
           'browser', 'import', 'module', 'default',
         ],
       },
     },
+    plugins: [sdkworkSiblingResolver(manifest.name)],
     // Public client build values are fixed into the Node half as they are into the browser half.
     define: clientBuildValueDefines(process.env),
     deps: {
@@ -1578,14 +1876,19 @@ function browserOnlyAssets(id: string): TsdownPlugin {
 }
 
 /** Bundle the Client entry for plain Node independently of the Host entry and browser factory. */
-function nodeClientConfig(manifest: PackageManifest, entry: string): UserConfig {
+function nodeClientConfig(manifest: PackageManifest, entry: string, packageDir: string): UserConfig {
   const isolation = clientInputIsolation(manifest.name)
   return clientLibraryConfig(manifest, [entry], {
     name: `${manifest.name}/client-node`,
     entry: { 'client.node': entry },
     sourcemap: true,
-    inputOptions: { resolve: { conditionNames: ['node', 'import', 'module', 'default'] } },
-    plugins: [browserOnlyAssets(manifest.name), tscSourceMapPlugin(), isolation.plugin],
+    inputOptions: {
+      resolve: {
+        modules: sdkworkResolveModules(packageDir),
+        conditionNames: ['node', 'import', 'module', 'default'],
+      },
+    },
+    plugins: [sdkworkSiblingResolver(manifest.name), browserOnlyAssets(manifest.name), tscSourceMapPlugin(), isolation.plugin],
     outputOptions: {
       entryFileNames: 'client.node.js',
       chunkFileNames: 'client.node.[name].js',
@@ -1658,21 +1961,22 @@ function clientConfig(
     name: `${id}/client`,
     entry: entries,
     // SDKWork siblings resolve to their pinned sources (see
-    // {@link sdkworkSourceAliases}); package-local configs may layer their own
+    // {@link sdkworkSourceIndex}); package-local configs may layer their own
     // aliases over these.
     alias: { ...SDKWORK_SOURCE_ALIASES },
-    // Sibling SDKWork sources import bare specifiers (`@sdkwork/*`, npm
-    // packages their apps declare) that resolve only through the sibling's own
-    // install, which the release runner does not clone. The pnpm virtual
-    // store's flat link directory reaches every installed package (including
-    // each workspace member), so append it as a module search root. The root
+    // Sibling SDKWork sources import bare specifiers (`@sdkwork/*` subpaths,
+    // unscoped members, npm packages their apps declare). Sibling packages and
+    // their `dist/` outputs are absent on the release runner, so sibling
+    // imports resolve to pinned source through {@link sdkworkSiblingResolver}
+    // while third-party packages search this package's own install and the
+    // repository install before the pnpm virtual-store link directory. The root
     // workspace config carries the same setting, but the inputOptions merge is
     // not dependable for package-local configs, so the browser bundle sets it
-    // itself; the path derives from `process.cwd()` (the tsdown invocation
-    // directory) because the config loader rewrites `import.meta.url`.
+    // itself; the store entry derives from `process.cwd()` (the tsdown
+    // invocation directory) because the config loader rewrites `import.meta.url`.
     inputOptions: {
       resolve: {
-        modules: ['node_modules', join(process.cwd(), 'node_modules/.pnpm/node_modules')],
+        modules: sdkworkResolveModules(packageDir),
         conditionNames: [
           (process.env.NODE_ENV ?? 'production') === 'development' ? 'development' : 'production',
           'browser', 'import', 'module', 'default',
@@ -1721,7 +2025,7 @@ function clientConfig(
       'import.meta.env.MODE': JSON.stringify(process.env.NODE_ENV ?? 'production'),
       'import.meta.env': JSON.stringify({ MODE: process.env.NODE_ENV ?? 'production' }),
     },
-    plugins: [{
+    plugins: [sdkworkSiblingResolver(id), {
       // Bundle purity gate (build-time mirror of the module-edge rules): the
       // baseline and package-specific requests stay external, inline-safe wire layers
       // inline, and every other @deepseek-ai value import is a build error — a
@@ -1850,7 +2154,7 @@ function clientConfig(
         if (inlineWanted) return `export default ${code};`
         return styleInjectionModule(id, fileId, code)
       },
-    }, assets.plugin],
+    }, assets.plugin, clientExternalGate(id, isRequested)],
     outputOptions: {
       entryFileNames: provided === undefined
         ? entryFileName
