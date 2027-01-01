@@ -1,3 +1,4 @@
+import { PROVIDER_BASE_URLS } from './generated/providerBaseUrls.generated'
 /** Fetch optional popularity counts separately from immutable package metadata. */
 import type { MarketSortKeyDeclaration } from '@deepseek-ai/dsh-plugin-market-index'
 import { PUBLIC_NPM_REGISTRY, type FetchLimits } from './fetchers.ts'
@@ -22,7 +23,7 @@ export function metricReader(
 ): (entry: GeneratedEntry) => Promise<GeneratedEntry> {
   const requests = new Map<string, Promise<number | undefined>>()
   async function count(url: string, field: string): Promise<number | undefined> {
-    const authenticated = githubToken !== undefined && new URL(url).origin === 'https://api.github.com'
+    const authenticated = githubToken !== undefined && new URL(url).origin === PROVIDER_BASE_URLS.GITHUB_API_BASE
     let response: Response | undefined
     let value: unknown
     try {
@@ -61,7 +62,7 @@ export function metricReader(
     const repository = repositoryUrl === undefined ? undefined : new URL(repositoryUrl)
     const match = repository?.hostname === 'github.com' ? /^\/([^/]+)\/([^/]+?)\/?$/u.exec(repository.pathname) : null
     if (githubToken !== undefined && match !== null) {
-      const stars = await shared(`https://api.github.com/repos/${match[1]}/${match[2]?.replace(/\.git$/u, '')}`, 'stargazers_count')
+      const stars = await shared(`${PROVIDER_BASE_URLS.GITHUB_API_BASE}/repos/${match[1]}/${match[2]?.replace(/\.git$/u, '')}`, 'stargazers_count')
       if (stars !== undefined) sortKeys.github_stars = stars
     }
     // Private registries can publish unrelated packages under a public npm name.

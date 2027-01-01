@@ -1,3 +1,4 @@
+import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'
 /**
  * Generated official-vendor and model presets for the SDKWork image model
  * configuration page: the catalog's own image generation and editing vendors with their canonical
@@ -48,7 +49,7 @@ export const OFFICIAL_IMAGE_VENDOR_PRESETS: readonly SdkworkImageVendorPreset[] 
     displayName: 'Alibaba Cloud',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.DASHSCOPE_COMPATIBLE_BASE_URL,
     protocols: ['anthropic_messages', 'openai_compatible', 'openai_responses'],
   },
   {
@@ -64,7 +65,7 @@ export const OFFICIAL_IMAGE_VENDOR_PRESETS: readonly SdkworkImageVendorPreset[] 
     displayName: 'ByteDance',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.VOLCENGINE_ARK_OPENAI_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {

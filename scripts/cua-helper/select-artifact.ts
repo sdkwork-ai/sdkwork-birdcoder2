@@ -1,3 +1,4 @@
+import { PROVIDER_BASE_URLS } from '../generated/providerBaseUrls.generated'
 /** Find a matching retained helper on the packaging runner before installing dependencies. */
 import assert from 'node:assert/strict'
 import { appendFileSync } from 'node:fs'
@@ -145,7 +146,7 @@ export function createGitHubJsonReader(environment: NodeJS.ProcessEnv, request: 
 (path: string, paginate?: boolean) => Promise<unknown> {
   const token = environment.GH_TOKEN?.trim()
   if (!token) throw new Error('CUA reuse: GH_TOKEN is required for GitHub API access')
-  const configured = environment.GITHUB_API_URL ?? 'https://api.github.com'
+  const configured = environment.GITHUB_API_URL ?? PROVIDER_BASE_URLS.GITHUB_API_BASE
   let base: URL
   try { base = new URL(configured.endsWith('/') ? configured : `${configured}/`) } catch (_error) {
     // URL parser errors may include credential-bearing configuration.

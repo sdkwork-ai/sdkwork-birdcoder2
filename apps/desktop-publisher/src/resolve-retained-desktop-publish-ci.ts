@@ -1,3 +1,4 @@
+import { PROVIDER_BASE_URLS } from './generated/providerBaseUrls.generated'
 /** Resolve publication settings from the original machine's retained package before deployment approval. */
 import { appendFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
@@ -52,7 +53,7 @@ export async function resolveRetainedDesktopPublication(env: NodeJS.ProcessEnv, 
 export function retainedDesktopPublishApi(env: NodeJS.ProcessEnv): (path: string) => Promise<unknown> {
   if (!env.GH_TOKEN) throw new Error('desktop publish: API token required')
   return async (path) => {
-    const response = await fetch(`${env.GITHUB_API_URL || 'https://api.github.com'}/${path}`, {
+    const response = await fetch(`${env.GITHUB_API_URL || PROVIDER_BASE_URLS.GITHUB_API_BASE}/${path}`, {
       headers: { Authorization: `Bearer ${env.GH_TOKEN}`, Accept: 'application/vnd.github+json' },
       signal: AbortSignal.timeout(60_000),
     })

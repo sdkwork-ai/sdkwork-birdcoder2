@@ -1,3 +1,4 @@
+import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'
 /**
  * Generated official-vendor and model presets for the SDKWork music model
  * configuration page: the catalog's own music generation vendors with their canonical
@@ -48,7 +49,7 @@ export const OFFICIAL_MUSIC_VENDOR_PRESETS: readonly SdkworkMusicVendorPreset[] 
     displayName: 'ByteDance',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://ark.cn-beijing.volces.com/api/v3',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.VOLCENGINE_ARK_OPENAI_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {

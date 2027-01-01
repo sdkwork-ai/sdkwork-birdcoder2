@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "standard": "OPEN_LIBS_SPEC.md",
+  "repository": "sdkwork-birdcoder2",
+  "exceptions": [
+    {
+      "path": "apps/desktop-publisher/package.json",
+      "capability": "desktop.node-cos-sdk",
+      "providers": [
+        "tencentcloud"
+      ],
+      "reason": "The Electron desktop publisher runtime needs a Node Tencent COS client for release artifacts; sdkwork-open-libs is a Rust library workspace and cannot be imported directly by this Node app.",
+      "owner": "sdkwork-birdcoder2 maintainers",
+      "expires": "2027-06-30",
+      "replacement": "Move artifact publishing behind an open-libs-backed service or introduce a generated SDK bridge for Node consumers."
+    },
+    {
+      "path": "apps/desktop/package.json",
+      "capability": "desktop.node-s3-cos-sdk",
+      "providers": [
+        "aws",
+        "tencentcloud"
+      ],
+      "reason": "The Electron desktop app uses AWS S3 and Tencent COS Node SDKs for user-configured storage and plugin publishing; sdkwork-open-libs is a Rust library workspace.",
+      "owner": "sdkwork-birdcoder2 maintainers",
+      "expires": "2027-06-30",
+      "replacement": "Move S3/COS access behind an open-libs-backed service or introduce a generated SDK bridge for Node consumers."
+    }
+  ]
+}

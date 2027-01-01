@@ -13,7 +13,8 @@
   "files": [
     "src/index.ts",
     "src/music-models-settings.ts",
-    "src/model-presets.ts"
+    "src/model-presets.ts",
+    "src/generated/modelGatewayEndpoints.ts"
   ],
   "references": [
     {

@@ -1,3 +1,4 @@
+import { PROVIDER_BASE_URLS } from './generated/providerBaseUrls.generated'
 /**
  * Host-side media adapters for Facebook, X and Douyin.
  *
@@ -227,7 +228,7 @@ async function publishFacebook(
 ): Promise<AdapterReceipt> {
   const token = resolveToken(account, env)
   const pageId = account.pageId ?? ''
-  const base = account.apiBaseUrl ?? 'https://graph.facebook.com/v21.0'
+  const base = account.apiBaseUrl ?? PROVIDER_BASE_URLS.META_GRAPH_BASE + '/v21.0'
   const text = requireText(payload.text, 'facebook')
   if (payload.videoPath !== undefined && payload.videoPath !== '') {
     const form = new FormData()
@@ -276,7 +277,7 @@ async function publishTwitter(
   if ((payload.imagePaths ?? []).some(path => path.trim() !== '') || (payload.videoPath ?? '').trim() !== '') {
     throw new MediaPublishError('MEDIA_UNSUPPORTED', 'This X adapter publishes text only; attach media in X itself or add an OAuth 1.0a media adapter.')
   }
-  const base = account.apiBaseUrl ?? 'https://api.x.com'
+  const base = account.apiBaseUrl ?? PROVIDER_BASE_URLS.X_API
   const response = await deps.fetch(`${base}/2/tweets`, {
     method: 'POST',
     headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
@@ -300,7 +301,7 @@ async function publishDouyin(
   if (videoPath === '') {
     throw new MediaPublishError('VIDEO_REQUIRED', 'Douyin publishes short videos; pass a local videoPath.')
   }
-  const base = account.apiBaseUrl ?? 'https://open.douyin.com'
+  const base = account.apiBaseUrl ?? PROVIDER_BASE_URLS.DOUYIN_OPEN_API
   const query = `open_id=${encodeURIComponent(openId)}&access_token=${encodeURIComponent(token)}`
   const uploadForm = new FormData()
   uploadForm.append('video', await fileBlob(videoPath, deps), basename(videoPath))

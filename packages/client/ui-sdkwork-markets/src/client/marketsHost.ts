@@ -1,3 +1,4 @@
+import { PROVIDER_BASE_URLS } from '../generated/providerBaseUrls.generated'
 /**
  * BirdCoder host adapter for the SDKWork App Store market pages.
  *
@@ -490,7 +491,7 @@ export async function pinMarketplaceGitSpec(plugin: PluginRecord, spec: string):
   const ref = source.ref ?? 'HEAD'
   try {
     const response = await fetch(
-      `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(ref)}`,
+      `${PROVIDER_BASE_URLS.GITHUB_API_BASE}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits/${encodeURIComponent(ref)}`,
       {
         headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'BirdCoder-plugin-market' },
         signal: AbortSignal.timeout(5_000),

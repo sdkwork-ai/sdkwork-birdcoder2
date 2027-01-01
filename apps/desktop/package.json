@@ -1,4 +1,5 @@
 {
+  "_open-libs-exception": "see specs/open-libs-exceptions.json",
   "name": "@deepseek-ai/dsh-desktop",
   "productName": "BirdCoder",
   "description": "Electron desktop shell for a bundled dsh runtime and external plugins",

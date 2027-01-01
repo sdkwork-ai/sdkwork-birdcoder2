@@ -14,6 +14,7 @@
     "src/client",
     "src/music-models-settings.ts",
     "src/model-presets.ts",
+    "src/generated/modelGatewayEndpoints.ts",
     "src/css-modules.d.ts"
   ],
   "references": [

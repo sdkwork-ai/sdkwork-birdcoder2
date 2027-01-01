@@ -69,6 +69,19 @@ const MODALITIES = [
 /** Protocol preference when a vendor publishes several: the OpenAI-compatible root is the widest surface. */
 const PROTOCOL_PREFERENCE = ['openai_compatible', 'openai_responses', 'anthropic_messages']
 
+const MODEL_GATEWAY_CATALOG_PATH = join(
+  repositoryRoot,
+  'packages/client/ui-sdkwork-image-models/src/generated/modelGatewayEndpoints.ts',
+)
+const MODEL_GATEWAY_CONSTANTS = new Map(
+  [...readFileSync(MODEL_GATEWAY_CATALOG_PATH, 'utf8').matchAll(/^[ \t]*([A-Z0-9_]+): "([^"]+)",$/gmu)].map(([, name, value]) => [value, name]),
+)
+
+function baseUrlExpression(baseUrl) {
+  const constant = MODEL_GATEWAY_CONSTANTS.get(baseUrl)
+  return constant === undefined ? js(baseUrl) : `MODEL_GATEWAY_ENDPOINTS.${constant}`
+}
+
 function readJson(path) {
   return JSON.parse(readFileSync(path, 'utf8'))
 }
@@ -132,7 +145,7 @@ function renderVendor(type, row) {
     `    displayName: ${js(row.displayName)},`,
     `    region: ${js(row.region)},`,
     `    protocol: ${js(row.protocol)},`,
-    `    baseUrl: ${js(row.baseUrl)},`,
+    `    baseUrl: ${baseUrlExpression(row.baseUrl)},`,
     `    protocols: [${row.protocols.map(js).join(', ')}],`,
     '  },',
   ]
@@ -154,7 +167,7 @@ function renderModel(row) {
 }
 
 function render(modality, vendors, models, catalogVersion, generatedAt) {
-  return `/**
+  return `import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'\n\n/**
  * Generated official-vendor and model presets for the SDKWork ${modality.modality} model
  * configuration page: the catalog's own ${modality.purpose} vendors with their canonical
  * API roots, and every catalog model in that modality.

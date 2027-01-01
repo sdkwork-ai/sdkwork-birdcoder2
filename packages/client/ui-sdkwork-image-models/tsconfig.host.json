@@ -13,7 +13,8 @@
   "files": [
     "src/index.ts",
     "src/image-models-settings.ts",
-    "src/model-presets.ts"
+    "src/model-presets.ts",
+    "src/generated/modelGatewayEndpoints.ts"
   ],
   "references": [
     {
