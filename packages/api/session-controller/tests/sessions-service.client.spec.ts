@@ -159,7 +159,7 @@ describe('list store projection', () => {
     expect(session.workingDirectory()).toBe('/original')
   })
 
-  it('keeps a retained Session subscribed to its projections across removal and re-addition', async ({ bench }) => {
+  it('keeps a retained Session subscribed to its projections across an Agent release and re-addition', async ({ bench }) => {
     const b = bench()
     const id = sid('s1')
     const project = (key: string, val: string | { id: string; cwd: string }, seq: number): void => {
@@ -173,10 +173,11 @@ describe('list store projection', () => {
     expect(session.executionWorkingDirectory()).toBe('/remote-old')
     const notified = vi.fn()
     const unsubscribe = session.projections.faceOf('workingDirectory').subscribe(notified)
-    b.svc.handleSessionRemoved(id)
+    b.svc.handleSessionAdded({ agentAvailable: false, sessionId: id, updatedAt: 1, running: false, blank: false, cwd: '/project' })
     await Promise.resolve()
-    expect(session.getSnapshot().removed).toBe(true)
+    expect(session.getSnapshot().removed).toBe(false)
     expect(session.projections.faceOf('workingDirectory').getSnapshot()).toBeUndefined()
+    expect(session.executionWorkingDirectory()).toBe('/project')
     notified.mockClear()
     b.svc.handleSessionAdded({
       agentAvailable: true, sessionId: id, updatedAt: 2, running: false, blank: false, cwd: '/project',
@@ -198,7 +199,7 @@ describe('list store projection', () => {
     unsubscribe()
   })
 
-  it('deletes the emptied projections of a removed Session when its last reference is released', async ({ bench }) => {
+  it('drops the projections of a deleted Session that a reference still retains', async ({ bench }) => {
     const b = bench()
     const id = sid('s1')
     await feedList(b, [{ id, projections: { workingDirectory: '/checkout' } }])
@@ -206,7 +207,7 @@ describe('list store projection', () => {
     await reference.ready
     b.svc.handleSessionRemoved(id)
     await Promise.resolve()
-    expect(b.svc.list.getSnapshot().projectionsBySession[id]?.values).toEqual({})
+    expect(b.svc.list.getSnapshot().projectionsBySession[id]).toBeUndefined()
     reference.release()
     expect(b.svc.list.getSnapshot().projectionsBySession[id]).toBeUndefined()
   })
@@ -697,7 +698,7 @@ describe('Agent scope disposal lifecycle', () => {
     using reference = b.svc.retainAgentScope(sid('live'))
     const scoped = reference.binding.ctx
     if (scoped === undefined) throw new Error('fixture Agent Context was not minted')
-    await scoped.fiber.await()
+    await scoped.fiber
     const scopeDisposed = vi.fn()
     scoped.effect(() => scopeDisposed, 'fixture Agent scope effect')
     await b.ctx.fiber.dispose()

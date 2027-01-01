@@ -667,9 +667,10 @@ describe('LlmRuntime', () => {
     const ctx = new Context()
     await ctx.use(LlmRuntime)
 
-    const fiber = await ctx.use(Object.assign((inner: Context) => {
+    const fiber = ctx.use(Object.assign((inner: Context) => {
       inner.llm.registerAdapter(['scoped-model'], new ScriptedAdapter(SCRIPT))
     }, { inject: ['llm'] }))
+    await fiber
     expect(ctx.llm.listProviders()).toEqual([{ id: 'scoped-model', name: 'scoped-model' }])
 
     await fiber.dispose()
@@ -1357,7 +1358,7 @@ describe('LlmRuntime', () => {
     expect(waterfall[0]?.messages[0]?.content).toEqual([{ type: 'image', attachment }])
     expect(seen[0]?.messages[0]?.content).toEqual([{
       type: 'text',
-      text: '[image omitted because this model accepts text only; attachment sha256:aaaaaaaa]',
+      text: `[image omitted because this model accepts text only; sha256:${'a'.repeat(64)}]`,
     }])
 
     const frozen = Object.freeze({

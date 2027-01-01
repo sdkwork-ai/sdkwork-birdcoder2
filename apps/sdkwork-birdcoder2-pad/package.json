@@ -1,6 +1,6 @@
 {
   "name": "@sdkwork/birdcoder2-pad",
-  "version": "0.4.1-alpha.1",
+  "version": "0.4.1-alpha.2",
   "private": true,
   "type": "module",
   "description": "BirdCoder2 tablet-first application root for iPadOS and Android tablets.",

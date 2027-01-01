@@ -308,13 +308,13 @@ interface SessionActivity {
 `deleteSession(sessionId)` permanently deletes a Session together with its subagent and side-conversation descendants and resolves the deleted ids, root first. The [deletion set](session.md#session-deletion-set) is computed once from the stored and live headers. Deletions run one at a time on a chain of their own; only the final registry update enters the registry write queue, so archive and pin calls for other Sessions do not wait for a deletion. The registry writes no state while a deletion runs, so admission gates do not block its members.
 
 1. **Checks.** The root must be known (`WorkspaceUnknownSessionError`) and must not be a subagent whose creator still exists (`WorkspaceSessionDeleteOriginError`); session persistence must report `capabilities().delete` (`WorkspaceSessionDeleteUnsupportedError`). Nothing is written.
-2. **Stop.** `workspace/session-stop` (parallel), the archive stop event, is dispatched once with every member. Each provider stops the members' work, and each holder of a live Agent in the set releases it: drain its subagent descendants and dispose it, which stops the turn, cancels owned background work, and closes the write handle. An owner that needs its data or the Session logs to clean up records them now. The registry waits up to `deleteReleaseTimeoutMs` (default 3000); a timeout fails the deletion with `WorkspaceSessionReleaseTimeoutError` without changing registry state, while the listeners continue in the background.
+2. **Stop.** `workspace/session-stop` (parallel), the archive stop event, is dispatched once with every member. Each provider stops the members' work, including the Subagent runtime, which disposes the members' subagent activations, and each holder of a live Agent in the set disposes it, which stops the turn, cancels owned background work, and closes the write handle. An owner that needs its data or the Session logs to clean up records them now. The registry waits up to `deleteReleaseTimeoutMs` (default 3000); a timeout fails the deletion with `WorkspaceSessionReleaseTimeoutError` without changing registry state, while the listeners continue in the background.
 3. **Reservation.** The registry takes a [deletion reservation](persistence.md#session-deletion) for every member and holds it until removal ends. A member that another process still owns, including one this process failed to release or resumed after its release, throws `SessionAlreadyOwnedError`; any reservation already taken is released and the deletion fails without writing registry state.
 4. **Removal.** Each reservation deletes its stored history, descendants first, so a failed child leaves the root as the retry entry.
 5. **Registry update.** Inside the registry queue, after success or a removal failure: members that no longer exist leave the header index, every Workspace account, and the archive and pin sets; members that still exist keep their registry state. When some member survives, the call rejects with `WorkspaceSessionDeleteFailedError`, whose `remainingSessionIds` lists the survivors.
 6. **Announcement.** After the registry update, `workspace/session-deleted` (parallel) is dispatched once with the members that are gone, and is not awaited. Owners remove their data for those members; the registry logs listener failures. A deletion that removes no member, including one refused in step 2 or 3, dispatches no announcement; a retry that removes the survivors announces them then.
 
-Listener failures in step 2 are logged and do not fail the deletion; a holder that did not release makes step 3 fail instead. Deletion dispatches no `workspace/session-archived` and asks no `workspace/session-activity` provider: the stop event stops the work. A deletion interrupted by a process exit is not recovered and dispatches no announcement, so owner clean-up for it does not run; Workspace accounts of removed Sessions are then filtered on read. Released Agents and cancelled work are not undone when a deletion fails. The [permanent Session deletion Agent Note](../../.agents/notes/proposed/feature/2026-12-03-permanent-session-deletion.md) records the rejected alternatives.
+Listener failures in step 2 are logged and do not fail the deletion; a holder that did not release makes step 3 fail instead. Deletion dispatches no `workspace/session-archived` and asks no `workspace/session-activity` provider: the stop event stops the work. A deletion interrupted by a process exit is not recovered and dispatches no announcement, so owner clean-up for it does not run; Workspace accounts of removed Sessions are then filtered on read. Released Agents and cancelled work are not undone when a deletion fails. The [permanent Session deletion Agent Note](../../.agents/notes/implemented/feature/2026-12-03-permanent-session-deletion.md) records the rejected alternatives.
 
 ## Consumers
 
@@ -676,6 +676,17 @@ Host service backing the generated `ctx.remote.workspace` namespace.
 @Remote('archiveAllSessions') archiveAllSessions( request: WorkspaceArchiveAllSessionsRequest, ): Promise<WorkspaceArchiveAllSessionsValue>
 
 /**
+ * Permanently delete one Session together with its subagents and side
+ * conversations; ordinary forks stay. Refusals and failures use
+ * `session/not-found`, `gateway/bad-request` (a subagent),
+ * `session/delete-unsupported`, `workspace/session-delete-busy` (a member
+ * is still held), and `workspace/session-delete-failed`.
+ * @param request - Session identity to delete.
+ * @returns the deleted Session ids, the requested Session first.
+ */
+@Remote('deleteSession') deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>
+
+/**
  * Surface one known unarchived Session ahead of unpinned Sessions.
  * @param request - Session identity to pin.
  * @returns the complete resulting pin set, most recently pinned first.
@@ -718,7 +729,7 @@ Source: [`packages/api/workspace-controller/src/index.ts`](../../packages/api/wo
 
 ### `ctx.workspaceFiles` — `WorkspaceFiles`
 
-Host Remote file reads and workspace directory observations over local or remote execution hosts.
+Host Remote file reads, conditional writes, and workspace directory observations over local or remote execution hosts.
 
 ```ts cordis-catalog
 /**
@@ -761,6 +772,20 @@ scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope 
  * @returns the file's absolute path, version at the preceding stat, and complete bytes.
  */
 async readFileBytes( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, maxBytes: number, signal: AbortSignal, ): Promise<{ readonly absolutePath: string; readonly version: string; readonly data: Uint8Array }>
+
+/**
+ * Atomically create or replace one regular file with exact bytes. A `create` write takes place only while nothing
+ * exists at the path, and a `replace` write only while the file still has `options.baseVersion`; otherwise it fails
+ * with `workspace-file/conflict` and leaves the disk unchanged. Directories, symlinks, and content above
+ * `maxFileBytes` are refused. The Session's sandbox mode confines its Agent, not the user, so it does not apply here.
+ * @param workspaceFileScope - authorized Session roots resolved at the lookup gate.
+ * @param location - target host and absolute file path.
+ * @param data - canonical base64 encoding of the complete new content.
+ * @param options - whether to create a missing file or replace `baseVersion`.
+ * @param signal - caller cancellation.
+ * @returns the written file's absolute path, version, and byte size.
+ */
+@Remote async writeBytes( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, data: string, options: WorkspaceByteWriteOptions, signal: AbortSignal, ): Promise<WorkspaceFileStat>
 
 /**
  * Report one regular file's identity, version, and size without its content.
@@ -961,17 +986,19 @@ unpinSession(sessionId: SessionId): Promise<void>
  * set, waits up to `deleteReleaseTimeoutMs`, and then takes each member's
  * write lock; a stop that does not finish in time or a member still owned
  * by another process refuses the deletion before any state changes. With
- * every lock held it removes the stored history, descendants first. It
- * then checks which members are gone and removes those from the header
- * index, their Workspace accounts, and the archive and pin sets; members
- * that still exist keep their registry state. `workspace/session-deleted`
- * announces the gone members, which is a subset of the set when some
- * member survives. The registry writes no state while
+ * every lock held it runs the optional precondition, which can end the
+ * deletion without removing anything, then removes the stored history,
+ * descendants first. It then checks which members are gone and removes
+ * those from the header index, their Workspace accounts, and the archive
+ * and pin sets; members that still exist keep their registry state.
+ * `workspace/session-deleted` announces the gone members, which is a
+ * subset of the set when some member survives. The registry writes no state while
  * the deletion runs, so admission is not blocked, and a crash mid-deletion
  * is not recovered. The deletion dispatches no `workspace/session-archived`
  * and asks no `workspace/session-activity` provider.
  * @param sessionId - The Session to delete.
- * @returns the deleted Session ids, root first.
+ * @param options - An optional precondition checked once every write lock is held.
+ * @returns the deleted Session ids, root first, or none when the precondition declined.
  * @throws {WorkspaceUnknownSessionError} when the root does not exist.
  * @throws {WorkspaceSessionDeleteOriginError} when the root is a subagent whose creator still exists.
  * @throws {WorkspaceSessionDeleteUnsupportedError} when session persistence cannot delete.
@@ -979,7 +1006,7 @@ unpinSession(sessionId: SessionId): Promise<void>
  * @throws {SessionAlreadyOwnedError} when another process holds a member's write lock.
  * @throws {WorkspaceSessionDeleteFailedError} when removing stored history or registry references fails.
  */
-deleteSession(sessionId: SessionId): Promise<readonly SessionId[]>
+deleteSession(sessionId: SessionId, options: DeleteSessionOptions = {}): Promise<readonly SessionId[]>
 
 /**
  * Find the workspace new Sessions in a directory belong to, without creating

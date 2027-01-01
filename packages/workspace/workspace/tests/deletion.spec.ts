@@ -159,9 +159,10 @@ async function harness(options: HarnessOptions) {
     events.push(`activity:${sessionId}`)
     return next()
   })
-  const fiber = await ctx.use(WorkspaceRegistry, {
+  const fiber = ctx.use(WorkspaceRegistry, {
     ...(options.deleteReleaseTimeoutMs === undefined ? {} : { deleteReleaseTimeoutMs: options.deleteReleaseTimeoutMs }),
   })
+  await fiber
   const warn = vi.spyOn(ctx.logger, 'warn').mockImplementation(() => {})
   return { ctx, fiber, pool, registry: ctx.workspaceRegistry, events, live, warn }
 }
@@ -278,7 +279,9 @@ describe('WorkspaceRegistry.deleteSession', () => {
 
     await expect(result.registry.deleteSession(id('ghost'))).rejects.toThrow(/cannot delete session 'ghost'/)
     await expect(result.registry.deleteSession(id('agent'))).rejects.toBeInstanceOf(WorkspaceSessionDeleteOriginError)
+    expect(result.registry.canDeleteSessions).toBe(true)
     persistence.deleteSupported = false
+    expect(result.registry.canDeleteSessions).toBe(false)
     await expect(result.registry.deleteSession(id('root'))).rejects.toBeInstanceOf(WorkspaceSessionDeleteUnsupportedError)
     expect(storedState(result.pool)).toBe(before)
     expect(result.events).toEqual([])
@@ -337,6 +340,37 @@ describe('WorkspaceRegistry.deleteSession', () => {
     expect(result.events).toEqual(['stop:root,agent'])
     expect(persistence.stored.size).toBe(2)
     expect(persistence.reserved.size).toBe(0)
+  })
+
+  it('checks the precondition once every write lock is held and removes nothing when it declines or rejects', async () => {
+    const dir = await makeDir('precondition')
+    const persistence = new FakePersistence([header('root', dir), header('kid', dir, { parent: 'root', origin: 'side' })])
+    const result = await harness({ persistence })
+    const before = storedState(result.pool)
+    const reservedAtCheck: number[] = []
+    const declined = result.registry.deleteSession(id('root'), {
+      precondition: () => {
+        reservedAtCheck.push(persistence.reserved.size)
+        return Promise.resolve(false)
+      },
+    })
+    await expect(declined).resolves.toEqual([])
+    const failure = new Error('check failed')
+    await expect(result.registry.deleteSession(id('root'), { precondition: () => Promise.reject(failure) })).rejects.toBe(failure)
+    // A refusal check runs first, so the precondition never sees a subagent or unknown root.
+    const unasked = vi.fn(() => Promise.resolve(true))
+    await expect(result.registry.deleteSession(id('ghost'), { precondition: unasked })).rejects.toBeInstanceOf(WorkspaceUnknownSessionError)
+    expect(unasked).not.toHaveBeenCalled()
+    expect(reservedAtCheck).toEqual([2])
+    expect(storedState(result.pool)).toBe(before)
+    // Both a decline and a rejection stop the set and announce no deletion.
+    expect(result.events).toEqual(['stop:root,kid', 'stop:root,kid'])
+    expect(persistence.stored.size).toBe(2)
+    expect(persistence.reserved.size).toBe(0)
+
+    await expect(result.registry.deleteSession(id('root'), { precondition: () => Promise.resolve(true) }))
+      .resolves.toEqual(['root', 'kid'])
+    expect(persistence.stored.size).toBe(0)
   })
 
   it('refuses a live-only root that ends during its release', async () => {

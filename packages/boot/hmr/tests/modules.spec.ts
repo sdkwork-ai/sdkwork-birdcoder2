@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import NodeModule, { createRequire } from 'node:module'
-import { Context, type Plugin } from '@deepseek-ai/cordis'
+import { Context, FiberState, type Component } from '@deepseek-ai/cordis'
 import Loader, { type ModuleJob, type ModuleLoader } from '@deepseek-ai/cordis-plugin-loader'
 import Timer from '@deepseek-ai/cordis-plugin-timer'
 import z from '@deepseek-ai/schemastery'
@@ -30,7 +30,7 @@ async function fixture(version: 'v1' | 'v2' = 'v2') {
   await ctx.use(Timer)
   await ctx.use(Hmr, { root: [], ignored: [], debounce: 0 })
   const cache = new Map<string, ModuleJob>()
-  const imports = new Map<string, Plugin>()
+  const imports = new Map<string, Component>()
   const resolve = vi.fn((name: string) => ({ url: name }))
   // The adapter supplies only the Node loader operations exercised by HMR.
   const internal = { version, loadCache: cache, resolve,
@@ -45,7 +45,7 @@ async function fixture(version: 'v1' | 'v2' = 'v2') {
     return plugin
   })
   const url = (name: string) => pathToFileURL(join(dir, name)).href
-  function module(name: string, plugin?: Plugin, children: ModuleJob[] = []): ModuleJob {
+  function module(name: string, plugin?: Component, children: ModuleJob[] = []): ModuleJob {
     const location = name.startsWith('node:') ? name : url(name)
     // ModuleJob's execution methods belong to Node; this fixture owns its graph and namespace.
     const job = { url: location, linked: Promise.resolve(children),
@@ -80,14 +80,14 @@ it('does not reactivate a runtime removed during dependency traversal', async ()
   const operation = reload.partialReload()
   try {
     await reached.promise
-    ctx.registry.delete(original)
-    await fiber.await()
-    expect(ctx.registry.get(original)).toBeUndefined()
+    ctx[Context.components].delete(original)
+    expect(await fiber.settle()).toMatchObject({ state: FiberState.DISPOSED })
+    expect(ctx[Context.components].get(original)).toBeUndefined()
     linked.resolve([dependency])
     await operation
     expect(imported).toHaveBeenCalledWith(job.url, expect.any(Function))
     expect(replacement.apply).not.toHaveBeenCalled()
-    expect(ctx.registry.get(replacement)).toBeUndefined()
+    expect(ctx[Context.components].get(replacement)).toBeUndefined()
   } finally {
     linked.resolve([dependency])
     await operation
@@ -346,7 +346,7 @@ it('cleans up a shared replacement runtime once when a later plugin activation f
   await ctx.loader.await()
   imports.set(first.url, replacement)
   imports.set(second.url, { apply() { throw new Error('later activation failed') } })
-  const remove = vi.spyOn(ctx.registry, 'delete')
+  const remove = vi.spyOn(ctx[Context.components], 'delete')
   const event = vi.fn()
   ctx.on('hmr/reload', event)
   reload.stashed.add(first.url)
@@ -357,8 +357,8 @@ it('cleans up a shared replacement runtime once when a later plugin activation f
   expect(disposed.sort()).toEqual(['one', 'two'])
   expect(mounted).toEqual(['one', 'two', 'one', 'two'])
   expect(remove.mock.calls.filter(([plugin]) => plugin === replacement.apply)).toHaveLength(1)
-  expect(ctx.registry.get(replacement)).toBeUndefined()
-  const restored = ctx.registry.get(original)
+  expect(ctx[Context.components].get(replacement)).toBeUndefined()
+  const restored = ctx[Context.components].get(original)
   expect([...restored!.fibers]).toHaveLength(2)
   expect(ctx.loader.resolve('one').fiber?.runtime).toBe(restored)
   expect(ctx.loader.resolve('two').fiber?.runtime).toBe(restored)

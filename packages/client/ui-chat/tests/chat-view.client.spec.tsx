@@ -258,7 +258,8 @@ function listedSessions(byId: SessionListState['byId'] = {}) {
 
 function emptyWorkspaces() {
   const store = createSnapshotStore<WorkspaceSnapshot>({
-    items: [], archivedSessionIds: [], pinnedSessionIds: [], state: 'idle', phase: 'ready', error: null,
+    items: [], archivedSessionIds: [], pinnedSessionIds: [],
+    deletingSessionIds: [], capabilities: { sessionDelete: false }, state: 'idle', phase: 'ready', error: null,
   })
   return bindSnapshotSelector(store)
 }
@@ -471,6 +472,8 @@ function makeHarness(
   const loadThrough = vi.fn<(seq: number) => Promise<void>>().mockResolvedValue(undefined)
   // Mutable outline holder: tests swap the value and drive a re-render via set().
   let outlineValue: unknown
+  // Null is a local Session; undefined is a projection the Host has not delivered.
+  let executionHost: { id: string; cwd: string } | null | undefined = null
   const openView = vi.fn<(view: string, focus: ConversationFocus) => void>()
   // In-memory scroll memory matching the apply.ts per-session map contract.
   let savedScroll: ReturnType<ChatViewSlotProps['chatScroll']['read']> = null
@@ -607,7 +610,11 @@ function makeHarness(
     ),
     useWorkspaces: emptyWorkspaces(),
     ...allowAllAccess,
-    useProjection: (key: string) => key === 'workingDirectory' ? undefined : outlineValue,
+    useProjection: (key: string) => {
+      if (key === 'workingDirectory') return undefined
+      if (key === 'workingDirectoryHost') return executionHost
+      return outlineValue
+    },
     useInput: (() => { throw new Error('unused') }),
     inputActions: {
       insertQuote: () => false,
@@ -667,6 +674,7 @@ function makeHarness(
     set, setSession: session.set, setChat: chatSource.set, ChatView, props,
     setConnection: (state: ConnectionState) => { connection.set(state) },
     openFile, openUserFile, loadOlder, consumeOlder, prepareOlder, loadThrough, openView,
+    setExecutionHost: (host: typeof executionHost) => { executionHost = host },
     setOutline: (value: unknown) => { outlineValue = value },
     chatScroll, forkAt, openCompaction, toolOwners, fenceCalls, asideRenders, userActionOwners, userTrailingOwners,
     setCompactionPreview: (available: boolean) => { compactionPreview.set(available) },
@@ -792,6 +800,32 @@ function renderedFlowKinds(container: HTMLElement): Array<string | undefined> {
     .map(row => row.dataset.chatFlowKind)
 }
 
+function mockFlowResize() {
+  let notify: () => void
+  let targets: Set<Element>
+  class Observer implements ResizeObserver {
+    readonly targets = new Set<Element>()
+
+    constructor(readonly callback: ResizeObserverCallback) {}
+
+    observe(element: Element) {
+      this.targets.add(element)
+      if (element.hasAttribute('data-chat-flow')) {
+        notify = () => { this.callback([], this) }
+        targets = this.targets
+      }
+    }
+
+    unobserve(element: Element) { this.targets.delete(element) }
+    disconnect() { this.targets.clear() }
+  }
+  vi.stubGlobal('ResizeObserver', Observer)
+  return {
+    notify: () => { notify() },
+    targets: () => [...targets],
+  }
+}
+
 function installScrollMetrics(element: HTMLElement, initialHeight: number, clientHeight: number) {
   let scrollHeight = initialHeight
   let scrollTop = 0
@@ -816,6 +850,70 @@ function formatRunDuration(ms: number, t: Parameters<typeof durationParts>[1]): 
 }
 
 describe('Chat node rendering', () => {
+
+  it('uses the projected host and its directory for both image requests and file addresses', () => {
+    const h = makeHarness()
+    h.setExecutionHost({ id: 'build', cwd: '/srv' })
+    function ImageTarget() {
+      const { fileImages } = useMarkdownDelegate()
+      return <img alt="chart" src={fileImages?.resolve('./chart.png')} data-address={fileImages?.resourceAddress?.('./chart.png')} />
+    }
+    const view = render(<ChatView {...h.props} renderSlot={(key: string) => key === 'conversation.chat.aside' ? null : <ImageTarget />} />)
+    const image = view.getByAltText('chart')
+    const url = new URL(image.getAttribute('src')!)
+    expect(url.searchParams.get('path')).toBe('/srv/chart.png')
+    expect(url.searchParams.get('host')).toBe('build')
+    expect(url.searchParams.get('sessionId')).toBe(SID)
+    expect(image.getAttribute('data-address')).toBe(`dsh-resource://file/session/${SID}//srv/chart.png?host=build`)
+    h.setExecutionHost(undefined)
+    view.rerender(<ChatView {...h.props} renderSlot={(key: string) => key === 'conversation.chat.aside' ? null : <ImageTarget />} />)
+    expect(view.getByAltText('chart').hasAttribute('src')).toBe(false)
+    expect(view.getByAltText('chart').hasAttribute('data-address')).toBe(false)
+  })
+
+  it('withholds Markdown file images and link previews until the execution host is known, including after a reconnect', () => {
+    const h = makeHarness({ nodes: [
+      userInTurn(1, 'draw', 1),
+      assistant(2, '![chart](/srv/chart.png) and [other](/srv/other.png)', 1, 1),
+    ] })
+    h.setExecutionHost(undefined)
+    const view = render(<h.ChatView {...h.props} />)
+    const show = (host: Parameters<typeof h.setExecutionHost>[0]): void => {
+      h.setExecutionHost(host)
+      view.rerender(<h.ChatView {...h.props} />)
+    }
+    const expectWithheld = (): void => {
+      expect(view.container.querySelector('img')).toBeNull()
+      expect(view.container.innerHTML).not.toContain('/api/file')
+      expect(view.container.textContent).toContain('chart')
+      // A link without a thumbnail names its path in the native tooltip.
+      expect(view.getByRole('button', { name: 'other' }).title).toBe('/srv/other.png')
+    }
+    const shownUrl = (): URL => {
+      expect(view.getByRole('button', { name: 'other' }).title).toBe('')
+      return new URL(view.getByAltText('chart').getAttribute('src')!)
+    }
+
+    expectWithheld()
+
+    show(null)
+    const local = shownUrl()
+    expect(local.pathname).toBe('/api/file')
+    expect(local.searchParams.get('path')).toBe('/srv/chart.png')
+    expect(local.searchParams.has('sessionId')).toBe(false)
+    expect(local.searchParams.has('host')).toBe(false)
+
+    show({ id: 'build', cwd: '/srv' })
+    const remote = shownUrl()
+    expect(remote.pathname).toBe('/api/file')
+    expect(remote.searchParams.get('path')).toBe('/srv/chart.png')
+    expect(remote.searchParams.get('sessionId')).toBe(SID)
+    expect(remote.searchParams.get('host')).toBe('build')
+
+    // Reconnecting clears the projection store before the Host sends its values again.
+    show(undefined)
+    expectWithheld()
+  })
 
   it('adapts Markdown targets with the original Session and resolves file paths when each gesture begins', () => {
     const h = makeHarness()
@@ -4846,21 +4944,11 @@ describe('ChatView', () => {
   })
 
   it('settles pinned deliveries before observer growth without reading row geometry', () => {
-    let notify: (() => void) | undefined
-    class ResizeObserverStub {
-      constructor(callback: ResizeObserverCallback) {
-        notify = () => { callback([], this as unknown as ResizeObserver) }
-      }
-
-      observe = vi.fn()
-      disconnect = vi.fn()
-    }
-    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const resize = mockFlowResize()
     const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
     const view = render(<h.ChatView {...h.props} />)
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement as HTMLDivElement
     const metrics = installScrollMetrics(scroller, 9_931, 300)
-    expect(notify).toBeDefined()
     scroller.scrollTop = 9_631
     fireEvent.scroll(scroller)
     fireEvent(scroller, new Event('scrollend'))
@@ -4870,11 +4958,11 @@ describe('ChatView', () => {
       metrics.setLayout(9_918, 9_631)
       fireEvent.scroll(scroller)
       metrics.setHeight(10_013)
-      act(() => { notify?.() })
+      act(resize.notify)
       expect(scroller.scrollTop).toBe(9_713)
       fireEvent.scroll(scroller)
       metrics.setHeight(10_093)
-      act(() => { notify?.() })
+      act(resize.notify)
       expect(scroller.scrollTop).toBe(9_793)
       expect(rect).not.toHaveBeenCalled()
       expect(h.chatScroll.read()).toBeNull()
@@ -4884,35 +4972,25 @@ describe('ChatView', () => {
   })
 
   it('lets small reader movements accumulate past the follow threshold during growth', () => {
-    let notify: (() => void) | undefined
-    class ResizeObserverStub {
-      constructor(callback: ResizeObserverCallback) {
-        notify = () => { callback([], this as unknown as ResizeObserver) }
-      }
-
-      observe = vi.fn()
-      disconnect = vi.fn()
-    }
-    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const resize = mockFlowResize()
     const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
     const view = render(<h.ChatView {...h.props} />)
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement as HTMLDivElement
     const metrics = installScrollMetrics(scroller, 1_000, 300)
-    expect(notify).toBeDefined()
     scroller.scrollTop = 700
     fireEvent.scroll(scroller)
     fireEvent(scroller, new Event('scrollend'))
     scroller.scrollTop = 690
     fireEvent.scroll(scroller)
     metrics.setHeight(1_020)
-    act(() => { notify?.() })
+    act(resize.notify)
     expect(scroller.scrollTop).toBe(690)
     scroller.scrollTop = 680
     fireEvent.scroll(scroller)
     fireEvent(scroller, new Event('scrollend'))
     expect(view.getByLabelText('回到底部')).toBeTruthy()
     metrics.setHeight(1_040)
-    act(() => { notify?.() })
+    act(resize.notify)
     expect(scroller.scrollTop).toBe(680)
   })
 
@@ -5054,17 +5132,7 @@ describe('ChatView', () => {
   })
 
   it('one ResizeObserver owns pinned dynamic-height follow and ignores growth while away', () => {
-    let notify: (() => void) | undefined
-    const observe = vi.fn<(element: Element) => void>()
-    class ResizeObserverStub {
-      constructor(callback: ResizeObserverCallback) {
-        notify = () => { callback([], this as unknown as ResizeObserver) }
-      }
-
-      observe = observe
-      disconnect = vi.fn()
-    }
-    vi.stubGlobal('ResizeObserver', ResizeObserverStub)
+    const resize = mockFlowResize()
     const h = makeHarness({ nodes: [user(1, 'q'), assistant(2, 'a')] })
     const view = render(<h.ChatView {...h.props} />)
     const scroller = view.container.querySelector('[data-chat-flow]')!.parentElement as HTMLDivElement
@@ -5074,15 +5142,13 @@ describe('ChatView', () => {
     fireEvent.scroll(scroller)
     fireEvent(scroller, new Event('scrollend'))
     Object.defineProperty(scroller, 'scrollHeight', { value: 1_200, writable: true })
-    act(() => { notify?.() })
+    act(resize.notify)
     expect(scroller.scrollTop).toBe(900)
     readerScroll(scroller, 200)
     Object.defineProperty(scroller, 'scrollHeight', { value: 1_400, writable: true })
-    act(() => { notify?.() })
+    act(resize.notify)
     expect(scroller.scrollTop).toBe(200)
-    expect(observe.mock.calls.map(([element]) => element)).toEqual([
-      view.container.querySelector('[data-chat-flow]'), scroller,
-    ])
+    expect(resize.targets()).toEqual([view.container.querySelector('[data-chat-flow]'), scroller])
   })
 
   it('pinned dynamic-height updates select the latest Turn without reading row geometry', async () => {

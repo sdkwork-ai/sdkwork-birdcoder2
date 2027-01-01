@@ -2867,9 +2867,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Serialize a caller-owned mutation with all automatic reload paths.',
         parameters: [{ name: 'operation', description: 'Work that must not overlap module or configuration replacement.' }],
         returns: 'The operation result after its asynchronous work completes.',
+        throws: ['If a transaction is nested or shutdown begins before the operation starts.'],
       },
       {
-        signature: 'async watchConfig(filename: string, refresh: () => Promise<void>): Promise<() => Promise<void>>',
+        signature: 'watchConfig(filename: string, refresh: () => Promise<void>): Promise<() => Promise<void>>',
         description: 'Watch a configuration path through the same queue as module replacement.',
         parameters: [{ name: 'filename', description: 'Absolute path, which may not exist yet.' }, { name: 'refresh', description: 'Rebuilds configuration from its current files and awaits Loader completion.' }],
         returns: 'Disposer closing this registration and waiting for its pending refresh.',
@@ -3069,7 +3070,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         signature: 'state(id: ImBotId): ImBotState',
         description: 'Run state of one bot.',
         parameters: [{ name: 'id', description: 'the bot id.' }],
-        returns: 'its state; a running bot reports the current Satori status of its adapter and its own user\'s avatar.',
+        returns: 'its state; a running bot reports the current Satori status of its adapter and its own user\'s avatar. A starting bot whose adapter waited for services runs once its adapter has created its Satori bot, and reports a later failure of that adapter as `failed` without notifying observers.',
         throws: ['ImConnectorError `not-found` for an unknown bot.'],
       },
       {
@@ -5011,7 +5012,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'sessionProjectionCache',
     summary: 'The persisted projection cache service.',
-    description: 'The persisted projection cache service. Opens the `session_projcache` domain at init, checkpoints live sessions on a throttled write-behind (count/interval triggers from Config) plus three mandatory points — session creation, `turn/end`, and session disposal (the live-to-cold moment) — and serves the stored rows of a session id to the `sessionData` provider. Every durable write is fail-soft: failures log a warning and the cache self-heals on the next write.',
+    description: 'The persisted projection cache service. Opens the `session_projcache` domain at init, checkpoints live sessions on a throttled write-behind (count/interval triggers from Config) plus three mandatory points — session creation, `turn/end`, and session disposal (the live-to-cold moment) — and serves the stored rows of a session id to the `sessionData` provider. `workspace/session-deleted` removes the records of permanently deleted Sessions. Every durable write is fail-soft: failures log a warning and the cache self-heals on the next write.',
     methods: [
       {
         signature: 'checkpointRowsFor(data: ReadonlySessionData): CheckpointRows | undefined',
@@ -5483,7 +5484,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'sidechat',
     summary: 'Register the `sideConversations` projection and `sidechat:policy` prompt section, and record each side conversation on its source upon its first post-fork turn, user message, logged command, compaction, or admitted user prompt so unused side tabs stay out of the source\'s Session panel until used.',
-    description: 'Register the `sideConversations` projection and `sidechat:policy` prompt section, and record each side conversation on its source upon its first post-fork turn, user message, logged command, compaction, or admitted user prompt so unused side tabs stay out of the source\'s Session panel until used. A resident source receives the record at once; a cold source is resumed through the Session Controller first, as the next prompt to it would. A source that already lists the side conversation is left alone, and a source that cannot be resumed is logged while the side conversation stays unlisted. Unload stops new `fork`, `archiveUnused`, and `session/event` admissions and drains in-flight forks, archives, and pending source records before releasing the projection.',
+    description: 'Register the `sideConversations` projection and `sidechat:policy` prompt section, and record each side conversation on its source upon its first post-fork turn, user message, logged command, compaction, or admitted user prompt so unused side tabs stay out of the source\'s Session panel until used. A resident source receives the record at once; a cold source is resumed through the Session Controller first, as the next prompt to it would. A source that already lists the side conversation is left alone, and a source that cannot be resumed is logged while the side conversation stays unlisted. Unload stops new `fork`, `deleteUnused`, and `session/event` admissions and drains in-flight forks, deletions, and pending source records before releasing the projection.',
     methods: [
       {
         signature: '@Remote(\'fork\') fork(request: SidechatForkRequest): Promise<SidechatForkValue>',
@@ -5492,10 +5493,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the new Session identity.',
       },
       {
-        signature: '@Remote(\'archiveUnused\') archiveUnused(request: SidechatArchiveUnusedRequest): Promise<SidechatArchiveUnusedValue>',
-        description: 'Silently archive a side conversation when its post-fork Host log contains no usage event.',
+        signature: '@Remote(\'deleteUnused\') deleteUnused(request: SidechatDeleteUnusedRequest): Promise<SidechatDeleteUnusedValue>',
+        description: 'Permanently delete a side conversation when its post-fork Host log contains no usage event; an archived side conversation, a backend without Session deletion, and a side conversation that is not released in time or that another process holds are left as they are.',
         parameters: [{ name: 'request', description: 'side conversation Session identity.' }],
-        returns: 'whether the side conversation was archived.',
+        returns: 'whether the side conversation was deleted.',
       },
     ],
   },
@@ -6515,7 +6516,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   {
     key: 'web',
     summary: 'The web access service.',
-    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and the provider assigned to the route of the model request the search serves is usable → that provider: `deepseek-official` (Messages search) on the `deepseek-official` and `deepseek-account` routes, `deepseek-search-api` on every other route and outside a model request.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
+    description: 'The web access service. Registered as `ctx.web` (one instance per context) and exposed to Clients as the `web` Remote namespace (`listProviders`).\n\nSelection semantics (resolved at execution time, never order-dependent):\n\n- A configured id that is registered and `available()` → that provider.\n- A configured id not registered → `WEB_PROVIDER_CONFIGURED_MISSING`.\n- A configured id registered but unavailable → `WEB_PROVIDER_CONFIGURED_UNAVAILABLE`.\n- No search id configured, and `deepseek-search-api` (DeepSeek Search API) is usable → that provider.\n- No id configured, exactly one registered usable provider → that provider.\n- No id configured, multiple usable providers → `WEB_PROVIDER_AMBIGUOUS`.\n- No id configured, no usable provider → `WEB_PROVIDER_UNAVAILABLE`.',
     methods: [
       {
         signature: 'registerSearchProvider(provider: WebSearchProvider): () => void',
@@ -6538,8 +6539,14 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>',
         description: 'Run one search through the selected provider. Resolves the provider at call time with the selection rules above; throws WebError when the capability cannot run. The seam enforces `request.maxResults` on the result: if the provider over-returns, `sources[]` is truncated and `truncated` set.',
-        parameters: [{ name: 'request', description: 'the query, the optional result limit, and the route of the model request the search serves.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
+        parameters: [{ name: 'request', description: 'the query and the optional result limit.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
         returns: 'the provider\'s results, capped to `request.maxResults`.',
+      },
+      {
+        signature: 'async searchImages(request: WebImageSearchRequest, signal?: AbortSignal): Promise<WebImageSearchResult>',
+        description: 'Run one image search through the provider `search()` would select. Throws WebError when the capability cannot run, and `WEB_IMAGE_SEARCH_UNSUPPORTED` when the selected provider has no image search; no other provider is tried. The seam enforces `request.maxResults` as `search()` does.',
+        parameters: [{ name: 'request', description: 'the query text, the query image, or both, and the optional result limit.' }, { name: 'signal', description: 'optional cancellation signal forwarded to the provider.' }],
+        returns: 'the matched images with their source pages, capped to `request.maxResults`.',
       },
       {
         signature: 'async searchReady(llmProvider?: string): Promise<boolean>',
@@ -6791,6 +6798,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'the complete resulting archive set and the Sessions this call archived.',
       },
       {
+        signature: '@Remote(\'deleteSession\') deleteSession(request: WorkspaceDeleteSessionRequest): Promise<WorkspaceDeleteSessionValue>',
+        description: 'Permanently delete one Session together with its subagents and side conversations; ordinary forks stay. Refusals and failures use `session/not-found`, `gateway/bad-request` (a subagent), `session/delete-unsupported`, `workspace/session-delete-busy` (a member is still held), and `workspace/session-delete-failed`.',
+        parameters: [{ name: 'request', description: 'Session identity to delete.' }],
+        returns: 'the deleted Session ids, the requested Session first.',
+      },
+      {
         signature: '@Remote(\'pinSession\') pinSession(request: WorkspacePinSessionRequest): Promise<WorkspacePinValue>',
         description: 'Surface one known unarchived Session ahead of unpinned Sessions.',
         parameters: [{ name: 'request', description: 'Session identity to pin.' }],
@@ -6812,8 +6825,8 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
   },
   {
     key: 'workspaceFiles',
-    summary: 'Host Remote file reads and workspace directory observations over local or remote execution hosts.',
-    description: 'Host Remote file reads and workspace directory observations over local or remote execution hosts.',
+    summary: 'Host Remote file reads, conditional writes, and workspace directory observations over local or remote execution hosts.',
+    description: 'Host Remote file reads, conditional writes, and workspace directory observations over local or remote execution hosts.',
     methods: [
       {
         signature: 'scopeOf(sessionId: SessionId, signal?: AbortSignal): Promise<WorkspaceFileScope | undefined>',
@@ -6838,6 +6851,12 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         description: 'Read one regular file\'s complete bytes on the host authorized for `location.hostId`, chunking remote reads to fit the exec-host message limit and rejecting mid-read changes with `workspace-file/changed`. Host services such as Office conversion use this instead of the Remote methods, whose wire caps bound a single response.',
         parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute file path.' }, { name: 'maxBytes', description: 'inclusive byte cap; exceeding it rejects with `workspace-file/too-large`.' }, { name: 'signal', description: 'cancels the active read and prevents subsequent range requests.' }],
         returns: 'the file\'s absolute path, version at the preceding stat, and complete bytes.',
+      },
+      {
+        signature: '@Remote async writeBytes( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, data: string, options: WorkspaceByteWriteOptions, signal: AbortSignal, ): Promise<WorkspaceFileStat>',
+        description: 'Atomically create or replace one regular file with exact bytes. A `create` write takes place only while nothing exists at the path, and a `replace` write only while the file still has `options.baseVersion`; otherwise it fails with `workspace-file/conflict` and leaves the disk unchanged. Directories, symlinks, and content above `maxFileBytes` are refused. The Session\'s sandbox mode confines its Agent, not the user, so it does not apply here.',
+        parameters: [{ name: 'workspaceFileScope', description: 'authorized Session roots resolved at the lookup gate.' }, { name: 'location', description: 'target host and absolute file path.' }, { name: 'data', description: 'canonical base64 encoding of the complete new content.' }, { name: 'options', description: 'whether to create a missing file or replace `baseVersion`.' }, { name: 'signal', description: 'caller cancellation.' }],
+        returns: 'the written file\'s absolute path, version, and byte size.',
       },
       {
         signature: '@Remote async stat( workspaceFileScope: WorkspaceFileScope, location: WorkspaceLocation, signal: AbortSignal, ): Promise<WorkspaceFileStat>',
@@ -6943,10 +6962,10 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
         returns: 'resolution after durability.',
       },
       {
-        signature: 'deleteSession(sessionId: SessionId): Promise<readonly SessionId[]>',
-        description: 'Permanently delete one Session together with its subagent and side-conversation descendants, removing their stored history and every registry reference. Deletions run one at a time, outside the queue of other registry writes.\n\nBefore anything is written the root must exist and must not be a subagent whose creator still exists and session persistence must support deletion. The registry dispatches `workspace/session-stop` for the whole set, waits up to `deleteReleaseTimeoutMs`, and then takes each member\'s write lock; a stop that does not finish in time or a member still owned by another process refuses the deletion before any state changes. With every lock held it removes the stored history, descendants first. It then checks which members are gone and removes those from the header index, their Workspace accounts, and the archive and pin sets; members that still exist keep their registry state. `workspace/session-deleted` announces the gone members, which is a subset of the set when some member survives. The registry writes no state while the deletion runs, so admission is not blocked, and a crash mid-deletion is not recovered. The deletion dispatches no `workspace/session-archived` and asks no `workspace/session-activity` provider.',
-        parameters: [{ name: 'sessionId', description: 'The Session to delete.' }],
-        returns: 'the deleted Session ids, root first.',
+        signature: 'deleteSession(sessionId: SessionId, options: DeleteSessionOptions = {}): Promise<readonly SessionId[]>',
+        description: 'Permanently delete one Session together with its subagent and side-conversation descendants, removing their stored history and every registry reference. Deletions run one at a time, outside the queue of other registry writes.\n\nBefore anything is written the root must exist and must not be a subagent whose creator still exists and session persistence must support deletion. The registry dispatches `workspace/session-stop` for the whole set, waits up to `deleteReleaseTimeoutMs`, and then takes each member\'s write lock; a stop that does not finish in time or a member still owned by another process refuses the deletion before any state changes. With every lock held it runs the optional precondition, which can end the deletion without removing anything, then removes the stored history, descendants first. It then checks which members are gone and removes those from the header index, their Workspace accounts, and the archive and pin sets; members that still exist keep their registry state. `workspace/session-deleted` announces the gone members, which is a subset of the set when some member survives. The registry writes no state while the deletion runs, so admission is not blocked, and a crash mid-deletion is not recovered. The deletion dispatches no `workspace/session-archived` and asks no `workspace/session-activity` provider.',
+        parameters: [{ name: 'sessionId', description: 'The Session to delete.' }, { name: 'options', description: 'An optional precondition checked once every write lock is held.' }],
+        returns: 'the deleted Session ids, root first, or none when the precondition declined.',
         throws: ['{WorkspaceUnknownSessionError} when the root does not exist.', '{WorkspaceSessionDeleteOriginError} when the root is a subagent whose creator still exists.', '{WorkspaceSessionDeleteUnsupportedError} when session persistence cannot delete.', '{WorkspaceSessionReleaseTimeoutError} when releasing the live holders does not finish in time.', '{SessionAlreadyOwnedError} when another process holds a member\'s write lock.', '{WorkspaceSessionDeleteFailedError} when removing stored history or registry references fails.'],
       },
       {
@@ -7005,7 +7024,7 @@ export const SERVICE_API: readonly ServiceApiEntry[] = [
       {
         signature: 'async cleanupOf(sessionId: SessionId, revision: number | null): Promise<WorktreeCleanup | null>',
         description: 'Read the archive cleanup of a Session\'s created checkout; waiting never starts one. Absent without the Workspace and query providers.',
-        parameters: [{ name: 'sessionId', description: 'archived Session whose cleanup is read; reading neither loads nor resumes it.' }, { name: 'revision', description: 'null reads at once; a matching revision waits for that attempt to settle.' }],
+        parameters: [{ name: 'sessionId', description: 'archived or deleted Session whose cleanup is read; reading neither loads nor resumes it.' }, { name: 'revision', description: 'null reads at once; a matching revision waits for that attempt to settle.' }],
         returns: 'the attempt state, or null when none exists, the revision was superseded, or the service is stopping.',
       },
       {
@@ -7272,8 +7291,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'api-session/added',
     mode: 'emit',
     signature: '\'api-session/added\'(summary: SessionSummary): void',
-    summary: 'A Session became visible or its Agent was created or disposed.',
-    description: 'A Session became visible or its Agent was created or disposed. Consumers upsert the summary and replace its current running and availability state.',
+    summary: 'A Session became visible, its Agent was created or disposed, or it left the Host registry while storage still holds it, which lists it as a cold row.',
+    description: 'A Session became visible, its Agent was created or disposed, or it left the Host registry while storage still holds it, which lists it as a cold row. Consumers upsert the summary and replace its current running and availability state.',
     parameters: [{ name: 'summary', description: 'current list row for the Session.' }],
   },
   {
@@ -7288,8 +7307,8 @@ export const EVENT_API: readonly EventApiEntry[] = [
     name: 'api-session/removed',
     mode: 'emit',
     signature: '\'api-session/removed\'(sessionId: SessionId): void',
-    summary: 'A Session left the live Host registry.',
-    description: 'A Session left the live Host registry.',
+    summary: 'A Session is gone for clients: its stored history was permanently deleted, or it left the Host registry without a listable stored record.',
+    description: 'A Session is gone for clients: its stored history was permanently deleted, or it left the Host registry without a listable stored record. Clients drop the row in every case, including a durable subagent row.',
     parameters: [{ name: 'sessionId', description: 'removed Session identity.' }],
   },
   {
@@ -7575,7 +7594,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
   {
     name: 'hmr/reload',
     mode: 'emit',
-    signature: '\'hmr/reload\'(reloads: Map<Plugin, Reload>): void',
+    signature: '\'hmr/reload\'(reloads: Map<Component, Reload>): void',
     summary: 'Module replacements have finished loading.',
     description: 'Module replacements have finished loading.',
     parameters: [{ name: 'reloads', description: 'Replaced plugins and their module locations.' }],
@@ -7843,6 +7862,14 @@ export const EVENT_API: readonly EventApiEntry[] = [
     summary: 'Transform one outbound record before it reaches the backend.',
     description: 'Transform one outbound record before it reaches the backend. This waterfall is the Service Definition\'s redaction extension point. It ships NO rules of its own: the innermost `next()` passes the record through unchanged, and with no listener mounted records reach the backend as captured, so exported data is exactly as clean as the rules a deployment mounts. Listeners stack by transforming `next()`\'s return value; returning without `next()` replaces everything beneath. Dispatched synchronously on the capture hot path inside the coordinator\'s containment: a throwing listener withholds that one record (fail-closed) and never reaches the agent loop. Live capture dispatches at append time; on-demand capture dispatches while reading the canonical log. Redaction applies to the exported copy only; the canonical session log is never rewritten.',
     parameters: [{ name: 'record', description: 'the candidate record, already the coordinator\'s own deep copy; listeners return a (possibly new) record and must not mutate it.' }],
+  },
+  {
+    name: 'session/before-append',
+    mode: 'bail',
+    signature: '\'session/before-append\'(this: Scoped<Session>, session: Session, event: SessionEvent): Error | undefined',
+    summary: 'Synchronous admission check before an append changes the log or surface.',
+    description: 'Synchronous admission check before an append changes the log or surface. Listeners run in registration order with the next deeply frozen candidate; the first `Error` wins and rejects the append, while an unexpected throw propagates unchanged. Returning `undefined` accepts the candidate. An array append checks every frozen candidate before writing any member, so one rejection rejects the whole group. Detachment requested during dispatch is deferred through publication. Scope-filtered dispatch (`@deepseek-ai/dsh-scope`): agent-scoped listeners receive only candidates for sessions entered through that agent\'s context.',
+    parameters: [{ name: 'session', description: 'the session that would receive the candidate.' }, { name: 'event', description: 'the frozen candidate at its prospective sequence number.' }],
   },
   {
     name: 'session/created',
@@ -8114,7 +8141,7 @@ export const EVENT_API: readonly EventApiEntry[] = [
     signature: '\'worktree/cleanup\'(info: { sessionId: SessionId; path: string; cleanup: WorktreeCleanup }): void',
     summary: 'A cleanup attempt changed state.',
     description: 'A cleanup attempt changed state. Fires once at admission with `scheduled` and once at settlement with the final status.',
-    parameters: [{ name: 'info', description: 'the archived Session, the checkout, and the attempt state.' }],
+    parameters: [{ name: 'info', description: 'the archived or deleted Session, the checkout, and the attempt state.' }],
   },
   {
     name: 'worktree/session-changed',
@@ -9335,6 +9362,10 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'DeepSeekLlmApiJson',
     declaration: 'export type DeepSeekLlmApiJson = null | boolean | number | string | DeepSeekLlmApiJson[] | {\n    [key: string]: DeepSeekLlmApiJson;\n};',
+  },
+  {
+    name: 'DeleteSessionOptions',
+    declaration: 'export interface DeleteSessionOptions {\n    readonly precondition?: () => Promise<boolean>;\n}',
   },
   {
     name: 'DeliveryRetentionBounds',
@@ -10614,7 +10645,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'ImConnectorPlatform',
-    declaration: 'export interface ImConnectorPlatform<O = unknown> {\n    id: string;\n    options: z<Record<string, unknown>, O>;\n    adapter: Plugin;\n    satoriId(appId: string): string;\n    adapterConfig(bot: ImBot, options: O, secret: string): unknown;\n    provision?(session: ImProvisionSession<O>): Promise<ImProvisioned>;\n    check?(bot: ImBot, options: O, secret: string, signal: AbortSignal): Promise<ImBotReadiness>;\n    userAvatar?(bot: ImBot, userId: string): string | undefined;\n}',
+    declaration: 'export interface ImConnectorPlatform<O = unknown> {\n    id: string;\n    options: z<Record<string, unknown>, O>;\n    adapter: Component;\n    satoriId(appId: string): string;\n    adapterConfig(bot: ImBot, options: O, secret: string): unknown;\n    provision?(session: ImProvisionSession<O>): Promise<ImProvisioned>;\n    check?(bot: ImBot, options: O, secret: string, signal: AbortSignal): Promise<ImBotReadiness>;\n    userAvatar?(bot: ImBot, userId: string): string | undefined;\n}',
   },
   {
     name: 'ImConnectorSnapshot',
@@ -12338,7 +12369,7 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'Reload',
-    declaration: 'export interface Reload {\n    filename: string;\n    modules: ReloadModules;\n    runtime?: Plugin.Runtime | undefined;\n}',
+    declaration: 'export interface Reload {\n    filename: string;\n    modules: ReloadModules;\n    runtime?: Component.Runtime | undefined;\n}',
   },
   {
     name: 'RemoteAccessAction',
@@ -13933,12 +13964,12 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export interface ShellSandboxInfo {\n    mode: SandboxMode;\n    denied: boolean;\n    enforcement?: SandboxEnforcement;\n    runnerFailed?: boolean;\n}',
   },
   {
-    name: 'SidechatArchiveUnusedRequest',
-    declaration: 'export interface SidechatArchiveUnusedRequest {\n    readonly sessionId: SessionId;\n}',
+    name: 'SidechatDeleteUnusedRequest',
+    declaration: 'export interface SidechatDeleteUnusedRequest {\n    readonly sessionId: SessionId;\n}',
   },
   {
-    name: 'SidechatArchiveUnusedValue',
-    declaration: 'export interface SidechatArchiveUnusedValue {\n    readonly archived: boolean;\n}',
+    name: 'SidechatDeleteUnusedValue',
+    declaration: 'export interface SidechatDeleteUnusedValue {\n    readonly deleted: boolean;\n}',
   },
   {
     name: 'SidechatForkRequest',
@@ -15193,6 +15224,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WebhookSourceId = Branded<\'WebhookSourceId\'>;',
   },
   {
+    name: 'WebImageSearchRequest',
+    declaration: 'export type WebImageSearchRequest = {\n    readonly maxResults?: number;\n} & ({\n    readonly query: string;\n    readonly image?: WebSearchQueryImage;\n} | {\n    readonly query?: string;\n    readonly image: WebSearchQueryImage;\n});',
+  },
+  {
+    name: 'WebImageSearchResult',
+    declaration: 'export interface WebImageSearchResult {\n    readonly sources: readonly (WebSearchSource & {\n        readonly image: WebSearchSourceImage;\n    })[];\n    readonly truncated: boolean;\n}',
+  },
+  {
     name: 'WebProviderInfo',
     declaration: 'export interface WebProviderInfo {\n    readonly id: string;\n    readonly title?: string;\n    readonly description?: LocalizedText;\n}',
   },
@@ -15221,12 +15260,20 @@ export const TYPE_API: readonly TypeApiEntry[] = [
     declaration: 'export type WebRouteKind = \'exact\' | \'prefix\';',
   },
   {
+    name: 'WebSearchImageRegion',
+    declaration: 'export interface WebSearchImageRegion {\n    readonly xMin: number;\n    readonly yMin: number;\n    readonly xMax: number;\n    readonly yMax: number;\n}',
+  },
+  {
     name: 'WebSearchProvider',
-    declaration: 'export interface WebSearchProvider {\n    readonly id: string;\n    readonly title?: string;\n    readonly description?: LocalizedText;\n    available(): boolean;\n    ready?(llmProvider: string | undefined): Promise<boolean>;\n    search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;\n}',
+    declaration: 'export interface WebSearchProvider {\n    readonly id: string;\n    readonly title?: string;\n    readonly description?: LocalizedText;\n    available(): boolean;\n    ready?(llmProvider: string | undefined): Promise<boolean>;\n    search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResult>;\n    searchImages?(request: WebImageSearchRequest, signal?: AbortSignal): Promise<WebImageSearchResult>;\n}',
+  },
+  {
+    name: 'WebSearchQueryImage',
+    declaration: 'export type WebSearchQueryImage = ({\n    readonly kind: \'url\';\n    readonly url: string;\n} | {\n    readonly kind: \'bytes\';\n    readonly data: Uint8Array;\n}) & {\n    readonly region?: WebSearchImageRegion;\n};',
   },
   {
     name: 'WebSearchRequest',
-    declaration: 'export interface WebSearchRequest {\n    readonly query: string;\n    readonly maxResults?: number;\n    readonly llmProvider?: string;\n}',
+    declaration: 'export interface WebSearchRequest {\n    readonly query: string;\n    readonly maxResults?: number;\n}',
   },
   {
     name: 'WebSearchResult',
@@ -15238,11 +15285,19 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WebSearchSource',
-    declaration: 'export interface WebSearchSource {\n    readonly url: string;\n    readonly title?: string;\n    readonly snippet?: string;\n    readonly summary?: string;\n    readonly publishedAt?: string;\n}',
+    declaration: 'export interface WebSearchSource {\n    readonly url: string;\n    readonly title?: string;\n    readonly snippet?: string;\n    readonly summary?: string;\n    readonly publishedAt?: string;\n    readonly image?: WebSearchSourceImage;\n}',
+  },
+  {
+    name: 'WebSearchSourceImage',
+    declaration: 'export interface WebSearchSourceImage {\n    readonly url: string;\n    readonly thumbnailUrl?: string;\n    readonly originUrl?: string;\n    readonly alt?: string;\n}',
   },
   {
     name: 'WebSource',
-    declaration: 'export interface WebSource {\n    url: string;\n    title?: string;\n    snippet?: string;\n    publishedAt?: string;\n}',
+    declaration: 'export interface WebSource {\n    url: string;\n    title?: string;\n    snippet?: string;\n    publishedAt?: string;\n    image?: WebSourceImage;\n}',
+  },
+  {
+    name: 'WebSourceImage',
+    declaration: 'export interface WebSourceImage {\n    url: string;\n    thumbnailUrl?: string;\n    originUrl?: string;\n    alt?: string;\n}',
   },
   {
     name: 'WebTerminalId',
@@ -15290,7 +15345,11 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   },
   {
     name: 'WorkspaceBaseline',
-    declaration: 'export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly environments: readonly EnvironmentView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n}',
+    declaration: 'export interface WorkspaceBaseline {\n    readonly items: readonly WorkspaceView[];\n    readonly environments: readonly EnvironmentView[];\n    readonly archivedSessionIds: readonly SessionId[];\n    readonly pinnedSessionIds: readonly SessionId[];\n    readonly capabilities: WorkspaceCapabilities;\n}',
+  },
+  {
+    name: 'WorkspaceByteCreateOptions',
+    declaration: 'export interface WorkspaceByteCreateOptions {\n    readonly kind: \'create\';\n}',
   },
   {
     name: 'WorkspaceByteRange',
@@ -15299,6 +15358,18 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceByteReadOptions',
     declaration: 'export interface WorkspaceByteReadOptions {\n    readonly range?: WorkspaceByteRange;\n    readonly baseFile?: string;\n}',
+  },
+  {
+    name: 'WorkspaceByteReplaceOptions',
+    declaration: 'export interface WorkspaceByteReplaceOptions {\n    readonly kind: \'replace\';\n    readonly baseVersion: string;\n}',
+  },
+  {
+    name: 'WorkspaceByteWriteOptions',
+    declaration: 'export type WorkspaceByteWriteOptions = WorkspaceByteCreateOptions | WorkspaceByteReplaceOptions;',
+  },
+  {
+    name: 'WorkspaceCapabilities',
+    declaration: 'export interface WorkspaceCapabilities {\n    readonly sessionDelete: boolean;\n}',
   },
   {
     name: 'WorkspaceChangedFile',
@@ -15319,6 +15390,14 @@ export const TYPE_API: readonly TypeApiEntry[] = [
   {
     name: 'WorkspaceDeleteRequest',
     declaration: 'export interface WorkspaceDeleteRequest {\n    readonly workspaceId: WorkspaceId;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteSessionRequest',
+    declaration: 'export interface WorkspaceDeleteSessionRequest {\n    readonly sessionId: SessionId;\n}',
+  },
+  {
+    name: 'WorkspaceDeleteSessionValue',
+    declaration: 'export interface WorkspaceDeleteSessionValue {\n    readonly deletedSessionIds: readonly SessionId[];\n}',
   },
   {
     name: 'WorkspaceDeleteValue',
@@ -15488,9 +15567,9 @@ export const INHERITED_CTX_API: readonly InheritedApiEntry[] = [
   { name: 'ctx.emit / ctx.parallel / ctx.serial / ctx.bail / ctx.waterfall', summary: 'Dispatch an event (sync / awaited / first-bail / short-circuit chain).' },
   { name: 'ctx.use / ctx.inject', summary: 'Load a plugin / declare required services.' },
   { name: 'ctx.effect', summary: 'Register a disposable side effect tied to the fiber.' },
-  { name: 'ctx.get / ctx.set / ctx.provide / ctx.accessor / ctx.mixin', summary: 'Low-level service-store access and binding.' },
+  { name: 'ctx.get / ctx.set / ctx.provide', summary: 'Low-level service-store access and binding.' },
   { name: 'ctx.extend / ctx.isolate / ctx.intercept', summary: 'Derive a child context (scoped services / isolation / interception).' },
-  { name: 'ctx[Context.root] / ctx.fiber / ctx.registry / ctx.reflect / ctx.events / ctx.logger', summary: 'Ambient handles onto the running context graph.' },
+  { name: 'ctx[Context.root] / ctx.fiber / ctx[Context.components] / ctx[Context.services] / ctx.events / ctx.logger', summary: 'Ambient handles onto the running context graph.' },
   { name: 'ctx.std.timer (+ interval / timeout / throttle / debounce)', summary: 'Disposable timer helpers. The `std:timer` key is provided at runtime; the four supported helpers are mixed onto ctx directly (declared via Pick).' },
   { name: 'ctx.loader', summary: 'The config Loader that booted the app (present under the loader).' },
 ]

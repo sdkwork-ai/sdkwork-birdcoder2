@@ -19,12 +19,13 @@ import { apply, inject } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { WorkspaceBrowserInjected, WorkspacePickerInjected } from '@deepseek-ai/dsh-client-ui-workspace/client'
 import {
   type ArchiveSessionInjected, type EditProjectDialogInjected, menuOpenStateFactory, type PinSessionInjected,
-  type RowToastInjected, type SessionArchiveConfirmInjected, type SessionRenameDialogInjected,
+  type RowToastInjected, type SessionArchiveConfirmInjected, type SessionDeleteConfirmInjected, type SessionRenameDialogInjected,
   type WorkspaceViewStoreHandle,
 } from '../src/client/contract/slots.ts'
 import { EditProjectDialog } from '../src/client/EditProjectDialog.tsx'
 import { WorkspaceBrowser } from '../src/client/rows/WorkspaceBrowser.tsx'
 import { ArchiveSessionRowButton, SessionArchiveConfirmDialog } from '../src/client/session-actions/ArchiveSession.tsx'
+import { SessionDeleteConfirmDialog } from '../src/client/session-actions/DeleteSession.tsx'
 import { PinSessionRowButton } from '../src/client/session-actions/PinSession.tsx'
 import { SessionRenameDialog } from '../src/client/session-actions/RenameSession.tsx'
 import { RowActionToast } from '../src/client/session-actions/RowActionToast.tsx'
@@ -65,7 +66,8 @@ const workspaceState = (
   archivedSessionIds: readonly SessionId[] = [],
   pinnedSessionIds: readonly SessionId[] = [],
 ): WorkspaceSnapshot => ({
-  items, archivedSessionIds, pinnedSessionIds, state: 'idle', phase: 'ready', error: null,
+  items, archivedSessionIds, pinnedSessionIds, deletingSessionIds: [], capabilities: { sessionDelete: true },
+  state: 'idle', phase: 'ready', error: null,
 })
 
 const ALLOWED: HostObservable<boolean> = createSnapshotStore(true)
@@ -85,7 +87,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   ctx.provide('contextMenus', { register: menuRegistry.register.bind(menuRegistry), resolve: menuRegistry.resolve.bind(menuRegistry), active: createSnapshotStore(null), open: vi.fn(), close: vi.fn() } as never)
   ctx.provide('uiConversation', {})
   const status = provideSessionStatus(ctx)
-  await ctx.use(SlotRegistry).await()
+  await ctx.use(SlotRegistry)
   const accessSource = vi.fn((_kind: string, _id: string, _action: string): HostObservable<boolean> => ALLOWED)
   const stopGuard = vi.fn()
   const whenResourceAccess = vi.fn((): () => void => stopGuard)
@@ -111,7 +113,7 @@ async function bench(access: 'fake' | 'static' = 'fake') {
   const searchStream = vi.fn(() => searchFrames)
   const renameSession = vi.fn(async (title: string) => ({ ok: true, value: { title, seq: 1 } }))
   const history = createSnapshotStore<Pick<SessionSnapshot, 'openState' | 'subagent'>>({ openState: 'open', subagent: null })
-  const session = { rename: renameSession, getSnapshot: () => history.getSnapshot() }
+  const session = { rename: renameSession, getSnapshot: () => history.getSnapshot(), subscribe: () => () => {} }
   const binding = vi.fn((_id: string) => ({ session }))
   const retainedIds = new Map<string, number>()
   const scope = vi.fn((id: string) => retainedIds.has(id) ? ctx : undefined)
@@ -282,7 +284,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     const provideRoot = vi.spyOn(b.slots, 'provideRoot')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const keyed = provideRoot.mock.calls.map(([contribution]) => contribution.keyedHooks?.['workspaceAccess']).find(Boolean)
     // `useWorkspaceAccess(workspaceId, action)` reads the Workspace resource's answer; a call without an action names no source.
     expect(keyed?.('w1', 'workspace/follow')).toBe(ALLOWED)
@@ -297,13 +299,13 @@ describe('ui-workspace apply', () => {
   it('hangs Workspace-guarded effects on the calling plugin, so they leave when it unloads', async () => {
     const b = await bench('static')
     onTestFinished(() => b.ctx.fiber.dispose())
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const dispose = vi.fn()
     const caller = b.ctx.use({
       inject: ['uiWorkspace'],
       apply: (callerCtx: Context) => { callerCtx.uiWorkspace.whenAccess('w1' as WorkspaceId, 'workspace/follow', () => dispose) },
     })
-    await caller.await()
+    await caller
     expect(dispose).not.toHaveBeenCalled()
     await caller.dispose()
     expect(dispose).toHaveBeenCalledOnce()
@@ -314,7 +316,7 @@ describe('ui-workspace apply', () => {
     onTestFinished(() => b.ctx.fiber.dispose())
     b.initializeDefault.mockRejectedValueOnce(new Error('denied'))
     declare(b.slots, 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const face = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     await vi.waitFor(() => {
       expect(face.hooks.toast.getSnapshot()).toMatchObject({ kind: 'defaultWorkspaceFailed' })
@@ -326,7 +328,7 @@ describe('ui-workspace apply', () => {
   it('registers browser and pickers for declarations arriving before or after apply', async () => {
     const before = await bench()
     declare(before.slots, 'sidebar.workspaces')
-    await before.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await before.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     expect(before.slots.entries('sidebar.workspaces')[0].component).toBe(WorkspaceBrowser)
     // Copy rides the standard locale seat: the entry declares the namespace
     // and apply registered both dictionaries.
@@ -334,20 +336,20 @@ describe('ui-workspace apply', () => {
     expect(before.locale.bind('workspace')('session.new')).toBe('新会话')
 
     const after = await bench()
-    await after.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await after.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     declare(after.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
     await Promise.resolve()
     expect(after.slots.entries('conversation.hero.workspace')[0].component).toBe(WorkspacePicker)
     // The row actions follow the browser's own declaration, whenever it lands.
     expect(after.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(after.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(after.slots.entries('shell.overlay')).toHaveLength(4)
+    expect(after.slots.entries('shell.overlay')).toHaveLength(5)
   })
 
   it('declares the two Session row lists and registers the shipped actions and overlay surfaces into them', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     // The menu list binds the row's open state into every entry's hook; the
     // hover-button list carries no common face.
     expect(b.slots.spec(MENU_ITEM)).toEqual({
@@ -367,6 +369,7 @@ describe('ui-workspace apply', () => {
     expect(rows('shell.overlay')).toEqual([
       ['workspace.session-rename', undefined, SessionRenameDialog, 'workspace'],
       ['workspace.session-archive', undefined, SessionArchiveConfirmDialog, 'workspace'],
+      ['workspace.session-delete', undefined, SessionDeleteConfirmDialog, 'workspace'],
       ['workspace.row-toast', undefined, RowActionToast, undefined],
       ['workspace.edit-project', undefined, EditProjectDialog, 'workspace'],
     ])
@@ -381,7 +384,8 @@ describe('ui-workspace apply', () => {
     expect(b.slots.entries('workspace.toast').map(row => row.options.key)).toEqual([
       'readingFailed',
       'sessionIdCopied', 'sessionIdCopyFailed', 'pinFailed', 'unpinFailed', 'archivedNotOpenable',
-      'defaultWorkspaceFailed', 'shortcutForkFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
+      'defaultWorkspaceFailed', 'shortcutForkFailed', 'sessionDeleted', 'sessionDeleteBusy',
+      'sessionDeleteFailed', 'createFailed', 'forkRequiresOpen', 'archived', 'stoppedAndArchived',
       'workspaceSessionsArchived', 'workspaceSessionsActive', 'workspaceSessionsArchiveFailed',
     ])
     for (const registration of b.slots.entries('workspace.toast')) {
@@ -402,7 +406,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const action = sessionMenuActions(b.ctx)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('cold'), displayTitle: 'Cold' } })
@@ -432,7 +436,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const action = sessionMenuActions(b.ctx)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const writeText = vi.fn(async () => {
@@ -458,7 +462,7 @@ describe('ui-workspace apply', () => {
       name: 'shell.overlay', id: 'test-sidebar-owner',
       children: { 'sidebar.workspaces': { kind: 'single', scope: 'root', inject: SECTION_INJECT } },
     }, SidebarDeclarationOwner)
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     b.setSessions(sessionState([{ ...summary('source', 1), retainedBy: { mainView: 1 } }]))
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]) as WorkspaceBrowserInjected
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
@@ -505,7 +509,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two'])], [sid('two')], [sid('one')]))
     declare(b.slots, 'sidebar.workspaces')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
     const pinButton = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
     const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
@@ -534,7 +538,7 @@ describe('ui-workspace apply', () => {
     b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two', 'three'])]))
     b.setSessions(sessionState([summary('one', 3), summary('two', 2), summary('three', 1)]))
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const view = viewInstance(b.slots)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     expect(view.getSnapshot().sessionOrderByAccount).toEqual({})
@@ -575,7 +579,7 @@ describe('ui-workspace apply', () => {
     b.setWorkspaces(workspaceState([workspace('alpha', ['one'])]))
     b.setSessions(sessionState([summary('one', 1)]))
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const view = viewInstance(b.slots)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const pin = faceOf(entry(b.slots, ROW_ACTION, 'pin')) as PinSessionInjected
@@ -592,7 +596,7 @@ describe('ui-workspace apply', () => {
   it('archives through the navigation service and raises the archived notice; Host rejections are console diagnostics', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const archiveSession = vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
     const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
@@ -631,7 +635,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     b.setSessions(sessionState([{ ...summary('busy', 3), displayTitle: 'Busy session' }]))
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const activity = [{ kind: 'turn' as const }, { kind: 'job' as const, items: [{ id: 'bash-1', label: 'pnpm run build' }] }]
     const refusal = Object.assign(new Error('workspace session archive failed: workspace/session-active: active'), {
       name: 'WorkspaceArchiveError',
@@ -665,10 +669,66 @@ describe('ui-workspace apply', () => {
     }
   })
 
+  it('asks before deleting from the Session menu and reports every outcome as a notice', async () => {
+    const b = await bench()
+    // An untitled Session's display title falls back to its directory; the confirmation names it as its row does.
+    b.setSessions(sessionState([
+      { ...summary('doomed', 3), displayTitle: 'project-dir' },
+      { ...summary('side', 2), title: ' Side (2) ', displayTitle: 'Side (2)', origin: 'side', parentId: sid('doomed') },
+      { ...summary('fresh', 1), blank: true, displayTitle: 'project-dir' },
+    ]))
+    declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
+    const refusal = (code: 'session/not-found' | 'workspace/session-delete-busy' | 'workspace/session-delete-failed') =>
+      Object.assign(new Error(`workspace session delete failed: ${code}: refused`), {
+        name: 'WorkspaceSessionDeleteError', rpcError: { code, message: 'refused', details: {} },
+      })
+    const deleteSession = vi.spyOn(b.ctx.uiWorkspace, 'deleteSession')
+      .mockResolvedValueOnce([sid('doomed')])
+      .mockRejectedValueOnce(refusal('session/not-found'))
+      .mockRejectedValueOnce(refusal('workspace/session-delete-busy'))
+      .mockRejectedValueOnce(refusal('workspace/session-delete-failed'))
+      .mockRejectedValueOnce(new Error('wire down'))
+    const confirm = faceOf(entry(b.slots, 'shell.overlay', 'workspace.session-delete')) as SessionDeleteConfirmInjected
+    const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
+    const menu = b.ctx.contextMenus.resolve({ kind: 'session', value: { sessionId: sid('doomed'), displayTitle: 'Doomed' } })
+    menu.select('session.delete/delete')
+    expect(confirm.hooks.deleteRequest.getSnapshot()).toEqual({ sessionId: 'doomed', title: '', blank: false, sideConversation: false })
+    expect(deleteSession).not.toHaveBeenCalled()
+    confirm.settleSessionDelete()
+    expect(confirm.hooks.deleteRequest.getSnapshot()).toBeNull()
+    // Another plugin's menu asks through the service and raises the same confirmation; a later request replaces it.
+    b.ctx.uiWorkspace.requestSessionDelete(sid('fresh'))
+    expect(confirm.hooks.deleteRequest.getSnapshot()).toEqual({ sessionId: 'fresh', title: '', blank: true, sideConversation: false })
+    b.ctx.uiWorkspace.requestSessionDelete(sid('unlisted'))
+    expect(confirm.hooks.deleteRequest.getSnapshot()).toEqual({ sessionId: 'unlisted', title: '', blank: false, sideConversation: false })
+    b.ctx.uiWorkspace.requestSessionDelete(sid('doomed'))
+    b.ctx.uiWorkspace.requestSessionDelete(sid('side'))
+    expect(confirm.hooks.deleteRequest.getSnapshot()).toEqual({ sessionId: 'side', title: 'Side (2)', blank: false, sideConversation: true })
+    confirm.settleSessionDelete()
+    expect(deleteSession).not.toHaveBeenCalled()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const outcomes = ['sessionDeleted', 'sessionDeleted', 'sessionDeleteBusy', 'sessionDeleteFailed', 'sessionDeleteFailed']
+      for (const [index, kind] of outcomes.entries()) {
+        confirm.deleteSession(sid('doomed'))
+        await settled()
+        expect(toast.hooks.toast.getSnapshot()).toEqual({ kind, seq: index + 1 })
+      }
+      expect(deleteSession).toHaveBeenCalledTimes(outcomes.length)
+      expect(deleteSession).toHaveBeenCalledWith('doomed')
+      // Only the unexpected failures are diagnostics.
+      expect(warn).toHaveBeenCalledTimes(2)
+    } finally {
+      warn.mockRestore()
+      menu.dispose()
+    }
+  })
+
   it('the notice share takes the notice down, undoes an archive, and shows the archived rows', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
     const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]) as WorkspaceBrowserInjected
@@ -708,7 +768,7 @@ describe('ui-workspace apply', () => {
   it('routes fork and rename through their shares, the rename dialog, and the browser face', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const unarchiveSession = vi.spyOn(b.ctx.uiWorkspace, 'unarchiveSession').mockResolvedValue(undefined)
 
     // Fork goes through the navigation service, which leaves the child unselected.
@@ -778,7 +838,7 @@ describe('ui-workspace apply', () => {
       const b = await bench()
       onTestFinished(() => b.ctx.fiber.dispose())
       declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-      await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+      await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
       if (state !== 'absent') {
         const source = b.ctx.sessions.retain(sid('source'), { source: 'controllerOperation' })
         onTestFinished(() => { source.release() })
@@ -807,7 +867,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     b.fork.mockRejectedValueOnce(new SessionForkError(
       new RemoteError('session/migration-required', 'migration required', { sessionId: sid('source') }),
       sid('source'),
@@ -838,7 +898,7 @@ describe('ui-workspace apply', () => {
       b.setSessions(sessionState([summary('source', 1)]))
       if (timing === 'before the notice') b.setWorkspaces(workspaceState([], [sid('source')]))
       declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-      await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+      await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
       b.fork.mockRejectedValueOnce(new SessionForkError(
         new RemoteError('session/migration-required', 'migration required', { sessionId: sid('source') }),
         sid('source'),
@@ -866,7 +926,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     using source = b.ctx.sessions.retain(sid('source'), { source: 'controllerOperation' })
     await source.ready
     b.history.set({ openState: 'open', subagent: {
@@ -892,7 +952,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     using source = b.ctx.sessions.retain(sid('source'), { source: 'controllerOperation' })
     await source.ready
     b.retain.mockClear()
@@ -922,7 +982,7 @@ describe('ui-workspace apply', () => {
   it('routes browser actions and picker creation to the services', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     const startSession = vi.spyOn(b.ctx.uiWorkspace, 'startSession').mockImplementation(() => undefined)
 
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]) as WorkspaceBrowserInjected
@@ -956,7 +1016,7 @@ describe('ui-workspace apply', () => {
   it('declares the browser child slots and reports directory-flow occupancy per surface', async () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     // Registration declared the child holes (declaration = render authorization).
     expect(b.slots.spec('sidebar.workspaces.directoryFlow')).toMatchObject({ kind: 'single' })
     expect(b.slots.spec('conversation.hero.workspace.directoryFlow')).toMatchObject({ kind: 'single' })
@@ -983,7 +1043,7 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces')
     const fiber = b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
-    await fiber.await()
+    await fiber
     expect(b.slots.spec('sidebar.workspaces.header.action')).toEqual({ kind: 'list', scope: 'root' })
     const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]) as WorkspaceBrowserInjected
     const count = browser.hooks.headerActionCount
@@ -1000,7 +1060,7 @@ describe('ui-workspace apply', () => {
         ))
       },
     })
-    await occupant.await()
+    await occupant
     expect(b.slots.entries('sidebar.workspaces.header.action').map(row => row.options.id)).toEqual(['probe'])
     expect(count.getSnapshot()).toBe(1)
     await Promise.resolve()
@@ -1023,7 +1083,7 @@ describe('ui-workspace apply', () => {
   it('registers the reusable picker Factory and its own directory-flow hole without an outside declaration', async () => {
     const b = await bench()
     const fiber = b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
-    await fiber.await()
+    await fiber
     expect(b.slots.snapshot('factory:workspace.picker')).toMatchObject([{
       type: 'factory',
       name: 'workspace.picker',
@@ -1070,10 +1130,10 @@ describe('ui-workspace apply', () => {
     const b = await bench()
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'conversation.empty.workspace', 'shell.overlay')
     const fiber = b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
-    await fiber.await()
+    await fiber
     expect(b.slots.entries(MENU_ITEM)).toHaveLength(0)
     expect(b.slots.entries(ROW_ACTION)).toHaveLength(2)
-    expect(b.slots.entries('shell.overlay')).toHaveLength(4)
+    expect(b.slots.entries('shell.overlay')).toHaveLength(5)
     await fiber.dispose()
     expect(b.slots.entries('sidebar.workspaces')).toHaveLength(0)
     expect(b.slots.entries('conversation.hero.workspace')).toHaveLength(0)
@@ -1093,7 +1153,7 @@ describe('ui-workspace apply', () => {
 it('keeps one archive notice for queued cleanup and replaces it on failure', async () => {
   const b = await bench()
   declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
   vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
   const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
   const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
@@ -1114,7 +1174,7 @@ it('keeps one archive notice for queued cleanup and replaces it on failure', asy
 it('returns to the ordinary archive notice when a queued cleanup settles without acting', async () => {
   const b = await bench()
   declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
   vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
   const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
   const archive = faceOf(entry(b.slots, ROW_ACTION, 'archive')) as ArchiveSessionInjected
@@ -1137,7 +1197,7 @@ it('returns to the ordinary archive notice when a queued cleanup settles without
 it('falls back to the ordinary notice when a follow-up notice provider fails', async () => {
   const b = await bench()
   declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
   vi.spyOn(b.ctx.uiWorkspace, 'archiveSession').mockResolvedValue(undefined)
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const failure = new Error('notice unavailable')
@@ -1155,7 +1215,7 @@ it('captures Workspace menu requests, rechecks mutable access, and withdraws reg
   b.setWorkspaces(workspaceState([workspace('alpha', [])]))
   declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
   const fiber = b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
-  await fiber.await()
+  await fiber
   const browser = faceOf(b.slots.entries('sidebar.workspaces')[0]) as WorkspaceBrowserInjected
   const dialog = faceOf(entry(b.slots, 'shell.overlay', 'workspace.edit-project')) as EditProjectDialogInjected
   const target = { kind: 'workspace' as const, value: { workspaceId: 'alpha' as WorkspaceId, path: '/projects/alpha', displayTitle: 'Alpha' } }
@@ -1207,7 +1267,7 @@ it('archives a Workspace\'s Sessions from its menu and reports the outcome', asy
   const b = await bench()
   b.setWorkspaces(workspaceState([workspace('alpha', ['one', 'two']), workspace('beta', ['old'])], [sid('old')]))
   declare(b.slots, 'sidebar.workspaces', 'shell.overlay')
-  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+  await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
   const toast = faceOf(entry(b.slots, 'shell.overlay', 'workspace.row-toast')) as RowToastInjected
   const archiveAll = vi.spyOn(b.ctx.uiWorkspace, 'archiveAllSessions').mockResolvedValue([sid('one'), sid('two')])
   const target = (id: string) => ({ kind: 'workspace' as const, value: { workspaceId: id as WorkspaceId, path: `/projects/${id}`, displayTitle: id } })
@@ -1268,7 +1328,7 @@ describe('Edit workspace wiring', () => {
     const b = await bench()
     onTestFinished(() => b.ctx.fiber.dispose())
     declare(b.slots, 'sidebar.workspaces', 'conversation.hero.workspace', 'shell.overlay')
-    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 })).await()
+    await b.ctx.use({ inject: [...inject], apply }, syncedConfig({ recentViewLimit: 10 }))
     // Startup restoration finds an empty installation and opens nothing.
     await settled()
     return {

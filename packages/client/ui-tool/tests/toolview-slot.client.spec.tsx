@@ -143,7 +143,8 @@ describe('keyed toolview hole through the real machinery', () => {
       expect(opened).toHaveBeenLastCalledWith({ kind: 'file', value: { sessionId: SID, path: '/w/src/a.ts', line: 42 } }, { x: 0, y: 0 })
       expect(props.openFile).not.toHaveBeenCalled()
       expect(view.container.querySelector('[aria-expanded="true"]')).toBeNull()
-      view.rerender(<WebRow {...props} phase="result" toolName="web_fetch" block={toolResult(4, 'url', 'web_fetch', '{"url":"https://example.com/file"}')} />)
+      view.rerender(<WebRow {...props} renderFactorySlot={() => null} phase="result" toolName="web_fetch"
+        block={toolResult(4, 'url', 'web_fetch', '{"url":"https://example.com/file"}')} />)
       const url = view.getByRole('link')
       fireEvent.contextMenu(url, { clientX: 56, clientY: 78 })
       fireEvent.keyDown(url, { key: 'F10', shiftKey: true })
@@ -460,7 +461,7 @@ describe('registrant declaration injection', () => {
       apply: registrantApply,
     })
     await Promise.resolve()
-    await late.await()
+    await late
     expect(applyRuns).toBe(1)
     expect(runtime.slots.entries('tool.call.toolview')).toHaveLength(0)
 

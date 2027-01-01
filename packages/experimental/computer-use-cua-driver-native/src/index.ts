@@ -55,10 +55,8 @@ export async function apply(ctx: Context): Promise<void> {
   const lifetime = new AbortController()
   const pending = new Set<Promise<unknown>>()
   let driver: NativeDriver | undefined
-  // Cordis announces disposal before it awaits asynchronous plugin startup.
-  ctx.on('internal/plugin', (fiber) => {
-    if (fiber === ctx.fiber && fiber.isDisposed) lifetime.abort()
-  }, { global: true })
+  // The fiber signal aborts before effect cleanup runs; cancel in-flight native work first.
+  ctx.fiber.signal.addEventListener('abort', () => { lifetime.abort() }, { once: true })
   let ready: Promise<void> = Promise.resolve()
   const dispose = ctx.effect(function* () {
     yield ctx.computerUse.register(brandString<ComputerUseProviderName>('cua-driver-native'))
@@ -78,7 +76,7 @@ export async function apply(ctx: Context): Promise<void> {
       apply: mountRuntime,
     })
     yield child.dispose
-    ready = Promise.resolve(child).then(() => {})
+    ready = child.then(() => {})
   }, 'computer-use-cua-driver-native.runtime')
   try {
     await ready

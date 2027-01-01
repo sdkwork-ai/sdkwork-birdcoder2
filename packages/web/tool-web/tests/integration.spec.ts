@@ -39,7 +39,7 @@ let server: Server
 let base: string
 let handler: Handler
 let ctx: Context
-let fiber: Awaited<ReturnType<Context['use']>>
+let fiber: ReturnType<Context['use']>
 // tool-web adds web_search and web_fetch for an Agent once its creation is announced, so each context announces it.
 const current = (): Readonly<ModelSelection> | undefined => ({ provider: 'test', model: 'test' })
 const agent = { id: brandString<SessionId>('tool-web-integration'), session: { requestContext: () => undefined }, model: { current } } as Agent
@@ -75,7 +75,8 @@ beforeEach(async () => {
   // the zero-config timeout-policy plugin, set above the provider backstop so the
   // policy normally wins.
   await ctx.use(TimeoutPolicy)
-  fiber = await ctx.use(ToolWeb)
+  fiber = ctx.use(ToolWeb)
+  await fiber
   await ctx.use(Object.assign((inner: Context) => { createScope(inner, agent) }, { inject: ['tools'] }))
   await announce(ctx)
 })
@@ -149,8 +150,8 @@ describe('tool-call timeout policy over the migrated web tools', () => {
     const searchParams = byName.get('web_search')!.parameters as { properties: Record<string, unknown>; required?: string[] }
     expect(Object.keys(fetchParams.properties)).toEqual(['url'])
     expect('timeout_ms' in fetchParams.properties).toBe(false)
-    expect(Object.keys(searchParams.properties)).toEqual(['queries'])
-    expect(searchParams.required).toEqual(['queries'])
+    expect(Object.keys(searchParams.properties)).toEqual(['queries', 'type', 'image'])
+    expect(searchParams.required ?? []).toEqual([])
   })
 })
 
@@ -159,7 +160,7 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
   let slowBase: string
   let openSockets: ServerResponse[]
   let tctx: Context
-  let tfiber: Awaited<ReturnType<Context['use']>>
+  let tfiber: ReturnType<Context['use']>
 
   beforeEach(async () => {
     // A server that never responds: it holds the connection open until the
@@ -182,7 +183,8 @@ describe('tool-call timeout returns TOOL_TIMEOUT (deadline wins over a slow fetc
     await tctx.use(WebFetchLocal, { timeoutMs: 30_000 })
     await tctx.use(TimeoutPolicy)
     // The tool-call budget is declared by tool-web config, enforced by the policy.
-    tfiber = await tctx.use(ToolWeb, { fetchTimeoutMs: 50 })
+    tfiber = tctx.use(ToolWeb, { fetchTimeoutMs: 50 })
+    await tfiber
     await announce(tctx)
   })
 

@@ -554,6 +554,8 @@ function createWindow(preload: string, show = false, primary = false): BrowserWi
     if (['http:', 'https:'].includes(new URL(url).protocol)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // Electron shows no dialog for `beforeunload`: a page that asks to confirm would silently keep the app from quitting.
+  window.webContents.on('will-prevent-unload', (event) => { event.preventDefault() })
   if (process.platform === 'darwin' || usesProductCaption(process.platform) || primary) {
     // Fullscreen hides the native window controls; overlays drop their caption clearance.
     const sendFullscreen = (): void => {

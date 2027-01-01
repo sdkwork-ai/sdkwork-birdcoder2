@@ -1,6 +1,6 @@
 {
   "name": "@deepseek-ai/dsh-root",
-  "version": "0.4.1-alpha.1",
+  "version": "0.4.1-alpha.2",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -142,6 +142,7 @@
     "verify-theme-attributes": "tsx scripts/verify-theme-attributes.ts",
     "verify-cordis-root": "tsx scripts/verify-cordis-root.ts",
     "verify-fiber-state": "node --max-old-space-size=8192 scripts/verify-fiber-state.ts",
+    "verify-cordis-internal-events": "tsx scripts/verify-cordis-internal-events.ts",
     "verify-cordis-service-keys": "tsx scripts/verify-cordis-service-keys.ts",
     "verify-cordis-context-isolation": "tsx scripts/verify-cordis-context-isolation.ts",
     "verify-doc-refs": "tsx scripts/verify-doc-refs.ts",

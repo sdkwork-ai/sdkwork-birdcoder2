@@ -63,7 +63,7 @@ const remote = {
 /** Boot the browser half over a real slot tree that declares the header list and the document-preview seats. */
 async function bench() {
   const ctx = new Context()
-  await ctx.use(SlotRegistry).await()
+  await ctx.use(SlotRegistry)
   ctx.slots.register({
     name: 'root',
     children: {
@@ -100,7 +100,7 @@ async function bench() {
   ctx.provide('remote:workspaceFiles', {} as never)
   ctx.provide('remote:desktopFiles', remote.desktopFiles as never)
   const fiber = ctx.use({ inject: [...inject], apply })
-  await fiber.await()
+  await fiber
   return { ctx, fiber, list, commands, layout, notify }
 }
 

@@ -10,3 +10,4 @@ Pin session
 Rename
 Fork session
 Archive session
+Delete

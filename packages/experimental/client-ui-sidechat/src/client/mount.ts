@@ -1,5 +1,5 @@
 /** Browser half: `/side` forks the conversation at its latest event into the right Sidebar through the `sidechat` Remote. */
-import type { Context } from '@deepseek-ai/cordis'
+import type { Context, FiberState } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-api-remote-access/client'
 import type {} from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-api-session-controller/client'
@@ -30,6 +30,9 @@ import {
   type SidechatInsertInjected, type SidechatNoticeInjected, type SidechatSelectionInjected,
 } from './views.tsx'
 
+/** Value mirror of the `FiberState.FAILED` const enum member, which has no runtime object to import. */
+const FIBER_FAILED = 3 as FiberState.FAILED
+
 /** Services used by the side conversation plugin; the UI also waits for the `sidechat` and `session` Remotes. */
 export const inject = [
   'remote', 'slots', 'locale', 'sessions', 'workspaces', 'uiWorkspace', 'remoteAccess',
@@ -47,7 +50,8 @@ export const inject = [
 export async function mountSidechat(ctx: Context, contribution: TypertRemoteContribution): Promise<() => Promise<void>> {
   const disposeRemote = await ctx.remote.$mount(contribution)
   const ui = ctx.inject(['remote:sidechat', 'remote:session', ...inject.slice(1)], registerUi)
-  try { await ui } catch (error) { await ui.dispose(); await disposeRemote(); throw error }
+  const settled = await ui.settle()
+  if (settled.state === FIBER_FAILED) { await ui.dispose(); await disposeRemote(); throw settled.reason }
   return async () => { await ui.dispose(); await disposeRemote() }
 }
 
@@ -70,14 +74,10 @@ function registerUi(ctx: Context): void {
       hooks: {
         notice: control.notice,
         renameTarget: control.renameTarget,
-        archiveConfirm: control.archiveConfirm,
       },
       dismiss: () => { control.dismiss() },
-      undoArchive: (sessionId, reopenIn) => { control.undoArchive(sessionId, reopenIn) },
       rename: (sessionId, title) => control.rename(sessionId, title),
       closeRename: () => { control.closeRename() },
-      stopAndArchive: sessionId => control.stopAndArchive(sessionId),
-      closeArchiveConfirm: () => { control.closeArchiveConfirm() },
     }),
   }, SidechatToast)), 'sidechat: notices and dialogs')
   registerSidechatMenu(ctx, control, t)
@@ -122,7 +122,7 @@ function registerUi(ctx: Context): void {
   }), 'sidechat: tab type')
   ctx.effect(() => ctx.sidebarRight.registerCloseHandler('sidechat', (sessionId, tab) => {
     control.closeTab(sessionId, tab)
-  }), 'sidechat: auto-archive unused on tab close')
+  }), 'sidechat: delete unused on tab close')
   ctx.effect(() => ctx.slots.inject('sidebar.right.tab.guide.entry', () => ctx.slots.register({
     name: 'sidebar.right.tab.guide.entry',
     key: id,
@@ -156,7 +156,7 @@ function registerUi(ctx: Context): void {
       forkWithQuote: (sessionId, quoteText) => control.fork(sessionId, undefined, quoteText),
     }),
   }, SidechatSelectionAction)), 'sidechat: text selection action')
-  ctx.effect(() => control.watchArchivedTabs(), 'sidechat: close archived tabs')
+  ctx.effect(() => control.watchHiddenTabs(), 'sidechat: close archived and deleting tabs')
   ctx.effect(() => ctx.slots.inject('conversation.session.panel.activity.icon', () => ctx.slots.register({
     name: 'conversation.session.panel.activity.icon',
     key: 'sidechat',
@@ -193,7 +193,8 @@ function registerUi(ctx: Context): void {
               cachedStatus = status
               cachedWorkspaces = workspaces
               cached = sidechatActivities(
-                list.projectionsBySession, list.byId, status, sessionId, openHandler, workspaces.archivedSessionIds,
+                list.projectionsBySession, list.byId, status, sessionId, openHandler,
+                [...workspaces.archivedSessionIds, ...workspaces.deletingSessionIds],
               )
             }
             return cached
@@ -249,19 +250,20 @@ function registerSidechatMenu(ctx: Context, control: SidechatControl, t: PropsLo
       run: () => control.copySessionId(sessionId),
     }],
   }), 'sidechat: copy ID menu')
+  // The Workspace delete confirmation asks first and reports the outcome.
   ctx.effect(() => ctx.contextMenus.register({
-    id: 'sidechat.archive',
+    id: 'sidechat.delete',
     target: 'sidechat',
-    order: 300,
+    order: 400,
     observe: ({ sessionId }) => [
-      ctx.workspaces.list, ctx.locale, ctx.remoteAccess.source('session', sessionId, 'workspace/archiveSession'),
+      ctx.workspaces.list, ctx.locale, ctx.remoteAccess.source('session', sessionId, 'workspace/deleteSession'),
     ],
-    resolve: target => !ctx.workspaces.list.getSnapshot().archivedSessionIds.includes(target.sessionId)
-      && ctx.remoteAccess.source('session', target.sessionId, 'workspace/archiveSession').getSnapshot()
+    resolve: ({ sessionId }) => ctx.workspaces.list.getSnapshot().capabilities.sessionDelete
+      && ctx.remoteAccess.source('session', sessionId, 'workspace/deleteSession').getSnapshot()
       ? [{
-        id: 'archive', label: t('menu.archive'), icon: { key: 'workspace.archive' }, separatorBefore: true,
-        run: () => { control.archive(target) },
+        id: 'delete', label: t('menu.delete'), icon: { key: 'workspace.delete' }, danger: true, separatorBefore: true,
+        run: () => { ctx.uiWorkspace.requestSessionDelete(sessionId) },
       }]
       : [],
-  }), 'sidechat: archive menu')
+  }), 'sidechat: delete menu')
 }

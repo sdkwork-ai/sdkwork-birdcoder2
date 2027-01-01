@@ -787,8 +787,8 @@ describe('tool-call scheduler: failure quiescence', () => {
     const recoveryFailure = new Error('recovery result rejected')
     restoreStagesAfterTest()
     vi.spyOn(pipelineStages, 'prepare').mockImplementation(() => { throw failure })
-    ctx.on('internal/dispatch', (_mode, name, args) => {
-      if (name === 'session/event' && (args[1] as SessionEvent).type === 'tool/result') throw recoveryFailure
+    ctx.on('session/before-append', (_session, event) => {
+      if (event.type === 'tool/result') return recoveryFailure
     })
     const errors: unknown[] = []
     ctx.on('agent/error', ({ error }) => { errors.push(error) })
@@ -801,9 +801,7 @@ describe('tool-call scheduler: failure quiescence', () => {
     expect(errors[0]).toBeInstanceOf(AggregateError)
     const schedulerError = errors[0] as AggregateError
     expect(schedulerError).toMatchObject({ cause: failure })
-    expect(schedulerError.errors[0]).toBe(failure)
-    expect(schedulerError.errors[1]).toBeInstanceOf(AggregateError)
-    expect((schedulerError.errors[1] as AggregateError).errors).toEqual([recoveryFailure])
+    expect(schedulerError.errors).toEqual([failure, recoveryFailure])
     expect(events(agent).filter(event => event.type === 'tool/result')).toEqual([])
     expect(events(agent).at(-1)).toMatchObject({ data: { reason: { kind: 'error', error: { code: 'UNKNOWN' } } } })
   })
@@ -960,9 +958,10 @@ describe('PTC mode native-tool denial through the agent loop', () => {
     await ctx.use(SessionProjectionRegistry)
     await ctx.use(SystemPrompt, { personaPrefix: '' })
     await ctx.use(ToolRuntime)
-    await ctx.use(PtcToolRegistry)
+    const ptcRegistry = ctx.use(PtcToolRegistry)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- FakePtcRuntime is an internal test helper with an opaque type shape
     await ctx.use(FakePtcRuntime as any)
+    await ptcRegistry
     await ctx.use(AgentRegistry)
     await ctx.use(AgentLoop, {})
     ctx.llm.registerAdapter(['mock'], adapter)

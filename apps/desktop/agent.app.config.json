@@ -15,9 +15,9 @@
     "appType": "APP_REACT",
     "versionSource": "package.json",
     "identifiers": {
-      "packageName": "com.sdkwork.birdcoder",
-      "bundleId": "com.sdkwork.birdcoder",
-      "desktopAppId": "com.sdkwork.birdcoder",
+      "packageName": "com.sdkwork.birdcoder2.desktop",
+      "bundleId": "com.sdkwork.birdcoder2.desktop",
+      "desktopAppId": "com.sdkwork.birdcoder2.desktop",
       "containerImage": null
     }
   },

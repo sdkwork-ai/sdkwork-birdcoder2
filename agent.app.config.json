@@ -17,7 +17,7 @@
     "identifiers": {
       "packageName": null,
       "bundleId": null,
-      "desktopAppId": "com.sdkwork.birdcoder.desktop",
+      "desktopAppId": "com.sdkwork.birdcoder2",
       "containerImage": "registry.sdkwork.com/apps/sdkwork-birdcoder"
     }
   },

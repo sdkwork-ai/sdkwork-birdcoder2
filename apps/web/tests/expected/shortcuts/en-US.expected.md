@@ -55,6 +55,7 @@
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window Ctrl + Alt + W
       - listitem: Find in file Ctrl + F
+      - listitem: Save Ctrl + S
       - listitem:
         - button "Edit shortcut for Toggle read/unread"
         - text: Toggle read/unread Ctrl + Shift + U
@@ -64,7 +65,7 @@
       - listitem: Use the complementary Queue / Steer action Ctrl + Enter
       - listitem: Open reference menu @
       - listitem: New line Shift + Enter
-      - listitem: Send message Enter
+      - listitem: Send (collapsed composer) Enter
       - listitem: Open command menu /
       - listitem: Stop generating Esc Esc
   - region "Menus and dialogs":

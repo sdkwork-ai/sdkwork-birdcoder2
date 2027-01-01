@@ -55,6 +55,7 @@
         - button "Edit shortcut for Close current page or window"
         - text: Close current page or window ⌥ ⌘ W
       - listitem: Find in file ⌘ F
+      - listitem: Save ⌘ S
       - listitem:
         - button "Edit shortcut for Toggle read/unread"
         - text: Toggle read/unread ⇧ ⌘ U
@@ -64,7 +65,7 @@
       - listitem: Use the complementary Queue / Steer action ⌘ Enter
       - listitem: Open reference menu @
       - listitem: New line ⇧ Enter
-      - listitem: Send message Enter
+      - listitem: Send (collapsed composer) Enter
       - listitem: Open command menu /
       - listitem: Stop generating Esc Esc
   - region "Menus and dialogs":

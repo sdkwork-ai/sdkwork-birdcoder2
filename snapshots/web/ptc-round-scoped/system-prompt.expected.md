@@ -63,6 +63,64 @@ declare class ToolCallError extends Error {
   readonly name: "ToolCallError";
   readonly toolName: string;
 }
+
+type SdkScheduledTask = {
+  id: string;
+  title: string;
+  prompt: string;
+  scheduledAt: string;
+  scheduledAtLocal: string;
+  target: {
+    kind: "session";
+    sessionId: string;
+  } | {
+    kind: "new_once";
+    sessionId: string;
+    create: {
+      workspaceId?: string;
+      cwd?: string;
+      agentPreset?: string;
+    };
+  } | {
+    kind: "new";
+    create: {
+      workspaceId?: string;
+      cwd?: string;
+      agentPreset?: string;
+    };
+  };
+  status: "active" | "paused" | "ended";
+  updatedAt?: string;
+  lastDelivery?: {
+    scheduledAt: string;
+    deliveredAt: string;
+    targetSessionId: string;
+  };
+} & ({
+  kind: "rrule";
+  rrule: string;
+} | {
+  kind: "cron";
+  expression: string;
+  timeZone: string;
+} | {
+  kind: "every";
+  everySeconds: number;
+} | {
+  kind: "after";
+  afterSeconds: number;
+} | {
+  kind: "at";
+} | {
+  kind: "daily";
+  time: string;
+  timeZone: string;
+} | {
+  kind: "weekly";
+  time: string;
+  timeZone: string;
+  weekdays: number[];
+})
 ```
 
 Available `run_code` tool `apply_patch`:
@@ -493,248 +551,7 @@ tools.schedule_create: (args: {
   rrule: string;
   /** this_session delivers to this session; new_once delivers to the same new session every time, opened at the first delivery; new opens a different new session for every delivery. New sessions use this session's working directory and preset. With this_session or new_once, a delivery waits until the previous one finishes, and only the latest occurrence that passed meanwhile is delivered. Use this_session for reminders and for follow-ups to this conversation; use new_once or new for independent work, such as a recurring report, and whenever the user asks for a new conversation. */
   target: "this_session" | "new_once" | "new";
-}) => Promise<{
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "rrule";
-  rrule: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "cron";
-  expression: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "every";
-  everySeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "after";
-  afterSeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "at";
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "daily";
-  time: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "weekly";
-  time: string;
-  timeZone: string;
-  weekdays: number[];
-} | {
+}) => Promise<SdkScheduledTask | {
   code: "invalid_prompt" | "invalid_rule" | "invalid_time_zone" | "not_future" | "frequency_too_high" | "subagent_session" | "internal_error";
   message: string;
 }>
@@ -761,248 +578,7 @@ tools.schedule_edit: (args: {
   active?: boolean;
   /** updatedAt from the latest result that returned this task; if the task changed after that result, the result is schedule_conflict and nothing changes. */
   expectedUpdatedAt?: string;
-}) => Promise<{
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "rrule";
-  rrule: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "cron";
-  expression: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "every";
-  everySeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "after";
-  afterSeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "at";
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "daily";
-  time: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "weekly";
-  time: string;
-  timeZone: string;
-  weekdays: number[];
-} | {
+}) => Promise<SdkScheduledTask | {
   id: string;
   deleted: true;
 } | {
@@ -1029,248 +605,7 @@ tools.schedule_list: (args: {
   /** Number of tasks to skip; defaults to 0. */
   offset?: number;
 }) => Promise<{
-  items: ({
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "rrule";
-    rrule: string;
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "cron";
-    expression: string;
-    timeZone: string;
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "every";
-    everySeconds: number;
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "after";
-    afterSeconds: number;
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "at";
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "daily";
-    time: string;
-    timeZone: string;
-  } | {
-    id: string;
-    title: string;
-    prompt: string;
-    scheduledAt: string;
-    scheduledAtLocal: string;
-    target: {
-      kind: "session";
-      sessionId: string;
-    } | {
-      kind: "new_once";
-      sessionId: string;
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    } | {
-      kind: "new";
-      create: {
-        workspaceId?: string;
-        cwd?: string;
-        agentPreset?: string;
-      };
-    };
-    status: "active" | "paused" | "ended";
-    updatedAt?: string;
-    lastDelivery?: {
-      scheduledAt: string;
-      deliveredAt: string;
-      targetSessionId: string;
-    };
-    kind: "weekly";
-    time: string;
-    timeZone: string;
-    weekdays: number[];
-  })[];
+  items: SdkScheduledTask[];
   shown: number;
   total: number;
   limit: number;
@@ -1288,248 +623,7 @@ View one scheduled task by id.
 tools.schedule_view: (args: {
   /** Task id. */
   id: string;
-}) => Promise<{
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "rrule";
-  rrule: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "cron";
-  expression: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "every";
-  everySeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "after";
-  afterSeconds: number;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "at";
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "daily";
-  time: string;
-  timeZone: string;
-} | {
-  id: string;
-  title: string;
-  prompt: string;
-  scheduledAt: string;
-  scheduledAtLocal: string;
-  target: {
-    kind: "session";
-    sessionId: string;
-  } | {
-    kind: "new_once";
-    sessionId: string;
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  } | {
-    kind: "new";
-    create: {
-      workspaceId?: string;
-      cwd?: string;
-      agentPreset?: string;
-    };
-  };
-  status: "active" | "paused" | "ended";
-  updatedAt?: string;
-  lastDelivery?: {
-    scheduledAt: string;
-    deliveredAt: string;
-    targetSessionId: string;
-  };
-  kind: "weekly";
-  time: string;
-  timeZone: string;
-  weekdays: number[];
-} | {
+}) => Promise<SdkScheduledTask | {
   id: string;
   code: "schedule_not_found";
 } | {
@@ -1713,11 +807,25 @@ tools.web_fetch: (args: {
 
 Available `run_code` tool `web_search`:
 
-Search the web for current information. Returns an optional summary answer and a list of source URLs.
+Search the web for current information or images. Returns an optional summary answer and a list of source URLs.
 ```ts
 tools.web_search: (args: {
-  /** 1–10 search queries; their results are merged. */
-  queries: string[];
+  /** 1–10 search queries; their results are merged. Required unless image is set. A search by an existing image takes at most one query, which narrows the match. */
+  queries?: string[];
+  /** What to return: web pages (default) or images with their source pages. */
+  type?: "web" | "image";
+  /** An existing image to search by: finds the pages it appears on and similar images. Omit it to find images from a text description; set type to "image" for that. */
+  image?: {
+    /** An http(s) image URL, or an image in this conversation: its sha256 id or the read-only path shown with it. */
+    source: string;
+    /** Search with only this part of the image. Bounds are fractions of the image width and height, from 0 at the left and top edges to 1 at the right and bottom edges; an omitted bound keeps that edge. */
+    region?: {
+      x_min?: number;
+      y_min?: number;
+      x_max?: number;
+      y_max?: number;
+    };
+  };
 }) => Promise<{
   content?: string;
   sources: {
@@ -1726,6 +834,12 @@ tools.web_search: (args: {
     snippet?: string;
     summary?: string;
     publishedAt?: string;
+    image?: {
+      url: string;
+      thumbnailUrl?: string;
+      originUrl?: string;
+      alt?: string;
+    };
   }[];
   truncated: boolean;
 }>

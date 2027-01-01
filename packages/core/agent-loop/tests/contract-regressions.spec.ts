@@ -226,9 +226,10 @@ describe('abort during tool execution ends the turn', () => {
     const ctx = await harness(adapter)
     const started = Promise.withResolvers<undefined>()
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-dispose-injection'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
     ctx.tools.register(defineContentToolFixture({
       name: 'waiter',
       description: '',
@@ -395,9 +396,10 @@ describe('disposal leaves the two-state status contract balanced', () => {
     const ctx = await harness(adapter)
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('scoped'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const statuses: string[] = []
     const reasons: TurnEndReason[] = []
@@ -426,9 +428,10 @@ describe('disposal leaves the two-state status contract balanced', () => {
     const ctx = await harness(adapter)
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('scoped'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     ctx.on('agent/status', ({ status }) => {
       if (status === 'idle') throw new Error('broken status listener')
@@ -949,13 +952,12 @@ describe('turn and step boundary recovery', () => {
     const adapter = new MockAdapter([])
     const ctx = await harness(adapter)
     const agent = await createTestAgent(ctx, brandString<SessionId>('a-turnstart-veto'), { provider: 'mock', model: 'mock' })
+    const rejection = new Error('reject turn-start before commit')
     let rejected = false
-    ctx.on('internal/dispatch', (_mode, name, args) => {
-      if (name !== 'session/event') return
-      const event = args[1] as SessionEvent
+    ctx.on('session/before-append', (_session, event) => {
       if (event.type === 'turn/start' && !rejected) {
         rejected = true
-        throw new Error('reject turn-start before commit')
+        return rejection
       }
     })
     const errors: Error[] = []
@@ -970,9 +972,7 @@ describe('turn and step boundary recovery', () => {
       || event.type === 'user/message')).toBe(false)
     expect(agent.inbox.nextTurn).toHaveLength(1)
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toBeInstanceOf(AggregateError)
-    expect((errors[0] as AggregateError).errors.map(error => (error as Error).message))
-      .toEqual(['reject turn-start before commit'])
+    expect(errors[0]).toBe(rejection)
     expect(adapter.requests).toHaveLength(0)
   })
 
@@ -980,13 +980,12 @@ describe('turn and step boundary recovery', () => {
     const adapter = new MockAdapter([textResponse('never reached')])
     const ctx = await harness(adapter)
     const agent = await createTestAgent(ctx, brandString<SessionId>('a-stepstart-veto'), { provider: 'mock', model: 'mock' })
+    const rejection = new Error('reject step-start before commit')
     let rejected = false
-    ctx.on('internal/dispatch', (_mode, name, args) => {
-      if (name !== 'session/event') return
-      const event = args[1] as SessionEvent
+    ctx.on('session/before-append', (_session, event) => {
       if (event.type === 'step/start' && !rejected) {
         rejected = true
-        throw new Error('reject step-start before commit')
+        return rejection
       }
     })
     send(agent, 'go')
@@ -1005,7 +1004,7 @@ describe('turn and step boundary recovery', () => {
         reason: {
           kind: 'error',
           error: {
-            message: 'one or more listeners of event "internal/dispatch" failed [reject step-start before commit]',
+            message: 'reject step-start before commit',
             code: 'UNKNOWN',
           },
         },
@@ -1017,13 +1016,12 @@ describe('turn and step boundary recovery', () => {
     const adapter = new MockAdapter([textResponse('completed before close validation')])
     const ctx = await harness(adapter)
     const agent = await createTestAgent(ctx, brandString<SessionId>('a-stepend-veto'), { provider: 'mock', model: 'mock' })
+    const rejection = new Error('reject first step-end')
     let rejected = false
-    ctx.on('internal/dispatch', (_mode, name, args) => {
-      if (name !== 'session/event') return
-      const event = args[1] as SessionEvent
+    ctx.on('session/before-append', (_session, event) => {
       if (event.type === 'step/end' && !rejected) {
         rejected = true
-        throw new Error('reject first step-end')
+        return rejection
       }
     })
     const errors: Error[] = []
@@ -1036,9 +1034,7 @@ describe('turn and step boundary recovery', () => {
 
     expect(adapter.requests).toHaveLength(1)
     expect(errors).toHaveLength(1)
-    expect(errors[0]).toBeInstanceOf(AggregateError)
-    expect((errors[0] as AggregateError).errors.map(error => (error as Error).message))
-      .toEqual(['reject first step-end'])
+    expect(errors[0]).toBe(rejection)
     // The rejected step/end is not retried, so step 1 stays open in the
     // durable log while the turn closes with the rejection.
     expect(boundaryCounts(agent)).toMatchObject({
@@ -1053,7 +1049,7 @@ describe('turn and step boundary recovery', () => {
         reason: {
           kind: 'error',
           error: {
-            message: 'one or more listeners of event "internal/dispatch" failed [reject first step-end]',
+            message: 'reject first step-end',
             code: 'UNKNOWN',
           },
         },
@@ -1101,9 +1097,10 @@ describe('turn and step boundary recovery', () => {
     const adapter = new MockAdapter(['hang'])
     const ctx = await harness(adapter)
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-dispose'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -1127,9 +1124,10 @@ describe('turn and step boundary recovery', () => {
     const adapter = new MockAdapter([textResponse('never reached')])
     const ctx = await harness(adapter)
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-prestep-dispose-throw'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     let threw = false
     ctx.on('agent/pre-step', (_payload, next) => {
@@ -1361,9 +1359,10 @@ describe('disposal and cancellation during pre-step assembly', () => {
     })
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-dispose-assemble'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -1412,9 +1411,10 @@ describe('disposal and cancellation during pre-step assembly', () => {
     })
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-cancel-assemble'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -1464,9 +1464,10 @@ describe('disposal and cancellation during pre-step assembly', () => {
     })
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-dispose-prestep'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -1512,9 +1513,10 @@ describe('disposal and cancellation during pre-step assembly', () => {
     })
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-cancel-prestep'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     const reasons: TurnEndReason[] = []
     ctx.on('session/event', (_s, event) => { if (event.type === 'turn/end') reasons.push(event.data.reason) })
@@ -1562,9 +1564,10 @@ describe('disposal and cancellation during pre-step assembly', () => {
     })
 
     let agent!: Agent
-    const fiber = await ctx.use(Object.assign(async (inner: Context) => {
+    const fiber = ctx.use(Object.assign(async (inner: Context) => {
       agent = await createTestAgent(inner, brandString<SessionId>('a-dispose-no-leak'), { provider: 'mock', model: 'mock' })
     }, { inject: ['agents'] }))
+    await fiber
 
     send(agent, 'go')
     await new Promise(r => setTimeout(r, 50))

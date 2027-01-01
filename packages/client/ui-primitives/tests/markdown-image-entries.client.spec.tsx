@@ -5,6 +5,7 @@ import { fileMediaUrl } from '@deepseek-ai/dsh-util-workspace-path'
 import { MarkdownDelegateProvider } from '../src/client/markdown/MarkdownDelegate.tsx'
 import { MarkdownText } from './markdown-test-components.tsx'
 import { parseGfm, parseGfmWithMath } from '../src/client/markdown/parse.ts'
+import css from '../src/client/markdown/MarkdownText.module.css'
 
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks() })
 const fileDrag = { prepare: vi.fn(async () => ({ start: () => true, release: () => {} })), reportFailure: vi.fn() }
@@ -74,6 +75,20 @@ it.each([
   mount(`![source](${destination})`)
   await act(async () => { fireEvent.pointerEnter(screen.getByRole('img')) })
   expect(fileDrag.prepare).toHaveBeenCalledWith(expect.objectContaining({ name }), expect.any(AbortSignal))
+})
+
+it('uses the decoded file path for the image menu and drag source when the destination has a query', async () => {
+  const getTriggerProps = vi.fn(() => ({}))
+  const resourceAddress = vi.fn(() => 'dsh-resource://file/session/s/chat%20pixel.png')
+  render(<MarkdownDelegateProvider getTriggerProps={getTriggerProps} fileImages={{ ...fileImages, resourceAddress }}>
+    <MarkdownText text="![chat pixel](./chat%20pixel.png?v=1)" />
+  </MarkdownDelegateProvider>)
+  expect(getTriggerProps).toHaveBeenCalledWith(expect.objectContaining({ kind: 'image', path: './chat pixel.png' }))
+  await act(async () => { fireEvent.pointerDown(screen.getByRole('img'), { button: 0, buttons: 1 }) })
+  expect(resourceAddress).toHaveBeenCalledWith('./chat pixel.png')
+  expect(fileDrag.prepare).toHaveBeenCalledWith(expect.objectContaining({
+    name: 'chat pixel.png', resourceAddress: 'dsh-resource://file/session/s/chat%20pixel.png',
+  }), expect.any(AbortSignal))
 })
 
 it('loads a link preview only after hover dwell and keeps its existing sidebar activation', () => {
@@ -160,6 +175,51 @@ it('labels empty-alt image activation and retains a localized failure descriptio
   expect(screen.queryByRole('button')).toBeNull()
 })
 
+it('routes settled query-suffixed paths through fileImages on both local and remote hosts and never falls back to pathImages while streaming', () => {
+  const pathImages = { resolve: vi.fn((value: string) => `https://example.com/api/file?path=${encodeURIComponent(value)}`) }
+  const remoteResolve = vi.fn((path: string) => `https://example.com/api/file?path=${encodeURIComponent(path)}&sessionId=s1&host=dev-01`)
+  const remoteImages = { fileDrag, resolve: remoteResolve, labels }
+
+  // Streaming absolute or query-suffixed paths must not fall back to local pathImages.
+  const view = render(
+    <MarkdownDelegateProvider openFile={vi.fn()} fileImages={remoteImages}>
+      <MarkdownText text={'![streamed](/srv/app/pic.png) ![queried](/srv/app/pic.png?v=1) ![web](https://cdn.example.com/ok.png?w=2)'} streaming pathImages={pathImages} />
+    </MarkdownDelegateProvider>,
+  )
+  expect(pathImages.resolve).not.toHaveBeenCalled()
+  const streamingImgs = [...view.container.querySelectorAll('img')]
+  expect(streamingImgs.map(img => img.getAttribute('src'))).toEqual(['https://cdn.example.com/ok.png?w=2'])
+
+  // Once settled, both plain and query-suffixed paths route through host-aware fileImages; HTTP(S) keeps its query.
+  view.rerender(
+    <MarkdownDelegateProvider openFile={vi.fn()} fileImages={remoteImages}>
+      <MarkdownText text={'![streamed](/srv/app/pic.png) ![queried](/srv/app/pic.png?v=1) ![web](https://cdn.example.com/ok.png?w=2)'} streaming={false} pathImages={pathImages} />
+    </MarkdownDelegateProvider>,
+  )
+  expect(pathImages.resolve).not.toHaveBeenCalled()
+  expect(remoteResolve).toHaveBeenCalledWith('/srv/app/pic.png')
+  const settledImgs = [...view.container.querySelectorAll('img')]
+  expect(settledImgs).toHaveLength(3)
+  for (const alt of ['streamed', 'queried']) {
+    const src = settledImgs.find(img => img.getAttribute('alt') === alt)?.getAttribute('src') ?? ''
+    expect(src).toContain('path=%2Fsrv%2Fapp%2Fpic.png')
+    expect(src).toContain('host=dev-01')
+    expect(src).toContain('sessionId=s1')
+  }
+  expect(settledImgs.find(img => img.getAttribute('alt') === 'web')?.getAttribute('src')).toBe('https://cdn.example.com/ok.png?w=2')
+
+  // Local delegate also resolves settled query-suffixed local paths through fileImages without falling back.
+  const localResolve = vi.fn((path: string) => `https://example.com/api/file?path=${encodeURIComponent(path)}`)
+  view.rerender(
+    <MarkdownDelegateProvider openFile={vi.fn()} fileImages={{ fileDrag, resolve: localResolve, labels }}>
+      <MarkdownText text={'![local-q](/tmp/chart.png?v=1)'} streaming={false} pathImages={pathImages} />
+    </MarkdownDelegateProvider>,
+  )
+  expect(pathImages.resolve).not.toHaveBeenCalled()
+  expect(localResolve).toHaveBeenCalledWith('/tmp/chart.png')
+  expect(view.container.querySelector('img[alt="local-q"]')?.getAttribute('src')).toContain('path=%2Ftmp%2Fchart.png')
+})
+
 it.each([parseGfm, parseGfmWithMath])('uses the shared image categories for bare-space recovery', (parse) => {
   for (const extension of ['avif', 'tif', 'tiff', 'heic', 'heif']) {
     expect(parse(`![图](/work/test dir/photo.${extension})`).children[0])
@@ -171,4 +231,64 @@ it.each([parseGfm, parseGfmWithMath])('uses the shared image categories for bare
 it('uses the fallback filename for an external image URL without a path', () => {
   mount('![Remote](https://example.com/)')
   expect(screen.getByRole('img').getAttribute('src')).toBe('https://example.com/')
+})
+
+/** How each rendered image participates in its paragraph: on a line of its own, or inline. */
+const imageLayout = (container: HTMLElement) => [...container.querySelectorAll('button')]
+  .map(button => button.classList.contains(css.imageLine!) ? 'line' : 'inline')
+
+it.each([
+  ['a caption on the next line', '![a](a.png)\nSource: one', ['line'], 0],
+  ['a caption after a hard break', '![a](a.png)  \nSource: one', ['line'], 0],
+  ['a lead line above', 'Result:\n![a](a.png)', ['line'], 0],
+  ['a hard break above', 'Result:  \n![a](a.png)', ['line'], 1],
+  ['captions that are plain text', '![a](a.png)\nSource: one\n![b](b.png)\nSource: two', ['line', 'line'], 0],
+  ['a caption that is a link', '![a](a.png)\n[Source](https://example.com/)', ['line'], 0],
+  ['a caption in a tight list item', '- Bridge\n  ![a](a.png)\n  Source: one', ['line'], 0],
+  ['a reference image over its caption', '![a][ref]\nSource: one\n\n[ref]: a.png', ['line'], 0],
+])('gives an image its own line beside %s', (_name, text, layout, breaks) => {
+  const { container } = mount(text)
+  expect(imageLayout(container)).toEqual(layout)
+  expect(container.querySelectorAll('br')).toHaveLength(breaks)
+})
+
+it.each([
+  ['a lone image', '![a](a.png)', ['inline'], 0],
+  ['images on consecutive lines', '![a](a.png)\n![b](b.png)', ['inline', 'inline'], 0],
+  ['images around a hard break', '![a](a.png)  \n![b](b.png)', ['inline', 'inline'], 1],
+  ['an image inside a sentence', 'Press ![a](a.png) to continue.\nThen wait.', ['inline'], 0],
+  ['an image that starts a sentence', '![a](a.png) opens the menu.', ['inline'], 0],
+  ['images in a table cell', '| Shot |\n| --- |\n| ![a](a.png) ![b](b.png) |', ['inline', 'inline'], 0],
+])('keeps the inline layout of %s', (_name, text, layout, breaks) => {
+  const { container } = mount(text)
+  expect(imageLayout(container)).toEqual(layout)
+  expect(container.querySelectorAll('br')).toHaveLength(breaks)
+})
+
+it('keeps the caption on its own line while an image streams and after it fails', () => {
+  const text = '![Bridge](a.png)\nSource: one'
+  const streaming = mount(text, true)
+  expect(streaming.container.querySelector('p > span')?.classList).toContain(css.imageLine)
+  cleanup()
+  const { container } = mount(text)
+  fireEvent.error(screen.getByRole('img'))
+  expect(screen.getByText('Image unavailable · Bridge').classList).toContain(css.imageLine)
+  expect(container.textContent).toContain('Source: one')
+})
+
+it('lays out a caption the same way without an image delegate', () => {
+  const { container } = render(<MarkdownText text={'![Bridge](https://example.com/a.png)  \nSource: one'} />)
+  expect(screen.getByRole('img').classList).toContain(css.imageLine)
+  expect(container.querySelector('br')).toBeNull()
+})
+
+it.each([
+  ['a caption below', '![a](a.png)\nSource: one', [[false, true]]],
+  ['a lead line above', 'Result:\n![a](a.png)', [[true, false]]],
+  ['text on both sides', 'Result:\n![a](a.png)\nSource: one', [[true, true]]],
+  ['captions of two images', '![a](a.png)\nSource: one\n![b](b.png)\nSource: two', [[false, true], [true, true]]],
+])('spaces an image only from the content of its own paragraph: %s', (_name, text, sides) => {
+  const { container } = mount(text)
+  expect([...container.querySelectorAll('button')].map(({ classList }) =>
+    [classList.contains(css.contentAbove!), classList.contains(css.contentBelow!)])).toEqual(sides)
 })
