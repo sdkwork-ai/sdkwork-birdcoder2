@@ -207,8 +207,9 @@ export function WorkspaceSessionPicker({
   const rowState = useMemo<SessionRowState>(() => ({
     pinnedSessionIds: workspaceSnapshot.pinnedSessionIds,
     archivedSessionIds: workspaceSnapshot.archivedSessionIds,
+    deletingSessionIds: workspaceSnapshot.deletingSessionIds,
     archivedFilter: 'default',
-  }), [workspaceSnapshot.archivedSessionIds, workspaceSnapshot.pinnedSessionIds])
+  }), [workspaceSnapshot.archivedSessionIds, workspaceSnapshot.deletingSessionIds, workspaceSnapshot.pinnedSessionIds])
   const groups = deriveGroups(
     list,
     orderedWorkspaces,
