@@ -19,6 +19,7 @@
     "website"
   ],
   "scripts": {
+    "prod": "node ../sdkwork-specs/tools/oem-browser-online-dev.mjs --root . --deployment-profile cloud --environment production",
     "review": "node scripts/review-workbench/src/cli.ts",
     "prepare:primary-runtime": "tsx scripts/primary-runtime/prepare.ts",
     "build": "pnpm exec sdkwork-app build",
