@@ -1637,7 +1637,7 @@ export function apply(ctx: Context, config: Config): void {
     if (!latest || !sessionId || latest.proposal.kind !== kind || latest.proposal.confirmed) {
       return { success: false, message: copy.missing }
     }
-    const userQuestions = ctx.get('userQuestions' as never, false) as CreationQuestions | undefined
+    const userQuestions = ctx.get('userQuestions' as never) as CreationQuestions | undefined
     if (!exec.agent || typeof userQuestions?.ask !== 'function') return { success: false, message: copy.unavailable }
     if (exec.signal?.aborted) return { success: false, message: copy.declined }
     const { proposal, id } = latest
