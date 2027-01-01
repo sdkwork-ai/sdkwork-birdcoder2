@@ -94,3 +94,15 @@ No dependency SDKs declared (`sdkDependencies: []`).
 - `specs/component.spec.json` — module contract
 - `sdkwork-birdcoder2-app-sdk-typescript/generated/server-openapi/README.md` (TypeScript)
 - `../../../sdkwork-specs/SDK_DOCUMENTATION_SPEC.md` — governing SDK documentation standard
+
+<!-- SDKWORK-OPEN-LIBS-STANDARD: v1 -->
+## Open Platform Integration
+
+Third-party open platform work: OAuth/OIDC and social login, mini programs, official accounts/open-platform authorization, payments, cloud, messaging, storage, open APIs, webhooks, and media — MUST follow `../../../sdkwork-specs/OPEN_LIBS_SPEC.md`.
+
+- Provider protocol definitions, endpoints/metadata, signing, cryptography, token exchange, userinfo parsing, and webhook verification live in `sdkwork-open-libs`; this repository MUST NOT reimplement them or call provider endpoints directly.
+- Load `OPEN_LIBS_SPEC.md` only when the task reaches a third-party integration boundary, then load only the consumed capability crate/facade rules. Do not add provider endpoints to this block or AGENTS.md.
+- Before completing such work, run `node ../../../sdkwork-specs/tools/check-open-libs-standard.mjs --root .`. A migration gap requires an entry in `specs/open-libs-exceptions.json` with owner and expiry.
+
+Authority: `../../../sdkwork-specs/OPEN_LIBS_SPEC.md`.
+<!-- /SDKWORK-OPEN-LIBS-STANDARD: v1 -->
