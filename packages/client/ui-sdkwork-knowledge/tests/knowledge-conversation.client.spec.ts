@@ -13,6 +13,7 @@ import {
   type KnowledgeConversationPorts,
 } from '../src/client/knowledgeConversation.ts'
 import type { KnowledgeRagSelection } from '../src/client/knowledgeRagSelection.ts'
+import type { KnowledgeSpacesApi } from '../src/client/knowledgeSpaces.ts'
 
 /** One document the fake listing returns. */
 const DOCUMENT = { id: '41', title: 'Launch notes', spaceId: '7', contentState: 'ready' }
@@ -35,6 +36,7 @@ interface Recorded {
   publishes: unknown[]
   previews: unknown[]
   concepts: { spaceId: string; conceptId: string; markdown: string; publish: boolean }[]
+  okfQueries: { spaceId: string; query: string }[]
 }
 
 /**
@@ -52,6 +54,11 @@ function fakeClient(overrides: {
   }[]
   publish?: () => Promise<{ accepted: boolean; status: string }>
   preview?: () => Promise<{ accepted: boolean; status: string }>
+  spaces?: KnowledgeSpacesApi
+  okfQueries?: (body: { spaceId: string; query: string }) => Promise<{
+    answerMarkdown?: string
+    traceId?: string | null
+  }>
   retrieve?: (body: Recorded['retrievals'][number]) => Promise<{
     retrievalId: string
     hits: readonly {
@@ -72,7 +79,16 @@ function fakeClient(overrides: {
     }[]
   }>
 } = {}): { client: KnowledgeConversationClient; recorded: Recorded } {
-  const recorded: Recorded = { retrievals: [], ingests: [], polls: [], updates: [], publishes: [], previews: [], concepts: [] }
+  const recorded: Recorded = {
+    retrievals: [],
+    ingests: [],
+    polls: [],
+    updates: [],
+    publishes: [],
+    previews: [],
+    concepts: [],
+    okfQueries: [],
+  }
   const states = [...(overrides.ingestStates ?? ['queued', 'succeeded'])]
   let pollIndex = 0
   const client: KnowledgeConversationClient = {
@@ -131,7 +147,18 @@ function fakeClient(overrides: {
             }
           },
         },
+        ...(overrides.okfQueries === undefined
+          ? {}
+          : {
+            queries: {
+              async create(body: { spaceId: string; query: string }) {
+                recorded.okfQueries.push(body)
+                return overrides.okfQueries!(body)
+              },
+            },
+          }),
       },
+      ...(overrides.spaces === undefined ? {} : { spaces: overrides.spaces }),
       wechat: {
         officialAccounts: {
           async list() {
@@ -647,5 +674,185 @@ describe('knowledge conversation: RAG retrieval', () => {
       ['high', 0.9, 1],
       ['mid', 0.7, 2],
     ])
+  })
+})
+
+describe('knowledge conversation: mode-partitioned retrieval', () => {
+  const HIT = {
+    chunkId: 'chunk-1',
+    documentId: 'doc-41',
+    spaceId: '7',
+    title: 'Launch notes',
+    content: 'The release ships Friday.',
+    score: 0.91,
+    rank: 1,
+  }
+  const BASES = [
+    { id: '7', name: 'Product', type: 'team' as const },
+    { id: '8', name: 'Playbook', type: 'team' as const },
+    { id: '9', name: 'Vendor', type: 'team' as const },
+  ]
+
+  /** Spaces API stub exposing the given id → knowledgeMode table. */
+  function spacesApi(modes: Readonly<Record<string, string>>): KnowledgeSpacesApi {
+    return {
+      list: async () => ({
+        items: Object.entries(modes).map(([id, knowledgeMode]) => ({ id, knowledgeMode })),
+      }),
+    }
+  }
+
+  it('routes RAG targets to retrieval, OKF targets to queries, and skips external spaces with a warning', async () => {
+    const { client, recorded } = fakeClient({
+      spaces: spacesApi({ '7': 'rag', '8': 'okf_bundle', '9': 'external' }),
+      retrieve: async () => ({ retrievalId: 'ret-rag', hits: [HIT] }),
+      okfQueries: async () => ({ answerMarkdown: 'The playbook says ship Friday.', traceId: 'trace-1' }),
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: ' launch plan ', spaceIds: ['7', '8', '9'] }),
+    )
+    expect(recorded.retrievals).toHaveLength(1)
+    expect(recorded.retrievals[0]?.bindings).toEqual([{ spaceId: '7', priority: 0, topK: 5 }])
+    expect(recorded.okfQueries).toEqual([{ spaceId: '8', query: 'launch plan' }])
+    expect(result).toMatchObject({
+      ok: true,
+      retrievalId: 'ret-rag',
+      targets: [{ id: '7', name: 'Product' }, { id: '8', name: 'Playbook' }],
+      okfAnswers: [{
+        spaceId: '8',
+        spaceName: 'Playbook',
+        answerMarkdown: 'The playbook says ship Friday.',
+        traceId: 'trace-1',
+      }],
+      warnings: ['Skipped 1 external knowledge space that this client cannot query directly.'],
+      hits: [{ chunkId: 'chunk-1', documentId: 'doc-41', spaceId: '7', spaceName: 'Product' }],
+    })
+  })
+
+  it('returns OKF-only answers without issuing a RAG retrieval', async () => {
+    const { client, recorded } = fakeClient({
+      spaces: spacesApi({ '8': 'okf_bundle' }),
+      okfQueries: async () => ({ answerMarkdown: '  Answer body  ', traceId: 'trace-9' }),
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['8'] }),
+    )
+    expect(recorded.retrievals).toHaveLength(0)
+    expect(recorded.okfQueries).toEqual([{ spaceId: '8', query: 'launch' }])
+    expect(result).toEqual({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      okfAnswers: [{ spaceId: '8', spaceName: 'Playbook', answerMarkdown: 'Answer body', traceId: 'trace-9' }],
+      targets: [{ id: '8', name: 'Playbook' }],
+      hits: [],
+      citationsAvailable: false,
+    })
+  })
+
+  it('reports OKF_QUERY_FAILED when every OKF space rejects', async () => {
+    const { client, recorded } = fakeClient({
+      spaces: spacesApi({ '8': 'okf_bundle' }),
+      okfQueries: async () => { throw new Error('query failed') },
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['8'] }),
+    )
+    expect(result).toMatchObject({ ok: false, stage: 'retrieval', code: 'OKF_QUERY_FAILED' })
+    expect(recorded.retrievals).toHaveLength(0)
+  })
+
+  it('reports OKF_QUERY_FAILED when the client has no OKF query API', async () => {
+    const { client, recorded } = fakeClient({ spaces: spacesApi({ '8': 'okf_bundle' }) })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['8'] }),
+    )
+    expect(result).toMatchObject({ ok: false, stage: 'retrieval', code: 'OKF_QUERY_FAILED' })
+    expect(recorded.retrievals).toHaveLength(0)
+  })
+
+  it('counts a blank OKF answer as a failed target', async () => {
+    const { client } = fakeClient({
+      spaces: spacesApi({ '8': 'okf_bundle' }),
+      okfQueries: async () => ({ answerMarkdown: '   ' }),
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['8'] }),
+    )
+    expect(result).toMatchObject({ ok: false, stage: 'retrieval', code: 'OKF_QUERY_FAILED' })
+  })
+
+  it('keeps partial results and reports OKF query failures in warnings', async () => {
+    const { client } = fakeClient({
+      spaces: spacesApi({ '7': 'rag', '8': 'okf_bundle', '9': 'external' }),
+      retrieve: async () => ({ retrievalId: 'ret-rag', hits: [HIT] }),
+      okfQueries: async (body) => {
+        if (body.spaceId === '9') return { answerMarkdown: 'Should never be queried.' }
+        if (body.spaceId === '8') throw new Error('failed space')
+        return { answerMarkdown: 'Other answer' }
+      },
+    })
+    // Give the mixed scope two OKF spaces so the warning count is observable.
+    const bases = [...BASES, { id: '10', name: 'Runbook', type: 'team' as const }]
+    const result = await runKnowledgeConversation(
+      ports(client, { bases }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['7', '8', '10'] }),
+    )
+    expect(result).toMatchObject({
+      ok: true,
+      okfAnswers: [{ spaceId: '10', spaceName: 'Runbook', answerMarkdown: 'Other answer' }],
+      warnings: ['OKF knowledge query failed for 1 of 2 selected knowledge spaces.'],
+    })
+  })
+
+  it('reports UNSUPPORTED_KNOWLEDGE_MODE when every selected space is external', async () => {
+    const { client, recorded } = fakeClient({
+      spaces: spacesApi({ '9': 'external' }),
+      retrieve: async () => { throw new Error('should not retrieve') },
+      okfQueries: async () => { throw new Error('should not query OKF') },
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases: BASES }),
+      request('retrieval.search', { query: 'launch', spaceIds: ['9'] }),
+    )
+    expect(result).toMatchObject({ ok: false, stage: 'retrieval', code: 'UNSUPPORTED_KNOWLEDGE_MODE' })
+    expect(recorded.retrievals).toHaveLength(0)
+    expect(recorded.okfQueries).toHaveLength(0)
+  })
+
+  it('queries every OKF space beyond five while bounding concurrency at four', async () => {
+    const modes: Record<string, string> = {}
+    const bases = Array.from({ length: 9 }, (_, index) => {
+      const id = String(index + 1)
+      modes[id] = 'okf_bundle'
+      return { id, name: `OKF ${id}`, type: 'team' as const }
+    })
+    let active = 0
+    let peak = 0
+    const { client, recorded } = fakeClient({
+      spaces: spacesApi(modes),
+      okfQueries: async (body) => {
+        active += 1
+        peak = Math.max(peak, active)
+        await Promise.resolve()
+        await Promise.resolve()
+        active -= 1
+        return { answerMarkdown: `Answer ${body.spaceId}` }
+      },
+    })
+    const result = await runKnowledgeConversation(
+      ports(client, { bases }),
+      request('retrieval.search', { query: 'question', spaceIds: bases.map(base => base.id) }),
+    )
+    if (!result.ok) throw new Error('OKF query failed')
+    expect(recorded.okfQueries).toHaveLength(9)
+    expect(result.okfAnswers).toHaveLength(9)
+    expect(peak).toBeLessThanOrEqual(4)
+    expect(peak).toBe(4)
   })
 })

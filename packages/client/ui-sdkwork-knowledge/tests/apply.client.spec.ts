@@ -197,7 +197,10 @@ describe('ui-sdkwork-knowledge apply', () => {
     })
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(JSON.stringify({
       code: 0,
-      data: { item: { id: '501', name: '我的知识库', category: null, icon: null } },
+      data: {
+        items: [{ id: '501', name: '我的知识库', scope: 'personal', status: 'active' }],
+        pageInfo: { hasMore: false },
+      },
     }), { status: 200, headers: { 'content-type': 'application/json' } }))
     try {
       await b.ctx.plugin({ inject: [...inject], apply }).await()
@@ -208,8 +211,7 @@ describe('ui-sdkwork-knowledge apply', () => {
       ])
       const urls = fetchSpy.mock.calls.map(call => String(call[0]))
       expect(urls).toEqual([
-        'https://fixture.example/app/v3/api/knowledge/spaces',
-        'https://fixture.example/app/v3/api/knowledge/spaces/501',
+        'https://fixture.example/app/v3/api/knowledge/spaces?page_size=200',
       ])
     } finally {
       fetchSpy.mockRestore()

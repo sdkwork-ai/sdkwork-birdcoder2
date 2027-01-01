@@ -78,7 +78,8 @@
   color: var(--dsw-alias-label-secondary);
 }
 
-.sources {
+.sources,
+.answers {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -86,12 +87,14 @@
   padding-left: 20px;
 }
 
-.source {
+.source,
+.answer {
   padding-left: 2px;
   color: var(--dsw-alias-label-primary);
 }
 
-.source::marker {
+.source::marker,
+.answer::marker {
   color: var(--dsw-alias-label-tertiary);
   font-variant-numeric: tabular-nums;
 }
@@ -110,4 +113,22 @@
 
 .provenance {
   color: var(--dsw-alias-label-secondary);
+}
+
+.warnings {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--dsw-alias-line-subtle);
+  color: var(--dsw-alias-label-secondary);
+}
+
+.warningsTitle {
+  font-weight: 500;
+  color: var(--dsw-alias-label-primary);
+}
+
+.warning {
+  overflow-wrap: anywhere;
 }

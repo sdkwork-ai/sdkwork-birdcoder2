@@ -105,6 +105,28 @@ describe('KnowledgeSearchCard', () => {
     expect(readKnowledgeSearchMeta({ knowledgeSearch: { query: 1, sources: [] } })).toBeUndefined()
   })
 
+  it('accepts OKF answers and warnings and rejects malformed ones', () => {
+    const okfAnswers = [{ spaceId: '8', spaceName: 'Playbook', traceId: 'trace-1' }]
+    expect(readKnowledgeSearchMeta({
+      knowledgeSearch: { query: 'launch', sources: [], okfAnswers, warnings: ['partial'] },
+    })).toEqual({ query: 'launch', sources: [], okfAnswers, warnings: ['partial'] })
+    expect(readKnowledgeSearchMeta({
+      knowledgeSearch: { query: 'launch', sources: [], okfAnswers: [{ spaceId: '8' }] },
+    })).toEqual({ query: 'launch', sources: [], okfAnswers: [{ spaceId: '8' }] })
+
+    for (const malformed of [
+      { query: 'q', sources: [], okfAnswers: 'answers' },
+      { query: 'q', sources: [], okfAnswers: [{}] },
+      { query: 'q', sources: [], okfAnswers: [{ spaceId: 8 }] },
+      { query: 'q', sources: [], okfAnswers: [{ spaceId: '8', spaceName: 1 }] },
+      { query: 'q', sources: [], okfAnswers: [{ spaceId: '8', traceId: 1 }] },
+      { query: 'q', sources: [], warnings: 'warn' },
+      { query: 'q', sources: [], warnings: [1] },
+    ]) {
+      expect(readKnowledgeSearchMeta({ knowledgeSearch: malformed })).toBeUndefined()
+    }
+  })
+
   it('lists every cited file with its document id, space, provenance and passage count', () => {
     const { container } = render(
       <KnowledgeSearchCard {...props({
@@ -168,5 +190,84 @@ describe('KnowledgeSearchCard', () => {
     )
     expect(failed.container.textContent).toContain('知识库检索失败')
     expect(failed.container.textContent).toContain('attach a base')
+  })
+
+  it('renders an OKF-only search as done with its answers instead of empty', () => {
+    const { container } = render(
+      <KnowledgeSearchCard {...props({
+        phase: 'result',
+        block: {
+          kind: 'tool-result',
+          content: [],
+          isError: false,
+          meta: {
+            knowledgeSearch: {
+              query: 'launch plan',
+              sources: [],
+              okfAnswers: [{ spaceId: '8', spaceName: 'Playbook', traceId: 'trace-1' }],
+            },
+          },
+        },
+      })} />,
+    )
+    const card = container.querySelector('[data-tool="sdkwork_knowledge_search"]')!
+    expect(card.getAttribute('data-state')).toBe('done')
+    expect(card.textContent).toContain('1 个 OKF 回答')
+    expect(card.textContent).toContain('Playbook')
+    expect(card.textContent).toContain('OKF 回答')
+    expect(card.textContent).toContain('追踪 trace-1')
+    expect(card.textContent).not.toContain('没有检索到匹配的知识库内容')
+    expect(card.textContent).not.toContain('个引用文件')
+  })
+
+  it('renders RAG sources and OKF answers together and falls back for missing attribution', () => {
+    const { container } = render(
+      <KnowledgeSearchCard {...props({
+        phase: 'result',
+        block: {
+          kind: 'tool-result',
+          content: [],
+          isError: false,
+          meta: {
+            knowledgeSearch: {
+              query: 'launch plan',
+              sources,
+              okfAnswers: [{ spaceId: '8' }],
+            },
+          },
+        },
+      })} />,
+    )
+    const card = container.querySelector('[data-tool="sdkwork_knowledge_search"]')!
+    expect(card.getAttribute('data-state')).toBe('done')
+    expect(card.textContent).toContain('2 个引用文件 · 1 个 OKF 回答')
+    expect(card.textContent).toContain('Launch notes')
+    expect(card.textContent).toContain('知识空间 8')
+    expect(card.textContent).not.toContain('追踪')
+    expect(card.querySelectorAll('ol li')).toHaveLength(2)
+    expect(card.querySelectorAll('ul li')).toHaveLength(1)
+  })
+
+  it('shows partial-degradation warnings in the card', () => {
+    const { container } = render(
+      <KnowledgeSearchCard {...props({
+        phase: 'result',
+        block: {
+          kind: 'tool-result',
+          content: [],
+          isError: false,
+          meta: {
+            knowledgeSearch: {
+              query: 'launch plan',
+              sources,
+              warnings: ['OKF knowledge query failed for 1 of 2 selected knowledge spaces.'],
+            },
+          },
+        },
+      })} />,
+    )
+    const card = container.querySelector('[data-tool="sdkwork_knowledge_search"]')!
+    expect(card.textContent).toContain('部分知识空间未完成检索')
+    expect(card.textContent).toContain('OKF knowledge query failed for 1 of 2 selected knowledge spaces.')
   })
 })

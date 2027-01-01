@@ -30,6 +30,7 @@ import type {
 import type { KnowledgeBaseRecord } from './knowledgeCatalog.ts'
 import type { KnowledgeRagSelection } from './knowledgeRagSelection.ts'
 import {
+  mapBounded,
   resolveKnowledgeSpaceModes,
   type KnowledgeSpacesApi,
   type KnowledgeSpaceMode,
@@ -704,12 +705,14 @@ function rankSearchHits(hits: readonly SdkworkKnowledgeSearchHit[]): SdkworkKnow
 }
 
 /**
- * Run one RAG retrieval for the conversation. Explicit `spaceIds` win, `all`
- * searches every accessible space, and otherwise the conversation's attached
- * scope decides. The SDKWork service accepts at most
- * {@link MAX_RETRIEVAL_BINDINGS} bindings per request, so every scope is sent
- * in bounded batches whose hits are merged, deduplicated, and re-ranked into
- * one citation-bearing result.
+ * Run one knowledge retrieval for the conversation. Explicit `spaceIds` win,
+ * `all` searches every accessible space, and otherwise the conversation's
+ * attached scope decides. Every target is routed by its space's knowledge mode:
+ * RAG spaces are retrieved in bounded batches (at most
+ * {@link MAX_RETRIEVAL_BINDINGS} bindings per request) whose hits are merged,
+ * deduplicated, and re-ranked into one citation-bearing result; OKF spaces are
+ * queried through their own answer endpoint; external spaces are skipped.
+ * Partial degradation stays visible through `warnings`.
  */
 async function searchKnowledge(
   ports: KnowledgeConversationPorts,
@@ -762,6 +765,7 @@ async function searchKnowledge(
   const ragTargets: SearchTarget[] = []
   const okfTargets: SearchTarget[] = []
   const searchedTargets: SearchTarget[] = []
+  let skippedExternal = 0
   for (const target of targets) {
     const mode: KnowledgeSpaceMode = modes.get(target.id) ?? 'okf_bundle'
     if (mode === 'rag') {
@@ -770,6 +774,8 @@ async function searchKnowledge(
     } else if (mode === 'okf_bundle') {
       okfTargets.push(target)
       searchedTargets.push(target)
+    } else {
+      skippedExternal += 1
     }
   }
   if (searchedTargets.length === 0) {
@@ -809,6 +815,13 @@ async function searchKnowledge(
       'The selected OKF knowledge spaces did not return an answer.',
     )
   }
+  const warnings: string[] = []
+  if (okf.failed > 0) {
+    warnings.push(`OKF knowledge query failed for ${String(okf.failed)} of ${String(okfTargets.length)} selected knowledge space${okfTargets.length === 1 ? '' : 's'}.`)
+  }
+  if (skippedExternal > 0) {
+    warnings.push(`Skipped ${String(skippedExternal)} external knowledge space${skippedExternal === 1 ? '' : 's'} that this client cannot query directly.`)
+  }
   const deduped = new Map<string, SdkworkKnowledgeSearchHit>()
   for (const hit of rankSearchHits(collected)) {
     if (!deduped.has(hit.chunkId)) deduped.set(hit.chunkId, hit)
@@ -821,19 +834,21 @@ async function searchKnowledge(
     ...(retrievalIds.length === 0 ? {} : { retrievalId: retrievalIds[0] }),
     ...(retrievalIds.length === 0 ? {} : { retrievalIds }),
     ...(okf.answers.length === 0 ? {} : { okfAnswers: okf.answers }),
+    ...(warnings.length === 0 ? {} : { warnings }),
     targets: searchedTargets.map(target => ({ id: target.id, name: target.name })),
     hits,
     citationsAvailable,
   }
 }
 
-/** Maximum OKF spaces queried for one retrieval request. */
-const MAX_OKF_QUERY_SPACES = 5
+/** Maximum concurrent OKF queries issued for one retrieval request. */
+const OKF_QUERY_CONCURRENCY = 4
 
 /**
  * Query OKF-bundle spaces through their native query endpoint. OKF answers
  * carry space attribution rather than RAG chunk citations, so they are returned
  * alongside retrieval hits instead of being forced into a fabricated citation.
+ * A blank answer or a rejected request counts as a failed target.
  * @param client - generated app client.
  * @param targets - OKF-bundle targets.
  * @param query - retrieval query.
@@ -844,24 +859,34 @@ async function queryOkfSpaces(
   targets: readonly SearchTarget[],
   query: string,
 ): Promise<{ answers: SdkworkKnowledgeOkfAnswer[]; failed: number }> {
+  if (targets.length === 0) return { answers: [], failed: 0 }
   const queries = client.knowledge.okf.queries
-  if (queries === undefined || targets.length === 0) return { answers: [], failed: 0 }
-  const answers: SdkworkKnowledgeOkfAnswer[] = []
-  let failed = 0
-  for (const target of targets.slice(0, MAX_OKF_QUERY_SPACES)) {
+  if (queries === undefined) return { answers: [], failed: targets.length }
+  const results = await mapBounded(targets, OKF_QUERY_CONCURRENCY, async (target) => {
     try {
       const result = await queries.create({ spaceId: target.id, query })
       const answerMarkdown = result.answerMarkdown?.trim() ?? ''
-      if (answerMarkdown === '') continue
-      answers.push({
-        spaceId: target.id,
-        ...(target.name === '' ? {} : { spaceName: target.name }),
-        answerMarkdown,
-        ...(typeof result.traceId === 'string' && result.traceId !== '' ? { traceId: result.traceId } : {}),
-      })
+      if (answerMarkdown === '') return { failed: true as const }
+      const traceId = optionalText(result.traceId)
+      return {
+        failed: false as const,
+        answer: {
+          spaceId: target.id,
+          ...(target.name === '' ? {} : { spaceName: target.name }),
+          answerMarkdown,
+          ...(traceId === undefined ? {} : { traceId }),
+        },
+      }
     } catch {
-      failed += 1
+      // One failing OKF space degrades to a warning when another target answers.
+      return { failed: true as const }
     }
+  })
+  const answers: SdkworkKnowledgeOkfAnswer[] = []
+  let failed = 0
+  for (const result of results) {
+    if (result.failed) failed += 1
+    else answers.push(result.answer)
   }
   return { answers, failed }
 }

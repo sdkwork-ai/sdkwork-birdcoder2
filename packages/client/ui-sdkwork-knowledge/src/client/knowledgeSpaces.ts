@@ -71,15 +71,15 @@ export async function listAllKnowledgeSpaces(
   api: KnowledgeSpacesApi,
   signal?: AbortSignal,
 ): Promise<KnowledgeSpaceWire[]> {
-  const list = api.list
-  if (typeof list !== 'function') return []
+  if (typeof api.list !== 'function') return []
   const items: KnowledgeSpaceWire[] = []
   const seenIds = new Set<string>()
   const seenCursors = new Set<string>()
   let cursor: string | undefined
   for (let page = 0; page < MAX_SPACE_LIST_PAGES; page += 1) {
     signal?.throwIfAborted()
-    const listing = await list({
+    // Call as a method so generated class APIs keep their `this` receiver.
+    const listing = await api.list({
       pageSize: 200,
       ...(cursor === undefined ? {} : { cursor }),
     }, signal === undefined ? undefined : { signal })
@@ -108,7 +108,7 @@ export async function listAllKnowledgeSpaces(
  * @param run - lookup for one entry.
  * @returns results in input order.
  */
-async function mapBounded<Entry, Result>(
+export async function mapBounded<Entry, Result>(
   entries: readonly Entry[],
   limit: number,
   run: (entry: Entry) => Promise<Result>,

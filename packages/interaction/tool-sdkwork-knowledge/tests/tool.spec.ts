@@ -484,6 +484,25 @@ describe('sdkwork_knowledge_search', () => {
     }
     expect(requests).toHaveLength(0)
   })
+
+  it('returns OKF answers and warnings from the browser result', async () => {
+    const { execute } = await bench(() => ({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '8', name: 'Playbook' }],
+      hits: [],
+      okfAnswers: [{ spaceId: '8', spaceName: 'Playbook', answerMarkdown: 'Ship Friday.', traceId: 'trace-1' }],
+      warnings: ['Skipped 1 external knowledge space.'],
+    }))
+    const result = await execute('sdkwork_knowledge_search', { query: 'launch', spaceIds: ['8'] })
+    expect(result.isError).toBe(false)
+    if (result.isError) throw new Error('search failed')
+    expect(result.value).toMatchObject({
+      okfAnswers: [{ spaceId: '8', spaceName: 'Playbook', answerMarkdown: 'Ship Friday.', traceId: 'trace-1' }],
+      warnings: ['Skipped 1 external knowledge space.'],
+    })
+  })
 })
 
 describe('automatic RAG pre-step', () => {
@@ -595,6 +614,95 @@ describe('automatic RAG pre-step', () => {
     expect(text).toContain('Cited files')
     expect(text).toContain('Launch notes')
     expect(renderKnowledgeRagContext({ ok: false, status: 'failed', action: 'retrieval.search' })).toBe('')
+  })
+
+  it('injects OKF answers when no RAG passages match', async () => {
+    const { ctx, requests } = await bench(() => ({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '8', name: 'Playbook' }],
+      hits: [],
+      okfAnswers: [{ spaceId: '8', spaceName: 'Playbook', answerMarkdown: 'Ship Friday.', traceId: 'trace-1' }],
+    }))
+    const agent = fakeAgent(process.cwd())
+    const input = userInput('When do we ship?')
+    const decision = await runPreStep(ctx, agent, [input])
+    expect(requests).toHaveLength(1)
+    expect(decision.kind).toBe('enter')
+    if (decision.kind !== 'enter') throw new Error('unexpected reject')
+    expect(decision.messages).toHaveLength(2)
+    const text = decision.messages[1]!.content
+      .map(block => block.type === 'text' ? block.text : '')
+      .join('\n')
+    expect(text).toContain('OKF knowledge answers were retrieved automatically')
+    expect(text).toContain('Knowledge scope: Playbook (id 8)')
+    expect(text).toContain('[OKF 1] space Playbook (id 8) · trace trace-1')
+    expect(text).toContain('Ship Friday.')
+    expect(text).not.toContain('Cited files')
+  })
+
+  it('renders RAG passages and OKF answers under one shared budget', () => {
+    const both = renderKnowledgeRagContext({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '7', name: 'Product' }, { id: '8', name: 'Playbook' }],
+      hits: [{ ...RESULT.hits![0]!, content: 'r'.repeat(5_000) }],
+      okfAnswers: [{
+        spaceId: '8',
+        answerMarkdown: 'a'.repeat(5_000),
+        traceId: '  trace-1  ',
+      }],
+    })
+    expect(both).toContain('SDKWork Knowledge Base passages were retrieved automatically')
+    expect(both).toContain('SDKWork OKF knowledge answers were retrieved automatically')
+    expect(both.match(/^Knowledge scope: /gmu)).toHaveLength(1)
+    expect(both).toContain('[OKF 1] space 8 · trace trace-1')
+    expect(both.length).toBeLessThanOrEqual(8_200)
+    expect(both).toContain('…')
+    // Half the shared content budget is reserved for OKF answers, so the
+    // clipped RAG passage stays inside that half and the answer is not dropped.
+    expect(both.match(/r+/)?.[0]?.length).toBeLessThanOrEqual(1_401)
+    expect(both.match(/a+/)?.[0]?.length).toBeLessThanOrEqual(1_401)
+  })
+
+  it('drops blank OKF answers and empty results', () => {
+    expect(renderKnowledgeRagContext({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      hits: [],
+      okfAnswers: [
+        { spaceId: '  ', answerMarkdown: 'body' },
+        { spaceId: '8', answerMarkdown: '   ' },
+      ],
+    })).toBe('')
+    expect(renderKnowledgeRagContext({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '8', name: '' }],
+      hits: [],
+      okfAnswers: [{ spaceId: '8', answerMarkdown: 'body' }],
+    })).toContain('Knowledge scope: 8')
+  })
+
+  it('stops adding OKF answers once the shared budget is exhausted', () => {
+    const okfAnswers = Array.from({ length: 10 }, (_, index) => ({
+      spaceId: String(index + 1),
+      answerMarkdown: 'y'.repeat(1_400),
+    }))
+    const text = renderKnowledgeRagContext({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      hits: [],
+      okfAnswers,
+    })
+    expect(text.length).toBeLessThanOrEqual(8_200)
+    expect(text).toContain('[OKF 1]')
+    expect(text).not.toContain('[OKF 10]')
   })
 })
 
@@ -771,5 +879,71 @@ describe('describeResult', () => {
         { documentId: 'doc-42', title: 'Runbook', spaceId: '7', spaceName: 'Product', passages: 1 },
       ],
     })
+  })
+
+  it('renders OKF answers, the no-RAG note, and warnings', () => {
+    const text = KnowledgeTool.describeResult({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      targets: [{ id: '8', name: 'Playbook' }],
+      hits: [],
+      okfAnswers: [
+        { spaceId: '8', spaceName: 'Playbook', answerMarkdown: 'Ship Friday.', traceId: 'trace-1' },
+        { spaceId: '9', answerMarkdown: 'Bare answer' },
+      ],
+      warnings: ['Skipped 1 external knowledge space.', 'OKF query failed for 1 space.'],
+    })
+    expect(text).toContain('No RAG passages matched the query; see the OKF knowledge answers below.')
+    expect(text).toContain('OKF knowledge answers:')
+    expect(text).toContain('- Playbook (space 8) · trace trace-1')
+    expect(text).toContain('Ship Friday.')
+    expect(text).toContain('- 9')
+    expect(text).toContain('Bare answer')
+    expect(text).toContain('Warnings:')
+    expect(text).toContain('- Skipped 1 external knowledge space.')
+    expect(text).toContain('- OKF query failed for 1 space.')
+  })
+
+  it('reports empty RAG hits without the OKF note when no answer exists', () => {
+    const text = KnowledgeTool.describeResult({
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      hits: [],
+    })
+    expect(text).toBe('No knowledge passages matched the query.')
+  })
+
+  it('builds OKF answer presentation metadata with trimmed fields and warnings', () => {
+    const meta = KnowledgeTool.knowledgeSearchMeta({ query: ' launch ' }, {
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      hits: [],
+      okfAnswers: [
+        { spaceId: ' 8 ', spaceName: ' Playbook ', answerMarkdown: 'Answer', traceId: ' trace-1 ' },
+        { spaceId: '9', spaceName: '   ', answerMarkdown: 'Second', traceId: '  ' },
+        { spaceId: '   ', spaceName: 'Dropped', answerMarkdown: 'Third' },
+      ],
+      warnings: ['  skipped external  ', '   '],
+    })
+    expect(meta).toEqual({
+      query: 'launch',
+      sources: [],
+      okfAnswers: [
+        { spaceId: '8', spaceName: 'Playbook', traceId: 'trace-1' },
+        { spaceId: '9' },
+      ],
+      warnings: ['skipped external'],
+    })
+    expect(KnowledgeTool.knowledgeSearchMeta({}, {
+      ok: true,
+      status: 'ok',
+      action: 'retrieval.search',
+      hits: [],
+      okfAnswers: [],
+      warnings: [],
+    })).toEqual({ query: '', sources: [] })
   })
 })

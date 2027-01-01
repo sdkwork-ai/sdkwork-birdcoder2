@@ -1396,7 +1396,7 @@ Agent 成功加载 Office 技能后，从下一步起向其声明这些工具；
 
 ### `sdkwork_knowledge_search`
 
-用 RAG 检索当前登录用户的 SDKWork 知识库。用户从输入框的「知识库」选择器为会话关联知识库后，每个用户问题都会自动带有已检索的 RAG 上下文及引用文件；请使用它并标注这些文件。需要更具体或后续的查询、或需要更多片段时调用本工具。省略 `spaceIds` 即检索本会话关联的知识库；`all: true` 检索当前登录用户可访问的全部知识库；传入 `spaceIds` 检索指定知识库，可先用 `sdkwork_knowledge_write` 的 `list_spaces` 动作发现 id。每条结果都带有排序后的片段及片段来源文件的引用（title、documentId、spaceId、sourceUri、locator）。在最终回答中，以标题和文档 id 点名每个使用过的文件，切勿编造来源或 id。若尚未关联知识库，工具会报告 NO_KNOWLEDGE_SCOPE；此时请用户从输入框的「知识库」选择器关联，而不是猜测。
+检索当前登录用户的 SDKWork 知识库。RAG 空间返回排序后的片段及每段来源文件的引用；OKF-bundle 空间返回按空间归属的知识答案而非片段；external 空间无法直接查询，会记录在 `warnings` 中。用户从输入框的「知识库」选择器为会话关联知识库后，每个用户问题都会自动带有已检索的知识上下文；请使用它并标注这些来源。需要更具体或后续的查询、或需要更多片段时调用本工具。省略 `spaceIds` 即检索本会话关联的知识库；`all: true` 检索当前登录用户可访问的全部知识库；传入 `spaceIds` 检索指定知识库，可先用 `sdkwork_knowledge_write` 的 `list_spaces` 动作发现 id。每个 RAG 片段都会标明其来源文件（title、documentId、spaceId、sourceUri、locator）；每个 OKF 答案都会标明其空间。在最终回答中，以标题和文档 id 点名每个使用过的文件，并将 OKF 答案归属到对应空间；切勿编造来源、id 或答案。若尚未关联知识库，工具会报告 NO_KNOWLEDGE_SCOPE；此时请用户从输入框的「知识库」选择器关联，而不是猜测。
 
 ```json
 {

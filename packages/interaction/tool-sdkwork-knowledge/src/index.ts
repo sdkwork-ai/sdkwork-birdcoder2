@@ -307,11 +307,11 @@ export function apply(ctx: Context): void {
 
   ctx.tools.register(defineTool({
     name: KNOWLEDGE_SEARCH,
-    description: 'Search the signed-in user\'s SDKWork Knowledge Bases with RAG. When the user attaches knowledge bases to this conversation from the composer\'s Knowledge picker, each user question already includes an automatically retrieved RAG context with its cited files; use it and cite those files. '
+    description: 'Search the signed-in user\'s SDKWork Knowledge Bases. RAG spaces return ranked passages with the citation of the file each passage came from; OKF-bundle spaces return a space-attributed knowledge answer instead of passages; external spaces cannot be queried directly and are reported in `warnings`. When the user attaches knowledge bases to this conversation from the composer\'s Knowledge picker, each user question already includes an automatically retrieved knowledge context; use it and cite its sources. '
       + 'Call this tool for a more specific or follow-up query, or when you need more passages. Omit `spaceIds` to search the knowledge bases attached to this conversation; '
       + 'set `all: true` to search every knowledge base the signed-in user can access; pass `spaceIds` to search named knowledge bases, which you can discover with `sdkwork_knowledge_write` action `list_spaces`. '
-      + 'Every result carries ranked passages and the citation of the file each passage came from (title, documentId, spaceId, sourceUri, locator). '
-      + 'In your final answer, name each file you used with its title and document id and never invent a source or an id. '
+      + 'Every RAG passage names the file it came from (title, documentId, spaceId, sourceUri, locator); every OKF answer names its space. '
+      + 'In your final answer, name each file you used with its title and document id and attribute OKF answers to their space; never invent a source, an id, or an answer. '
       + 'If no knowledge base is attached the tool reports NO_KNOWLEDGE_SCOPE; ask the user to attach one from the Knowledge picker instead of guessing.',
     parameters: {
       query: {
@@ -502,6 +502,7 @@ const RESULT_SCHEMA = {
         },
       },
     },
+    warnings: { type: 'array', items: { type: 'string' } },
     stage: { type: 'string' },
     code: { type: 'string' },
     message: { type: 'string' },
@@ -1116,6 +1117,7 @@ export interface KnowledgeDescribeValue {
   retrievalIds?: string[]
   targets?: { id: string; name: string }[]
   citationsAvailable?: boolean
+  warnings?: string[]
   stage?: string
   code?: string
   message?: string
@@ -1231,6 +1233,10 @@ export function describeResult(value: KnowledgeDescribeValue): string {
       lines.push(answer.answerMarkdown)
     }
   }
+  if (value.warnings !== undefined && value.warnings.length > 0) {
+    lines.push('Warnings:')
+    for (const warning of value.warnings) lines.push(`- ${warning}`)
+  }
   return lines.length === 0 ? `${value.action} completed` : lines.join('\n')
 }
 
@@ -1261,6 +1267,16 @@ export interface KnowledgeSearchSourceMeta {
   readonly passages: number
 }
 
+/** One OKF knowledge answer attributed to its knowledge space. */
+export interface KnowledgeSearchOkfAnswerMeta {
+  /** Knowledge space that answered the query. */
+  readonly spaceId: string
+  /** Display name of that space, when known. */
+  readonly spaceName?: string
+  /** Trace id of the answer, when the OKF engine reported one. */
+  readonly traceId?: string
+}
+
 /** Conversation-card summary of one knowledge search, from its tool result. */
 export interface KnowledgeSearchMeta {
   /** The query the model searched for. */
@@ -1269,6 +1285,10 @@ export interface KnowledgeSearchMeta {
   readonly retrievalId?: string
   /** Distinct cited files in result order. */
   readonly sources: KnowledgeSearchSourceMeta[]
+  /** OKF knowledge answers returned alongside or instead of RAG passages. */
+  readonly okfAnswers?: KnowledgeSearchOkfAnswerMeta[]
+  /** Partial-degradation notices, such as skipped external knowledge spaces. */
+  readonly warnings?: string[]
   /** Reported failure carried by a non-throwing result. */
   readonly error?: {
     readonly stage?: string
@@ -1321,10 +1341,25 @@ export function knowledgeSearchMeta(
   const sources = [...byDocument.values()].sort((left, right) => (
     (right.score ?? 0) - (left.score ?? 0) || left.documentId.localeCompare(right.documentId)
   ))
+  const okfAnswers: KnowledgeSearchOkfAnswerMeta[] = []
+  for (const answer of value.okfAnswers ?? []) {
+    const spaceId = answer.spaceId.trim()
+    if (spaceId === '') continue
+    const spaceName = answer.spaceName?.trim() ?? ''
+    const traceId = answer.traceId?.trim() ?? ''
+    okfAnswers.push({
+      spaceId,
+      ...(spaceName === '' ? {} : { spaceName }),
+      ...(traceId === '' ? {} : { traceId }),
+    })
+  }
+  const warnings = (value.warnings ?? []).map(warning => warning.trim()).filter(warning => warning !== '')
   return {
     query: args.query?.trim() ?? '',
     ...(value.retrievalId === undefined ? {} : { retrievalId: value.retrievalId }),
     sources,
+    ...(okfAnswers.length === 0 ? {} : { okfAnswers }),
+    ...(warnings.length === 0 ? {} : { warnings }),
     ...(value.ok
       ? {}
       : {

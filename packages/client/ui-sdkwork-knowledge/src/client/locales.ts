@@ -22,6 +22,11 @@ export const zh = {
   'search.card.empty': '没有检索到匹配的知识库内容',
   'search.card.failed': '知识库检索失败',
   'search.card.query': '检索：{query}',
+  'search.card.okfAnswers': '{count} 个 OKF 回答',
+  'search.card.okfAnswer': 'OKF 回答',
+  'search.card.space': '知识空间 {id}',
+  'search.card.trace': '追踪 {traceId}',
+  'search.card.warnings': '部分知识空间未完成检索',
 } satisfies Record<string, string>
 
 /** The knowledge namespace key union. */
@@ -49,4 +54,9 @@ export const en = {
   'search.card.empty': 'No matching knowledge passages were found',
   'search.card.failed': 'Knowledge search failed',
   'search.card.query': 'Query: {query}',
+  'search.card.okfAnswers': '{count} OKF answers',
+  'search.card.okfAnswer': 'OKF answer',
+  'search.card.space': 'Knowledge space {id}',
+  'search.card.trace': 'Trace {traceId}',
+  'search.card.warnings': 'Partial results',
 } satisfies Record<KnowledgeKey, string>

@@ -407,6 +407,8 @@ export interface SdkworkKnowledgeResult {
   readonly targets?: SdkworkKnowledgeTarget[]
   /** Whether the returned passages carry citation metadata. */
   readonly citationsAvailable?: boolean
+  /** Partial-degradation notices for a successful operation, such as skipped spaces. */
+  readonly warnings?: string[]
   /** Stage that failed; present when not `ok`. */
   readonly stage?: SdkworkKnowledgeFailureStage
   /** Stable machine code for the failure. */

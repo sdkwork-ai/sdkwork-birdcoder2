@@ -2,9 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   createKnowledgeBaseCatalog,
   KNOWLEDGE_TOP_K,
+  listKnowledgeBaseRecords,
   type KnowledgeBaseAppClient,
   type KnowledgeBaseRecord,
 } from '../src/client/knowledgeCatalog.ts'
+import type { KnowledgeSpacePage } from '../src/client/knowledgeSpaces.ts'
 
 /** Fake generated client recording every retrieval request. */
 function client(hits: readonly { title?: string; content?: string }[] = []) {
@@ -37,6 +39,20 @@ describe('knowledge base catalog listing', () => {
       { id: '55', name: 'Negative count', kind: 'personal' },
       { id: '66', name: 'Non numeric count', kind: 'team' },
       { id: '77', name: 'Placeholder count', kind: 'team' },
+    ])
+  })
+
+  it('preserves a knowledge mode reported by the selection projection', async () => {
+    const catalog = createKnowledgeBaseCatalog({
+      listBases: async () => [
+        { id: '11', name: 'Handbook', type: 'team', knowledgeMode: 'rag' },
+        { id: '12', name: 'Playbook', type: 'team', knowledgeMode: 'okf_bundle' },
+      ],
+      client: () => client().value,
+    })
+    await expect(catalog.list(new AbortController().signal)).resolves.toEqual([
+      { id: '11', name: 'Handbook', kind: 'team', knowledgeMode: 'rag' },
+      { id: '12', name: 'Playbook', kind: 'team', knowledgeMode: 'okf_bundle' },
     ])
   })
 
@@ -219,5 +235,73 @@ describe('knowledge base document catalog', () => {
     const signal = new AbortController().signal
     await expect(catalog.listDocuments(signal)).rejects.toThrow('documents API is unavailable')
     await expect(catalog.readDocument('d1', signal)).rejects.toThrow('documents API is unavailable')
+  })
+})
+
+describe('knowledge base backend space catalog', () => {
+  it('projects active spaces with scope groups and normalized modes across pages', async () => {
+    const pages: Record<string, KnowledgeSpacePage> = {
+      '': {
+        items: [
+          { id: ' 11 ', name: ' Handbook ', scope: 'team', status: 'active', knowledgeMode: 'rag' },
+          { id: '12', name: 'Playbook', scope: 'public', status: 'active', knowledgeMode: 'okf_bundle' },
+          { id: '13', name: 'Shared', scope: 'enterprise', status: 'active' },
+          { id: '14', name: 'Private', scope: 'personal', status: 'active', knowledgeMode: 'external' },
+          { id: '15', name: 'Default scope', status: null },
+          { id: '16', name: 'Archived', scope: 'team', status: 'archived' },
+          { id: '17', name: 'Provisioning', scope: 'team', status: 'provisioning' },
+          { id: '18', name: 'Deleted', scope: 'team', status: 'deleted' },
+          { id: '0', name: 'Zero id', scope: 'team', status: 'active' },
+          { id: '19', name: '  ', scope: 'team', status: 'active' },
+          { id: '', name: 'No id', scope: 'team', status: 'active' },
+        ],
+        pageInfo: { hasMore: true, nextCursor: 'page-2' },
+      },
+      'page-2': {
+        items: [
+          { id: '11', name: 'Duplicate', scope: 'team', status: 'active' },
+          { id: '20', name: 'Unknown mode', scope: 'team', status: 'active', knowledgeMode: 'novel' },
+        ],
+        pageInfo: { hasMore: false },
+      },
+    }
+    const list = vi.fn(async (params?: { cursor?: string }) => pages[params?.cursor ?? '']!)
+    const value: KnowledgeBaseAppClient = {
+      knowledge: {
+        retrievals: { create: vi.fn(async () => ({ hits: [] })) },
+        spaces: { list },
+      },
+    }
+    const signal = new AbortController().signal
+
+    await expect(listKnowledgeBaseRecords(value, signal)).resolves.toEqual([
+      { id: '11', name: 'Handbook', type: 'team', knowledgeMode: 'rag' },
+      { id: '12', name: 'Playbook', type: 'team', knowledgeMode: 'okf_bundle' },
+      { id: '13', name: 'Shared', type: 'team' },
+      { id: '14', name: 'Private', type: 'personal', knowledgeMode: 'external' },
+      { id: '15', name: 'Default scope', type: 'personal' },
+      { id: '20', name: 'Unknown mode', type: 'team', knowledgeMode: 'okf_bundle' },
+    ])
+    expect(list).toHaveBeenCalledTimes(2)
+  })
+
+  it('returns no backend records when the generated client has no spaces API', async () => {
+    await expect(listKnowledgeBaseRecords(client().value)).resolves.toEqual([])
+  })
+
+  it('propagates an abort raised during the backend catalog read', async () => {
+    const controller = new AbortController()
+    const value: KnowledgeBaseAppClient = {
+      knowledge: {
+        retrievals: { create: vi.fn(async () => ({ hits: [] })) },
+        spaces: {
+          list: async () => {
+            controller.abort()
+            return { items: [{ id: '11', name: 'Handbook', status: 'active' }] }
+          },
+        },
+      },
+    }
+    await expect(listKnowledgeBaseRecords(value, controller.signal)).rejects.toThrow()
   })
 })

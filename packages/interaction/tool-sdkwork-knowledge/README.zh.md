@@ -9,7 +9,7 @@ kind: "package-reference"
 
 ## 摘要
 
-`sdkwork_knowledge_search` 对一个或多个 SDKWork 知识库执行 RAG 检索，并返回片段及其来源文件引用。当浏览器为会话关联了知识范围时，前置的 `agent/pre-step` 监听器还会在每个用户问题进入模型请求前自动检索，并追加一条带上限的上下文消息及其引用文件。`sdkwork_knowledge_write` 在知识库中写入或读取文章。`sdkwork_content_publish` 通过两条路径把内容发布到选定的媒体账号：微信运行在已登录的 BirdCoder 客户端中，经 `sdkwork-knowledge/request` 转发，因为其账号与密钥属于知识库租户；Facebook、Twitter / X 与抖音由本 Host 进程使用运营方配置的账号直接调用官方 HTTP API。头条号与小红书在此没有公开的创作者发布 API，报告为不可用。工具校验每个请求、按需读取本地文件，并返回文章标识、带引用的片段或平台回执。
+`sdkwork_knowledge_search` 查询一个或多个 SDKWork 知识库：RAG 空间返回片段及其来源文件引用，OKF-bundle 空间返回按空间归属的知识答案，external 空间则记录在警告中。当浏览器为会话关联了知识范围时，前置的 `agent/pre-step` 监听器还会在每个用户问题进入模型请求前自动检索，并追加一条带上限、同时携带引用文件与 OKF 答案的上下文消息。`sdkwork_knowledge_write` 在知识库中写入或读取文章。`sdkwork_content_publish` 通过两条路径把内容发布到选定的媒体账号：微信运行在已登录的 BirdCoder 客户端中，经 `sdkwork-knowledge/request` 转发，因为其账号与密钥属于知识库租户；Facebook、Twitter / X 与抖音由本 Host 进程使用运营方配置的账号直接调用官方 HTTP API。头条号与小红书在此没有公开的创作者发布 API，报告为不可用。工具校验每个请求、按需读取本地文件，并返回文章标识、带引用的片段或平台回执。
 
 ## 目录
 
@@ -32,9 +32,9 @@ kind: "package-reference"
 - `all: true` —— 检索当前登录用户可访问的全部知识库。选择器中的「全部知识」范围为同一会话使用相同目标集合。
 - `topK` —— 返回的片段数，取值 1 到 20，默认 5。
 
-结果包含 `hits`（片段正文与 `citation`：标题、documentId、sourceUri、locator、score）、检索的 `targets`、`retrievalId`/`retrievalIds` 以及 `citationsAvailable`。全部知识范围可能超过服务单次 16 个 bindings 的上限，因此浏览器分批请求、按分数合并，并最多返回 `topK` 条。模型可读文本以引用文件列表结尾；工具还会记录 `meta.knowledgeSearch`，使会话卡片无需解析模型文本即可列出同一组去重后的文件。
+结果包含 `hits`（片段正文与 `citation`：标题、documentId、sourceUri、locator、score）、`okfAnswers`（每项含 `spaceId`、可选 `spaceName`、`answerMarkdown` 与可选 `traceId`）、检索的 `targets`、`retrievalId`/`retrievalIds`、`citationsAvailable` 以及 `warnings`。浏览器按空间的知识模式划分目标：RAG 空间通过 `knowledge.retrievals.create` 以每批最多 16 个 bindings 的受限批次检索（按分数合并并截断到 `topK`），OKF-bundle 空间通过 `knowledge.okf.queries.create` 以 4 并发查询，external 空间被跳过并给出警告。仅选择 OKF 空间且所有查询都失败时报告 `OKF_QUERY_FAILED`；只剩 external 空间时报告 `UNSUPPORTED_KNOWLEDGE_MODE`。模型可读文本以引用文件列表以及 OKF 答案与警告结尾；工具还会记录 `meta.knowledgeSearch`，携带同一组去重文件、OKF 答案归属与警告，无需解析模型文本。
 
-独立于工具，每个携带文本用户消息的 `agent/pre-step` 都会以 `topK: 5` 请求同一转发链路解析会话已关联范围，并追加一条不超过 8000 字符的 `knowledge-rag` 上下文消息：最多五个片段（每段 1400 字符），后接引用文件列表。自动检索有 10 秒静默保护；没有关联范围、没有已连接浏览器、结果为空，或上报/传输失败时，步骤保持默认决策不变。模型仍可调用工具做不同或后续查询。
+独立于工具，每个携带文本用户消息的 `agent/pre-step` 都会以 `topK: 5` 请求同一转发链路解析会话已关联范围，并追加一条不超过 8000 字符的 `knowledge-rag` 上下文消息：最多五个 RAG 片段（每段 1400 字符）及其引用文件列表，以及按空间归属并带可选追踪 id 的 OKF 答案（每条 1400 字符）；片段与答案共享 6500 字符的内容预算，两者同时存在时为 OKF 答案保留其中一半。自动检索有 10 秒静默保护；没有关联范围、没有已连接浏览器、结果为空，或上报/传输失败时，步骤保持默认决策不变。模型仍可调用工具做不同或后续查询。
 
 `sdkwork_knowledge_write` 接收一个 `action`：
 
@@ -77,7 +77,7 @@ Host 平台从 `SDKWORK_MEDIA_ACCOUNTS_FILE`（否则 `$DSH_HOME/media-accounts.
 1. `execute` 校验参数；涉及微信封面时通过 `ctx.fs` 按会话工作目录解析路径并编码字节。
 2. 微信操作通过 `ctx.waterfall(scopeTarget(agent, agent), …)` 派发作用域内的 `sdkwork-knowledge/request`，由 `@deepseek-ai/dsh-api-remotes` 转发给浏览器客户端，`ui-sdkwork-knowledge` 执行知识库 App 客户端调用。
 3. Host 平台操作留在本进程：`src/media.ts` 加载账号文件、从对应环境变量解析令牌，并调用平台官方 HTTP API（Graph API、X API v2、抖音开放平台）。本地图片与视频在此读取并以 multipart 发送。
-4. 知识检索以同样方式转发 `retrieval.search`。浏览器客户端解析目标空间（显式 `spaceIds`、`all: true` 或会话已关联范围），调用 `knowledge.retrievals.create`，并把每个片段映射为带必填引用的共享检索词汇。Host 将返回的片段、引用文件或回执格式化为模型可读文本并返回结构化值；展示元数据携带去重后的文件清单供会话卡片使用。
+4. 知识检索以同样方式转发 `retrieval.search`。浏览器客户端解析目标空间（显式 `spaceIds`、`all: true` 或会话已关联范围），按 `knowledgeMode` 划分后对 RAG 空间调用 `knowledge.retrievals.create`、对 OKF-bundle 空间调用 `knowledge.okf.queries.create`，对被跳过的 external 空间给出警告，并把每个片段映射为带必填引用的共享检索词汇。Host 将返回的片段、OKF 答案、警告或回执格式化为模型可读文本并返回结构化值；展示元数据携带去重后的文件清单、OKF 答案归属与警告供会话卡片使用。
 5. `src/rag.ts` 注册前置 `agent/pre-step` 监听器。对于带文本的用户消息，它以会话 id 调用转发链路，渲染带上限的 `knowledge-rag` 上下文（片段与引用文件），并作为持久化的 `user/message` 来源追加；超时、缺少范围或检索失败时原样返回默认决策。
 
 `src/types.ts` 拥有跨包词汇：请求、文章、账号、能力矩阵、失败阶段，以及 Remote 允许清单导入的 `Events` 声明。`src/media.ts` 拥有 Host 适配器。`src/index.ts` 拥有工具定义、参数归一化、能力路由、封面内嵌与面向模型的文本。
@@ -105,11 +105,11 @@ schema 与结果词汇在挂载生命周期内保持不变；结果只追加对�
 
 #### 模型看到什么
 
-schema 请求检索查询、可选知识空间 id、全部知识标志与片段数上限。描述说明已关联的会话范围会为每个用户问题自动带来 RAG 上下文，本工具用于更具体或后续查询；还说明 `spaceIds` 与 `all: true` 如何选择目标，并要求以标题与文档 id 标注每个使用过的文件。结果渲染编号片段、其文档与空间身份，以及去重后的引用文件列表；上报失败时给出阶段与错误码。带关联范围的用户回合还会收到一条作为 `<system-reminder>` 的 `knowledge-rag` 上下文消息。
+schema 请求检索查询、可选知识空间 id、全部知识标志与片段数上限。描述说明已关联的会话范围会为每个用户问题自动带来知识上下文，本工具用于更具体或后续查询；还说明 `spaceIds` 与 `all: true` 如何选择目标，RAG 空间返回带引用的片段而 OKF-bundle 空间返回按空间归属的答案、external 空间记录在警告中，并要求以标题与文档 id 标注每个使用过的文件、把 OKF 答案归属到对应空间。结果渲染编号片段、其文档与空间身份、去重后的引用文件列表、OKF 知识答案与警告；上报失败时给出阶段与错误码。带关联范围的用户回合还会收到一条作为 `<system-reminder>` 的 `knowledge-rag` 上下文消息。
 
 #### Token 影响
 
-每个挂载的 Agent 一份工具 schema，每次调用一份受 `topK`（最多 20 个片段）限制的结果。片段正文只来自这次显式调用；会话卡片的元数据只携带来源信息，不携带片段正文。
+每个挂载的 Agent 一份工具 schema，每次调用一份受 `topK`（最多 20 个片段）限制的结果，并附带 OKF 答案与警告。片段正文与 OKF 答案正文只来自这次显式调用（或自动预步骤上下文）；会话卡片的元数据只携带来源与答案身份信息，不携带片段或答案正文。
 
 #### KV Cache 影响
 
@@ -140,7 +140,8 @@ schema 与结果词汇在挂载生命周期内保持不变；发布结果只追�
 - **平台令牌是运营方配置。** 账号位于 `SDKWORK_MEDIA_ACCOUNTS_FILE` / `$DSH_HOME/media-accounts.json`，并通过环境变量引用令牌；工具从不接受参数中的令牌。
 - **发布是异步的。** 微信返回 `accepted`；工具作答时文章尚未上线。抖音审核由平台负责。
 - **Host 无法看到浏览器的会话级知识范围。** 每个 `agent/pre-step` 都通过转发链路询问已连接的浏览器；浏览器在 10 秒内未应答、没有关联范围或检索失败时，该回合不携带自动上下文继续，`sdkwork_knowledge_search` 仍是显式回退路径。10 秒保护只是静默保护，不保证浏览器一定应答。
-- **引用不等于逐字引用保证。** 工具返回服务给出的引用文件元数据与片段正文，并指示模型标注实际使用的文件；调用方仍应把生成文本视为不可信。
+- **引用不等于逐字引用保证。** 工具返回服务给出的引用文件元数据与片段正文，OKF 答案则归属到对应空间；工具指示模型标注实际使用的文件且不得编造来源，但调用方仍应把生成文本视为不可信。
+- **external 空间只报告、不查询。** `knowledgeMode` 为 `external` 的空间会被跳过并列入 `warnings`；只选择 external 空间时以 `UNSUPPORTED_KNOWLEDGE_MODE` 失败。
 - **文章与回执没有会话卡片。** 这些结果只返回文本与结构化值；只有知识检索结果有专门的引用来源卡片。
 - **微信需要已登录客户端。** 无头会话可以向三个 Host 平台发布，但微信会报告 `NO_CLIENT`，因为知识库 API 拒绝公开应用令牌执行用户写入。
 
