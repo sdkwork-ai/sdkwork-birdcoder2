@@ -51,6 +51,8 @@ const loadedPlugins = [
   { moduleName: 'ds-harness-remote', enabled: true, fiberPhase: 'active' },
   { moduleName: '@kenz1117/dsh-ui-usage-billing', enabled: true, fiberPhase: 'active' },
   { moduleName: '@sdkwork/dsh-mcp-connector', enabled: true, fiberPhase: 'active' },
+  // Composition-disabled placeholder row: the patch inserts it, the Loader keeps a disabled entry.
+  { moduleName: '@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest', enabled: false, fiberPhase: null },
 ]
 
 const loadedBundles = [
@@ -63,7 +65,7 @@ const loadedBundles = [
     { moduleName: 'ds-harness-remote', entryId: 'ds-harness-remote' },
     { moduleName: '@kenz1117/dsh-ui-usage-billing', entryId: 'ui-usage-billing' },
     { moduleName: '@sdkwork/dsh-mcp-connector', entryId: 'sdkwork-mcp-connector' },
-    { moduleName: '@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest' },
+    { moduleName: '@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest', entryId: 'ui-sdkwork-git-pullrequest' },
   ] },
   { name: '@deepseek-ai/dsh-desktop-host', rows: [] },
 ]
@@ -181,13 +183,24 @@ it('fails immediately on a non-timeout Office error', async () => {
 
 describe('expectedPackagedForkPluginModules', () => {
   it('uses live bundle rows and always retains every linked submodule plugin', () => {
-    const expected = expectedPackagedForkPluginModules(loadedBundles)
-    expect(expected).toEqual(expect.arrayContaining(loadedPlugins.map(entry => entry.moduleName)))
+    const expected = expectedPackagedForkPluginModules(loadedBundles, loadedPlugins)
+    expect(expected).toEqual(expect.arrayContaining(
+      loadedPlugins.filter(entry => entry.enabled).map(entry => entry.moduleName),
+    ))
     expect(expected).not.toContain('@deepseek-ai/dsh-client-ui-sdkwork-git-pullrequest')
   })
 
+  it('keeps a fork row that has no live Loader entry at all', () => {
+    const bundles = loadedBundles.map(bundle => bundle.name === '@deepseek-ai/dsh-web-app'
+      ? { ...bundle, rows: [...bundle.rows, { moduleName: '@deepseek-ai/dsh-client-ui-sdkwork-orphan' }] }
+      : bundle)
+    expect(expectedPackagedForkPluginModules(bundles, loadedPlugins)).toContain(
+      '@deepseek-ai/dsh-client-ui-sdkwork-orphan',
+    )
+  })
+
   it('rejects an inventory that omitted a shipped Desktop bundle', () => {
-    expect(() => expectedPackagedForkPluginModules([])).toThrow(
+    expect(() => expectedPackagedForkPluginModules([], [])).toThrow(
       'desktop runtime: installed bundle inventory omits @deepseek-ai/dsh-base',
     )
   })
@@ -195,7 +208,7 @@ describe('expectedPackagedForkPluginModules', () => {
 
 describe('assertPackagedForkPluginsActive', () => {
   it('requires every installed promise to have an enabled active Fiber', () => {
-    const expected = loadedPlugins.map(entry => entry.moduleName)
+    const expected = expectedPackagedForkPluginModules(loadedBundles, loadedPlugins)
     expect(() => { assertPackagedForkPluginsActive(loadedPlugins, expected) }).not.toThrow()
 
     const inactive = loadedPlugins.map(entry => entry.moduleName === 'dsh-better-sidebar'

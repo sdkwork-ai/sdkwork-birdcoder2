@@ -55,17 +55,31 @@ function isPackagedForkPlugin(moduleName: string): boolean {
 
 /**
  * Derive the SDKWork and linked submodule plugin rows the live installed Desktop bundles promise to load.
+ *
+ * Rows the composition deliberately keeps switched off (such as the disabled
+ * `ui-sdkwork-git-pullrequest` placeholder) appear in the bundle patch but have
+ * only disabled Loader entries, so they are not promised. A module with no live
+ * entry at all stays required: the smoke must report an unmounted row instead
+ * of silently skipping it.
  * @param bundles - Bundle inventory read by the packaged Host, including live row ids.
- * @returns Enabled non-group module names in deterministic order.
+ * @param plugins - Live Loader inventory returned by `pluginManager.listPlugins()`.
+ * @returns Fork module names that must be enabled and active, in deterministic order.
  */
-export function expectedPackagedForkPluginModules(bundles: readonly PackagedBundleActivation[]): string[] {
+export function expectedPackagedForkPluginModules(
+  bundles: readonly PackagedBundleActivation[],
+  plugins: readonly PackagedPluginActivation[],
+): string[] {
   const modules = new Set<string>(LINKED_PLUGIN_MODULES)
+  const enabled = new Set(plugins.filter(entry => entry.enabled).map(entry => entry.moduleName))
+  const disabled = new Set(plugins.filter(entry => !entry.enabled).map(entry => entry.moduleName))
   for (const name of DESKTOP_BUNDLE_NAMES) {
     const bundle = bundles.find(candidate => candidate.name === name)
     if (bundle === undefined) throw new Error(`desktop runtime: installed bundle inventory omits ${name}`)
     if (bundle.error !== undefined) throw new Error(`desktop runtime: installed bundle ${name} failed: ${bundle.error}`)
     for (const row of bundle.rows) {
-      if (row.entryId !== undefined && isPackagedForkPlugin(row.moduleName)) modules.add(row.moduleName)
+      if (!isPackagedForkPlugin(row.moduleName)) continue
+      if (disabled.has(row.moduleName) && !enabled.has(row.moduleName)) continue
+      modules.add(row.moduleName)
     }
   }
   return [...modules].sort()
@@ -388,7 +402,7 @@ export function apply(ctx) {
     })
     if (!plugins.ok) throw new Error(`desktop runtime: plugin inventory failed: ${await plugins.text()}`)
     const inventory = await plugins.json() as PackagedPluginInventory
-    const expectedPlugins = expectedPackagedForkPluginModules(inventory.bundles)
+    const expectedPlugins = expectedPackagedForkPluginModules(inventory.bundles, inventory.plugins)
     assertPackagedForkPluginsActive(inventory.plugins, expectedPlugins)
     console.log(`desktop runtime: ${expectedPlugins.length} SDKWork and linked plugins active`)
     const installation = await fetch(new URL('/desktop-smoke-install', ready.url), {
