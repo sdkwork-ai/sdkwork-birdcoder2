@@ -156,8 +156,27 @@ function harness(initial: {
     getColorScheme: () => 'light' as const,
     subscribe: () => () => {},
   }
+  const tokenManager = {
+    getAccessToken: () => initial.accessToken || undefined,
+    getAuthToken: () => undefined,
+    getRefreshToken: () => undefined,
+    getTokens: () => ({ accessToken: initial.accessToken || undefined }),
+    setTokens: () => {},
+    setAccessToken: () => {},
+    setAuthToken: () => {},
+    setRefreshToken: () => {},
+    clearTokens: () => {},
+    clearAuthToken: () => {},
+    clearAccessToken: () => {},
+    isExpired: () => false,
+    isValid: () => true,
+    hasToken: () => initial.accessToken !== undefined && initial.accessToken !== '',
+    hasAuthToken: () => false,
+    hasAccessToken: () => initial.accessToken !== undefined && initial.accessToken !== '',
+    willExpireIn: () => false,
+  }
   return {
-    env, iam, locale, theme,
+    env, iam, locale, theme, tokenManager,
     fireEnvironment: () => { environmentListener?.() },
     fireIam: () => { iamListener?.() },
     readSession: () => currentSession,
