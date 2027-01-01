@@ -348,9 +348,10 @@ describe('mux live view computation', () => {
     const stream = api.events.mux({ rpcId: RpcId('t-mux3'), payload: {} }, abort.signal)
 
     let session: Session | undefined
-    const fiber = await ctx.plugin(Object.assign(async (inner: Context) => {
+    const fiber = ctx.plugin(Object.assign(async (inner: Context) => {
       session = await createLiveSession(inner, { id: 'session-doomed' as SessionId })
     }, { inject: ['sessions'] }))
+    await fiber
     session?.append('turn/start', { turn: 1 })
     session?.append('tool/call', { turn: 1, step: 1, callId: ToolCallId('c-doomed'), name: 'term', arguments: '{"cmd":"x"}' })
     // Disposing the owning fiber detaches the session mid-stream; the

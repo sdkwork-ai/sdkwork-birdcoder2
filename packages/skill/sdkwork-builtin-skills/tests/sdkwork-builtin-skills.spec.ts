@@ -90,7 +90,8 @@ describe('dsh-sdkwork-builtin-skills', () => {
   it('registers every shipped scene skill at the bundled rank', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    const fiber = await ctx.plugin(BuiltinSkills)
+    const fiber = ctx.plugin(BuiltinSkills)
+    await fiber
 
     const skills = await ctx.skills.list()
     expect(skills.map(skill => skill.name)).toEqual([...SHIPPED_SKILLS])
@@ -115,7 +116,8 @@ describe('dsh-sdkwork-builtin-skills', () => {
   it('loads a packaged body through the registry', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    const fiber = await ctx.plugin(BuiltinSkills)
+    const fiber = ctx.plugin(BuiltinSkills)
+    await fiber
 
     const loaded = await ctx.skills.get('multimodal-generations')
     expect(loaded?.content).toContain('# Multimodal Generations')
@@ -148,7 +150,8 @@ describe('dsh-sdkwork-builtin-skills', () => {
   it('routes every multimodal request through one skill and loads modality guidance on demand', async () => {
     const ctx = new Context()
     await ctx.plugin(SkillRegistry)
-    const fiber = await ctx.plugin(BuiltinSkills)
+    const fiber = ctx.plugin(BuiltinSkills)
+    await fiber
     try {
       const loaded = await ctx.skills.get('multimodal-generations')
       expect(loaded?.content).toContain('references/audio.md')
