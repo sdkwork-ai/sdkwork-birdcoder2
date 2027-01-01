@@ -78,8 +78,6 @@ const DUPLICATE_SAFE_PACKAGES: readonly string[] = [
  */
 const SAFE_HOST_DEPENDENCY_EXPORTS = {
   '@deepseek-ai/dsh-atomic-write': ['withFileLock', 'writeFileAtomic'],
-  // Resolves the parent's delegate options without duplicating the host's route rules.
-  '@deepseek-ai/dsh-subagent': ['parentAgentOptionsForDelegation'],
   '@deepseek-ai/dsh-deque': ['Deque'],
   // Pure rendering of the caller's own value; no shared class identity or module state.
   '@deepseek-ai/dsh-error': ['errorMessage'],
