@@ -3,7 +3,6 @@
 import { resolveMacOSSignatureCacheDirectory } from './macos-signature-cache-directory.mjs'
 import { packagingStep } from './packaging-step.mjs'
 import { spawn } from 'node:child_process'
-import { createRequire } from 'node:module'
 import { createHash } from 'node:crypto'
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -53,8 +52,10 @@ const PNPM_BUILD_STATE = BUILD_PATHS.dshPnpm
 const PACKAGE_SET_ROOT = BUILD_PATHS.packageSet
 const TARGET = desktopTargetPlatform(resolveDesktopBuildTarget())
 const NODE = preparedElectronExecutable(BUILD_PATHS.electron, TARGET.platform)
-// A Windows host may not run the target CPU, so pnpm runs under the workspace Electron of the same release.
-const BUILD_NODE = TARGET.platform === 'win32' ? createRequire(import.meta.url)('electron') as string : NODE
+// Windows targets are built on a matching-architecture host. Run the bundled
+// pnpm under that host's Node 24: Electron's Node mode cannot open pnpm 12's
+// SQLite store index on Windows (ERR_SQLITE_ERROR: unable to open database file).
+const BUILD_NODE = process.execPath
 const PNPM = join(RUNTIME_ROOT, 'primary-runtime', 'dependencies', 'pnpm', 'bin', 'pnpm.mjs')
 
 function manifestVersion(path: string, subject: string): string {
