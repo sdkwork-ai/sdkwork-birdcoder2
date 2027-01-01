@@ -432,6 +432,13 @@ export type WorkspaceBrowserInjected = {
   searchResultLimit: number
   /** Open the Session rename dialog (a row title double-click); the rename action entry raises the same request. */
   requestSessionRename: (sessionId: SessionId, currentTitle: string) => void
+  /**
+   * Ask for the delete confirmation of a Session (fork rowMenus seam; the same
+   * request upstream's `session.delete` menu entry raises). FORK DIVERGENCE:
+   * the fork's plugin row-menu seam replaces the session menu wholesale, so the
+   * delete verb rides the owner props like pin, fork, and archive.
+   */
+  requestSessionDelete: (sessionId: SessionId) => void
   /** Tell the user an archived row cannot be opened (a click on it). */
   notifyArchivedNotOpenable: () => void
   /** Delete only a Host Workspace registration; directory and Session logs remain. */

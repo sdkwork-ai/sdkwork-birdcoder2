@@ -49,8 +49,12 @@ const workspace = (id: string, sessionIds: string[], title = id): WorkspaceView 
 const workspaceState = (
   items: readonly WorkspaceView[],
   pinnedSessionIds: readonly string[] = [],
+  sessionDelete = true,
 ): WorkspaceSnapshot =>
-  ({ items, archivedSessionIds: [], pinnedSessionIds: pinnedSessionIds.map(sid), state: 'idle', phase: 'ready', error: null })
+  ({
+    items, archivedSessionIds: [], pinnedSessionIds: pinnedSessionIds.map(sid),
+    deletingSessionIds: [], capabilities: { sessionDelete }, state: 'idle', phase: 'ready', error: null,
+  })
 const noPendingInteraction: SessionStatusSnapshot = new Map()
 // Every fixture carries the resource hook the resources plugin merges into GlobalStandardProps.
 const useResource = (() => ({ status: 'none' as const, value: undefined, failure: undefined })) as GlobalStandardProps['useResource']
@@ -73,12 +77,13 @@ function hook<T>(snapshot: T) {
  * (the real plugin menu overrides `open` at mount — a functional stub keeps
  * the same channel shape without importing the plugin package).
  */
-function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
+function mountWithPluginMenus({ pinned = false, sessionDelete = true }: { pinned?: boolean; sessionDelete?: boolean } = {}) {
   const pluginDispatches: Array<Record<string, unknown>> = []
   const contextOpens: Array<{ x: number; y: number }> = []
   const pluginRename = vi.fn()
   const pluginFork = vi.fn()
   const pluginArchive = vi.fn()
+  const pluginSessionDelete = vi.fn()
   const pluginWorkspaceRename = vi.fn()
   const pluginWorkspaceDelete = vi.fn()
 
@@ -112,6 +117,13 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
         { id: 'rename', label: '插件·重命名', click: () => { pluginRename(owner.sessionId, owner.title) } },
         { id: 'fork', label: '插件·分叉会话', click: () => { pluginFork(owner.sessionId) } },
         { id: 'archive', label: '插件·归档会话', click: () => { pluginArchive(owner.sessionId) } },
+        ...(owner.canDelete === true && typeof owner.onDelete === 'function'
+          ? [{
+            id: 'delete',
+            label: '插件·删除会话',
+            click: () => { (owner.onDelete as (id: unknown) => void)(owner.sessionId) },
+          }]
+          : []),
       ]
       : [
         { id: 'rename', label: '插件·重命名', click: () => { pluginWorkspaceRename() } },
@@ -166,9 +178,11 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
     useSessionStatus: hook(noPendingInteraction),
     useSessionRetainInfo: () => undefined,
     usePanelInfo, useResource,
+    useSearchRetryMs: selector => selector(2000),
+    useSearchRetryMaxMs: selector => selector(30_000),
     useWorkspaces: hook(workspaceState([
       { ...workspace('project', ['s1'], 'Project') },
-    ], pinned ? ['s1'] : [])),
+    ], pinned ? ['s1'] : [], sessionDelete)),
     useStore: bindSnapshotSelector(store),
     actions: store.actions,
     startSession: vi.fn(),
@@ -176,6 +190,7 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
     searchSessions: vi.fn(async () => ({ items: [], hasMore: false })),
     searchResultLimit: 20,
     requestSessionRename: vi.fn(),
+    requestSessionDelete: pluginSessionDelete,
     notifyArchivedNotOpenable: vi.fn(),
     forkSession: vi.fn(),
     pinSession: vi.fn(),
@@ -199,7 +214,7 @@ function mountWithPluginMenus({ pinned = false }: { pinned?: boolean } = {}) {
   fireEvent.click(screen.getByText('Project'))
   return {
     view, props, open, pluginDispatches, contextOpens,
-    pluginRename, pluginFork, pluginArchive, pluginWorkspaceRename, pluginWorkspaceDelete,
+    pluginRename, pluginFork, pluginArchive, pluginSessionDelete, pluginWorkspaceRename, pluginWorkspaceDelete,
   }
 }
 
@@ -243,6 +258,25 @@ describe('WorkspaceBrowser plugin row-menu integration', () => {
     expect(pluginRename).toHaveBeenCalledWith('s1', 's1')
     expect(pluginFork).toHaveBeenCalledWith('s1')
     expect(pluginArchive).toHaveBeenCalledWith('s1')
+  })
+
+  it('hands the delete verb and its availability to the plugin renderer', () => {
+    const { pluginDispatches, pluginSessionDelete } = mountWithPluginMenus()
+    const sessionDispatch = pluginDispatches.find(dispatch => dispatch.sessionId !== undefined)!
+    // Delete follows Archive only while the Host supports Session deletion and
+    // access allows it; the plugin menu replaces upstream's shared menu, so the
+    // verb and its availability ride the owner props like the other verbs.
+    expect(sessionDispatch.canDelete).toBe(true)
+    expect(typeof sessionDispatch.onDelete).toBe('function')
+    fireEvent.click(screen.getByRole('button', { name: '插件·删除会话' }))
+    expect(pluginSessionDelete).toHaveBeenCalledWith('s1')
+  })
+
+  it('withholds the delete verb when the Host does not support Session deletion', () => {
+    const { pluginDispatches } = mountWithPluginMenus({ sessionDelete: false })
+    const sessionDispatch = pluginDispatches.find(dispatch => dispatch.sessionId !== undefined)!
+    expect(sessionDispatch.canDelete).toBe(false)
+    expect(screen.queryByRole('button', { name: '插件·删除会话' })).toBeNull()
   })
 
   it('hands the pin verb and the row pin facts to the plugin renderer', () => {

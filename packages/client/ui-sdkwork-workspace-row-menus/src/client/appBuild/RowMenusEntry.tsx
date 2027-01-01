@@ -17,6 +17,11 @@ import type {
   RowMenusSessionLogDownloadPort, RowMenusWorkspacesPort,
 } from '../contract/slots.ts'
 
+/** Module-level identity translate for a dispatch without a locale seat. */
+function fallbackTranslate(key: string): string {
+  return key
+}
+
 export function RowMenusEntry(props: {
   // Workspace payload (absent on session rows).
   label?: string | undefined
@@ -28,6 +33,10 @@ export function RowMenusEntry(props: {
   onRename?: ((sessionId: string, currentTitle: string) => void) | undefined
   onFork?: ((sessionId: string) => void) | undefined
   onArchive?: ((sessionId: string) => void) | undefined
+  /** Request permanent deletion of the session (dialog confirmation). */
+  onDelete?: ((sessionId: string) => void) | undefined
+  /** Host supports session deletion and access allows it. */
+  canDelete?: boolean | undefined
   onPin?: ((sessionId: string) => void) | undefined
   onUnpin?: ((sessionId: string) => void) | undefined
   pinned?: boolean | undefined
@@ -60,6 +69,8 @@ export function RowMenusEntry(props: {
         onRename={props.onRename}
         onFork={props.onFork}
         onArchive={props.onArchive}
+        onDelete={props.onDelete}
+        canDelete={props.canDelete}
         onPin={props.onPin}
         onUnpin={props.onUnpin}
         pinned={props.pinned}
@@ -70,7 +81,7 @@ export function RowMenusEntry(props: {
         workspaces={props.workspaces}
         sessionLogDownload={props.sessionLogDownload}
         deployPublish={props.deployPublish}
-        t={props.t ?? (key => key)}
+        t={props.t ?? fallbackTranslate}
       />
     )
   }
@@ -89,7 +100,7 @@ export function RowMenusEntry(props: {
       deployPublish={props.deployPublish}
       appBuild={props.appBuild}
       accessToken={props.accessToken}
-      t={props.t ?? (key => key)}
+      t={props.t ?? fallbackTranslate}
     />
   )
 }

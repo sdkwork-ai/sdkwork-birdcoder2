@@ -113,6 +113,18 @@ export interface SessionRowMenuOwnerProps {
   /** Archive this session (row menu action; commits without a dialog). */
   onArchive: (sessionId: SessionId) => void
   /**
+   * Request permanent deletion of this session (row menu action; raises the
+   * owner's confirmation dialog). Upstream's Session menu draws Delete from
+   * its own `delete` entry after Archive; this seam replaces that menu
+   * wholesale, so the verb rides the owner props like pin, fork and archive.
+   */
+  onDelete?: ((sessionId: SessionId) => void) | undefined
+  /**
+   * The Host's Session storage supports deletion and access allows
+   * `workspace/deleteSession`; only then does the Delete row appear.
+   */
+  canDelete?: boolean | undefined
+  /**
    * Pin this session (row menu action). The owner hands the shipped verb
    * through because this seam replaces the whole menu that upstream draws its
    * `pin` entry into — without it the fork's menu would silently lack a verb
@@ -165,14 +177,14 @@ export function workspaceMenuEntries(t: (key: SdkworkRowMenusKey) => string): re
 }
 
 /**
- * Build the session menu's entry table (pin/unpin + rename + fork + archive),
- * matching the upstream built-in rows: a pinned row offers unpin, and an
- * archived row offers no pin row at all (pin and archive are mutually
- * exclusive on the Host).
+ * Build the session menu's entry table (pin/unpin + rename + fork + archive,
+ * plus danger delete when the Host and access allow it), matching the upstream
+ * built-in rows: a pinned row offers unpin, and an archived row offers no pin
+ * row at all (pin and archive are mutually exclusive on the Host).
  */
 export function sessionMenuEntries(
   t: (key: SdkworkRowMenusKey) => string,
-  state: { pinned: boolean; archived: boolean } = { pinned: false, archived: false },
+  state: { pinned: boolean; archived: boolean; canDelete?: boolean } = { pinned: false, archived: false },
 ): readonly RowMenuItem[] {
   return [
     ...(state.archived
@@ -181,6 +193,7 @@ export function sessionMenuEntries(
     { id: 'rename', label: t('rename') },
     { id: 'fork', label: t('menu.fork') },
     { id: 'archive', label: t('menu.archiveSession') },
+    ...(state.canDelete === true ? [{ id: 'delete', label: t('menu.deleteSession'), danger: true }] : []),
   ]
 }
 

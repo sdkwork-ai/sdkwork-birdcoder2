@@ -84,9 +84,9 @@ describe.each(['MacIntel', 'Win32', 'Linux x86_64'])('web context menus on %s', 
       'Open folder', 'Copy path', 'Open in terminal',
       'Copy session ID', 'Export session log',
       'Publish app', 'Publish as scaffold', 'Install from scaffold',
-      'Pin session', 'Rename', 'Fork session', 'Archive session',
+      'Pin session', 'Rename', 'Fork session', 'Archive session', 'Delete',
     ])
-    expect(names.at(-1)).toBe('Archive session')
+    expect(names.slice(-2)).toEqual(['Archive session', 'Delete'])
     expect(await menu.getByRole('menuitem').evaluateAll(rows => rows.every(row => row.querySelector('svg[data-icon]')))).toBe(true)
     expect(await menu.getByRole('separator').count()).toBe(2)
     expect(await menu.getByRole('menuitem', { name: 'Archive session', exact: true }).evaluate(row =>

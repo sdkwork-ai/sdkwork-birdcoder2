@@ -478,6 +478,7 @@ export function apply(ctx: Context, config: SyncedConfig<WorkspaceNavigationConf
     searchSessions,
     searchResultLimit: sessions.searchResultLimit,
     requestSessionRename,
+    requestSessionDelete: (sessionId) => { uiWorkspace.requestSessionDelete(sessionId) },
     notifyArchivedNotOpenable: () => { notify({ kind: 'archivedNotOpenable' }) },
     deleteWorkspace: async (workspaceId) => { await workspaces.delete(workspaceId) },
     insertWorkspaceBefore: async (workspaceId, beforeWorkspaceId) => {

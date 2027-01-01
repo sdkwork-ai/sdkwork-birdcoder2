@@ -78,6 +78,18 @@ export interface SessionRowMenuRendererProps {
   onFork: (id: SessionNode['id']) => void
   onArchive: (id: SessionNode['id']) => void
   /**
+   * Request permanent deletion of this Session (fork rowMenus seam). Upstream
+   * draws Delete from its own `delete` entry in the
+   * `sidebar.workspaces.session.menu.item` list; this seam replaces that menu
+   * wholesale, so the delete verb rides the owner props like Fork and Archive.
+   */
+  onDelete?: ((id: SessionNode['id']) => void) | undefined
+  /**
+   * The Host's Session storage supports deletion and access allows
+   * `workspace/deleteSession` (fork rowMenus seam; see `onDelete`).
+   */
+  canDelete?: boolean | undefined
+  /**
    * Pin this Session. FORK DIVERGENCE: upstream draws the Pin verb from its
    * own `pin` entry in the `sidebar.workspaces.session.menu.item` list, which
    * this seam replaces wholesale, so the renderer needs the verb handed
@@ -846,7 +858,8 @@ export function SearchResultItem({
  * @returns the session row.
  */
 export function SessionNodeItem({
-  node, currentId, now, onOpen, onRenameRequest, onFork, onArchive, onPin, onUnpin,
+  node, currentId, now, onOpen, onRenameRequest, onFork, onArchive, onDelete, onPin, onUnpin,
+  sessionDeleteCapable = false,
   renderSlot, onReveal, drag, menu, home, useSessionAccess, t, renderFactorySlot, useContextMenu, useContextMenuTarget,
 }: {
   useContextMenu: WorkspaceBrowserProps['useContextMenu']
@@ -867,6 +880,10 @@ export function SessionNodeItem({
   onFork: (id: SessionNode['id']) => void
   /** Archive this Session (fork rowMenus seam; see `onFork`). */
   onArchive: (id: SessionNode['id']) => void
+  /** Request permanent deletion of this Session (fork rowMenus seam; see `onFork`). */
+  onDelete?: ((id: SessionNode['id']) => void) | undefined
+  /** The Host's Session storage supports deletion (fork rowMenus seam; see `onFork`). */
+  sessionDeleteCapable?: boolean | undefined
   /** Pin this Session (fork rowMenus seam; see `onFork`). */
   onPin: (id: SessionNode['id']) => void
   /** Unpin this Session (fork rowMenus seam; see `onFork`). */
@@ -902,6 +919,8 @@ export function SessionNodeItem({
   // their drop targets to fellow pinned rows.
   const renamable = useSessionAccess(node.id, 'session/rename')
   const reorderable = useSessionAccess(node.id, 'workspace/insertSessionBefore')
+  const deleteAllowed = useSessionAccess(node.id, 'workspace/deleteSession')
+  const canDelete = sessionDeleteCapable && deleteAllowed
   const draggable = !row.blank && !row.archived
   const reorderDraggable = draggable && drag !== undefined && reorderable
   // Two surfaces can own this row's menu: the plugin renderer reports its own
@@ -957,8 +976,8 @@ export function SessionNodeItem({
   const menuNode = !row.blank && menu !== undefined
     ? menu({
       sessionId: node.id, title: row.title, cwd: node.cwd,
-      onRename: onRenameRequest, onFork, onArchive, onPin, onUnpin,
-      pinned: row.pinned, archived: row.archived,
+      onRename: onRenameRequest, onFork, onArchive, onDelete, onPin, onUnpin,
+      canDelete, pinned: row.pinned, archived: row.archived,
       iconButtonClassName: css.iconButton, onMenuOpenChange: reportMenuOpen,
       contextMenu: contextMenuChannel,
     })

@@ -26,7 +26,7 @@
  * retryable copy on failure — so a refused `host.openPath` never presents as
  * a dead click.
  */
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   IconArchiveOutlineRegular, IconBranchOutlineRegular, IconCodeOutlineRegular, IconCopyOutlineRegular,
   IconDownloadOutlineRegular, IconEditOutlineRegular, IconEllipsisOutlineRegular, IconFolderOpenOutlineRegular,
@@ -245,31 +245,16 @@ export function WorkspaceRowMenu({
     }).catch(() => undefined)
     return () => { cancelled = true }
   }, [appBuild, cwd])
-  if (actions === undefined) return null
-  const setOpenAndReport = (next: boolean): void => {
+  const setOpenAndReport = useCallback((next: boolean): void => {
     setOpen(next)
     onMenuOpenChange?.(next)
-  }
-  const items: MenuEntry[] = [
-    ...buildPathRows(cwd, workspaces, t),
-    ...appBuildMenuRows({ catalog, t }),
-    ...(accessToken !== undefined && isSdkworkProjectDirectory(cwd)
-      ? [{ id: 'initializeAccessToken', label: t('menu.initializeAccessToken'), icon: <IconShieldOutlineRegular size={16} /> }]
-      : []),
-    ...(deployPublish !== undefined
-      ? [{ id: 'publish', label: t('menu.publishProject'), icon: <IconSendOutlineRegular size={16} /> }]
-      : []),
-    ...(typeof deployPublish?.openPublishScaffold === 'function'
-      ? [{ id: 'publishScaffold', label: t('menu.publishScaffold'), icon: <IconLayersOutlineRegular size={16} /> }]
-      : []),
-    ...(typeof deployPublish?.openInstallScaffold === 'function'
-      ? [{ id: 'installScaffold', label: t('menu.installScaffold'), icon: <IconDownloadOutlineRegular size={16} /> }]
-      : []),
-    { id: 'separator-path', type: 'separator' },
-    { id: 'rename', label: t('rename'), icon: <IconEditOutlineRegular /> },
-    { id: 'delete', label: t('delete.workspace'), icon: <IconTrashOutlineRegular />, danger: true },
-  ]
-  const dispatch = (id: string): void => {
+  }, [onMenuOpenChange])
+  const closeMenu = useCallback((): void => { setOpenAndReport(false) }, [setOpenAndReport])
+  const closeContextMenu = useCallback((): void => {
+    setOpenAndReport(false)
+    setContextRect(null)
+  }, [setOpenAndReport])
+  const dispatch = useCallback((id: string): void => {
     setOpenAndReport(false)
     setContextRect(null)
     // Build rows dispatch through their own service and resolve against the
@@ -294,9 +279,30 @@ export function WorkspaceRowMenu({
     if (id === 'publish') deployPublish?.open({ defaultDirectory: cwd })
     if (id === 'publishScaffold') deployPublish?.openPublishScaffold?.({ defaultDirectory: cwd })
     if (id === 'installScaffold') deployPublish?.openInstallScaffold?.({ defaultDirectory: cwd })
-    if (id === 'rename') actions.rename()
-    if (id === 'delete') actions.delete()
-  }
+    if (id === 'rename') actions?.rename()
+    if (id === 'delete') actions?.delete()
+  }, [accessToken, actions, appBuild, catalog, cwd, deployPublish, label, report, setOpenAndReport, t, workspaces])
+  const getAnchorRect = useCallback((): DOMRect | null => contextRect, [contextRect])
+  if (actions === undefined) return null
+  const items: MenuEntry[] = [
+    ...buildPathRows(cwd, workspaces, t),
+    ...appBuildMenuRows({ catalog, t }),
+    ...(accessToken !== undefined && isSdkworkProjectDirectory(cwd)
+      ? [{ id: 'initializeAccessToken', label: t('menu.initializeAccessToken'), icon: <IconShieldOutlineRegular size={16} /> }]
+      : []),
+    ...(deployPublish !== undefined
+      ? [{ id: 'publish', label: t('menu.publishProject'), icon: <IconSendOutlineRegular size={16} /> }]
+      : []),
+    ...(typeof deployPublish?.openPublishScaffold === 'function'
+      ? [{ id: 'publishScaffold', label: t('menu.publishScaffold'), icon: <IconLayersOutlineRegular size={16} /> }]
+      : []),
+    ...(typeof deployPublish?.openInstallScaffold === 'function'
+      ? [{ id: 'installScaffold', label: t('menu.installScaffold'), icon: <IconDownloadOutlineRegular size={16} /> }]
+      : []),
+    { id: 'separator-path', type: 'separator' },
+    { id: 'rename', label: t('rename'), icon: <IconEditOutlineRegular /> },
+    { id: 'delete', label: t('delete.workspace'), icon: <IconTrashOutlineRegular />, danger: true },
+  ]
   // Right-click channel: the row calls open(x, y); the menu opens at that
   // pointer position showing the same entry rows as the trigger. The open
   // flip rides the same report channel as the trigger path.
@@ -315,7 +321,7 @@ export function WorkspaceRowMenu({
           fork's submenu-capable one. */}
       <SubmenuMenu
         open={open && contextRect === null}
-        onClose={() => { setOpenAndReport(false) }}
+        onClose={closeMenu}
         items={items}
         onSelect={dispatch}
         portal
@@ -335,11 +341,11 @@ export function WorkspaceRowMenu({
           synthetic rect drives the portal placement, viewport-clamped). */}
       <SubmenuMenu
         open={open && contextRect !== null}
-        onClose={() => { setOpenAndReport(false); setContextRect(null) }}
+        onClose={closeContextMenu}
         items={items}
         onSelect={dispatch}
         portal
-        getAnchorRect={() => contextRect}
+        getAnchorRect={getAnchorRect}
         anchor={<span style={{ display: 'none' }} />}
       />
       <PathActionToast feedback={feedback} onDone={clear} />
@@ -362,7 +368,8 @@ export function WorkspaceRowMenu({
  * archived Session (the Host makes pin and archive mutually exclusive).
  */
 export function SessionRowMenu({
-  sessionId, title, cwd, onRename, onFork, onArchive, onPin, onUnpin, pinned, archived,
+  sessionId, title, cwd, onRename, onFork, onArchive, onDelete, canDelete = false,
+  onPin, onUnpin, pinned, archived,
   onMenuOpenChange, t, iconButtonClassName,
   contextMenu, workspaces, sessionLogDownload, deployPublish,
 }: SessionRowMenuOwnerProps & RowMenuActionsServices & {
@@ -380,10 +387,15 @@ export function SessionRowMenu({
   const openRef = useRef(open)
   openRef.current = open
   const { feedback, report, clear } = usePathActionFeedback(t)
-  const setOpenAndReport = (next: boolean): void => {
+  const setOpenAndReport = useCallback((next: boolean): void => {
     setOpen(next)
     onMenuOpenChange?.(next)
-  }
+  }, [onMenuOpenChange])
+  const closeMenu = useCallback((): void => { setOpenAndReport(false) }, [setOpenAndReport])
+  const closeContextMenu = useCallback((): void => {
+    setOpenAndReport(false)
+    setContextRect(null)
+  }, [setOpenAndReport])
   const items: MenuEntry[] = [
     ...buildPathRows(cwd, workspaces, t),
     { id: 'separator-path', type: 'separator' },
@@ -414,8 +426,13 @@ export function SessionRowMenu({
     { id: 'fork', label: t('menu.fork'), icon: <IconBranchOutlineRegular /> },
     // 20-native glyph in the menu's 16px icon slot (Menu.module.css .itemIcon).
     { id: 'archive', label: t('menu.archiveSession'), icon: <IconArchiveOutlineRegular size={16} /> },
+    // Delete follows Archive in the same group, only while the Host's Session
+    // storage supports deletion and access allows `workspace/deleteSession`.
+    ...(canDelete && onDelete !== undefined
+      ? [{ id: 'delete', label: t('menu.deleteSession'), icon: <IconTrashOutlineRegular size={16} />, danger: true }]
+      : []),
   ]
-  const dispatch = (id: string): void => {
+  const dispatch = useCallback((id: string): void => {
     setOpenAndReport(false)
     setContextRect(null)
     dispatchPathAction(id, cwd, workspaces, report)
@@ -432,7 +449,11 @@ export function SessionRowMenu({
     if (id === 'rename') onRename(sessionId, title)
     if (id === 'fork') onFork(sessionId)
     if (id === 'archive') onArchive(sessionId)
-  }
+    if (id === 'delete') onDelete?.(sessionId)
+  }, [
+    cwd, deployPublish, onArchive, onDelete, onFork, onPin, onRename, onUnpin, pinned,
+    report, sessionId, sessionLogDownload, setOpenAndReport, title, workspaces,
+  ])
   // Right-click channel: same pointer-positioned surface as the workspace
   // menu, showing the session rows (rename/fork/archive). The open flip
   // rides the same report channel as the trigger path.
@@ -447,7 +468,7 @@ export function SessionRowMenu({
     <>
       <Menu
         open={open && contextRect === null}
-        onClose={() => { setOpenAndReport(false) }}
+        onClose={closeMenu}
         items={items}
         onSelect={dispatch}
         portal
@@ -466,7 +487,7 @@ export function SessionRowMenu({
       {/* Right-click opens the same rows at the pointer. */}
       <Menu
         open={open && contextRect !== null}
-        onClose={() => { setOpenAndReport(false); setContextRect(null) }}
+        onClose={closeContextMenu}
         items={items}
         onSelect={dispatch}
         portal

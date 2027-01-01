@@ -160,6 +160,7 @@ function mount(overrides: Partial<WorkspaceBrowserProps> = {}) {
     closeAddWorkspace: controls.closeAdd,
     setDirectoryBusy: controls.directoryBusy,
     requestSessionRename: controls.rename,
+    requestSessionDelete: vi.fn(),
     wide: true,
     collapsed: false,
     expandSidebar: vi.fn(),

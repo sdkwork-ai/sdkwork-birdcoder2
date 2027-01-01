@@ -119,6 +119,23 @@ describe('SessionRowMenu (plugin-owned session ellipsis menu)', () => {
     expect(props.onPin).not.toHaveBeenCalled()
   })
 
+  it('offers danger delete after archive only while the Host and access allow it', () => {
+    const props = sessionProps()
+    const onDelete = vi.fn()
+    const view = render(<SessionRowMenu {...props} canDelete onDelete={onDelete} />)
+    fireEvent.click(screen.getByRole('button', { name: '会话“One”的操作' }))
+    const item = screen.getByRole('menuitem', { name: '删除' })
+    expect(item.className).toMatch(/danger/)
+    fireEvent.click(item)
+    expect(onDelete).toHaveBeenCalledWith('s1')
+    view.unmount()
+
+    // Without the capability the row is absent rather than a dead click.
+    render(<SessionRowMenu {...props} canDelete={false} onDelete={onDelete} />)
+    fireEvent.click(screen.getByRole('button', { name: '会话“One”的操作' }))
+    expect(screen.queryByRole('menuitem', { name: '删除' })).toBeNull()
+  })
+
   it('drops the pin row entirely on an archived session', () => {
     const props = sessionProps({ archived: true })
     render(<div><SessionRowMenu {...props} /></div>)

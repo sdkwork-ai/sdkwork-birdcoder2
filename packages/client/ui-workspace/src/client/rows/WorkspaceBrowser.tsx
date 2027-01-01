@@ -245,6 +245,7 @@ function workspaceGroupHalf(e: { clientY: number; currentTarget: HTMLElement }):
 type SessionTreeProps = Pick<
   WorkspaceBrowserProps,
   'useSessionStatus' | 'startSession' | 'open' | 'forkSession' | 'pinSession' | 'unpinSession'
+  | 'requestSessionDelete'
   | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenuOpener' | 'useContextMenu'
   | 'insertWorkspaceBefore' | 't' | 'usePanelInfo'
   | 'useSessionAccess' | 'useWorkspaceAccess'
@@ -261,6 +262,8 @@ type SessionTreeProps = Pick<
   onDeleteRequest: (workspaceId: WorkspaceId, displayTitle: string) => void
   /** Always-mounted Session list snapshot. */
   list: SessionListState
+  /** The Host's Session storage supports permanent deletion (fork rowMenus seam). */
+  sessionDeleteCapable: boolean
   /** Host account home for POSIX hover-path abbreviation. */
   home?: string | undefined
   /**
@@ -358,6 +361,7 @@ function SessionTree({
   rowState,
   workspaceReady, animationResetKey, usePanelInfo, useSessionAccess, useWorkspaceAccess,
   onRenameRequest, onDeleteRequest, onSessionRenameRequest, onSessionArchive,
+  requestSessionDelete, sessionDeleteCapable,
   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu,
   insertWorkspaceBefore,
   nestWorkspaces, groupExpansion, setGroupExpanded,
@@ -662,6 +666,8 @@ function SessionTree({
               renderSlot={renderSlot}
               onFork={forkSession}
               onArchive={onSessionArchive}
+              onDelete={requestSessionDelete}
+              sessionDeleteCapable={sessionDeleteCapable}
               onPin={pinSession}
               onUnpin={unpinSession}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
@@ -726,7 +732,7 @@ function SessionTree({
 /** The flat "In one list" body: every session is one draggable top-level row. */
 function FlatList({
   list, sessionIds, rowState, onLeaveArchivedOnly, useSessionStatus, useSessionAccess, open, forkSession, pinSession, unpinSession,
-  onSessionRenameRequest, onSessionArchive,
+  onSessionRenameRequest, onSessionArchive, requestSessionDelete, sessionDeleteCapable,
   renderSlot, renderFactorySlot, useContextMenuTarget, useContextMenu, usePanelInfo, setSessionOrder, rowMenus,
   workspaceReady, animationResetKey,
   revealSessionId, onSessionRevealed, home, t,
@@ -740,6 +746,8 @@ function FlatList({
   | 'unpinSession'
   | 'onSessionRenameRequest'
   | 'onSessionArchive'
+  | 'requestSessionDelete'
+  | 'sessionDeleteCapable'
   | 'renderSlot'
   | 'renderFactorySlot' | 'useContextMenuTarget' | 'useContextMenu'
   | 'usePanelInfo'
@@ -806,6 +814,8 @@ function FlatList({
               renderSlot={renderSlot}
               onFork={forkSession}
               onArchive={onSessionArchive}
+              onDelete={requestSessionDelete}
+              sessionDeleteCapable={sessionDeleteCapable}
               onPin={pinSession}
               onUnpin={unpinSession}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
@@ -1015,6 +1025,7 @@ export function WorkspaceBrowser({
   startSession,
   open,
   requestSessionRename,
+  requestSessionDelete,
   notifyArchivedNotOpenable,
   useWorkspaceActionRequest, settleWorkspaceAction,
   requestWorkspaceAction,
@@ -1066,6 +1077,7 @@ export function WorkspaceBrowser({
   // Ordering remains live while the rail or search replaces the list body.
   const list = useSessions(state => state)
   const storedWorkspaces = useWorkspaces(state => state.items)
+  const sessionDeleteCapable = useWorkspaces(state => state.capabilities.sessionDelete)
   // The resolved name, not `t`, is the memo dependency: the bound seat keeps
   // its identity across a language switch.
   const defaultWorkspaceName = t('workspace.defaultName')
@@ -1621,6 +1633,8 @@ export function WorkspaceBrowser({
               unpinSession={unpinSession}
               onSessionRenameRequest={requestSessionRename}
               onSessionArchive={onSessionArchive}
+              requestSessionDelete={requestSessionDelete}
+              sessionDeleteCapable={sessionDeleteCapable}
               renderSlot={renderSlot}
               renderFactorySlot={renderFactorySlot} useContextMenu={useContextMenu}
               useContextMenuTarget={useContextMenuTarget}
@@ -1644,6 +1658,8 @@ export function WorkspaceBrowser({
               onDeleteRequest={onWorkspaceDeleteRequest}
               onSessionRenameRequest={requestSessionRename}
               onSessionArchive={onSessionArchive}
+              requestSessionDelete={requestSessionDelete}
+              sessionDeleteCapable={sessionDeleteCapable}
               forkSession={forkSession}
               pinSession={pinSession}
               unpinSession={unpinSession}
