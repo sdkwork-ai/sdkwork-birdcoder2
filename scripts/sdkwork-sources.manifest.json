@@ -9,7 +9,7 @@
     {
       "name": "sdkwork-sdk-commons",
       "url": "https://github.com/sdkwork-ai/sdkwork-sdk-commons.git",
-      "commit": "777f3d4a65e53f57741eae5596ad97a2e3bd15e6"
+      "commit": "0830382bb7e33695675dca25e16ac68216f36df7"
     },
     {
       "name": "sdkwork-app-topology",
@@ -24,7 +24,7 @@
     {
       "name": "sdkwork-ui",
       "url": "https://github.com/sdkwork-ai/sdkwork-ui.git",
-      "commit": "1fe633db1eda5484e9d5db9911226c5c7d05a75d"
+      "commit": "adc95768b97efe4c28ec857fb1208a61f1ade29d"
     },
     {
       "name": "sdkwork-core",
@@ -49,7 +49,7 @@
     {
       "name": "sdkwork-cloudrouter",
       "url": "https://github.com/sdkwork-ai/sdkwork-cloudrouter.git",
-      "commit": "8be0554b8128b0a707a49187ae252c6b4e89cbb3"
+      "commit": "0a16b660e7ea1e5b63307097c3ee8bf2e16870b4"
     },
     {
       "name": "sdkwork-models",
@@ -192,7 +192,7 @@
     {
       "name": "sdkwork-documents",
       "url": "https://github.com/sdkwork-ai/sdkwork-documents.git",
-      "commit": "624f0cca33758ea8d68c2f60a42702b3d9a752df"
+      "commit": "dd285df25b538d59fc8b1d605bd6f5c1e5ff15f6"
     },
     {
       "name": "sdkwork-aiot",
