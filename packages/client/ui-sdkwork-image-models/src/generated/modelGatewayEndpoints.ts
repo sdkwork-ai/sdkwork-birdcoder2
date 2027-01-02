@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT BY HAND.
-// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src (model_gateway.rs, openai.rs, anthropic.rs, gemini.rs, openrouter.rs).
+// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src (model_gateway.rs, openai.rs, anthropic.rs, gemini.rs, openrouter.rs, model_providers.rs).
 // Regenerate: node scripts/generate-model-gateway-endpoints.mjs --write
 // Verify:     node scripts/generate-model-gateway-endpoints.mjs --check
 
@@ -32,4 +32,21 @@ export const MODEL_GATEWAY_ENDPOINTS = {
   OPENROUTER_API_ORIGIN: "https://openrouter.ai/api",
   OPENROUTER_API_BASE_URL: "https://openrouter.ai/api/v1",
   OPENROUTER_KEYS_URL: "https://openrouter.ai/keys",
+  DEEPSEEK_API_ORIGIN: "https://api.deepseek.com",
+  DEEPSEEK_API_BASE_URL: "https://api.deepseek.com/v1",
+  DEEPSEEK_ANTHROPIC_BASE_URL: "https://api.deepseek.com/anthropic",
+  MOONSHOT_API_BASE_URL: "https://api.moonshot.cn/v1",
+  MOONSHOT_ANTHROPIC_BASE_URL: "https://api.moonshot.cn/anthropic",
+  ZHIPU_API_ORIGIN: "https://open.bigmodel.cn",
+  ZHIPU_OPENAI_BASE_URL: "https://open.bigmodel.cn/api/paas/v4",
+  ZHIPU_ANTHROPIC_BASE_URL: "https://open.bigmodel.cn/api/anthropic",
+  ZHIPU_COGVIDEOX_MODEL_URL: "https://open.bigmodel.cn/dev/api/videomodel/cogvideox",
+  MINIMAX_API_BASE_URL: "https://api.minimax.io/v1",
+  MINIMAX_ANTHROPIC_BASE_URL: "https://api.minimax.io/anthropic",
+  MINIMAX_CN_API_BASE_URL: "https://api.minimaxi.com/v1",
+  MINIMAX_CN_ANTHROPIC_BASE_URL: "https://api.minimaxi.com/anthropic",
+  XAI_API_BASE_URL: "https://api.x.ai/v1",
+  BAIDU_QIANFAN_API_BASE_URL: "https://qianfan.baidubce.com/v2",
+  BAIDU_QIANFAN_ANTHROPIC_BASE_URL: "https://qianfan.baidubce.com/anthropic",
+  HUNYUAN_API_BASE_URL: "https://api.hunyuan.cloud.tencent.com/v1",
 } as const;
