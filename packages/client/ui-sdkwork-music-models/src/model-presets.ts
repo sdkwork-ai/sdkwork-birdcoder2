@@ -65,7 +65,7 @@ export const OFFICIAL_MUSIC_VENDOR_PRESETS: readonly SdkworkMusicVendorPreset[] 
     displayName: 'Google',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.GEMINI_OPENAI_COMPATIBLE_BASE_URL,
     protocols: ['openai_compatible'],
   },
   {

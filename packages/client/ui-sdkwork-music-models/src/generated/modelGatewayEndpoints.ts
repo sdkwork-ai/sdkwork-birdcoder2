@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT BY HAND.
-// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src (model_gateway.rs, openai.rs, anthropic.rs).
+// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src (model_gateway.rs, openai.rs, anthropic.rs, gemini.rs, openrouter.rs).
 // Regenerate: node scripts/generate-model-gateway-endpoints.mjs --write
 // Verify:     node scripts/generate-model-gateway-endpoints.mjs --check
 
@@ -26,4 +26,10 @@ export const MODEL_GATEWAY_ENDPOINTS = {
   ANTHROPIC_API_ORIGIN: "https://api.anthropic.com",
   ANTHROPIC_API_BASE_URL: "https://api.anthropic.com/v1",
   ANTHROPIC_MESSAGES_URL: "https://api.anthropic.com/v1/messages",
+  GEMINI_API_ORIGIN: "https://generativelanguage.googleapis.com",
+  GEMINI_OPENAI_COMPATIBLE_BASE_URL: "https://generativelanguage.googleapis.com/v1beta/openai",
+  OPENROUTER_WEB_ORIGIN: "https://openrouter.ai",
+  OPENROUTER_API_ORIGIN: "https://openrouter.ai/api",
+  OPENROUTER_API_BASE_URL: "https://openrouter.ai/api/v1",
+  OPENROUTER_KEYS_URL: "https://openrouter.ai/keys",
 } as const;
