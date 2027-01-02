@@ -129,7 +129,7 @@ export const OFFICIAL_VIDEO_VENDOR_PRESETS: readonly SdkworkVideoVendorPreset[] 
     displayName: 'OpenAI',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.openai.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.OPENAI_API_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {

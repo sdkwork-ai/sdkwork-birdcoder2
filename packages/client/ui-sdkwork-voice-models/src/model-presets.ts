@@ -89,7 +89,7 @@ export const OFFICIAL_VOICE_VENDOR_PRESETS: readonly SdkworkVoiceVendorPreset[] 
     displayName: 'OpenAI',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.openai.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.OPENAI_API_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {

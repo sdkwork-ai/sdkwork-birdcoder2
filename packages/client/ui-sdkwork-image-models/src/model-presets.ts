@@ -113,7 +113,7 @@ export const OFFICIAL_IMAGE_VENDOR_PRESETS: readonly SdkworkImageVendorPreset[] 
     displayName: 'OpenAI',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.openai.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.OPENAI_API_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {

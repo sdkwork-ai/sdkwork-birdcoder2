@@ -30,6 +30,7 @@ import { Button, Input, Switch, Tag } from '@deepseek-ai/dsh-client-ui-primitive
 import type { InjectFace, PropsLocale, PropsRuntime, PropsStore } from '@deepseek-ai/dsh-client-ui-slots/client'
 // Type-only: the settings.section slot declaration this component is mounted from.
 import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import { MODEL_GATEWAY_ENDPOINTS } from '../generated/modelGatewayEndpoints'
 import type { SdkworkVoiceProviderKind } from '../voice-models-settings.ts'
 import { createVoiceModelsSectionStore, type VoiceProviderRow } from './voice-models-store.ts'
 import type { VoiceModelsKey } from './locales.ts'
@@ -376,7 +377,7 @@ function ProviderCard({
         <div className={css.cardBody}>
           <div className={css.fields}>
             {text('label', t('field.label'), draft.label)}
-            {text('baseUrl', t('field.baseUrl'), draft.baseUrl, 'https://api.openai.com/v1')}
+            {text('baseUrl', t('field.baseUrl'), draft.baseUrl, MODEL_GATEWAY_ENDPOINTS.OPENAI_API_BASE_URL)}
             {text('apiKeyEnv', t('field.apiKeyEnv'), draft.apiKeyEnv, 'OPENAI_API_KEY')}
             {text('vendor', t('field.vendor'), draft.vendor, 'openai')}
             {text('protocol', t('field.protocol'), draft.protocol, 'openai_compatible')}
