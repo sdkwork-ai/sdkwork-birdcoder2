@@ -113,7 +113,7 @@ export const OFFICIAL_VIDEO_VENDOR_PRESETS: readonly SdkworkVideoVendorPreset[] 
     displayName: 'MiniMax',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.minimaxi.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.MINIMAX_CN_API_BASE_URL,
     protocols: ['openai_compatible'],
   },
   {
@@ -121,7 +121,7 @@ export const OFFICIAL_VIDEO_VENDOR_PRESETS: readonly SdkworkVideoVendorPreset[] 
     displayName: 'MiniMax',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.minimaxi.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.MINIMAX_CN_API_BASE_URL,
     protocols: ['openai_compatible'],
   },
   {
@@ -177,7 +177,7 @@ export const OFFICIAL_VIDEO_VENDOR_PRESETS: readonly SdkworkVideoVendorPreset[] 
     displayName: 'xAI',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.x.ai/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.XAI_API_BASE_URL,
     protocols: ['openai_compatible', 'openai_responses'],
   },
   {
@@ -185,7 +185,7 @@ export const OFFICIAL_VIDEO_VENDOR_PRESETS: readonly SdkworkVideoVendorPreset[] 
     displayName: 'Zhipu AI',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.ZHIPU_OPENAI_BASE_URL,
     protocols: ['anthropic_messages', 'openai_compatible'],
   },
 ]

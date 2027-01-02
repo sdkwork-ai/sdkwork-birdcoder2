@@ -73,7 +73,7 @@ export const OFFICIAL_VOICE_VENDOR_PRESETS: readonly SdkworkVoiceVendorPreset[] 
     displayName: 'MiniMax',
     region: 'cn',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.minimaxi.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.MINIMAX_CN_API_BASE_URL,
     protocols: ['openai_compatible'],
   },
   {
@@ -81,7 +81,7 @@ export const OFFICIAL_VOICE_VENDOR_PRESETS: readonly SdkworkVoiceVendorPreset[] 
     displayName: 'MiniMax',
     region: 'global',
     protocol: 'openai_compatible',
-    baseUrl: 'https://api.minimaxi.com/v1',
+    baseUrl: MODEL_GATEWAY_ENDPOINTS.MINIMAX_CN_API_BASE_URL,
     protocols: ['openai_compatible'],
   },
   {

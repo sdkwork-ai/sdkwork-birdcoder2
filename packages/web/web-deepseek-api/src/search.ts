@@ -12,12 +12,13 @@ import {
   dispatchDeepSeekWeb, hasDeepSeekWebCredential, invalidResponse, isRecord, searchAborted,
   type DeepSeekWebAuth, type DeepSeekWebGuidance, type DeepSeekWebRejection,
 } from './transport.ts'
+import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'
 
 /** Stable id the Search API provider registers under in the search registry. */
 export const DEEPSEEK_SEARCH_API_PROVIDER_ID = 'deepseek-search-api'
 
 /** Default Search and Fetch API base, including its `/v1/tools` prefix; `/search` and `/fetch` are appended. */
-export const DEEPSEEK_WEB_API_BASE_URL = 'https://api.deepseek.com/v1/tools'
+export const DEEPSEEK_WEB_API_BASE_URL = MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_TOOLS_API_BASE_URL
 
 /** Default Search API result count, the service's own default. */
 export const DEEPSEEK_DEFAULT_COUNT = 10

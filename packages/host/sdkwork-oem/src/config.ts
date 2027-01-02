@@ -10,6 +10,7 @@
  */
 import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'
 
 /** Environment variable naming an OEM profile file outside the Harness home. */
 export const OEM_CONFIG_ENV = 'DSH_OEM_CONFIG'
@@ -40,7 +41,7 @@ export const DEFAULT_COMPANY_NAME = 'SDKWork'
 /** Official browser login origin a deployment can explicitly restore; the shipped profile uses BirdCoder. */
 export const OFFICIAL_PLATFORM_ORIGIN = 'https://platform.deepseek.com'
 /** Official model, file, and model-listing origin a deployment can explicitly restore. */
-export const OFFICIAL_INFERENCE_ORIGIN = 'https://api.deepseek.com'
+export const OFFICIAL_INFERENCE_ORIGIN = MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_API_ORIGIN
 /** Deployment lifecycle whose domains the shipped profile follows. */
 export type OemEnvironment = 'development' | 'testing' | 'staging' | 'demo' | 'production'
 

@@ -11,6 +11,7 @@ import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import Schema from '@deepseek-ai/schemastery'
 import { z } from 'zod'
 import { parseAccountApiResponse } from './api-response.ts'
+import { MODEL_GATEWAY_ENDPOINTS } from './generated/modelGatewayEndpoints'
 import { clientIdentityHeaders } from './client-identity.ts'
 import { mergePlatformCookies, platformClientHeaders, platformWireLocale } from './client-metadata.ts'
 import { type AccountApiResponse, type AccountBizApiAuthorization, type AccountBizApiDomain, type AccountClientMetadata, type AccountDetails, type AccountUserId, type AccountView, type AccountUpdate, type PlatformSession, type SignInAttemptId, type SignInAttemptView } from './types.ts'
@@ -86,7 +87,7 @@ const Config = Schema.object({
   harnessOrigin: Schema.string().default('https://harness.deepseek.com'),
   desktopPlatform: Schema.union([Schema.const('darwin'), Schema.const('win32'), Schema.const('linux'), Schema.const(null)]).default(null),
   embeddedPageDist: Schema.string().default(''),
-  inferenceOrigin: Schema.string().default('https://api.deepseek.com'),
+  inferenceOrigin: Schema.string().default(MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_API_ORIGIN),
   allowLoopbackHttp: Schema.boolean().default(false),
   allowInsecureHttp: Schema.boolean().default(false),
   applicationOrigins: Schema.array(Schema.string()).default([]),
@@ -416,7 +417,7 @@ export class DeepSeekAccount extends TypertRemoteService {
     // Development grants cannot authenticate production model or file requests.
     const issuer = new URL(result.data.issuer)
     if (result.data.token.startsWith('dsh_mock_')) return undefined
-    if (this.inferenceOrigin === 'https://api.deepseek.com') {
+    if (this.inferenceOrigin === MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_API_ORIGIN) {
       if (['localhost', '127.0.0.1', '[::1]'].includes(issuer.hostname)) return undefined
     } else if (issuer.origin !== this.origin) return undefined
     return result.data.token

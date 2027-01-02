@@ -4,9 +4,10 @@
  * `signOutDuringSearch: true`, the account signs out when that request arrives and the endpoint leaves it unanswered.
  */
 import { applyLoopbackServerEffect } from '../loopback-fixture-server.mjs'
+import { MODEL_GATEWAY_ENDPOINTS } from '../../../scripts/generated/modelGatewayEndpoints.generated.mjs'
 
 /** Search endpoint under the default account route origin, routed to the current loopback listener. */
-const RECORDED_ENDPOINT = 'https://api.deepseek.com/v1/tools/search'
+const RECORDED_ENDPOINT = MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_TOOLS_SEARCH_URL
 
 /** Token the stand-in account releases. */
 const ACCOUNT_TOKEN = 'snapshot-account-token'
@@ -29,7 +30,7 @@ function transportInput(input, transportEndpoint) {
   if (url === RECORDED_ENDPOINT) {
     return input instanceof Request ? new Request(transportEndpoint, input) : transportEndpoint
   }
-  if (url !== undefined && url.startsWith('https://api.deepseek.com/')) {
+  if (url !== undefined && url.startsWith(MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_API_ORIGIN + '/')) {
     throw new Error(`web-search-billing-fixture: unexpected DeepSeek request: ${url}`)
   }
   return input
@@ -40,7 +41,7 @@ export async function apply(ctx, config) {
   const signedOut = new AbortController()
   ctx.effect(() => ctx.deepseekAuth.registerSource({
     kind: 'account',
-    resolve: async (endpoint) => endpoint.startsWith('https://api.deepseek.com/')
+    resolve: async (endpoint) => endpoint.startsWith(MODEL_GATEWAY_ENDPOINTS.DEEPSEEK_API_ORIGIN + '/')
       ? { headers: { 'x-dsh-auth-token': ACCOUNT_TOKEN }, revoked: signedOut.signal, reject: async () => {} }
       : undefined,
   }), 'web-search-billing-fixture: account source')
