@@ -1,5 +1,5 @@
 // GENERATED FILE - DO NOT EDIT BY HAND.
-// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src/model_gateway.rs.
+// Source of truth: sdkwork-open-libs crates/sdkwork-open-model/src (model_gateway.rs, openai.rs, anthropic.rs).
 // Regenerate: node scripts/generate-model-gateway-endpoints.mjs --write
 // Verify:     node scripts/generate-model-gateway-endpoints.mjs --check
 
@@ -19,4 +19,11 @@ export const MODEL_GATEWAY_ENDPOINTS = {
   DASHSCOPE_API_ORIGIN: "https://dashscope.aliyuncs.com",
   VOLCENGINE_ARK_ORIGIN: "https://ark.cn-beijing.volces.com",
   AWS_BEDROCK_RUNTIME_US_WEST_2_URL: "https://bedrock-runtime.us-west-2.amazonaws.com",
+  OPENAI_API_ORIGIN: "https://api.openai.com",
+  OPENAI_API_BASE_URL: "https://api.openai.com/v1",
+  OPENAI_TTS_SPEECH_URL: "https://api.openai.com/v1/audio/speech",
+  OPENAI_MODELS_URL: "https://api.openai.com/v1/models",
+  ANTHROPIC_API_ORIGIN: "https://api.anthropic.com",
+  ANTHROPIC_API_BASE_URL: "https://api.anthropic.com/v1",
+  ANTHROPIC_MESSAGES_URL: "https://api.anthropic.com/v1/messages",
 } as const;
