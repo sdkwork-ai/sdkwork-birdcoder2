@@ -10,6 +10,7 @@ export const PROVIDER_BASE_URLS = {
   GITHUB_DEVICE_LOGIN_URL: "https://github.com/login/device",
   GITHUB_OAUTH_AUTHORIZE_URL: "https://github.com/login/oauth/authorize",
   GITHUB_OAUTH_TOKEN_URL: "https://github.com/login/oauth/access_token",
+  GITHUB_RAW_SOURCE_BASE: "https://raw.githubusercontent.com",
   GOOGLE_AUTHORIZE_URL: "https://accounts.google.com/o/oauth2/v2/auth",
   GOOGLE_ACCOUNTS_ORIGIN: "https://accounts.google.com",
   GOOGLE_TOKEN_URL: "https://oauth2.googleapis.com/token",

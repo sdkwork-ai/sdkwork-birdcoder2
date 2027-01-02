@@ -6,6 +6,7 @@ import {
   DetailFailure, encodePath, fetchBody, README_NAMES, readmeByName, type DetailFiles, type ReadFile, type RemoteFileOptions,
 } from '@deepseek-ai/dsh-plugin-detail'
 import type { RepositoryCache } from './repository-cache.ts'
+import { PROVIDER_BASE_URLS } from './generated/providerBaseUrls.generated'
 
 /** A repository as single-file APIs and Git address it. */
 export interface RepositoryRef {
@@ -30,7 +31,7 @@ export interface RepositoryFileOptions extends RemoteFileOptions {
 
 function apiUrl(api: Exclude<FileApi, undefined>, repository: RepositoryRef, ref: string, path: string): string {
   return api === 'github'
-    ? `https://raw.githubusercontent.com/${repository.project}/${encodeURIComponent(ref)}/${encodePath(path)}`
+    ? `${PROVIDER_BASE_URLS.GITHUB_RAW_SOURCE_BASE}/${repository.project}/${encodeURIComponent(ref)}/${encodePath(path)}`
     // The repository URL's origin keeps a self-hosted GitLab's scheme and port.
     : `${new URL(repository.url).origin}/api/v4/projects/${encodeURIComponent(repository.project)}/repository/files/${encodeURIComponent(path)}/raw?ref=${encodeURIComponent(ref)}`
 }
